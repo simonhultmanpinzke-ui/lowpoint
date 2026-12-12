@@ -3,7 +3,7 @@ import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
-import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar } from './home.js';
+import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen } from './home.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
@@ -143,7 +143,7 @@ export function go(screen, arg) {
   window.scrollTo(0, 0);
   const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
   if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
-  r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson');
+  r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson' || screen === 'library');
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
   if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
   const tabs = (id) => tabBar(id, { go, openMe });
@@ -153,6 +153,7 @@ export function go(screen, arg) {
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
   if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
+  if (screen === 'library') { const ls = libraryScreen({ topBar, go }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('home')); }
   if (screen === 'progress') return r.append(...progressScreen({ topBar, go }), tabs('lessons'));
   if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go }), tabs('lessons'));
   if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar }));

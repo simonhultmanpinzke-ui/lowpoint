@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { scoreDial, celebrate, reduced } from './sheet.js';
 import { openPlans } from './paywall.js';
+import { saveClips } from '../store/library.js';
 import { play, haptic } from './sound.js';
 import { swingScore, rewardLesson } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
@@ -22,6 +23,8 @@ export function saveLesson(state) {
   if (!state.diag) state.diag = diagnose(R, R.launch);
   const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag) });
   state.lessonId = rec.id;
+  // the videos go in the library, on this device only
+  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score });
   return rec;
 }
 

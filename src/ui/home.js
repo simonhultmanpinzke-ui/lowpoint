@@ -1,19 +1,20 @@
 // Home, progress and the legal pages.
 import { gsap } from 'gsap';
-import { h, s, fmtVal } from './dom.js';
+import { h, s, fmtVal, clear } from './dom.js';
 import { reduced, flame, medal, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
 import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
+import { listClips, clipBlob, deleteClip } from '../store/library.js';
 import { play, haptic } from './sound.js';
 import { coachNote, clubName } from './reveal.js';
-import { lessons, liveStreak, W, activeSub, isPro, recheckFor, toggleDrill, todayKey, clearHistory } from '../store/wallet.js';
+import { lessonById, lessons, liveStreak, W, activeSub, isPro, recheckFor, toggleDrill, todayKey, clearHistory } from '../store/wallet.js';
 import { levelFor, BADGES, practicePlan, rewardDrill, LEVELS } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
 import { lineChart, tourBand } from './charts.js';
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
-// The home screen: a greeting, one stage with a swing playing, the two choices (swing, putt) and the last few
+// The home screen: a greeting, the two choices (swing, putt), the library and the last few
 // lessons. Nothing else.
 const GREET = [
   [0, 4, (n) => n ? ['Up late,', n, '?'] : ['Up', 'late', '?']],
@@ -59,9 +60,7 @@ export function homeScreen({ pick, go, name, openMe }) {
     now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }));
   const sub = h('p', { class: 'home-sub' }, ...todayLine());
 
-  // the yardage-book figure: the low point drawn as the brand's one picture (ground, ball, the club's arc
-  // and where it bottoms out), then the two choices, each with a small moving drawing of its own
-  const stage = h('section', { class: 'home-stage', 'aria-hidden': 'true' }, lowPointArt());
+  // the two choices, each with a small moving drawing of its own, then the library of your own swings
   const arrow = () => h('span', { class: 'hg-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
   const choice = (kind, word, kick, label) => h('button', { class: 'home-go home-go-' + kind, 'aria-label': label, onclick: (e) => {
       const d = e.currentTarget;
@@ -77,52 +76,46 @@ export function homeScreen({ pick, go, name, openMe }) {
     choice('swing', 'Swing', 'Face on + down the line', 'Analyse a swing'),
     choice('putt', 'Putt', 'Stroke, face, path', 'Analyse a putt'));
 
+  const libCount = h('span', { class: 'hg-kick' }, 'Your swings, on this phone');
+  const lib = h('button', { class: 'home-lib', 'aria-label': 'Library: your swings', onclick: () => go('library') },
+    libIcon(), h('span', { class: 'hg-t' }, h('b', { class: 'hl-word' }, 'Library'), libCount), arrow());
+  listClips().then((c) => { const n = c.length; if (n) libCount.textContent = `${n} ${n === 1 ? 'video' : 'videos'}, on this phone`; });
+  goRow.append(lib);
+
+  // recent lessons: the score and the day, nothing else
   const recent = past.length ? h('section', { class: 'recent', 'aria-label': 'Recent lessons' },
     h('div', { class: 'recent-row' },
-      past.slice(0, 3).map((l) => h('button', { class: 'rchip', onclick: () => go('lesson', l.id) },
+      past.slice(0, 3).map((l) => h('button', { class: 'rchip', onclick: () => go('lesson', l.id), 'aria-label': `${l.kind === 'swing' ? 'Swing' : 'Putting'} score ${l.score}, ${fmtDate(l.at)}` },
         h('span', { class: 'rchip-sc num' }, String(l.score)),
-        h('span', { class: 'rchip-t' }, h('b', {}, l.kind === 'swing' ? clubName(l.club) : 'Putting'), h('span', {}, fmtDate(l.at))))),
+        h('span', { class: 'rchip-t' }, h('span', {}, fmtDate(l.at))))),
       h('button', { class: 'rchip more', onclick: () => go('progress') }, 'All lessons'))) : null;
 
-  const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet, sub), stage, goRow, recent);
+  const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet, sub), goRow, recent);
   const hd = homeHeader({ name, openMe, go });
   // entrance: built once the screen is in the document, so GSAP reads the real resting positions
   let tl = null, gone = false;
   queueMicrotask(() => {
     if (gone) return;
-    tl = gsap.timeline({ onComplete: () => { goRow.classList.add('live'); greet.classList.add('settled'); gsap.set([stage, ...goRow.children], { clearProps: 'transform,opacity' }); } });
+    tl = gsap.timeline({ onComplete: () => { goRow.classList.add('live'); greet.classList.add('settled'); gsap.set([...goRow.children], { clearProps: 'transform,opacity' }); } });
     if (!reduced()) {
       const ws = splitWords(greet);
       tl.from(date, { opacity: 0, y: 8, duration: 0.5, ease: 'power2.out' }, 0.05)
         .fromTo(ws, { yPercent: 110, rotate: 3 }, { yPercent: 0, rotate: 0, duration: 0.9, ease: 'expo.out', stagger: 0.07 }, 0.1)
         .fromTo(nameEl, { '--hl': 0 }, { '--hl': 1, duration: 0.55, ease: 'power3.out' }, 0.62)
         .from(sub, { opacity: 0, y: 10, duration: 0.6, ease: 'power2.out' }, 0.5)
-        .fromTo([stage, ...goRow.children], { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0.35);
+        .fromTo([...goRow.children], { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0.35);
       if (recent) tl.fromTo(recent.querySelectorAll('.rchip'), { opacity: 0, x: 20 }, { opacity: 1, x: 0, duration: 0.5, stagger: 0.05, ease: 'power2.out' }, 0.7);
     } else { nameEl.style.setProperty('--hl', 1); goRow.classList.add('live'); greet.classList.add('settled'); }
-    stage.classList.add('drawn');
   });
   return { els: [hd, main], dispose: () => { gone = true; if (tl) tl.kill(); } };
 }
 
-// The home figure: a page from a yardage book. Mown stripes, the ground line, the ball, the club's arc
-// drawing itself in and the orange mark where it bottoms out, a few inches past the ball.
-function lowPointArt() {
-  const W = 480, H = 360, G = 250, BX = 210, LX = 262;
-  return s('svg', { class: 'lp-art', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid meet' },
-    s('text', { class: 'lpa-cap', x: 24, y: 34 }, 'FIG. 0 — THE LOW POINT'),
-    s('text', { class: 'lpa-cap lpa-r', x: W - 24, y: 34, 'text-anchor': 'end' }, 'BALL FIRST, THEN TURF'),
-    s('line', { class: 'lpa-rule', x1: 24, y1: 48, x2: W - 24, y2: 48 }),
-    [0, 1, 2, 3].map((i) => s('rect', { class: 'lpa-turf', x: 0, y: G + 8 + i * 24, width: W, height: 12 })),
-    s('path', { class: 'lpa-ghost', d: `M${LX - 230} 70 Q${LX} ${2 * G - 70} ${LX + 230} 70` }),
-    s('path', { class: 'lpa-arc', pathLength: 1, d: `M${LX - 200} 64 Q${LX} ${2 * G - 64} ${LX + 200} 64` }),
-    s('line', { class: 'lpa-ground', x1: 0, y1: G, x2: W, y2: G }),
-    s('rect', { class: 'lpa-zone', x: BX + 18, y: G + 3, width: 72, height: 10 }),
-    s('text', { class: 'lpa-small', x: BX + 96, y: G + 12 }, 'target zone'),
-    s('circle', { class: 'lpa-ball', cx: BX, cy: G - 10, r: 10 }),
-    s('rect', { class: 'lpa-mark', x: LX - 14, y: G - 1, width: 28, height: 8 }),
-    s('path', { class: 'lpa-dim', d: `M${BX} ${G + 30}v10M${BX} ${G + 35}H${LX}M${LX} ${G + 30}v10` }),
-    s('text', { class: 'lpa-num', x: (BX + LX) / 2, y: G + 58, 'text-anchor': 'middle' }, 'low point'));
+// The library button's drawing: a strip of film with a play mark.
+function libIcon() {
+  return s('svg', { class: 'hg-ic hg-ic-lib', viewBox: '0 0 64 56', 'aria-hidden': 'true' },
+    s('rect', { x: 12, y: 12, width: 40, height: 32, rx: 3 }),
+    s('path', { class: 'hgi-perf', d: 'M12 19h40M12 37h40' }),
+    s('path', { class: 'hgi-play', d: 'M28 23.5v9l8-4.5z' }));
 }
 
 // The swing button's drawing: a club swinging round the hands, back slowly, through fast, a hold at the finish.
@@ -409,7 +402,7 @@ const TERMS = {
 const PRIVACY = {
   title: 'Privacy Policy',
   sections: [
-    ['Your videos', 'Videos are analysed on your device. They are not uploaded to Lowpoint’s servers and are not kept after you leave the analysis.'],
+    ['Your videos', 'Videos are analysed on your device and are not uploaded to Lowpoint’s servers. Each video you analyse is kept in your Library, on this device only, until you delete it there or delete the app. Lowpoint keeps your 30 most recent lessons’ videos.'],
     ['The coaching briefing', 'When you open the written briefing of an in-depth lesson, a small set of still frames from your video and the measurements are sent to Anthropic’s Claude model to write it. They are used to produce your briefing and are not used by Lowpoint for anything else.'],
     ['What is stored', 'Lowpoint keeps a summary of each lesson (date, score, fixes and practice plan), your level, streak, badges and which lessons and plans you have bought. This stays on your device and, where you are signed in, in your private account storage so it follows you between devices.'],
     ['Purchases', 'Payments are handled by Apple. Lowpoint never sees your card details; it receives only confirmation of what you bought.'],
@@ -418,3 +411,49 @@ const PRIVACY = {
     ['Deleting your data', 'Deleting the app removes the data on your device. To remove data in your account storage, use “Delete my lesson history” in the app.'],
   ],
 };
+
+// ---------------------------------------------------------------------------------------------
+// The library: your own swing and putt videos, newest first, kept on this phone with the lesson each made.
+const VIEW_NAME = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
+export function libraryScreen({ topBar, go }) {
+  const urls = [];
+  const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+  const grid = h('div', { class: 'lib-grid' });
+  const head = h('div', { class: 'lib-hd' }, h('span', { class: 'eyebrow' }, 'Library'), h('h1', { class: 'shout' }, 'Your ', h('em', {}, 'swings')),
+    h('p', { class: 'note' }, 'Every video you analyse is kept here, on this phone only, with the lesson it made.'));
+  const main = h('main', { class: 'page library' }, head, grid);
+  let gone = false;
+  const draw = async () => {
+    const clips = await listClips();
+    if (gone) return;
+    clear(grid);
+    if (!clips.length) {
+      grid.append(h('div', { class: 'lib-empty' }, h('p', {}, 'Nothing here yet. Analyse a swing or a putt and its video lands here.'),
+        h('button', { class: 'btn primary', onclick: () => go('home') }, 'Analyse a swing')));
+      return;
+    }
+    for (const c of clips) {
+      const thumb = h('video', { class: 'lib-thumb', muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true' });
+      thumb.muted = true;
+      clipBlob(c.id).then((b) => { if (b && !gone) thumb.src = url(b) + '#t=0.1'; });
+      const card = h('button', { class: 'lib-card', 'aria-label': `${c.kind === 'putt' ? 'Putt' : 'Swing'}, ${VIEW_NAME[c.view] || c.view}, ${fmtDate(c.at)}${c.score != null ? ', score ' + c.score : ''}`, onclick: () => openClip(c) },
+        h('span', { class: 'lib-media' }, thumb, c.score != null ? h('span', { class: 'lib-sc num' }, String(c.score)) : null),
+        h('span', { class: 'lib-t' }, h('b', {}, fmtDate(c.at)), h('span', {}, `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${VIEW_NAME[c.view] || c.view}`)));
+      grid.append(card);
+    }
+  };
+  const openClip = async (c) => {
+    const b = await clipBlob(c.id);
+    if (!b) return;
+    const sh = openSheet({ title: `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(c.at)}`, label: 'Your video' });
+    const v = h('video', { class: 'lib-player', controls: true, playsinline: true, loop: true, autoplay: true, muted: true, src: url(b) });
+    v.muted = true;
+    const hasLesson = !!lessonById(c.lessonId);
+    sh.body.append(v, h('p', { class: 'note' }, VIEW_NAME[c.view] || c.view),
+      h('div', { class: 'sheet-actions' },
+        h('button', { class: 'btn ghost', onclick: async () => { await deleteClip(c.id); sh.close(); draw(); } }, 'Delete video'),
+        hasLesson ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson') : null));
+  };
+  draw();
+  return { els: [topBar('Library'), main], dispose: () => { gone = true; urls.forEach((u) => URL.revokeObjectURL(u)); } };
+}

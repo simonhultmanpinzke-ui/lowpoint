@@ -1798,3 +1798,36 @@ h1:not(.greet) { line-height: 1; }
 
 /* the plan price: the amount big, the period small beside it */
 .plan-price .plan-per { font-size: 0.38em; letter-spacing: 0; white-space: nowrap; opacity: 0.7; }
+
+/* ---------- home without the picture: the choices sit low, by the thumb; then the library ---------- */
+.home-go-row { margin-top: auto; padding-top: 28px; }
+.home-lib { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 0 12px 0 14px; border: 1px solid var(--ink); border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; transition: transform 0.35s var(--spring); }
+.home-lib:active { transform: scale(0.98); }
+.home-lib .hl-word { font: 600 23px/1 var(--font-display); letter-spacing: -0.02em; }
+.home-lib .hg-arrow { background: transparent; border: 1px solid var(--ink); width: 44px; height: 44px; }
+.hg-ic-lib { width: 54px; height: 48px; }
+.hgi-perf { stroke-dasharray: 3 3; stroke-width: 1.4; opacity: 0.55; }
+.hgi-play { fill: var(--accent); stroke: none; }
+@media (prefers-reduced-motion: no-preference) { .hgi-play { transform-box: fill-box; transform-origin: center; animation: hg-playpulse 2.8s ease-in-out infinite; } }
+@keyframes hg-playpulse { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.25); } }
+@media (min-width: 900px) {
+  .home { display: flex; max-width: 620px; }
+  .home-top { padding-top: 40px; }
+  .home-go-row { margin-top: 36px; max-width: none; }
+}
+/* recent lessons: just the score and the day, both larger */
+.rchip { gap: 12px; min-height: 60px; padding: 6px 20px 6px 6px; }
+.rchip-sc { width: 48px; height: 48px; font-size: 20px; }
+.rchip-t { font-size: 15px; color: var(--ink); font-weight: 560; }
+/* ---------- the library ---------- */
+.library .lib-hd { margin: 8px 0 20px; }
+.library .lib-hd h1 em { color: var(--data); }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.lib-card { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.lib-media { position: relative; display: block; aspect-ratio: 3 / 4; border: 1px solid var(--ink); border-radius: var(--radius); overflow: hidden; background: var(--night, #141414); }
+.lib-thumb { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.lib-sc { position: absolute; left: 8px; bottom: 8px; min-width: 38px; height: 38px; padding: 0 8px; border-radius: 19px; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 600 17px/1 var(--font-display); }
+.lib-t { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink-2); }
+.lib-t b { font-size: 15px; color: var(--ink); font-weight: 600; }
+.lib-empty { grid-column: 1 / -1; padding: 28px 0; display: grid; gap: 16px; justify-items: start; color: var(--ink-2); }
+.lib-player { width: 100%; max-height: 64vh; border-radius: var(--radius); background: #000; display: block; }

@@ -25,12 +25,12 @@ async function homeChecks() {
       };
     });
     const tag = `${w}x${hgt} ${theme}`;
-    if (!r.stage) fails.push(`${tag}: no .home-stage`);
+    if (r.stage) fails.push(`${tag}: the home picture is back`); // removed in round 16
     if (r.doors) fails.push(`${tag}: ${r.doors} .door left`);
     if (r.n !== 2 || r.labels[0] !== 'Analyse a swing' || r.labels[1] !== 'Analyse a putt') fails.push(`${tag}: buttons ${JSON.stringify(r.labels)}`);
     if (w < 900 && r.tabTop != null && r.lastBottom > r.tabTop) fails.push(`${tag}: Putt button bottom ${r.lastBottom} under tab bar top ${r.tabTop}`);
     if (w < 900 && r.stageBottom > r.firstTop) fails.push(`${tag}: stage overlaps the buttons`);
-    if (w >= 900 && !(r.stageLeft >= r.btnRight)) fails.push(`${tag}: stage left ${r.stageLeft} not right of buttons ${r.btnRight}`);
+    // (round 16: no stage beside the buttons any more)
     await ctx.close();
   }
   await b.close();
