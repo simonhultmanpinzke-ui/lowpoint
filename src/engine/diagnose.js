@@ -4,6 +4,7 @@ import { refFor, puttRefFor, clubCategory, TRACKMAN_TOUR } from '../data/referen
 import { isNum } from '../util/math.js';
 import { judge } from './score.js';
 import { measureBuild, personalRef, buildShift } from './build.js';
+import { keyChecks } from './checks.js';
 
 /** Status of one value against a reference range: 0 inside, 1 just outside, 2 well outside. */
 export function grade(v, ref) {
@@ -732,7 +733,10 @@ export function diagnose(result, launch = null) {
   const keyPos = result.kind === 'swing' ? ['P1', 'P4', 'P6', 'P7'] : ['address', 'top', 'impact', 'stroke'];
   const strengths = table.filter((r) => r.level === 0 && r.conf >= 0.55 && keyPos.includes(r.P)).slice(0, 12);
   const { focus, later } = pickFocus(confirmed);
-  return { findings: confirmed, focus, later, unconfirmed, strengths, table, flight: launch && result.kind === 'swing' ? ballFlight(launch, result.club) : null };
+  // the key checks every swing lesson reads out: head, toward the ball and target, arms, rotation
+  let checks = null;
+  if (result.kind === 'swing') { try { checks = keyChecks(result, confirmed); } catch (e) { console.warn('key checks skipped', e); } }
+  return { findings: confirmed, focus, later, unconfirmed, strengths, table, checks, flight: launch && result.kind === 'swing' ? ballFlight(launch, result.club) : null };
 }
 
 // ---------------------------------------------------------------------------------------------

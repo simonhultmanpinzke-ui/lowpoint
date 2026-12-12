@@ -20,6 +20,8 @@ import { grade } from '../src/engine/diagnose.js';
 import { measureBuild, buildShift, personalRef, BUILD_NORM } from '../src/engine/build.js';
 import { ANTH } from '../src/engine/geometry.js';
 import { idealSwing } from '../src/engine/ideal.js';
+import { keyChecks } from '../src/engine/checks.js';
+import { UNSCORED } from '../src/engine/score.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) fails++; };
@@ -734,6 +736,69 @@ console.log('\nThe fixed swing (your own 3D swing with the lesson\'s fixes)');
   const ball = idealSwing(R, [{ id: 'setup', title: 'Ball back', extra: { id: 'ballPos', v: 40, ref: { lo: 47, hi: 63, mean: 55 } } }]);
   ok(ball?.ball && ball.ball.dx > 0.05 && /forward/.test(ball.applied[0].label), `a ball-position fix moves the ball, not the golfer (${(ball.ball.dx / 0.0254).toFixed(1)} in forward)`);
   ok(idealSwing({ kind: 'swing', fused: null }, [{ id: 'sway' }]) === null && idealSwing(R, []) === null, 'no 3D frames or no fixes: no fixed swing');
+}
+
+console.log('\nThe key checks (head, toward the ball and target, arms, rotation)');
+{
+  // the motion-capture demo seen by each camera: face on keeps X and height, down the line Y and height
+  const d = JSON.parse(fs.readFileSync(new URL('../assets/demo-swing.json', import.meta.url), 'utf8'));
+  const bin = Buffer.from(d.data, 'base64'), q = new Int16Array(bin.buffer, bin.byteOffset, bin.length >> 1);
+  const frames = [], t = [];
+  for (let k = 0; k < d.frames; k++) {
+    const o = k * d.stride, lm = [];
+    for (let j = 0; j < 33; j++) lm.push([q[o + j * 3] * d.scale, q[o + j * 3 + 1] * d.scale, q[o + j * 3 + 2] * d.scale, 1]);
+    frames.push(lm); t.push(k / d.fps);
+  }
+  const P = Object.fromEntries(Object.entries(d.P).map(([id, k]) => [id, { k, t: t[k] }]));
+  const view = (axis) => ({ t, canon: frames.map((f) => f.map((p) => [p[axis], p[2], 1])), club: null, tmap: null });
+  const run = (mode, fo, dtl) => {
+    const ctx = { t, frames, mode, P, takeaway: { k: P.P1.k + 10, t: t[P.P1.k + 10] }, clubTop: null, club3: null, hand: 'right', club: '7i', fo, dtl };
+    const m = computeSwingMetrics(ctx);
+    const views = {}; if (fo) views.fo = {}; if (dtl) views.dtl = {};
+    const R = { kind: 'swing', hand: 'right', club: '7i', fused: { mode, t, frames }, views, P, metrics: m.metrics, sequence: m.sequence };
+    return { R, D: diagnose(R) };
+  };
+  const two = run('two-view', view(0), view(1));
+  const fo = run('face-on only', view(0), null);
+  const dtl = run('down-the-line only', null, view(1));
+  const v = (R, id, P) => R.metrics[id]?.values?.[P]?.v;
+  // the turn from the face-on picture alone, against the 3D turn of the same swing
+  near(v(fo.R, 'pelvisTurnFO', 'P4'), v(two.R, 'pelvisRot', 'P4'), 4, 'hip turn at the top from face on alone matches the 3D turn');
+  near(v(fo.R, 'pelvisTurnFO', 'P7'), v(two.R, 'pelvisRot', 'P7'), 5, 'hips at impact from face on alone: open, and as far as the 3D turn');
+  near(v(fo.R, 'thoraxTurnFO', 'P4'), v(two.R, 'thoraxRot', 'P4'), 6, 'chest turn at the top from face on alone matches the 3D turn');
+  ok(isFinite(v(fo.R, 'transitionFO', 'P4')) && Math.abs(v(fo.R, 'transitionFO', 'P4') - (v(two.R, 'transitionLead', 'P4') ?? 0)) <= 60, `hips start down from face on alone: ${v(fo.R, 'transitionFO', 'P4')?.toFixed(0)} ms (3D ${v(two.R, 'transitionLead', 'P4')?.toFixed(0)} ms)`);
+  ok(two.R.metrics.pelvisTurnFO === undefined, 'with both cameras the 3D turn is used, not the face-on stand-in');
+  // arm depth and the trail elbow, down the line: the same numbers as the 3D frames give
+  const k4 = P.P4.k, f4 = frames[k4], fA = frames[P.P1.k];
+  const hands = (f4[15][1] + f4[16][1]) / 2, heels = (fA[29][1] + fA[30][1]) / 2;
+  near(v(dtl.R, 'handsHeelTop', 'P4'), (hands - heels) * 39.3701, 0.05, 'arm depth: hands against the line up from the heels');
+  const sh = f4[12], el = f4[14], wr = f4[16];
+  const want = Math.atan2(-(el[1] - (sh[1] + wr[1]) / 2), -(el[2] - (sh[2] + wr[2]) / 2)) * DEG;
+  near(v(dtl.R, 'trailElbowTop', 'P4'), want, 0.5, 'trail elbow direction at the top, down the line');
+  // what each lesson reads out
+  const ids = (C) => C.groups.map((g) => g.id).join(',');
+  ok(two.D.checks && ids(two.D.checks) === 'head,body,arms,rotation', 'four groups, always in the same order: head, body, arms, rotation');
+  const items = (C) => C.groups.flatMap((g) => g.items);
+  const ST = new Set(['good', 'watch', 'off', 'unseen']);
+  ok(items(two.D.checks).every((i) => ST.has(i.status) && i.label && i.text), 'every check has a status, a name and a sentence');
+  ok(items(two.D.checks).filter((i) => i.status === 'unseen').length === 0, `both cameras: every check is made (${items(two.D.checks).length} checks)`);
+  ok(two.D.checks.groups.every((g) => g.status === (['off', 'watch', 'good'].find((st) => g.items.some((i) => i.status === st)) || 'unseen')), 'a group shows its worst check');
+  const unseen = (C) => items(C).filter((i) => i.status === 'unseen').map((i) => i.id);
+  ok(['head-depth', 'early-extension', 'trail-elbow-top', 'trail-elbow-down', 'arm-depth', 'chest-impact'].every((id) => unseen(fo.D.checks).includes(id))
+    && items(fo.D.checks).filter((i) => i.status === 'unseen' && i.id !== 'chest-impact').every((i) => /down-the-line/.test(i.text)), `face on alone: ${unseen(fo.D.checks).length} checks wait for the down-the-line video, and say so`);
+  ok(['head-side', 'sway', 'shift', 'hip-turn', 'chest-turn', 'hips-impact'].every((id) => unseen(dtl.D.checks).includes(id))
+    && items(dtl.D.checks).filter((i) => i.status === 'unseen' && i.needs === 'fo').every((i) => /face-on/.test(i.text)), `down the line alone: ${unseen(dtl.D.checks).length} checks wait for the face-on video, and say so`);
+  const hip = items(fo.D.checks).find((i) => i.id === 'hip-turn');
+  ok(hip.rough && hip.status !== 'off' && /face-on video alone/.test(hip.text), 'a one-camera turn is a guide: marked as an estimate, never more than Watch');
+  const fly = items(dtl.D.checks).find((i) => i.id === 'trail-elbow-top');
+  ok(fly.status !== 'off', `a flying elbow is only ever Watch: many good players have one (${fly.status}, ${fly.value})`);
+  // a check's words follow its status
+  const turnC = items(two.D.checks).find((i) => i.id === 'chest-turn');
+  ok(turnC.status !== 'good' || !/too little/.test(turnC.text), 'a check in range never says "too little"');
+  // the score stays as it was: the checks' own measurements are read out, not scored
+  const sc = scoreDiagnosis(two.D);
+  ok(!sc.metrics.some((m) => UNSCORED.has(m.id)), 'the new measurements do not change the score');
+  ok(keyChecks({ kind: 'putt' }) === null, 'putting has no swing checks');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

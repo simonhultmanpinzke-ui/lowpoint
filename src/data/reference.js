@@ -132,7 +132,20 @@ export const SWING_REF = {
   bsPlane: { src: 'estimate', byP: { P4: r(52, 45, 60) }, club: { driver: { P4: r(47, 40, 54) }, wood: { P4: r(49, 42, 56) }, wedge: { P4: r(55, 48, 62) } } },
   dsPlane: { src: 'estimate', byP: { P7: r(48, 42, 56) }, club: { driver: { P7: r(44, 38, 51) }, wood: { P7: r(46, 40, 53) }, wedge: { P7: r(51, 45, 58) } } },
   planeShift: { src: 'estimate', byP: { P7: r(-4, -10, 0) } },
+  // Arm depth: a line straight up from the back of the heels, seen down the line; hands on it or a little
+  // behind it at the top have depth, hands out toward the ball above the shoulders do not (GolfWRX, "Add more
+  // depth for draws"). Well behind it is too deep (the club gets stuck behind).
+  handsHeelTop: { src: 'coaching', byP: { P4: r(-1.5, -6, 1.5) }, unit: 'in' },
+  // The trail elbow points at the ground at the top on most golfers; well behind the golfer is a flying
+  // elbow (TPI, "Flying elbow"), which many good players have, so it is only ever something to watch.
+  trailElbowTop: { src: 'coaching', byP: { P4: r(10, -20, 40) } },
 };
+// One-camera versions of a 3D measurement are judged against the same ranges as the 3D one.
+SWING_REF.pelvisTurnFO = SWING_REF.pelvisRot;
+SWING_REF.thoraxTurnFO = SWING_REF.thoraxRot;
+SWING_REF.transitionFO = SWING_REF.transitionLead;
+SWING_REF.leadElbow2D = SWING_REF.leadElbow;
+SWING_REF.trailElbow2D = SWING_REF.trailElbow;
 
 /**
  * Look up the reference for a metric at a position for the club in use: a figure for that exact club

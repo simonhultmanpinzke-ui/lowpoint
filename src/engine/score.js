@@ -22,6 +22,8 @@ const TOL = {
   p2HeadVsHands: 2, shaftPointsP3: 3, shaftPointsP5: 3, p6HeadVsHands: 2, handPathP5: 1.5, trailElbowP6: 1.5, handleRise: 1.2,
   topShaftAim: 8, topShaftElev: 8, handDepthTop: 2, handHeightTop: 2, bsPlane: 5, dsPlane: 5, planeShift: 5,
   tempoRatio: 0.3, backswingTime: 0.08, downswingTime: 0.03, transitionLead: 40,
+  // the key checks' own measurements (see checks.js)
+  handsHeelTop: 2, trailElbowTop: 12, pelvisTurnFO: 9, thoraxTurnFO: 10, transitionFO: 50, leadElbow2D: 10, trailElbow2D: 18,
   seqPelvisPeak: 90, seqThoraxPeak: 120, seqArmPeak: 160, seqClubPeak: 300,
 };
 
@@ -78,8 +80,15 @@ export function credit(v, ref, tol) {
  * `lost` lists the metrics that cost the most points, largest first: { id, label, P, points }.
  * `band` is the spread the score could have from measurement uncertainty alone (± points).
  */
+/**
+ * Read out by the key checks but not scored: one-camera stand-ins for 3D values (the score would count the
+ * same movement twice, or judge a rough reading as if it were sure), and the depth and elbow checks added
+ * after the score's weights were set, so the score of a lesson does not change under the golfer.
+ */
+export const UNSCORED = new Set(['handsHeelTop', 'trailElbowTop', 'pelvisTurnFO', 'thoraxTurnFO', 'transitionFO', 'leadElbow2D', 'trailElbow2D']);
+
 export function scoreDiagnosis(diag, kind = 'swing') {
-  const rows = (diag?.table || []).filter((r) => r.level >= 0 && isNum(r.v) && r.ref?.tour && (r.conf ?? 0.6) >= SCORE_MIN_CONF);
+  const rows = (diag?.table || []).filter((r) => r.level >= 0 && isNum(r.v) && r.ref?.tour && (r.conf ?? 0.6) >= SCORE_MIN_CONF && !UNSCORED.has(r.id));
   // the base score: one vote per metric, each the confidence-weighted mean credit of its positions
   const baseOf = (vals) => {
     const byId = new Map();
