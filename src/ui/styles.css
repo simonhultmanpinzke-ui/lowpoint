@@ -1661,6 +1661,13 @@ h1:not(.greet) { line-height: 1; }
 .tab[aria-current="page"] { color: var(--ink); }
 .tab[aria-current="page"] svg { fill: none; }
 .tab-ind { top: auto; bottom: 6px; height: 2px; left: calc(4px + (100% - 8px) / 3 * var(--i) + (100% - 8px) / 12); width: calc((100% - 8px) / 6); border-radius: 0; background: var(--ink); box-shadow: none; }
+/* icons only, a touch larger; holding and sliding moves the marker with the finger */
+.tab svg { width: 24px; height: 24px; }
+.tab { min-height: 50px; }
+.tabbar-in { touch-action: none; user-select: none; -webkit-user-select: none; }
+.tabbar-in.dragging .tab-ind { transition-duration: 0.22s; }
+.tab.hover { color: var(--ink); }
+.tab.hover .tab-ic { transform: scale(1.12); }
 .greet em, .voice em { color: var(--data); }
 
 /* ---------- the low-point drawing that leads each result ---------- */

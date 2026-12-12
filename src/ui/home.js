@@ -183,21 +183,49 @@ export function tabBar(active, { go, openMe }) {
   lastTab = idx;
   const ind = h('span', { class: 'tab-ind', 'aria-hidden': 'true' });
   ind.style.setProperty('--i', from);
+  // icons only: the name is the button's accessible label (and a tooltip on desktop)
+  let dragged = false;
   const tab = (id, label, onclick) => {
-    const b = h('button', { class: 'tab' + (active === id && from !== idx ? ' just' : ''), 'aria-current': active === id ? 'page' : null },
-      h('span', { class: 'tab-ic' }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...ic[id])), h('span', { class: 'tab-l' }, label));
-    b.addEventListener('click', () => {
+    const b = h('button', { class: 'tab' + (active === id && from !== idx ? ' just' : ''), 'aria-current': active === id ? 'page' : null, 'aria-label': label, title: label },
+      h('span', { class: 'tab-ic' }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...ic[id])));
+    b.go = () => {
       if (active === id && id !== 'me') { window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); return; }
-      play('tap'); haptic('select');
+      haptic('select');
       onclick();
-    });
+    };
+    b.addEventListener('click', () => { if (dragged) { dragged = false; return; } b.go(); });
     return b;
   };
-  const nav = h('nav', { class: 'tabbar', 'aria-label': 'Main' },
-    h('div', { class: 'tabbar-in' }, ind,
-      tab('home', 'Home', () => go('home')),
-      tab('lessons', 'Lessons', () => go('progress')),
-      tab('me', 'Me', openMe)));
+  const tabs = [tab('home', 'Home', () => go('home')), tab('lessons', 'Lessons', () => go('progress')), tab('me', 'Me', openMe)];
+  const inner = h('div', { class: 'tabbar-in' }, ind, ...tabs);
+  const nav = h('nav', { class: 'tabbar', 'aria-label': 'Main' }, inner);
+  // hold and slide along the bar: the marker follows the finger tab by tab, with a tick at each, and
+  // letting go opens the tab under the finger
+  let down = null, over = idx;
+  const tabAt = (x) => { const r = inner.getBoundingClientRect(); return Math.max(0, Math.min(tabs.length - 1, Math.floor(((x - r.left) / r.width) * tabs.length))); };
+  const mark = (i) => { tabs.forEach((t, k) => t.classList.toggle('hover', k === i && k !== idx)); ind.style.setProperty('--i', i); };
+  inner.addEventListener('pointerdown', (e) => { down = { x: e.clientX, id: e.pointerId }; over = tabAt(e.clientX); dragged = false; });
+  inner.addEventListener('pointermove', (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    if (!dragged && Math.abs(e.clientX - down.x) > 8) { dragged = true; inner.classList.add('dragging'); try { inner.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
+    if (!dragged) return;
+    const i = tabAt(e.clientX);
+    if (i !== over) { over = i; haptic('select'); }
+    mark(i);
+  });
+  const end = (e, commit) => {
+    if (!down || e.pointerId !== down.id) return;
+    down = null;
+    inner.classList.remove('dragging');
+    if (!dragged) return;
+    tabs.forEach((t) => t.classList.remove('hover'));
+    if (commit && over !== idx) tabs[over].go();
+    else ind.style.setProperty('--i', idx);
+    // the click that follows a drag is swallowed in the button's handler; clear it if none comes
+    setTimeout(() => { dragged = false; }, 0);
+  };
+  inner.addEventListener('pointerup', (e) => end(e, true));
+  inner.addEventListener('pointercancel', (e) => end(e, false));
   // slide the pill from the last tab once the bar is on screen
   if (from !== idx) requestAnimationFrame(() => requestAnimationFrame(() => ind.style.setProperty('--i', idx)));
   return nav;
