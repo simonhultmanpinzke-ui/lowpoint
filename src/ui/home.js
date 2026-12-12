@@ -33,7 +33,7 @@ export function greeting(name, d = new Date()) {
 
 export function todayLine() {
   // with Pro every lesson is in depth already, so the free first one is not news
-  if (!W().freeLessonUsed && !isPro()) return [h('b', {}, 'Your first lesson is on us.'), ' The full in-depth one.'];
+  if (!W().freeLessonUsed && !isPro()) return [h('b', {}, 'Your first lesson is on us.'), ' The full in‑depth one.'];
   const plan = lessons().find((l) => l.tier === 'indepth' && l.planStart);
   if (plan) {
     const day = Math.min(14, Math.max(1, Math.floor((Date.parse(todayKey()) - Date.parse(plan.planStart)) / 864e5) + 1));
@@ -47,7 +47,7 @@ export function todayLine() {
   if (rc) return [h('b', {}, 'Free re-check waiting.'), ` Film it again before ${fmtDate(rc.recheckUntil)}.`];
   const st = liveStreak();
   if (st) return [h('b', {}, `${st}-day streak.`), ' Keep it alive today.'];
-  if (isPro()) return [h('b', {}, 'Pro.'), ' Every lesson is in-depth.'];
+  if (isPro()) return [h('b', {}, 'Pro.'), ' Every lesson is in‑depth.'];
   return ['Every upload gets a ', h('b', {}, 'free quick check'), '.'];
 }
 

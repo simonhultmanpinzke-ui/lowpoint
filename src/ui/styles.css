@@ -697,7 +697,7 @@ body.sheet-open { overflow: hidden; }
    ============================================================================================= */
 .wm { display: inline-flex; align-items: baseline; gap: 0.02em; line-height: 1; white-space: nowrap; overflow: hidden; padding: 0.06em 0.08em 0.2em 0.02em; margin: -0.06em -0.08em -0.2em -0.02em; }
 .wm-low { display: inline-block; font-family: var(--font-display); font-weight: 640; letter-spacing: -0.05em; }
-.wm-pt { display: inline-block; font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 1.14em; letter-spacing: -0.015em; }
+.wm-pt { display: inline-block; font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.015em; }
 .brand .wm { font-size: 24px; color: var(--ink); }
 .bar.dark .brand .wm { color: var(--stage-ink); }
 .bar.dark .wm-pt { color: inherit; }
