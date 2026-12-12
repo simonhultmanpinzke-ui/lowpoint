@@ -140,6 +140,8 @@ export function go(screen, arg) {
   if (screenDispose) { try { screenDispose(); } catch { /* ignore */ } screenDispose = null; }
   const r = clear(root());
   r.dataset.screen = screen;
+  // the page itself knows the screen too: home locks the page so it cannot scroll or bounce
+  document.documentElement.dataset.screen = screen;
   window.scrollTo(0, 0);
   const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
   if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
