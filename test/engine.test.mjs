@@ -19,6 +19,7 @@ import { scoreDiagnosis, credit, SCORE_MIN_CONF } from '../src/engine/score.js';
 import { grade } from '../src/engine/diagnose.js';
 import { measureBuild, buildShift, personalRef, BUILD_NORM } from '../src/engine/build.js';
 import { ANTH } from '../src/engine/geometry.js';
+import { idealSwing } from '../src/engine/ideal.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) fails++; };
@@ -664,6 +665,69 @@ console.log('\nbuild');
   const one = measureBuild({ ...res(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T), fused: { mode: 'face on only', frames: Array.from({ length: 11 }, () => body(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T)) } });
   ok(one.conf < long.conf, 'one camera makes the build less certain');
   ok(measureBuild({ kind: 'putt' }) === null && measureBuild({ kind: 'swing' }) === null, 'no body frames, no build');
+}
+
+console.log('\nThe fixed swing (your own 3D swing with the lesson\'s fixes)');
+{
+  // the motion-capture demo as a two-camera result: its golfer sways about 7.7 in away from the target
+  const d = JSON.parse(fs.readFileSync(new URL('../assets/demo-swing.json', import.meta.url), 'utf8'));
+  const bin = Buffer.from(d.data, 'base64'), q = new Int16Array(bin.buffer, bin.byteOffset, bin.length >> 1);
+  const v3 = (o) => [q[o] * d.scale, q[o + 1] * d.scale, q[o + 2] * d.scale];
+  const nrm = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
+  const frames = [], club3d = [], t = [];
+  for (let k = 0; k < d.frames; k++) {
+    const o = k * d.stride, lm = [];
+    for (let j = 0; j < 33; j++) lm.push([...v3(o + j * 3), 1]);
+    const butt = v3(o + 99), head = v3(o + 102), f0 = v3(o + 108), axis = nrm(butt.map((x, i) => x - head[i]));
+    const fd = f0[0] * axis[0] + f0[1] * axis[1] + f0[2] * axis[2], face = nrm(f0.map((x, i) => x - axis[i] * fd));
+    const toe = [axis[1] * face[2] - axis[2] * face[1], axis[2] * face[0] - axis[0] * face[2], axis[0] * face[1] - axis[1] * face[0]];
+    frames.push(lm); club3d.push({ grip: butt, head, axis, face, toe, conf: 1 }); t.push(k / d.fps);
+  }
+  const P = Object.fromEntries(Object.entries(d.P).map(([id, k]) => [id, { k, t: t[k] }]));
+  const R = { kind: 'swing', hand: 'right', club: '7i', fused: { mode: 'two-view', t, frames }, club3d, P };
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const midp = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const whole = (R, I) => {
+    let bone = 0, feet = 0, clubL = 0, bad = 0;
+    I.frames.forEach((g, k) => {
+      const f = R.fused.frames[k];
+      for (const [a, b] of [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]]) bone = Math.max(bone, Math.abs(dist(g[a], g[b]) - dist(f[a], f[b])));
+      for (const j of [27, 28, 29, 30, 31, 32]) feet = Math.max(feet, dist(g[j], f[j]));
+      clubL = Math.max(clubL, Math.abs(dist(I.club3d[k].grip, I.club3d[k].head) - dist(R.club3d[k].grip, R.club3d[k].head)));
+      if (g.flat().some((x) => !Number.isFinite(x)) || I.club3d[k].head[2] < -0.006) bad++;
+    });
+    return { bone, feet, clubL, bad, impact: dist(I.club3d[d.P.P7].head, R.club3d[d.P.P7].head) };
+  };
+  const before = JSON.stringify(R.fused.frames[d.P.P4]);
+  const I = idealSwing(R, [{ id: 'sway', title: 'Sway' }]);
+  ok(JSON.stringify(R.fused.frames[d.P.P4]) === before, 'the golfer\'s own frames are not changed');
+  const sway = (F) => ((F[d.P.P4][23][0] + F[d.P.P4][24][0]) / 2 - (F[d.P.P1][23][0] + F[d.P.P1][24][0]) / 2) / 0.0254;
+  ok(sway(R.fused.frames) < -6 && Math.abs(sway(I.frames)) < 1.5, `sway fixed: ${sway(R.fused.frames).toFixed(1)} → ${sway(I.frames).toFixed(1)} in at the top`);
+  const w = whole(R, I);
+  ok(w.bone < 0.0006 && w.feet === 0 && w.clubL < 1e-6 && w.bad === 0, `the body holds together: bones within ${(w.bone * 1000).toFixed(2)} mm, feet planted, club the same length`);
+  ok(w.impact < 1e-6, 'the strike is the golfer\'s own (clubhead at impact unchanged)');
+  ok(I.applied[0].id === 'sway' && /centred/.test(I.applied[0].label) && I.applied[0].at === 'P4' && I.applied[0].cam === 'fo', `captioned "${I.applied[0].label}", shown at P4 face on`);
+  // the grip stays in the hands where the hands move with the trunk
+  let grip = 0;
+  I.frames.forEach((g, k) => { grip = Math.max(grip, Math.abs(dist(midp(g[15], g[16]), I.club3d[k].grip) - dist(midp(R.fused.frames[k][15], R.fused.frames[k][16]), R.club3d[k].grip))); });
+  ok(grip < 0.001, 'the club stays in the hands');
+  // the left-handed mirror: lead and trail swapped by name; the fix is the same
+  const swap = (j) => (j >= 11 && j <= 32 ? (j % 2 ? j + 1 : j - 1) : j === 0 ? 0 : j <= 10 ? [0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9][j] : j);
+  const L = { ...R, hand: 'left', fused: { ...R.fused, frames: R.fused.frames.map((f) => f.map((_, j) => f[swap(j)].slice())) } };
+  const IL = idealSwing(L, [{ id: 'sway', title: 'Sway' }]);
+  ok(IL && Math.abs(IL.applied[0].after - I.applied[0].after) < 0.05, `left-handed, the same fix (${IL?.applied[0].after.toFixed(2)} in)`);
+  // club fixes before the ball fade out by impact
+  for (const id of ['casting', 'over-the-top', 'lead-arm-top', 'restricted-turn']) {
+    const J = idealSwing(R, [{ id, title: id }]);
+    if (!J?.applied.length) continue;
+    const ww = whole(R, J);
+    ok(ww.impact < 1e-6 && ww.bone < 0.0006 && ww.bad === 0, `${id}: the strike and the body kept (${J.applied[0].label})`);
+  }
+  const tm = idealSwing(R, [{ id: 'tempo', title: 'Tempo' }]);
+  ok(tm && !tm.applied.length && /timing/.test(tm.notShown[0].why), 'tempo is not drawn: it is timing, and the lesson says so');
+  const ball = idealSwing(R, [{ id: 'setup', title: 'Ball back', extra: { id: 'ballPos', v: 40, ref: { lo: 47, hi: 63, mean: 55 } } }]);
+  ok(ball?.ball && ball.ball.dx > 0.05 && /forward/.test(ball.applied[0].label), `a ball-position fix moves the ball, not the golfer (${(ball.ball.dx / 0.0254).toFixed(1)} in forward)`);
+  ok(idealSwing({ kind: 'swing', fused: null }, [{ id: 'sway' }]) === null && idealSwing(R, []) === null, 'no 3D frames or no fixes: no fixed swing');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

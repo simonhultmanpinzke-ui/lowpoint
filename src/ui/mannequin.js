@@ -46,11 +46,12 @@ export class Mannequin {
     this.g = o.toThree;
     this.k = (o.heightM || 1.78) / 1.78;
     this.group = new THREE.Group();
-    this.mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.color || '#d9d3c7'), roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide });
-    this.matDark = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.shoe || '#2a2f2c'), roughness: 0.5, metalness: 0.05 });
+    // o.material: one material for every part (the see-through fixed swing); the caller owns it
+    this.mat = o.material || new THREE.MeshStandardMaterial({ color: new THREE.Color(o.color || '#d9d3c7'), roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide });
+    this.matDark = o.material || new THREE.MeshStandardMaterial({ color: new THREE.Color(o.shoe || '#2a2f2c'), roughness: 0.5, metalness: 0.05 });
     this.parts = [];
-    const fit = o.outfit;
-    this.mats = [this.mat, this.matDark];
+    const fit = o.material ? null : o.outfit;
+    this.mats = o.material ? [] : [this.mat, this.matDark];
     const cloth = (col, rough = 0.8) => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(col), roughness: rough, metalness: 0 }); this.mats.push(m); return m; };
     // dressed: the torso is coloured per ring (shirt, belt, trousers); each part gets its own material
     const M = fit ? {

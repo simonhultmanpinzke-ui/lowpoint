@@ -1831,3 +1831,22 @@ h1:not(.greet) { line-height: 1; }
 .lib-t b { font-size: 15px; color: var(--ink); font-weight: 600; }
 .lib-empty { grid-column: 1 / -1; padding: 28px 0; display: grid; gap: 16px; justify-items: start; color: var(--ink-2); }
 .lib-player { width: 100%; max-height: 64vh; border-radius: var(--radius); background: #000; display: block; }
+/* ---------- the fixed swing in 3D ---------- */
+.v3d .cmp { position: absolute; left: 10px; top: 10px; }
+.v3d .cmp button { padding: 4px 10px; min-height: 28px; font-size: 12px; }
+.v3d .cmp button[aria-pressed="true"] { color: #FAFAFA; background: var(--accent); }
+.v3d.has-cmp .legend { top: 50px; }
+.v3d.small .cmp { top: auto; bottom: 8px; left: 8px; }
+.v3d.small .cmp button { padding: 3px 7px; min-height: 26px; font-size: 11px; }
+.fix3d { display: grid; gap: 6px; margin: 2px 4px 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
+.fix3d[hidden] { display: none; }
+.fix3d p { margin: 0; max-width: 62ch; }
+.fix3d .fx-h { display: flex; gap: 9px; align-items: baseline; color: var(--ink); }
+.fix3d .fx-sw { flex: none; width: 11px; height: 11px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 55%, transparent); border: 1.5px solid var(--accent); transform: translateY(1px); }
+.fix3d .fx-sw.solid { background: var(--accent); }
+.fix3d .fx-row { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 8px 10px; border: 1px solid var(--hair-strong); border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.fix3d .fx-row:active { transform: scale(0.99); }
+.fix3d .fx-row b { flex: none; min-width: 26px; font: 600 11.5px/1.6 var(--font-mono); color: var(--accent-ink); letter-spacing: 0.02em; }
+.fix3d .fx-not { font-size: 12.5px; color: var(--ink-3); }
+.fix3d .fx-not b { color: var(--ink-2); font-weight: 600; }
+.fr-acts .fr-3d svg { width: 15px; height: 15px; }

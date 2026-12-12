@@ -15,6 +15,11 @@ import { Mannequin } from './mannequin.js';
 import { robustSmooth, lambdaFor } from '../engine/smooth.js';
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
+// the fixed swing: see-through signal orange over the golfer's own; on its own, the figure takes a warm tint
+const GHOST = '#FF5A1F', BODY = '#d9d3c7';
+const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const mid3 = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+const MAX_DIFF = 4; // difference lines drawn at once, the largest first
 
 /** a joint dot: dark edge, side colour, white core (as on the video overlay) */
 function dotTexture(fill) {
@@ -128,7 +133,7 @@ export class Viewer3D {
   }
 
   /** fat lines are sized in screen pixels: they need the canvas size */
-  fatMats() { return [this.ovUnder?.material, this.ovLines?.material, ...(this.pathMats || [])].filter(Boolean); }
+  fatMats() { return [this.ovUnder?.material, this.ovLines?.material, this.dLines?.material, this.gLines?.material, ...(this.pathMats || [])].filter(Boolean); }
 
   applyColors() {
     const c = (n) => new THREE.Color(css(n));
@@ -171,9 +176,11 @@ export class Viewer3D {
 
   setData(result) {
     if (this.failed) return;
+    this.disposeGhost();
+    this.compare = 'you';
     this.result = result;
-    this.F = result.fused.frames;
-    this.club = result.club3d;
+    this.F = this.F0 = result.fused.frames;
+    this.club = this.C0 = result.club3d;
     const S = sides(this.hand);
     this.S = S;
     // the skeleton as on the video: dark-edged bones in the side colours and ringed joint dots, drawn on top
@@ -257,6 +264,7 @@ export class Viewer3D {
     this.ball = new THREE.Mesh(this.sph, this.mat.ball);
     this.ball.scale.setScalar(0.0213);
     this.ball.position.copy(this.g(ballPos));
+    this.ballPos0 = ballPos;
     this.root.add(this.ball);
     this.buildPlane(c0, ballPos);
     this.buildPaths();
@@ -295,10 +303,8 @@ export class Viewer3D {
   }
 
   buildPaths() {
-    for (const k of ['handLine', 'handLineFade', 'headLine', 'headLineFade']) if (this[k]) { this[k].geometry.dispose(); this[k].material.dispose(); this.root.remove(this[k]); this[k] = null; }
+    for (const k of ['handLine', 'handLineFade', 'headLine', 'headLineFade', 'gHandLine', 'gHandLineFade', 'gHeadLine', 'gHeadLineFade']) if (this[k]) { this[k].geometry.dispose(); this[k].material.dispose(); this.root.remove(this[k]); this[k] = null; }
     this.pathMats = [];
-    const S = this.S;
-    const hands = this.F.map((f) => this.g([(f[S.leadWr][0] + f[S.trailWr][0]) / 2, (f[S.leadWr][1] + f[S.trailWr][1]) / 2, (f[S.leadWr][2] + f[S.trailWr][2]) / 2]));
     // the paths run from address to the finish (the waggle before and the settle after only scribble),
     // curved through the tracked points: at 30 fps a downswing is a handful of samples, and straight lines
     // between them draw corners the club never made
@@ -333,18 +339,41 @@ export class Viewer3D {
       this.root.add(l);
       return l;
     };
-    const hc = new THREE.Color(css('--hand'));
-    const handsS = smoothPts(hands, 3.5);
-    this.handLineFade = mk(handsS, hc, 0.25, 1.5);
-    this.handLine = mk(handsS, hc, 0.95, 2.4);
-    if (this.club && this.club.some(Boolean)) {
-      // path of the middle of the clubface
-      let last = null;
-      const heads = this.club.map((c) => { if (c && c.toe) last = this.g(this.toGolf(c, this.faceCenter)); else if (c) last = this.g(c.head); return last; });
-      const tc = new THREE.Color(css('--tracer'));
-      const headsS = smoothPts(heads, 6);
-      this.headLineFade = mk(headsS, tc, 0.22, 1.5);
-      this.headLine = mk(headsS, tc, 0.95, 2.4);
+    const S = this.S;
+    const draw = (F, club, hc, tc) => {
+      const out = {};
+      const hands = F.map((f) => this.g([(f[S.leadWr][0] + f[S.trailWr][0]) / 2, (f[S.leadWr][1] + f[S.trailWr][1]) / 2, (f[S.leadWr][2] + f[S.trailWr][2]) / 2]));
+      const handsS = smoothPts(hands, 3.5);
+      out.handFade = mk(handsS, hc, 0.25, 1.5);
+      out.hand = mk(handsS, hc, 0.95, 2.4);
+      if (club && club.some(Boolean)) {
+        // path of the middle of the clubface
+        let last = null;
+        const heads = club.map((c) => { if (c && c.toe) last = this.g(this.toGolf(c, this.faceCenter)); else if (c) last = this.g(c.head); return last; });
+        const headsS = smoothPts(heads, 6);
+        out.headFade = mk(headsS, tc, 0.22, 1.5);
+        out.head = mk(headsS, tc, 0.95, 2.4);
+        out.headPts = headsS;
+      }
+      return out;
+    };
+    const drop = (l) => { if (l) { l.geometry.dispose(); l.material.dispose(); this.root.remove(l); } };
+    // with the fixed swing drawn over the golfer's, the golfer's own paths go grey and the fixed swing's are orange
+    const both = this.compare === 'both' && this.ideal;
+    const grey = new THREE.Color(css('--stage-ink-2'));
+    const u = draw(this.F, this.club, both ? grey : new THREE.Color(css('--hand')), both ? grey : new THREE.Color(css('--tracer')));
+    this.handLine = u.hand || null; this.handLineFade = u.handFade || null; this.headLine = u.head || null; this.headLineFade = u.headFade || null;
+    if (both) {
+      const gp = draw(this.ideal.frames, this.ideal.club3d, new THREE.Color(GHOST), new THREE.Color(GHOST));
+      // the fixed club path only where the fix changes it: a body fix that leaves the club on the same path
+      // would only lay a bright copy over the golfer's and hide the bodies
+      let apart = 0;
+      if (u.headPts && gp.headPts) for (let k = k0; k <= kEnd; k++) { const a = u.headPts[k], b = gp.headPts[k]; if (a && b) apart = Math.max(apart, a.distanceTo(b)); }
+      if (apart < 0.04) { drop(gp.head); drop(gp.headFade); gp.head = gp.headFade = null; }
+      this.gHeadLine = gp.head || null; this.gHeadLineFade = gp.headFade || null;
+      // with two swings, only the club paths: four lines would hide the bodies
+      for (const l of [this.handLine, this.handLineFade, gp.hand, gp.handFade]) drop(l);
+      this.handLine = this.handLineFade = null;
     }
     this.resize();
   }
@@ -359,8 +388,8 @@ export class Viewer3D {
     if (this.torso) { this.torso.visible = L.torso; this.torsoEdges.visible = L.torso; }
     if (this.clubObj) this.clubObj.visible = L.club;
     if (this.planeMesh) { this.planeMesh.visible = L.plane; this.planeEdge.visible = L.plane; }
-    for (const k of ['handLine', 'handLineFade']) if (this[k]) this[k].visible = L.hands;
-    for (const k of ['headLine', 'headLineFade']) if (this[k]) this[k].visible = L.clubPath;
+    for (const k of ['handLine', 'handLineFade', 'gHandLine', 'gHandLineFade']) if (this[k]) this[k].visible = L.hands;
+    for (const k of ['headLine', 'headLineFade', 'gHeadLine', 'gHeadLineFade']) if (this[k]) this[k].visible = L.clubPath;
   }
 
   setFrame(k) {
@@ -415,11 +444,179 @@ export class Viewer3D {
       this.clubObj.matrixWorldNeedsUpdate = true;
       this.clubObj.visible = this.layers.club;
     } else if (this.clubObj) this.clubObj.visible = false;
+    // the fixed swing on top, with lines from each part of the golfer to where the fix puts it
+    this.updateGhost(k);
     // paths drawn up to the current frame, the rest faint
     const nSeg = Math.max(0, Math.min(this.pathSegs || 0, (k - (this.pathK0 || 0)) * (this.pathSub || 1)));
-    if (this.handLine) { this.handLine.geometry.instanceCount = nSeg; this.handLine.visible = this.layers.hands && nSeg > 0; }
-    if (this.headLine) { this.headLine.geometry.instanceCount = nSeg; this.headLine.visible = this.layers.clubPath && nSeg > 0; }
+    for (const [ln, on] of [[this.handLine, this.layers.hands], [this.headLine, this.layers.clubPath], [this.gHandLine, this.layers.hands], [this.gHeadLine, this.layers.clubPath]]) {
+      if (ln) { ln.geometry.instanceCount = nSeg; ln.visible = on && nSeg > 0; }
+    }
     this.render();
+  }
+
+  /**
+   * The fixed swing to compare with (engine/ideal.js: { frames, club3d, ball, applied }): see-through orange
+   * on top of the golfer's own ('both'), or on its own instead of it ('fixed'). Call after setData.
+   */
+  setIdeal(I) {
+    if (this.failed || !this.F0) return;
+    this.disposeGhost();
+    if (!I || !I.frames || I.frames.length !== this.F0.length) { this.setCompare('you'); return; }
+    this.ideal = I;
+    const col = new THREE.Color(GHOST);
+    // drawn after the golfer: a depth pass first, so only the front of the see-through figure shows (no
+    // limbs seen through limbs), pushed back a hair so it hides where it coincides with the golfer's own
+    const off = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 };
+    this.ghostMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.28, roughness: 0.6, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false, ...off });
+    this.ghostDepthMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, ...off });
+    const figure = (mat, order) => {
+      const m = new Mannequin({ hand: this.hand, heightM: this.result.heightM || this.heightM, toThree: (p) => this.g(p), material: mat });
+      m.group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = order; } });
+      m.visible = false;
+      this.root.add(m.group);
+      return m;
+    };
+    this.ghostDepth = figure(this.ghostDepthMat, 1);
+    this.ghost = figure(this.ghostMat, 2);
+    if (this.clubSpec && I.club3d) {
+      const c0 = I.club3d[this.kAddr()] || I.club3d.find(Boolean);
+      const built = buildClub(this.clubSpec, c0?.len || this.clubSpec.len, null);
+      this.ghostClubMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.35, roughness: 0.5, transparent: true, opacity: 0.7, depthWrite: false, ...off });
+      built.group.traverse((o) => { if (o.isMesh) { o.material = this.ghostClubMat; o.castShadow = false; o.renderOrder = 2; } });
+      for (const m of built.materials) m.dispose();
+      this.ghostClub = built.group;
+      this.ghostClub.visible = false;
+      this.root.add(this.ghostClub);
+    }
+    if (I.ball && this.ballPos0) {
+      this.ghostBallMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.4, transparent: true, opacity: 0.75, depthWrite: false });
+      this.ghostBall = new THREE.Mesh(this.sph, this.ghostBallMat);
+      this.ghostBall.scale.setScalar(0.0213);
+      this.ghostBall.position.copy(this.g([this.ballPos0[0] + I.ball.dx, this.ballPos0[1], this.ballPos0[2]]));
+      this.ghostBall.visible = false;
+      this.root.add(this.ghostBall);
+    }
+    // the difference lines, on top of everything, each ending in a dot where the fix puts that part
+    this.dPos = new Float32Array(MAX_DIFF * 6);
+    const lg = new LineSegmentsGeometry();
+    lg.setPositions(this.dPos);
+    this.dLines = new LineSegments2(lg, new LineMaterial({ color: col, linewidth: 2.6, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, worldUnits: false }));
+    this.dLines.renderOrder = 23; this.dLines.frustumCulled = false; this.dLines.visible = false;
+    this.root.add(this.dLines);
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_DIFF * 3), 3));
+    this.dDots = new THREE.Points(dg, new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, map: dotTexture(GHOST), transparent: true, depthTest: false, depthWrite: false, alphaTest: 0.02 }));
+    this.dDots.renderOrder = 24; this.dDots.frustumCulled = false; this.dDots.visible = false;
+    this.root.add(this.dDots);
+    // a turn happens inside the body: the hip or shoulder line, yours in white and the fixed one in orange,
+    // drawn long and on top
+    const S = this.S;
+    this.guides = [...new Set(I.applied.map((a) => a.guide).filter(Boolean))].map((gd) => (gd === 'hips' ? [S.leadHip, S.trailHip] : [S.leadSh, S.trailSh]));
+    if (this.guides.length) {
+      this.gPos = new Float32Array(this.guides.length * 12);
+      const gg = new LineSegmentsGeometry();
+      gg.setPositions(this.gPos);
+      const white = new THREE.Color('#EDEDEF'), cols = [];
+      for (let i = 0; i < this.guides.length; i++) cols.push(white.r, white.g, white.b, white.r, white.g, white.b, col.r, col.g, col.b, col.r, col.g, col.b);
+      gg.setColors(cols);
+      this.gLines = new LineSegments2(gg, new LineMaterial({ color: 0xffffff, vertexColors: true, linewidth: 3, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, worldUnits: false }));
+      this.gLines.renderOrder = 22; this.gLines.frustumCulled = false; this.gLines.visible = false;
+      this.root.add(this.gLines);
+    }
+    this.resize();
+  }
+
+  /** 'you' (the golfer's swing), 'both' (the fixed swing drawn over it) or 'fixed' (the fixed swing alone) */
+  setCompare(mode) {
+    if (this.failed || !this.F0) return;
+    if (!this.ideal) mode = 'you';
+    this.compare = mode;
+    const fixed = mode === 'fixed';
+    this.F = fixed ? this.ideal.frames : this.F0;
+    this.club = fixed && this.ideal.club3d ? this.ideal.club3d : this.C0;
+    // a ball-position fix moves the ball: shown as a second ball over the golfer's, or in its place
+    if (this.ball && this.ballPos0) {
+      const dx = fixed && this.ideal?.ball ? this.ideal.ball.dx : 0;
+      this.ball.position.copy(this.g([this.ballPos0[0] + dx, this.ballPos0[1], this.ballPos0[2]]));
+    }
+    if (this.ghostBall) this.ghostBall.visible = mode === 'both';
+    this.buildPaths();
+    this.applyLayers();
+    this.setFrame(this.k ?? this.kAddr());
+  }
+
+  /** the parts the difference lines join, in golf coordinates */
+  markers(f, c) {
+    if (!f) return {};
+    const S = this.S;
+    const o = {
+      hips: mid3(f[S.leadHip], f[S.trailHip]), chest: mid3(f[S.leadSh], f[S.trailSh]), head: this.headPoint(f),
+      hands: mid3(f[S.leadWr], f[S.trailWr]), leadEl: f[S.leadEl], trailEl: f[S.trailEl],
+    };
+    if (c) o.club = c.toe && this.faceCenter ? this.toGolf(c, this.faceCenter) : c.head;
+    return o;
+  }
+
+  updateGhost(k) {
+    if (!this.ghost) return;
+    const G = this.ideal.frames[k], GC = this.ideal.club3d?.[k];
+    const f = this.F0[k], c = this.C0?.[k];
+    const a = this.markers(f, c), b = this.markers(G, GC);
+    const diffs = [];
+    let most = 0;
+    for (const id of Object.keys(a)) {
+      if (!b[id]) continue;
+      const d = dist3(a[id], b[id]);
+      most = Math.max(most, d);
+      if (d > 0.03) diffs.push([d, a[id], b[id]]);
+    }
+    // nothing to show where the fixed swing is the golfer's own (it would only shimmer on the same surface)
+    const show = this.compare === 'both' && most > 0.006;
+    this.ghost.visible = this.ghostDepth.visible = show && this.layers.body !== false;
+    if (this.ghost.visible) { this.ghost.update(G); this.ghostDepth.update(G); }
+    if (this.ghostClub) {
+      const on = show && this.layers.club && GC && GC.toe && (!c || dist3(GC.head, c.head) > 0.004 || dist3(GC.grip, c.grip) > 0.004);
+      this.ghostClub.visible = !!on;
+      if (on) { this.ghostClub.matrix.makeBasis(this.g(GC.toe), this.g(GC.axis), this.g(GC.face)).setPosition(this.g(GC.head)); this.ghostClub.matrixWorldNeedsUpdate = true; }
+    }
+    diffs.sort((x, y) => y[0] - x[0]);
+    const m = show ? Math.min(diffs.length, MAX_DIFF) : 0;
+    const dp = this.dDots.geometry.attributes.position;
+    for (let i = 0; i < m; i++) {
+      const A = this.g(diffs[i][1]), B = this.g(diffs[i][2]);
+      this.dPos.set([A.x, A.y, A.z, B.x, B.y, B.z], i * 6);
+      dp.setXYZ(i, B.x, B.y, B.z);
+    }
+    dp.needsUpdate = true;
+    this.dDots.geometry.setDrawRange(0, m);
+    this.dLines.geometry.setPositions(this.dPos);
+    this.dLines.geometry.instanceCount = m;
+    this.dLines.visible = this.dDots.visible = m > 0;
+    if (this.gLines) {
+      const line = (Q, [a, b], at) => {
+        const c = mid3(Q[a], Q[b]), d = [Q[a][0] - Q[b][0], Q[a][1] - Q[b][1], Q[a][2] - Q[b][2]];
+        const L = Math.hypot(...d) || 1, half = Math.max(0.3, L / 2 + 0.14);
+        const A = this.g([c[0] + d[0] / L * half, c[1] + d[1] / L * half, c[2] + d[2] / L * half]), B = this.g([c[0] - d[0] / L * half, c[1] - d[1] / L * half, c[2] - d[2] / L * half]);
+        this.gPos.set([A.x, A.y, A.z, B.x, B.y, B.z], at);
+      };
+      this.guides.forEach((gd, i) => { line(f, gd, i * 12); line(G, gd, i * 12 + 6); });
+      this.gLines.geometry.setPositions(this.gPos);
+      this.gLines.visible = this.compare === 'both';
+    }
+  }
+
+  disposeGhost() {
+    this.ghost?.dispose(); this.ghostDepth?.dispose();
+    this.ghost = this.ghostDepth = null;
+    if (this.ghostClub) { this.ghostClub.traverse((o) => o.geometry && o.geometry.dispose()); this.ghostClub.removeFromParent(); this.ghostClub = null; }
+    if (this.dLines) { this.dLines.geometry.dispose(); this.dLines.material.dispose(); this.dLines.removeFromParent(); this.dLines = null; }
+    if (this.dDots) { this.dDots.geometry.dispose(); this.dDots.material.map?.dispose(); this.dDots.material.dispose(); this.dDots.removeFromParent(); this.dDots = null; }
+    if (this.gLines) { this.gLines.geometry.dispose(); this.gLines.material.dispose(); this.gLines.removeFromParent(); this.gLines = null; }
+    this.guides = [];
+    if (this.ghostBall) { this.ghostBall.removeFromParent(); this.ghostBall = null; }
+    for (const m of [this.ghostMat, this.ghostDepthMat, this.ghostClubMat, this.ghostBallMat]) m?.dispose();
+    this.ghostMat = this.ghostDepthMat = this.ghostClubMat = this.ghostBallMat = null;
+    this.ideal = null;
   }
 
   /** A point given in the club's local frame (x toe, y up the shaft, z face) → golf coordinates. */
@@ -489,6 +686,7 @@ export class Viewer3D {
     this.controls.dispose();
     this.disposeClub();
     this.disposeOverlay();
+    this.disposeGhost();
     this.body?.dispose();
     this.envMap?.dispose();
     this.bgTex?.dispose();

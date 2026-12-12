@@ -5,6 +5,7 @@ import { Viewer3D } from './viewer3d.js';
 import { drawOverlay, startIndex, focusStills } from './overlay.js';
 import { tourBand, lineChart, pathChart } from './charts.js';
 import { diagnose } from '../engine/diagnose.js';
+import { idealSwing } from '../engine/ideal.js';
 import { describeBuild } from '../engine/build.js';
 import { frameMetrics, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
 import { PHASE_NAMES, PUTT_METRICS } from '../engine/putting.js';
@@ -61,6 +62,13 @@ export function renderWorkspace(root, state, { topBar, go }) {
   // the 3D model is only shown when both cameras saw the swing: from one camera its depth is a guess that
   // can drift well off the real motion
   const has3D = R.fused?.mode === 'two-view';
+  // the fixed swing: the golfer's own 3D swing with the fixes this lesson shows (the free check shows the first)
+  let ideal = null;
+  if (has3D) {
+    try { ideal = idealSwing(R, (D.focus || []).filter((f, i) => !(tier === 'snapshot' && i > 0))); } catch (e) { console.warn('fixed swing skipped', e); }
+  }
+  const fixed3D = (id) => ideal?.applied?.find((a) => a.id === id) || null;
+  let show3D = () => {};
 
   // ---------- positions ----------
   const posList = kind === 'swing'
@@ -161,6 +169,19 @@ export function renderWorkspace(root, state, { topBar, go }) {
 
     // 3D
     let viewer = null, v3 = null;
+    let drawLegend = () => {}, drawCmp = () => {}, setCompare = () => {};
+    // under the player while the 3D model shows the fixed swing: what each fix changes, and what it cannot show
+    const fixNote = h('div', { class: 'fix3d', hidden: true });
+    const drawFixNote = () => {
+      clear(fixNote);
+      const on = !!(viewer && !viewer.failed && ideal?.applied?.length && viewer.compare !== 'you' && shows('3d'));
+      fixNote.hidden = !on;
+      if (!on) return;
+      fixNote.append(h('p', { class: 'fx-h' }, h('i', { class: viewer.compare === 'both' ? 'fx-sw' : 'fx-sw solid', 'aria-hidden': 'true' }),
+        viewer.compare === 'both' ? 'Orange is your own swing with the fix. The lines show where each part moves.' : 'Your own swing with the fix, at your own speed.'));
+      for (const a of ideal.applied) fixNote.append(h('button', { class: 'fx-row', title: `Show at ${posName(a.at)}`, onclick: () => show3D(a) }, h('b', { class: 'num' }, a.at.length > 3 ? (posList.find((p) => p.id === a.at)?.short || a.at) : a.at), h('span', {}, a.label)));
+      for (const x of ideal.notShown || []) fixNote.append(h('p', { class: 'fx-not' }, h('b', {}, x.title.replace(/\s*\(.*\)$/, '') + '. '), x.why));
+    };
     if (has3D) {
       v3 = h('div', { class: 'v3d', 'data-pane': '3d' });
       const first = drawers[0]?.v.tr;
@@ -170,6 +191,10 @@ export function renderWorkspace(root, state, { topBar, go }) {
       if (!viewer.failed) {
         viewer.setData(R);
         viewer.setLayers(ws.layers);
+        if (ideal?.applied?.length) {
+          viewer.setIdeal(ideal);
+          viewer.setCompare(ws.compare || (ws.compare = 'both'));
+        }
         const camSeg = h('div', { class: 'seg cams', role: 'group', 'aria-label': '3D camera' });
         const cams = [['dtl', 'DL', 'Down the line'], ['fo', 'FO', 'Face on'], ['top', 'OH', 'Overhead'], ['tgt', 'TG', 'From the target']];
         const drawCams = () => {
@@ -177,12 +202,39 @@ export function renderWorkspace(root, state, { topBar, go }) {
           for (const [id, short, full] of cams) camSeg.append(h('button', { 'aria-pressed': String(viewer.preset === id), 'aria-label': full, title: full, onclick: () => { viewer.setPreset(id); drawCams(); } }, short));
         };
         drawCams();
-        v3.append(camSeg, h('div', { class: 'legend' },
-          h('span', {}, h('i', { style: { background: 'var(--lead)' } }), 'Lead side'),
-          h('span', {}, h('i', { style: { background: 'var(--trail)' } }), 'Trail side'),
-          h('span', {}, h('i', { style: { background: 'var(--plane)' } }), 'Shaft plane'),
-          h('span', {}, h('i', { style: { background: 'var(--hand)' } }), 'Hand path'),
-          R.club3d ? h('span', {}, h('i', { style: { background: 'var(--ink-2)' } }), R.club3d[0]?.approx ? 'Club path (approx.)' : 'Club path') : null),
+        // your swing, the fixed swing over it, or the fixed swing alone
+        const legend = h('div', { class: 'legend' });
+        const item = (color, label) => h('span', {}, h('i', { style: { background: color } }), label);
+        drawLegend = () => {
+          clear(legend);
+          const clubPath = R.club3d ? (R.club3d[0]?.approx ? 'Club path (approx.)' : 'Club path') : null;
+          if (viewer.compare === 'both') legend.append(item('#d9d3c7', 'Your swing'), item('#FF5A1F', 'Fixed swing'), clubPath ? item('var(--stage-ink-2)', 'Your club path') : null);
+          else if (viewer.compare === 'fixed') legend.append(item('#FF5A1F', 'Showing the fixed swing'), item('var(--hand)', 'Hand path'), clubPath ? item('var(--tracer)', clubPath) : null);
+          else legend.append(item('var(--lead)', 'Lead side'), item('var(--trail)', 'Trail side'), item('var(--plane)', 'Shaft plane'), item('var(--hand)', 'Hand path'), clubPath ? item('var(--ink-2)', clubPath) : null);
+        };
+        drawLegend();
+        if (ideal?.applied?.length) {
+          const cmpSeg = h('div', { class: 'seg cmp', role: 'group', 'aria-label': 'Your swing or the fixed swing' });
+          drawCmp = () => {
+            clear(cmpSeg);
+            for (const [id, label, full] of [['you', 'Yours', 'Your swing'], ['both', 'Both', 'The fixed swing over yours'], ['fixed', 'Fixed', 'The fixed swing on its own']]) {
+              cmpSeg.append(h('button', { 'aria-pressed': String(viewer.compare === id), 'aria-label': full, title: full, onclick: () => { if (viewer.compare !== id) { sfx('tap'); haptic('select'); setCompare(id); } } }, label));
+            }
+          };
+          setCompare = (id) => { ws.compare = id; viewer.setCompare(id); drawCmp(); drawLegend(); drawFixNote(); };
+          drawCmp();
+          v3.classList.add('has-cmp');
+          v3.append(cmpSeg);
+          // from a fix in the lesson: the 3D model, the fixed swing over yours, from the side that shows it, at its position
+          show3D = (a) => {
+            showTab('analysis');
+            if (!shows('3d')) pickView('3d');
+            setCompare('both');
+            viewer.setPreset(a.cam); drawCams();
+            jumpTo(a.at);
+          };
+        }
+        v3.append(camSeg, legend,
           h('button', { class: 'vb-grow', 'aria-label': 'Show the 3D model on its own', title: 'Show on its own', onclick: () => pickView('3d') }, icon('expand')));
       }
       disposers.push(() => viewer.dispose());
@@ -206,6 +258,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     }
     function applyView() {
       drawViews();
+      drawFixNote();
       media.classList.toggle('all', ws.view === 'all');
       for (const el of media.children) if (el.dataset.pane) el.hidden = !shows(el.dataset.pane);
       fitMedia();
@@ -309,10 +362,11 @@ export function renderWorkspace(root, state, { topBar, go }) {
     if (multi) plHead = h('div', { class: 'pl-head' }, viewSeg, h('span', { class: 'pl-sp' }), layersBtn);
     else { layersBtn.classList.add('on-video'); layersBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); (drawers[0]?.box || media).append(layersBtn); }
     const player = h('section', { class: 'player card', id: 'player', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' },
-      plHead, h('div', { class: 'pl-stage' }, media, tLabel), ctlBox);
+      plHead, h('div', { class: 'pl-stage' }, media, tLabel), fixNote, ctlBox);
     if (!has3D && kind === 'swing') {
-      player.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, '3D needs both angles. '), 'Film face on and down the line together to see this swing in 3D.')));
+      player.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, '3D needs both angles. '), 'Film face on and down the line together to see this swing in 3D, with your fix shown on your own swing.')));
     }
+    drawFixNote();
     videoCol.append(player);
     const mediaRO = new ResizeObserver(() => fitMedia());
     mediaRO.observe(media);
@@ -752,7 +806,9 @@ export function renderWorkspace(root, state, { topBar, go }) {
       whyBtn.setAttribute('aria-expanded', String(!why.hidden));
     } }, 'Why it matters');
     const watch = P ? h('button', { class: 'btn primary fr-watch', 'aria-label': `Watch ${posName(P)} in the player`, onclick: () => jumpTo(P) }, icon('play'), 'Watch') : null;
-    body.append(h('div', { class: 'fr-acts' }, watch, whyBtn), why);
+    const in3d = fixed3D(f.id);
+    const see3d = in3d ? h('button', { class: 'btn fr-3d', 'aria-label': `See the fix on your own swing in 3D, at ${posName(in3d.at)}`, onclick: () => { play('tap'); haptic('select'); show3D(in3d); } }, icon('cube'), 'See it in 3D') : null;
+    body.append(h('div', { class: 'fr-acts' }, watch, see3d, whyBtn), why);
     const el = h('article', { class: 'fix-row' }, head, body);
     el.setOpen = (o) => { body.hidden = !o; head.setAttribute('aria-expanded', String(o)); el.classList.toggle('open', o); };
     el.isOpen = () => !body.hidden;
