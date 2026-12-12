@@ -1689,3 +1689,22 @@ h1:not(.greet) { line-height: 1; }
 /* your build */
 .build-lines { margin: 10px 0 6px; padding: 0; list-style: none; display: grid; gap: 4px; font: 500 13px/1.45 var(--font-mono); color: var(--ink); }
 .build-lines li::before { content: "— "; color: var(--ink-3); }
+
+/* score strip: a flat ink block, squared; the meter is cobalt / paper / orange, never red against green */
+.score-strip { border-radius: var(--radius); background: var(--night); box-shadow: none; }
+.strip-head:focus-visible { border-radius: var(--radius); }
+.tr-bar i.good, .tr-key i.good { background: #8EA2FF; }
+.tr-bar i.warn, .tr-key i.warn { background: rgba(242, 237, 227, 0.55); }
+.tr-bar i.bad, .tr-key i.bad { background: var(--accent); }
+.side-delta.up b { color: #8EA2FF; }
+.side-delta.down b { color: #FF8A5C; }
+.score-strip .dial-num { color: #FAFAFA; }
+/* the player and media: squared like the page */
+.player, .player.card { border-radius: var(--radius); }
+.vbox { border-radius: 4px; }
+.lp-fig svg { overflow: hidden; }
+.lp-fig .lp-arc:not(.solid) { stroke: var(--ink-3); }
+@media (max-width: 640px) { .player { border-radius: var(--radius); } }
+.fix-row, .fix-card, .next-card, .disclose { border-radius: var(--radius); }
+.lp-fig .lp-txt { font-size: 15px; }
+.lp-fig .lp-num { font-size: 17px; }

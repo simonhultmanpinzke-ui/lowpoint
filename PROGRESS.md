@@ -976,3 +976,28 @@ MotionSites and HorizonX, and use the MotionSites skill.
   not in the app, the zip or the artifact.
 - Checks: engine tests pass; no page errors at 390 and 1440 wide, light and dark (home, import, lessons,
   plans, opening, story 0 to 6) or through a two-camera lesson. Published; iOS synced and compared file by file.
+
+## Round 14 finished, Round 15: the yardage book, the golfer's build, no pro names
+
+Moved from the old session to a project thread; the code now lives in GitHub.
+
+- Round 14 leftovers: with one camera the Layers button sits on the video (no empty head row); the phone
+  timeline ticks sit right under the track. Lesson checks: no page errors at 390 and 1440 wide; fix rows
+  open one at a time and Watch moves the player (checked with an injected fault, since the sample swing
+  has nothing to fix).
+- Look (picked: "Yardage Book"): warm paper `#F2EDE3`, ink `#141414`, cobalt `#1E3FD8` for every measured
+  number, signal orange `#FF5A1F` for the one fix (`#B83A14` as small text). Instrument Serif regular sets
+  the words that speak, Plex Mono the numbers and ruled labels, Inter the rest. Squared corners, hairline
+  rules, no shadows. The tab bar is a ruled row with an underline. Light only: the dark theme is gone.
+  The score meter is cobalt, paper and orange instead of green, amber and red.
+- Each lesson opens with a low-point drawing: ground line, ball, the club's arc and where it bottoms out
+  (orange) against the target zone for the club. Without a face-on view of the club it says so.
+- The golfer's build (`src/engine/build.js`): arm and leg length against the torso and the lead elbow at
+  address, read from the body model at address. A build more than 6% off the norm moves a few tour ranges
+  by a stated amount (long arms: plane and hand height a little more upright; long legs: a little more
+  forward bend; a lead arm bent at address is judged from where it starts). Shown under "Your build" and
+  in the numbers table. The sample swing reads average, so nothing moved there. 10 engine tests added.
+- Tiger Woods, Adam Scott and Brad Faxon are no longer named anywhere in the app; the reference values are
+  "power", "classic" and "arc" model swings. "You vs. Tiger." is now "You vs. the tour."
+- Engine tests skip the private pose fixture when it is not present. All checks pass.
+- Published as version 1797054256-e5be. Not done: club tracking (the clip test set stayed in the old session).
