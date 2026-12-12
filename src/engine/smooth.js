@@ -123,9 +123,11 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
   // shaft passing the camera's line of sight) turns the drawn angle half way round in a few frames while
   // the shaft shrinks to a stub, and buildClub has already drawn it coming through the hands there:
   // smoothed across, the turn would be spread over a long stretch either side as a full-length club
-  // sweeping round through the air. In a flip the club is kept as built.
+  // sweeping round through the air. In a flip the club is kept as built, and so it is where the head was
+  // followed through a stretch the shaft was not seen in (headtrack.js: that path is already smooth, and
+  // its length changes too fast for the length smoothing here, which would stretch it back out).
   const th = new Array(n).fill(null), len = new Array(n).fill(null);
-  const isFlip = (c) => !!(c && c.flip);
+  const isFlip = (c) => !!(c && (c.flip || c.followed));
   for (let a = 0; a < n;) {
     if (isFlip(club[a])) {
       const c = club[a];
