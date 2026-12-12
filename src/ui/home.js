@@ -6,7 +6,7 @@ import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
 import { play, haptic } from './sound.js';
 import { coachNote, clubName } from './reveal.js';
-import { lessons, liveStreak, W, activeSub, isPro, allowanceLeft, recheckFor, toggleDrill, todayKey, clearHistory } from '../store/wallet.js';
+import { lessons, liveStreak, W, activeSub, isPro, recheckFor, toggleDrill, todayKey, clearHistory } from '../store/wallet.js';
 import { levelFor, BADGES, practicePlan, rewardDrill, LEVELS } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
 import { lineChart, tourBand } from './charts.js';
@@ -46,7 +46,6 @@ function todayLine() {
   const st = liveStreak();
   if (st) return [h('b', {}, `${st}-day streak.`), ' Keep it alive today.'];
   if (isPro()) return [h('b', {}, 'Pro.'), ' Every lesson is in-depth.'];
-  if (activeSub()) return [h('b', {}, `${allowanceLeft()} lessons`), ' left this month.'];
   return ['Every upload gets a ', h('b', {}, 'free snapshot'), '.'];
 }
 
@@ -313,8 +312,8 @@ export function progressScreen({ topBar, go }) {
   } else if (tracking) {
     chartBox.append(h('p', { class: 'muted' }, 'Your trend appears after your second swing lesson.'));
   } else {
-    chartBox.append(h('div', { class: 'locked' }, lock(), h('p', {}, 'Progress tracking comes with Member and Pro: your score and your fixes over time, side by side.'),
-      h('button', { class: 'btn primary', onclick: () => openPlans({ focus: 'member' }).then((k) => { if (k) go('progress'); }) }, 'See membership')));
+    chartBox.append(h('div', { class: 'locked' }, lock(), h('p', {}, 'Progress tracking comes with Pro: your score and your fixes over time, side by side.'),
+      h('button', { class: 'btn primary', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('progress'); }) }, 'See Pro')));
   }
 
   const badges = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Earned'), h('h2', {}, 'Badges'),
@@ -400,8 +399,8 @@ const TERMS = {
   sections: [
     ['The service', 'Lowpoint analyses golf swing and putting videos you choose and shows measurements, a score, suggested fixes, drills and practice plans. It is coaching information, not medical advice. Warm up, practise within your physical limits and stop if anything hurts.'],
     ['Accuracy', 'Measurements come from video and are estimates. Each value shows how confident the analysis is. Tour ranges and the model swing values are approximate and are used for comparison only. Lowpoint is not affiliated with or endorsed by any player.'],
-    ['Lessons and credits', 'A Lesson or In-depth lesson is a one-time purchase that unlocks one analysed swing or stroke. Unused lesson credits stay on your account. The free re-check that comes with an in-depth lesson must be used within 14 days.'],
-    ['Subscriptions', 'Member and Pro are auto-renewing subscriptions. Payment is charged to your Apple ID at confirmation of purchase, or when a free trial ends. A subscription renews automatically unless it is cancelled at least 24 hours before the end of the current period, and your account is charged for renewal within 24 hours before that. You can manage and cancel subscriptions in your Apple ID account settings. Any unused portion of a free trial is forfeited when you buy a subscription.', 'Member includes four lessons per calendar month; unused lessons do not roll over. Pro includes unlimited in-depth lessons, the putting lab and launch-monitor data.'],
+    ['Free and Pro', 'Every upload gets a free quick check: your score, your biggest fault and one drill. Pro opens every lesson in full. The free re-check that comes with an in-depth lesson must be used within 14 days.'],
+    ['Subscriptions', 'Pro is an auto-renewing subscription, monthly or yearly. Payment is charged to your Apple ID at confirmation of purchase, or when a free trial ends. A subscription renews automatically unless it is cancelled at least 24 hours before the end of the current period, and your account is charged for renewal within 24 hours before that. You can manage and cancel subscriptions in your Apple ID account settings. Any unused portion of a free trial is forfeited when you buy a subscription.', 'Pro includes unlimited in-depth lessons, the putting lab and launch-monitor data.'],
     ['Refunds', 'Purchases are processed by Apple. Refund requests are handled by Apple under its own terms.'],
     ['Your content', 'Your videos are yours. You give Lowpoint permission to process them only to provide the analysis you ask for.'],
     ['Apple’s standard terms', 'Your use of the app is also governed by Apple’s Licensed Application End User License Agreement.'],

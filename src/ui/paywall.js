@@ -1,8 +1,8 @@
-// The plans sheet: single lessons and memberships, with the disclosures Apple asks for, Restore, Terms and
-// Privacy. Outside the iPhone app every purchase is a clearly labelled test purchase.
+// The plans sheet: what's free and Pro (monthly or yearly), with the disclosures Apple asks for, Restore,
+// Terms and Privacy. Outside the iPhone app every purchase is a clearly labelled test purchase.
 import { h, clear } from './dom.js';
 import { openSheet, check, reduced } from './sheet.js';
-import { PRODUCTS, PLAN_FEATURES, MEMBER_LESSONS_PER_MONTH } from '../store/catalog.js';
+import { PRODUCTS, PLAN_FEATURES } from '../store/catalog.js';
 import { buy, restore, isTestMode, priceOf, perMonth, manageSubscriptions } from '../store/purchases.js';
 import { activeSub, endTestSub, W } from '../store/wallet.js';
 import { play, haptic } from './sound.js';
@@ -41,10 +41,10 @@ function alertLine(text) {
 }
 
 /**
- * Open the plans sheet. `focus`: 'lessons' | 'member' | 'pro'. `reason`: a line shown under the title.
- * `lessonOnly`: hide memberships (used for the in-lesson upgrade). Resolves the purchased product key or null.
+ * Open the plans sheet. `reason`: a line shown under the title. Resolves the purchased product key or null.
+ * (`focus` and `offerUpgrade` are accepted for older callers and ignored: there is one plan.)
  */
-export function openPlans({ focus = 'lessons', reason = '', offerUpgrade = false } = {}) {
+export function openPlans({ reason = '' } = {}) {
   const sh = openSheet({ title: 'Plans', label: 'Lowpoint plans', wide: true });
   let period = 'year';
   let busy = false;
@@ -67,38 +67,30 @@ export function openPlans({ focus = 'lessons', reason = '', offerUpgrade = false
   const feat = (list) => h('ul', { class: 'feat' }, list.map((t) => h('li', {}, check(), h('span', {}, t))));
   const sub = activeSub();
 
-  // single lessons
-  const lessonsRow = h('div', { class: 'plan-row' },
-    offerUpgrade ? planCard({
-      name: 'Upgrade this lesson', price: priceOf('upgrade'), note: 'to in-depth', gold: true,
-      body: feat(PLAN_FEATURES.indepth.slice(1)), cta: 'Upgrade', onBuy: (b) => purchase('upgrade', b),
-    }) : null,
-    planCard({ name: 'Lesson', price: priceOf('lesson'), note: 'one swing or stroke', body: feat(PLAN_FEATURES.lesson), cta: 'Buy a lesson', onBuy: (b) => purchase('lesson', b) }),
-    planCard({ name: 'In-depth lesson', price: priceOf('indepth'), note: 'one swing or stroke', body: feat(PLAN_FEATURES.indepth), cta: 'Buy an in-depth lesson', primary: !offerUpgrade, onBuy: (b) => purchase('indepth', b) }));
-
-  // memberships
   const periodSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Billing period' });
   const subsRow = h('div', { class: 'plan-row' });
   const drawSubs = () => {
     clear(periodSeg);
     for (const [v, l] of [['month', 'Monthly'], ['year', 'Yearly']]) periodSeg.append(h('button', { type: 'button', 'aria-pressed': String(period === v), onclick: () => { period = v; play('tap'); drawSubs(); } }, l, v === 'year' ? h('span', { class: 'save' }, `Save ${yearlySaving()}%`) : null));
     clear(subsRow);
-    const card = (tier) => {
-      const key = tier + (period === 'year' ? 'Yearly' : 'Monthly');
-      const p = PRODUCTS[key];
-      const current = sub && sub.productId === p.id;
-      const priceLine = period === 'year' ? `${priceOf(key)} / year` : `${priceOf(key)} / month`;
-      const note = period === 'year' ? `${perMonth(key)} a month, billed yearly. ${p.trialDays}-day free trial.` : 'Billed monthly. Cancel any time.';
-      return planCard({
-        name: tier === 'pro' ? 'Pro' : 'Member', price: priceLine, note, gold: tier === 'pro', primary: tier === 'pro' && focus !== 'member',
-        tag: tier === 'pro' ? 'Everything, unlimited' : `${MEMBER_LESSONS_PER_MONTH} lessons a month`,
-        body: feat(PLAN_FEATURES[tier]),
-        cta: current ? 'Your plan' : period === 'year' ? 'Start free trial' : `Join ${tier === 'pro' ? 'Pro' : 'Member'}`,
+    const key = period === 'year' ? 'proYearly' : 'proMonthly';
+    const p = PRODUCTS[key];
+    const current = sub && sub.productId === p.id;
+        subsRow.append(
+      h('article', { class: 'plan' },
+        h('h4', {}, 'Free'),
+        h('div', { class: 'plan-price num' }, '0 kr'),
+        h('p', { class: 'note' }, 'Every upload, no limit.'),
+        feat(PLAN_FEATURES.free)),
+      planCard({
+        name: 'Pro', gold: true, tag: 'Everything, unlimited',
+        price: [priceOf(key), h('small', { class: 'plan-per' }, period === 'year' ? ' / year' : ' / month')],
+        note: period === 'year' ? `${perMonth(key)} a month, billed yearly. ${p.trialDays}-day free trial.` : 'Billed monthly. Cancel any time.',
+        body: feat(PLAN_FEATURES.pro),
+        cta: current ? 'Your plan' : period === 'year' ? 'Start free trial' : 'Join Pro',
         disabled: current,
         onBuy: (b) => purchase(key, b),
-      });
-    };
-    subsRow.append(card('member'), card('pro'));
+      }));
   };
   drawSubs();
 
@@ -121,19 +113,17 @@ export function openPlans({ focus = 'lessons', reason = '', offerUpgrade = false
     reason ? h('p', { class: 'lede sheet-lede' }, reason) : null,
     isTestMode() ? h('p', { class: 'testbar' }, h('b', {}, 'Test mode. '), 'Purchases on this page are simulated and nothing is charged. In the iPhone app, payments go through the App Store.') : null,
     W().freeLessonUsed ? null : h('p', { class: 'freebar' }, h('b', {}, 'Your first lesson is free. '), 'Analyse a swing or stroke and the full in-depth lesson opens at no cost.'),
-    h('section', { class: 'plan-sec', id: 'plans-lessons' }, h('div', { class: 'plan-hd' }, h('h3', {}, 'Pay per lesson'), h('span', { class: 'note' }, 'No subscription. Use it on any swing.')), lessonsRow),
-    offerUpgrade ? null : h('section', { class: 'plan-sec', id: 'plans-subs' }, h('div', { class: 'plan-hd' }, h('h3', {}, 'Membership'), periodSeg), subsRow,
+    h('section', { class: 'plan-sec', id: 'plans-subs' }, h('div', { class: 'plan-hd' }, h('h3', {}, 'Lowpoint Pro'), periodSeg), subsRow,
       h('p', { class: 'fine' }, 'Subscriptions renew automatically at the price shown unless cancelled at least 24 hours before the end of the current period. Payment is charged to your Apple ID when you confirm, or when a free trial ends. Any unused part of a free trial ends when you buy a subscription. Manage or cancel in Settings, under your name, then Subscriptions.')),
     status,
     h('div', { class: 'plan-foot' }, restoreBtn, manage, h('a', { href: '#terms', class: 'linkish', onclick: () => sh.close(null) }, 'Terms of Use'), h('a', { href: '#privacy', class: 'linkish', onclick: () => sh.close(null) }, 'Privacy Policy')),
   ].filter(Boolean));
 
-  if (focus !== 'lessons' && !reduced()) requestAnimationFrame(() => sh.el.querySelector('#plans-subs')?.scrollIntoView({ block: 'start' }));
   return sh.done;
 }
 
-// smallest saving of a yearly plan over twelve monthly payments, so the label is true for both tiers
-const yearlySaving = () => Math.floor(Math.min(...['member', 'pro'].map((t) => 1 - PRODUCTS[t + 'Yearly'].price / (12 * PRODUCTS[t + 'Monthly'].price))) * 100);
+// the yearly plan's saving over twelve monthly payments, rounded down so the label stays true
+const yearlySaving = () => Math.floor((1 - PRODUCTS.proYearly.price / (12 * PRODUCTS.proMonthly.price)) * 100);
 
 function planCard({ name, price, note, tag, body, cta, primary, gold, disabled, onBuy }) {
   const btn = h('button', { class: 'btn block ' + (gold ? 'gold' : primary ? 'primary' : ''), disabled: !!disabled }, cta);
@@ -141,7 +131,7 @@ function planCard({ name, price, note, tag, body, cta, primary, gold, disabled, 
   return h('article', { class: 'plan' + (gold ? ' is-gold' : '') + (primary ? ' is-primary' : '') },
     tag ? h('span', { class: 'plan-tag' }, tag) : null,
     h('h4', {}, name),
-    h('div', { class: 'plan-price num' }, price),
+    h('div', { class: 'plan-price num' }, ...[].concat(price)),
     note ? h('p', { class: 'note' }, note) : null,
     body,
     btn);

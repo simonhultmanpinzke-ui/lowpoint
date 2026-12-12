@@ -1,7 +1,7 @@
 // After the analysis: saving the lesson, the score unlock moment, and unlocking or buying the lesson.
 import { h } from './dom.js';
 import { scoreDial, celebrate, reduced } from './sheet.js';
-import { openPlans, quickBuy } from './paywall.js';
+import { openPlans } from './paywall.js';
 import { play, haptic } from './sound.js';
 import { swingScore, rewardLesson } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
@@ -126,8 +126,8 @@ export const autoUnlock = (lesson) => {
 export async function purchaseUnlock(lesson, want, opts = {}) {
   let u = bestUnlock(lesson, want);
   if (!u || (want === 'indepth' && u.tier !== 'indepth')) {
-    const key = want === 'indepth' ? (lesson.tier === 'lesson' ? 'upgrade' : 'indepth') : 'lesson';
-    const got = opts.sheet ? await openPlans({ focus: 'lessons', offerUpgrade: lesson.tier === 'lesson', reason: opts.reason }) : await quickBuy(key);
+    // the one thing to buy is Pro, which opens every lesson in full
+    const got = await openPlans({ reason: opts.reason || 'Pro opens every lesson in full.' });
     if (!got) return null;
     u = bestUnlock(lessonById(lesson.id), want) || bestUnlock(lessonById(lesson.id), 'lesson');
     if (!u) return null;

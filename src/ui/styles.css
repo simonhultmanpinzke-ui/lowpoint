@@ -1795,3 +1795,6 @@ h1:not(.greet) { line-height: 1; }
 .home-go-swing .hgi-pball { fill: var(--primary); }
 @media (max-width: 899px) and (max-height: 720px) { .home-go { min-height: 72px; } .hg-ic { width: 54px; height: 48px; } }
 @media (min-width: 900px) { .home-stage { height: auto; aspect-ratio: 4 / 3; overflow: hidden; } }
+
+/* the plan price: the amount big, the period small beside it */
+.plan-price .plan-per { font-size: 0.38em; letter-spacing: 0; white-space: nowrap; opacity: 0.7; }

@@ -14,7 +14,7 @@ import { LM } from '../engine/landmarks.js';
 import { getSample, visualReview, writeBriefing, localBriefing, confirmHint, renderMarkdown, SAMPLE_ERRORS } from '../coach/briefing.js';
 import { nearestIndex, isNum, M_TO_IN, DEG, clamp } from '../util/math.js';
 import { lessonById } from '../store/wallet.js';
-import { LESSON_TIERS } from '../store/catalog.js';
+import { LESSON_TIERS, PRODUCTS } from '../store/catalog.js';
 import { scoreWord } from '../store/rewards.js';
 import { priceOf } from '../store/purchases.js';
 import { openPlans } from './paywall.js';
@@ -605,7 +605,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       delta = h('span', { class: 'side-delta' + (dv > 0 ? ' up' : dv < 0 ? ' down' : '') },
         h('b', { class: 'num' }, `${dv > 0 ? '+' : dv < 0 ? '−' : '±'}${Math.abs(dv)}`), ` since ${new Date(rc.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`);
     }
-    const from = { free: 'Your first lesson, on us', recheck: 'Your free re-check', pro: 'Included with Pro', member: 'Member lesson' }[lesson.unlockedBy];
+    const from = { free: 'Your first lesson, on us', recheck: 'Your free re-check', pro: 'Included with Pro', member: 'Member lesson', 'credit-indepth': 'Lesson credit', 'credit-lesson': 'Lesson credit' }[lesson.unlockedBy];
     const more = h('div', { class: 'strip-more', id: 'strip-more', hidden: true }, key, lostBox, clubBox,
       h('div', { class: 'side-tier' }, h('span', { class: 'tier-badge ' + tier }, tier === 'snapshot' ? 'Free snapshot' : T.name), from && tier !== 'snapshot' ? h('span', { class: 'note' }, from) : null));
     const head = h('button', { class: 'strip-head', 'aria-expanded': 'false', 'aria-controls': 'strip-more' },
@@ -648,13 +648,10 @@ export function renderWorkspace(root, state, { topBar, go }) {
       return box;
     }
     if (tier === 'snapshot') {
-      const b1 = h('button', { class: 'btn price-btn' }, h('span', {}, 'Lesson'), h('span', { class: 'price num' }, priceOf('lesson')));
-      const b2 = h('button', { class: 'btn gold price-btn' }, h('span', {}, 'In-depth'), h('span', { class: 'price num' }, priceOf('indepth')));
-      const buy = (want, b) => async () => { b.disabled = true; const l = await purchaseUnlock(lesson, want, { views }); b.disabled = false; reopen(l); };
-      b1.addEventListener('click', buy('lesson', b1));
-      b2.addEventListener('click', buy('indepth', b2));
-      box.append(h('p', { class: 'side-pitch' }, 'Unlock your fixes and a drill for each.'), h('div', { class: 'price-row' }, b1, b2),
-        h('button', { class: 'linkish', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'Members get lessons every month; Pro is unlimited.' })) go('workspace'); } }, `Or join, from ${priceOf('memberYearly')} a year`));
+      const b = h('button', { class: 'btn gold price-btn' }, h('span', {}, 'Unlock with Pro'), h('span', { class: 'price num' }, `${priceOf('proYearly')} / year`));
+      b.addEventListener('click', async () => { b.disabled = true; const l = await purchaseUnlock(lesson, 'indepth', { views, reason: 'Pro opens this lesson in full, and every lesson after it.' }); b.disabled = false; reopen(l); });
+      box.append(h('p', { class: 'side-pitch' }, 'All your fixes, a drill for each, every position against the tour and a 2-week plan.'), h('div', { class: 'price-row' }, b),
+        h('p', { class: 'note' }, `Or ${priceOf('proMonthly')} a month. ${PRODUCTS.proYearly.trialDays}-day free trial on yearly.`));
       return box;
     }
     box.append(upgradeButton(), h('p', { class: 'note' }, 'Every position against the tour, the full briefing and a 2-week plan.'));
@@ -667,13 +664,13 @@ export function renderWorkspace(root, state, { topBar, go }) {
     const u = bestUnlock(lesson, want);
     const label = tier === 'snapshot'
       ? (u ? `Open your ${LESSON_TIERS[u.tier].name.toLowerCase()}` : 'Unlock the full lesson')
-      : (u ? `Upgrade: ${u.label}` : `Upgrade to in-depth · ${priceOf('upgrade')}`);
+      : (u ? `Upgrade: ${u.label}` : 'Go in-depth with Pro');
     const b = h('button', { class: 'btn gold' }, label);
     b.addEventListener('click', async () => {
       b.disabled = true;
       let l = null;
       if (u) l = applyUnlock(lesson, u, { views });
-      else l = await purchaseUnlock(lesson, want, { views, sheet: tier === 'snapshot', reason: 'Pick a lesson for this swing, or join for lessons every month.' });
+      else l = await purchaseUnlock(lesson, want, { views, sheet: tier === 'snapshot', reason: 'Pro opens this lesson in full, and every lesson after it.' });
       b.disabled = false;
       if (l) setTimeout(() => go('workspace'), 700);
     });
