@@ -44,8 +44,8 @@ Create these with exactly these product IDs (they are in `src/store/catalog.js` 
 | `tourline.lesson.upgrade` | Consumable | $4.99 | Upgrades a bought lesson to in-depth |
 | `tourline.member.monthly` | Auto-renewable, 1 month | $14.99 | Group "Tourline", level 2 |
 | `tourline.member.yearly` | Auto-renewable, 1 year | $99.00 | Level 2, introductory offer: free, 1 week |
-| `tourline.pro.monthly` | Auto-renewable, 1 month | $29.99 | Level 1 |
-| `tourline.pro.yearly` | Auto-renewable, 1 year | $199.00 | Level 1, introductory offer: free, 1 week |
+| `tourline.pro.monthly` | Auto-renewable, 1 month | 79 kr | Level 1 |
+| `tourline.pro.yearly` | Auto-renewable, 1 year | 499 kr | Level 1, introductory offer: free, 1 week |
 
 All four subscriptions go in **one** subscription group, so a golfer can move between Member and Pro
 and is never billed for both. Pro is level 1 (the highest).

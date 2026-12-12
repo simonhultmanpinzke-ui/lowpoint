@@ -16,12 +16,12 @@ const storePrices = {}; // productId -> { displayPrice, introOffer }
 /** Localized price for a product key ('lesson', 'proYearly', ...). */
 export function priceOf(key) {
   const p = PRODUCTS[key];
-  return storePrices[p.id]?.displayPrice || money(p.price);
+  return storePrices[p.id]?.displayPrice || money(p.price, p.currency);
 }
 /** Yearly price per month, for comparison. */
 export function perMonth(key) {
   const p = PRODUCTS[key];
-  return money(Math.floor((p.price / 12) * 100) / 100);
+  return money(Math.floor((p.price / 12) * 100) / 100, p.currency);
 }
 
 let started = false;

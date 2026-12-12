@@ -7,8 +7,9 @@ export const PRODUCTS = {
   upgrade: { id: 'tourline.lesson.upgrade', type: 'consumable', price: 4.99, title: 'Upgrade to in-depth', grants: { upgrade: 1 } },
   memberMonthly: { id: 'tourline.member.monthly', type: 'subscription', tier: 'member', period: 'month', price: 14.99, title: 'Member, monthly' },
   memberYearly: { id: 'tourline.member.yearly', type: 'subscription', tier: 'member', period: 'year', price: 99, trialDays: 7, title: 'Member, yearly' },
-  proMonthly: { id: 'tourline.pro.monthly', type: 'subscription', tier: 'pro', period: 'month', price: 29.99, title: 'Pro, monthly' },
-  proYearly: { id: 'tourline.pro.yearly', type: 'subscription', tier: 'pro', period: 'year', price: 199, trialDays: 7, title: 'Pro, yearly' },
+  // Pro, as Simon set it (2026-12-12): 79 kr a month, 499 kr a year
+  proMonthly: { id: 'tourline.pro.monthly', type: 'subscription', tier: 'pro', period: 'month', price: 79, currency: 'SEK', title: 'Pro, monthly' },
+  proYearly: { id: 'tourline.pro.yearly', type: 'subscription', tier: 'pro', period: 'year', price: 499, currency: 'SEK', trialDays: 7, title: 'Pro, yearly' },
 };
 export const SUBSCRIPTION_GROUP = 'Tourline';
 export const byId = (id) => Object.values(PRODUCTS).find((p) => p.id === id) || null;
@@ -31,5 +32,5 @@ export const PLAN_FEATURES = {
 };
 
 export const money = (v, currency = 'USD') => {
-  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: v % 1 ? 2 : 0 }).format(v); } catch { return '$' + v; }
+  try { return new Intl.NumberFormat(currency === 'SEK' ? 'sv-SE' : undefined, { style: 'currency', currency, minimumFractionDigits: v % 1 ? 2 : 0 }).format(v); } catch { return '$' + v; }
 };
