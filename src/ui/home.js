@@ -83,15 +83,10 @@ export function homeScreen({ pick, go, name, openMe }) {
   listClips().then((c) => { const n = c.length; if (n) libCount.textContent = `${n} ${n === 1 ? 'video' : 'videos'}, on this phone`; });
   goRow.append(lib);
 
-  // recent lessons: the score and the day, nothing else
-  const recent = past.length ? h('section', { class: 'recent', 'aria-label': 'Recent lessons' },
-    h('div', { class: 'recent-row' },
-      past.slice(0, 3).map((l) => h('button', { class: 'rchip', onclick: () => go('lesson', l.id), 'aria-label': `${l.kind === 'swing' ? 'Swing' : 'Putting'} score ${l.score}, ${fmtDate(l.at)}` },
-        h('span', { class: 'rchip-sc num' }, String(l.score)),
-        h('span', { class: 'rchip-t' }, h('span', {}, fmtDate(l.at))))),
-      h('button', { class: 'rchip more', onclick: () => go('progress') }, 'All lessons'))) : null;
+  // the swing score, drawn straight onto the page: the number in orange, its line over the last lessons behind it
+  const trend = scoreTrend({ go });
 
-  const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet, sub), goRow, recent);
+  const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet, sub), trend.el, goRow);
   const hd = homeHeader({ name, openMe, go });
   // entrance: built once the screen is in the document, so GSAP reads the real resting positions
   let tl = null, gone = false;
@@ -105,10 +100,120 @@ export function homeScreen({ pick, go, name, openMe }) {
         .fromTo(nameEl, { '--hl': 0 }, { '--hl': 1, duration: 0.55, ease: 'power3.out' }, 0.62)
         .from(sub, { opacity: 0, y: 10, duration: 0.6, ease: 'power2.out' }, 0.5)
         .fromTo([...goRow.children], { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0.35);
-      if (recent) tl.fromTo(recent.querySelectorAll('.rchip'), { opacity: 0, x: 20 }, { opacity: 1, x: 0, duration: 0.5, stagger: 0.05, ease: 'power2.out' }, 0.7);
     } else { nameEl.style.setProperty('--hl', 1); goRow.classList.add('live'); greet.classList.add('settled'); }
+    trend.start();
   });
-  return { els: [hd, main], dispose: () => { gone = true; if (tl) tl.kill(); } };
+  return { els: [hd, main], dispose: () => { gone = true; if (tl) tl.kill(); trend.dispose(); } };
+}
+
+/** The swing score on Home, with no box around it: the latest score big in orange and, with Pro, its line over
+ *  the last eight swing lessons, full width on the page. Each point opens its lesson. Without Pro the line is a
+ *  dashed outline with a way to Pro; before any lesson, the same outline and no number. The drawing fits whatever
+ *  height Home has left, and steps aside on a phone too short for it. */
+export function scoreTrend({ go }) {
+  const all = lessons().filter((l) => l.kind === 'swing' && Number.isFinite(l.score)).slice().reverse();
+  const current = all.filter((l) => l.scoreV >= 2);
+  const pts = (current.length >= 2 ? current : all).slice(-8);
+  const pro = !!activeSub();
+  const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+  const showLine = pro && pts.length >= 2;
+
+  const num = h('b', { class: 'ht-num num' }, last ? String(last.score) : '');
+  let meta = null;
+  if (last) {
+    const d = prev ? last.score - prev.score : null;
+    const delta = d == null ? null : h('span', { class: 'ht-delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') },
+      d > 0 ? `▲ ${d} since ${fmtDate(prev.at)}` : d < 0 ? `▼ ${-d} since ${fmtDate(prev.at)}` : `Same as ${fmtDate(prev.at)}`);
+    meta = h('span', { class: 'ht-meta' }, delta, h('span', { class: 'ht-date' }, fmtDate(last.at)));
+  }
+  const score = last
+    ? h('button', { class: 'ht-score', onclick: () => go('lesson', last.id), 'aria-label': `Swing score ${last.score}, ${fmtDate(last.at)}. Open the lesson` }, num, meta)
+    : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'No score yet'));
+  const right = showLine ? `Last ${pts.length} lessons` : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'After your first swing';
+  const hd = h('div', { class: 'ht-hd' }, h('span', {}, 'Swing score'), h('span', { class: 'ht-r' }, right));
+  const svg = s('svg', { class: 'ht-plot', 'aria-hidden': 'true' });
+  const hits = h('div', { class: 'ht-hits' });
+  const proBtn = last && !pro ? h('button', { class: 'ht-pro', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('home'); }) }, 'See your line', h('span', { 'aria-hidden': 'true' }, ' →')) : null;
+  const el = h('section', { class: 'home-trend' + (last ? '' : ' is-empty'), 'aria-label': 'Swing score' }, svg, hits, h('div', { class: 'ht-top' }, hd, score), proBtn);
+
+  let ro = null, drawn = false, anim = null, cu = null, W0 = 0, H0 = 0;
+  const draw = (animate) => {
+    const W = el.clientWidth, H = el.clientHeight;
+    if (!W || !H) return;
+    W0 = W; H0 = H;
+    // too little room for a line: the number alone, and on the shortest phones nothing
+    el.classList.toggle('no-plot', H < 120);
+    el.classList.toggle('gone', H < 64);
+    svg.replaceChildren(); hits.replaceChildren();
+    if (H < 120) return;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const top = el.querySelector('.ht-top');
+    const band0 = Math.max(top.offsetTop + top.offsetHeight + 12, H * 0.38), band1 = H - 24;
+    const x0 = 44, x1 = W - 28;
+    if (!showLine) {
+      // the outline of a line still to come
+      const yA = band1 - 6, yB = band0 + 8;
+      svg.append(s('path', { class: 'ht-ghost', d: `M0 ${yA + 4} L${x0} ${yA} C ${x0 + (x1 - x0) * 0.35} ${yA - 2}, ${x0 + (x1 - x0) * 0.55} ${(yA + yB) / 2}, ${x1} ${yB}` }));
+      if (last) svg.append(s('circle', { class: 'ht-dot last', cx: x1, cy: yB, r: 6 }));
+      return;
+    }
+    const ys = pts.map((l) => l.score);
+    let lo = Math.min(...ys), hi = Math.max(...ys);
+    const pad = Math.max(4, (20 - (hi - lo)) / 2);
+    lo = Math.max(0, Math.floor((lo - pad) / 5) * 5); hi = Math.min(100, Math.ceil((hi + pad) / 5) * 5);
+    if (hi - lo < 10) hi = Math.min(100, lo + 10);
+    const X = (i) => x0 + (i * (x1 - x0)) / (pts.length - 1);
+    const Y = (v) => band1 - ((v - lo) / (hi - lo)) * (band1 - band0);
+    const step = hi - lo > 30 ? 20 : 10;
+    for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) {
+      svg.append(s('line', { class: 'ht-grid', x1: 0, x2: W, y1: Y(g), y2: Y(g) }),
+        s('text', { class: 'ht-gl', x: 20, y: Y(g) - 4 }, String(g)));
+    }
+    const P = pts.map((l, i) => [X(i), Y(l.score)]);
+    const lineD = `M0 ${P[0][1]} L` + P.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join(' L');
+    const gid = 'htf' + Math.random().toString(36).slice(2, 7);
+    svg.append(s('defs', {}, s('linearGradient', { id: gid, x1: 0, x2: 0, y1: 0, y2: 1 },
+      s('stop', { offset: '0', 'stop-color': 'var(--accent)', 'stop-opacity': '0.2' }),
+      s('stop', { offset: '1', 'stop-color': 'var(--accent)', 'stop-opacity': '0' }))));
+    const area = s('path', { class: 'ht-area', d: `${lineD} L${P[P.length - 1][0].toFixed(1)} ${H} L0 ${H} Z`, fill: `url(#${gid})` });
+    const line = s('path', { class: 'ht-line', d: lineD });
+    svg.append(area, line);
+    const dots = P.map((p, i) => {
+      const lastOne = i === P.length - 1;
+      if (lastOne) svg.append(s('circle', { class: 'ht-halo', cx: p[0], cy: p[1], r: 13 }));
+      const c = s('circle', { class: 'ht-dot' + (lastOne ? ' last' : ''), cx: p[0], cy: p[1], r: lastOne ? 6 : 3.4 });
+      svg.append(c);
+      const l = pts[i];
+      hits.append(h('button', { class: 'ht-hit', style: { left: p[0] + 'px', top: p[1] + 'px' }, onclick: () => go('lesson', l.id), 'aria-label': `Swing score ${l.score}, ${fmtDate(l.at)}` }));
+      return c;
+    });
+    svg.append(s('text', { class: 'ht-x', x: P[0][0], y: H - 6, 'text-anchor': 'start' }, fmtDate(pts[0].at)),
+      s('text', { class: 'ht-x', x: P[P.length - 1][0], y: H - 6, 'text-anchor': 'end' }, fmtDate(last.at)));
+    if (animate && !reduced()) {
+      const len = line.getTotalLength();
+      anim = gsap.timeline()
+        .fromTo(line, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 1.3, ease: 'power2.inOut', clearProps: 'strokeDasharray,strokeDashoffset' }, 0.45)
+        .from(area, { opacity: 0, duration: 0.9, ease: 'power1.out' }, 0.9)
+        .from(dots, { scale: 0, transformOrigin: '50% 50%', duration: 0.4, ease: 'back.out(2.5)', stagger: 0.07 }, 0.6);
+    }
+  };
+  const countUp = () => {
+    if (!last || reduced()) return;
+    const o = { v: 0 };
+    cu = gsap.to(o, { v: last.score, duration: 1.1, delay: 0.5, ease: 'power3.out', onUpdate: () => { num.textContent = String(Math.round(o.v)); } });
+  };
+  return {
+    el,
+    start() {
+      ro = new ResizeObserver(() => {
+        if (el.clientWidth === W0 && el.clientHeight === H0) return;
+        draw(!drawn); drawn = true;
+      });
+      ro.observe(el);
+      countUp();
+    },
+    dispose() { if (ro) ro.disconnect(); if (anim) anim.kill(); if (cu) cu.kill(); },
+  };
 }
 
 // The library button's drawing: a strip of film with a play mark.

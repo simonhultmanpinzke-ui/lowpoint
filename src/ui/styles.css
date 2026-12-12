@@ -1900,3 +1900,42 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 .home-go-putt .hgi-blade { fill: var(--data); }
 /* library: cobalt sprocket holes; the play mark stays orange */
 .home-lib .hgi-perf { stroke: var(--data); opacity: 0.9; }
+
+/* ---------- home: the swing score, drawn on the page itself (no box) ---------- */
+.home-trend { position: relative; flex: 1 1 0; min-height: 0; margin: clamp(10px, 2dvh, 22px) -20px 0; color: var(--ink); }
+.home-trend.gone { visibility: hidden; }
+.ht-plot { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ht-top { position: relative; z-index: 1; padding: 0 20px; pointer-events: none; }
+.ht-top > * { pointer-events: auto; }
+.ht-hd { display: flex; justify-content: space-between; gap: 12px; font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
+.ht-r { color: var(--ink-3); }
+.ht-score { display: inline-flex; align-items: flex-end; gap: 12px; margin-top: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ht-score:active .ht-num { transform: scale(0.97); }
+/* the score in signal orange, a shade deeper than the line so it holds 3:1 on paper as large text */
+.ht-num { display: block; font: 400 clamp(54px, 9.4dvh, 88px)/0.8 var(--font-display); letter-spacing: -0.045em; color: #EF4B12; transition: transform 0.25s var(--spring); transform-origin: left bottom; }
+.ht-meta { display: grid; gap: 5px; padding-bottom: 2px; }
+.ht-delta { font: 600 12px/1 var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+.ht-delta.up { color: var(--win-ink); }
+.ht-delta.down { color: var(--bad-ink); }
+.ht-date { font: 500 11px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.ht-none { display: block; font: 400 clamp(34px, 5.6dvh, 48px)/0.9 var(--font-display); letter-spacing: -0.03em; color: var(--ink-3); }
+.ht-grid { stroke: var(--hair); stroke-dasharray: 2 4; }
+.ht-gl { font: 500 9px var(--font-mono); fill: var(--ink-3); }
+.ht-x { font: 500 9.5px var(--font-mono); letter-spacing: 0.08em; fill: var(--ink-3); text-transform: uppercase; }
+.ht-line { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.ht-ghost { fill: none; stroke: var(--hair-strong); stroke-width: 2; stroke-dasharray: 3 6; stroke-linecap: round; }
+.ht-dot { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; }
+.ht-dot.last { fill: var(--accent); stroke: var(--bg); stroke-width: 2.5; }
+.ht-halo { fill: var(--accent); opacity: 0.16; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) { .ht-halo { animation: ht-halo 2.6s ease-out infinite; } }
+@keyframes ht-halo { 0% { transform: scale(0.5); opacity: 0.3; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
+.ht-hits { position: absolute; inset: 0; pointer-events: none; }
+.ht-hit { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.ht-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: -8px; }
+.ht-pro { position: absolute; z-index: 1; right: 20px; bottom: 28px; padding: 7px 12px; border: 1px solid var(--ink); border-radius: var(--r-pill); background: var(--bg); color: var(--ink); font: 560 13px/1 var(--font-ui); cursor: pointer; }
+.home-trend.no-plot .ht-pro { position: static; margin: 10px 20px 0; }
+#app[data-screen="home"] .home-go-row { padding-top: 8px; }
+/* a computer: a fixed band in the centred column */
+@media (min-width: 900px) { .home-trend { flex: none; height: clamp(170px, 26dvh, 250px); } }
+/* a phone on its side scrolls, so the band takes a fixed height there too */
+@media (max-height: 460px) and (max-width: 1000px) { .home-trend { flex: none; height: 170px; } }
