@@ -16,11 +16,11 @@ try { fs.unlinkSync(ansF); } catch {}
   const shot = (n, full) => p.screenshot({ path: path.join(out, n + '.png'), fullPage: !!full });
   await p.addInitScript(() => { try { localStorage.setItem('tourline:intro', '1'); } catch {} });
   console.log('step 16', Date.now());
-  await p.goto('http://127.0.0.1:8777/index.html?debug&nosplash');
+  await p.goto('http://127.0.0.1:' + (process.env.PORT || 8777) + '/index.html?debug&nosplash');
   console.log('step 17', Date.now());
   await p.getByRole('button', { name: 'Analyse a swing' }).click();
   console.log('step 18', Date.now());
-  await p.setInputFiles('#file-' + (process.env.VIEW || 'dtl'), path.join(__dirname, '../testdata/golfdb_test.mp4'));
+  await p.setInputFiles('#file-' + (process.env.VIEW || 'dtl'), process.env.CLIP || path.join(__dirname, '../testdata/golfdb_test.mp4'));
   console.log('step 19', Date.now());
   if (process.env.TWO) await p.setInputFiles('#file-fo', path.join(__dirname, '../testdata/golfdb_test.mp4'));
   await p.selectOption('#cap', 'real');

@@ -37,3 +37,12 @@ scratchpad/icon/sheet.html
 scratchpad/r17/harness/h.js
 scratchpad/r17/harness/app.css
 scratchpad/r17/harness/demo-swing.json
+
+# round 20 test output (synthetic face-on clips, track dumps, logs)
+scratchpad/r20/intro_fo.js
+scratchpad/r20/fo60*/
+scratchpad/r20/*.json
+scratchpad/r20/*.log
+scratchpad/r20/sweep/
+scratchpad/e2e/r20*/
+scratchpad/e2e_old/

@@ -3,7 +3,7 @@ import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
-import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen } from './home.js';
+import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
@@ -202,7 +202,9 @@ function importScreen() {
     }
     const input = h('input', { type: 'file', accept: 'video/*,.mov,.mp4,.m4v', class: 'sr', id: 'file-' + v });
     const box = h('label', { class: 'drop', for: 'file-' + v });
+    let url = null;
     const render = () => {
+      if (url) { URL.revokeObjectURL(url); url = null; }
       clear(box);
       const f = state.files[v];
       box.classList.toggle('filled', !!f);
@@ -213,7 +215,7 @@ function importScreen() {
       if (f) box.append(h('span', { class: 'drop-ok', 'aria-hidden': 'true' }, check()));
       if (f) {
         const vid = h('video', { muted: true, playsinline: true, preload: 'metadata' });
-        vid.src = URL.createObjectURL(f);
+        vid.src = url = URL.createObjectURL(f);
         vid.addEventListener('loadeddata', () => { vid.currentTime = Math.min(0.5, vid.duration / 2); });
         box.append(vid, h('div', { class: 'row' }, h('span', { class: 'hint' }, f.name), h('button', { class: 'btn ghost', onclick: (e) => { e.preventDefault(); delete state.files[v]; render(); updateCont(); } }, 'Remove')));
       } else {
@@ -230,7 +232,15 @@ function importScreen() {
     input.addEventListener('change', () => { if (input.files[0]) { state.files[v] = input.files[0]; render(); updateCont(); landed(); } });
     box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
     box.addEventListener('dragleave', () => box.classList.remove('over'));
-    box.addEventListener('drop', (e) => { e.preventDefault(); box.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) { state.files[v] = f; render(); updateCont(); landed(); } });
+    box.addEventListener('drop', (e) => {
+      e.preventDefault(); box.classList.remove('over');
+      const f = e.dataTransfer.files[0];
+      if (!f) return;
+      // a dropped file skips the picker's filter: only a video is taken
+      if (!/^video\//.test(f.type) && !/\.(mov|mp4|m4v|webm)$/i.test(f.name)) { err.textContent = `${f.name} is not a video.`; play('soft'); return; }
+      err.textContent = '';
+      state.files[v] = f; render(); updateCont(); landed();
+    });
     render();
     return box;
   };
@@ -243,10 +253,12 @@ function importScreen() {
   };
   const heightIn = h('input', { class: 'input', type: 'number', min: 120, max: 220, value: state.heightCm, inputmode: 'numeric', id: 'height' });
   heightIn.addEventListener('input', () => { const v = +heightIn.value; if (v >= 120 && v <= 220) state.heightCm = v; });
+  // a height out of range is not used: show the one that is
+  heightIn.addEventListener('change', () => { if (+heightIn.value !== state.heightCm) heightIn.value = state.heightCm; });
   const clubSel = h('select', { class: 'input', id: 'club' }, CLUBS.map(([v, l]) => h('option', { value: v, selected: state.club === v }, l)));
   clubSel.addEventListener('change', () => { state.club = clubSel.value; });
   const capSel = h('select', { class: 'input', id: 'cap' },
-    h('option', { value: 'auto', selected: state.capture === 'auto' }, 'Detect from the swing'),
+    h('option', { value: 'auto', selected: state.capture === 'auto' }, kind === 'swing' ? 'Detect from the swing' : 'Detect from the stroke'),
     h('option', { value: 'slow240', selected: state.capture === 'slow240' }, '240 fps slow motion'),
     h('option', { value: 'slow120', selected: state.capture === 'slow120' }, '120 fps slow motion'),
     h('option', { value: 'real', selected: state.capture === 'real' }, 'Normal speed'));
@@ -268,7 +280,13 @@ function importScreen() {
     savePrefs();
     if (!isPro()) delete state.files.oh;
     if (!views.some((v) => state.files[v])) { err.textContent = 'Add at least one video.'; play('soft'); return; }
-    if (kind === 'swing' && !state.files.fo && !state.files.dtl) return;
+    // a camera read before, whose clip has since been removed or swapped, or read under another speed
+    // setting, is read again (or left out), so the lesson is never built from the clip that was there before
+    for (const [v, vs] of Object.entries(state.views)) {
+      if (vs.file === state.files[v] && vs.capture === state.capture) continue;
+      try { vs.src.dispose(); } catch { /* ignore */ }
+      delete state.views[v];
+    }
     go('mark', 0);
   }
   updateCont();
@@ -334,8 +352,14 @@ async function markScreen(r, idx) {
         if (down > 0.6 && vs.timeScale < 1) vs.timeReason = `not normal speed: the downswing would take ${down.toFixed(2)} s, slower than any full swing; ${vs.timeReason}`;
         else { vs.timeScale = 1; vs.timeReason = 'set to normal speed'; vs.timeGuessed = false; }
       }
+      vs.capture = state.capture;
       state.views[v] = vs;
       await suggestSeed(vs, state.kind, { hand: state.hand });
+      vs.seedHand = state.hand;
+    } else if (vs.seed?.auto && vs.seedHand !== state.hand) {
+      // the dots were placed for the other hand and not moved since: place them again for this one
+      await suggestSeed(vs, state.kind, { hand: state.hand });
+      vs.seedHand = state.hand;
     }
   } catch (e) {
     clear(main).append(h('div', { class: 'card pad' }, h('h2', {}, 'This video could not be read'), h('p', { class: 'error' }, e.message || String(e)), h('button', { class: 'btn', onclick: () => go('import') }, 'Back to import')));
@@ -418,13 +442,16 @@ async function markScreen(r, idx) {
     };
     el.addEventListener('pointerdown', (e) => { drag = true; el.setPointerCapture(e.pointerId); move(e); });
     el.addEventListener('pointermove', (e) => { if (drag) move(e); });
-    el.addEventListener('pointerup', () => { drag = false; loupe.style.display = 'none'; });
+    const lift = () => { drag = false; loupe.style.display = 'none'; };
+    el.addEventListener('pointerup', lift);
+    el.addEventListener('pointercancel', lift);
     el.addEventListener('keydown', (e) => {
       const d = e.shiftKey ? 10 : 1;
       const m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
       if (!m) return;
       e.preventDefault();
-      seed[k] = [seed[k][0] + m[0] / sx(), seed[k][1] + m[1] / sy()];
+      seed[k] = [Math.max(0, Math.min(vs.src.width, seed[k][0] + m[0] / sx())), Math.max(0, Math.min(vs.src.height, seed[k][1] + m[1] / sy()))];
+      seed.auto = false;
       place();
     });
   }
@@ -478,15 +505,20 @@ async function markScreen(r, idx) {
   setLabel();
 
   const timeSel = h('select', { class: 'input', id: 'ts' },
-    h('option', { value: 'auto' }, 'Automatic (read from the swing)'),
+    h('option', { value: 'auto' }, state.kind === 'putt' ? 'Automatic (read from the stroke)' : 'Automatic (read from the swing)'),
     h('option', { value: '1' }, 'Real time (file plays at normal speed)'),
     h('option', { value: String(vs.src.fileFps / 480) }, `480 fps capture played at ${Math.round(vs.src.fileFps)} fps`),
     h('option', { value: String(vs.src.fileFps / 240) }, `240 fps capture played at ${Math.round(vs.src.fileFps)} fps`),
     h('option', { value: String(vs.src.fileFps / 120) }, `120 fps capture played at ${Math.round(vs.src.fileFps)} fps`));
-  const autoScale = vs.timeScale, autoGuessed = !!vs.timeGuessed;
+  // the automatic reading is kept from the first visit, and a rate picked by hand is shown again on the
+  // way back to this camera (it used to show Automatic while the picked rate stayed in force)
+  vs.autoTime ??= { scale: vs.timeScale, guessed: !!vs.timeGuessed };
+  const autoScale = vs.autoTime.scale, autoGuessed = vs.autoTime.guessed;
+  if (vs.timePick && [...timeSel.options].some((o) => o.value === vs.timePick)) timeSel.value = vs.timePick;
   // a rate the golfer picks is known; the automatic one may be a guess read off the swing
   timeSel.addEventListener('change', () => {
     const auto = timeSel.value === 'auto';
+    vs.timePick = timeSel.value;
     vs.timeScale = auto ? autoScale : +timeSel.value;
     vs.timeGuessed = auto ? autoGuessed : false;
   });
@@ -510,7 +542,7 @@ async function markScreen(r, idx) {
   const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => go('import') }, 'Back');
   const speedNow = () => (timeSel.value === 'auto' ? vs.timeReason : timeSel.selectedOptions[0]?.textContent || '');
   const speedSum = h('span', { class: 'note' });
-  const drawSpeed = () => { speedSum.textContent = speedNow(); };
+  const drawSpeed = () => { const t = speedNow() || ''; speedSum.textContent = t.charAt(0).toUpperCase() + t.slice(1); };
   timeSel.addEventListener('change', drawSpeed);
   drawSpeed();
   const details = h('details', { class: 'disclose mark-more' },
@@ -538,7 +570,7 @@ const TIPS = [
 ];
 
 async function processScreen(r) {
-  const views = VIEW_ORDER(state.kind).filter((v) => state.views[v]);
+  const views = VIEW_ORDER(state.kind).filter((v) => state.views[v] && state.files[v]);
   const items = {};
   const list = h('div', { class: 'plist' });
   for (const v of views) {
@@ -697,6 +729,9 @@ export function boot() {
     const el = document.querySelector('.bar-me'); if (el) el.replaceWith(barMe());
     const hd = root().dataset.screen === 'home' && document.querySelector('.home-hd');
     if (hd) hd.replaceWith(homeHeader({ name: state.name, openMe, go }));
+    // and the line under the greeting (a purchase or a ticked drill changes what it says)
+    const sub = root().dataset.screen === 'home' && document.querySelector('.home-sub');
+    if (sub) sub.replaceChildren(...todayLine());
   });
   connectCloud();
   startStore();

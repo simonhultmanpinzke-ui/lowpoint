@@ -6,7 +6,7 @@ import { computeSwingMetrics } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
-import { smoothTrack, findWindow } from '../src/engine/track.js';
+import { smoothTrack, findWindow, gripToHands, wristsToGrip } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -277,6 +277,67 @@ console.log('\nAddress in the clip');
   const disp = smoothClub2D(club, 240, { anchors: [5] });
   const ang = (k) => (Math.atan2(disp[k].head[1] - disp[k].grip[1], disp[k].head[0] - disp[k].grip[0]) * 180 / Math.PI + 360) % 360;
   ok(Math.abs(ang(37) - 225) < 3 && Math.abs(ang(22) - 45) < 3, `drawn, it is not swept round at full length (${ang(22).toFixed(0)}° before, ${ang(37).toFixed(0)}° after)`);
+}
+
+{
+  console.log('\nface on, the top of the grip sits at the hand dots');
+  // a right-handed golfer (lead wrist 15, trail 16) coming down: the shaft's direction and length are
+  // right, but the line was carried 9 px to one side and the grip end left 14 px short of the hands
+  const L0 = 250, n = 40, S = { leadWr: 15, trailWr: 16 };
+  const lm = [], club = [];
+  for (let k = 0; k < n; k++) {
+    const th = ((-60 + k * 4) * Math.PI) / 180, u = [Math.cos(th), Math.sin(th)], nn = [-u[1], u[0]];
+    const mid = [300 - k * 3, 400 + k * 5];
+    const lead = [mid[0] - u[0] * 8, mid[1] - u[1] * 8], trail = [mid[0] + u[0] * 8, mid[1] + u[1] * 8];
+    const f = new Array(33).fill(null).map(() => [0, 0, 0, 1]);
+    f[15] = [...lead, 0, 0.9]; f[16] = [...trail, 0, 0.9];
+    lm.push(f);
+    const top = [lead[0] - u[0] * 6, lead[1] - u[1] * 6]; // the true top of the grip, 6 px past the lead wrist
+    const off = k === 0 ? 0 : 9, short = k === 0 ? 0 : 14; // the marked frame is right
+    const g = [top[0] + nn[0] * off + u[0] * short, top[1] + nn[1] * off + u[1] * short];
+    club.push({ grip: g, head: [g[0] + u[0] * 200, g[1] + u[1] * 200], hands: [mid[0] + nn[0] * off, mid[1] + nn[1] * off], conf: k > 20 ? 0.05 : 0.9 });
+    if (k === 0) club[0].truth = top;
+  }
+  const truthTop = (k) => { const f = lm[k], c = club[k], d = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]], L = Math.hypot(...d); return [f[15][0] - d[0] / L * 6, f[15][1] - d[1] / L * 6]; };
+  const placed = gripToHands(lm, club, S, L0, { seedK: 0, grip0: club[0].truth });
+  ok(placed === n, `every frame placed (${placed})`);
+  const err = club.map((c, k) => { const t = truthTop(k); return Math.hypot(c.grip[0] - t[0], c.grip[1] - t[1]); });
+  const faint = err.slice(21), seen = err.slice(1, 21);
+  ok(Math.max(...faint) < 2.1, `where the shaft was a blur the grip top is at the dots (worst ${Math.max(...faint).toFixed(1)} px, was 16.6)`);
+  ok(Math.max(...seen) < 7, `where it was plainly seen it stays within a few px of them (worst ${Math.max(...seen).toFixed(1)} px)`);
+  const len = club.map((c) => Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1]));
+  ok(len.every((v) => Math.abs(v - 200) < 1e-6), 'the shaft keeps its length on screen');
+  // a lost trail wrist (dropped on the hip) is left out
+  const lm2 = lm.map((f) => f.map((p) => p.slice()));
+  lm2[30][16] = [lm2[30][16][0] + 120, lm2[30][16][1] + 90, 0, 0.1];
+  const club2 = club.map((c) => ({ ...c }));
+  gripToHands(lm2, club2, S, L0, { seedK: 0, grip0: club[0].truth });
+  ok(Math.hypot(club2[30].grip[0] - club[30].grip[0], club2[30].grip[1] - club[30].grip[1]) < 6, 'a wrist the body model lost does not pull the club off the other hand');
+  // drawn, the grip top stays on the dots too
+  const disp = smoothClub2D(club, 60, { anchors: [0] });
+  const dErr = disp.map((d, k) => Math.hypot(d.grip[0] - club[k].grip[0], d.grip[1] - club[k].grip[1]));
+  ok(Math.max(...dErr.slice(2, -2)) < 2, `the drawn club keeps it (worst ${Math.max(...dErr.slice(2, -2)).toFixed(1)} px)`);
+}
+
+{
+  console.log('\na lost wrist is not snapped to the shaft for one frame');
+  // the trail wrist is dropped 60 px off the hands for twenty frames; the shaft shows plainly in one of them
+  const L0 = 250, n = 40, S = { leadWr: 15, trailWr: 16 };
+  const lm = [], club = [];
+  for (let k = 0; k < n; k++) {
+    const f = new Array(33).fill(null).map(() => [0, 0, 0, 1]);
+    const hx = 300 - k * 2, hy = 400 + k * 3;
+    f[15] = [hx - 6, hy - 6, 0, 0.9];
+    f[16] = k >= 10 && k < 30 ? [hx + 60, hy + 20, 0, 0.2] : [hx + 6, hy + 6, 0, 0.9];
+    lm.push(f);
+    const seen = k < 10 || k >= 30 || k === 20;
+    club.push({ grip: [hx - 10, hy - 10], head: [hx + 140, hy + 140], hands: [hx, hy], conf: seen ? 0.9 : 0.05 });
+  }
+  wristsToGrip(lm, club, S, L0, 60);
+  const step = [];
+  for (let k = 11; k < 30; k++) step.push(Math.hypot(lm[k][16][0] - lm[k - 1][16][0], lm[k][16][1] - lm[k - 1][16][1]));
+  ok(Math.max(...step) < 30, `the trail dot moves onto the shaft and off it over a few frames, not in one (largest step ${Math.max(...step).toFixed(0)} px, was 57)`);
+  ok(Math.hypot(lm[20][16][0] - (300 - 40 + 6), lm[20][16][1] - (400 + 60 + 6)) < 12, 'in the frame the shaft shows, the dot is on the grip');
 }
 
 {

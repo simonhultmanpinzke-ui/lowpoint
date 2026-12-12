@@ -17,7 +17,7 @@ export const RECHECK_DAYS = 14;
 
 // What each kind of lesson shows. 'snapshot' is free with every upload.
 export const LESSON_TIERS = {
-  snapshot: { name: 'Swing snapshot', fixes: 1, drills: true, coach: false, positions: false, motion: false, briefing: false, plan: false },
+  snapshot: { name: 'Quick check', fixes: 1, drills: true, coach: false, positions: false, motion: false, briefing: false, plan: false },
   lesson: { name: 'Lesson', fixes: 3, drills: true, coach: 'short', positions: false, motion: false, briefing: false, plan: false },
   indepth: { name: 'In-depth lesson', fixes: 3, drills: true, coach: 'full', positions: true, motion: true, briefing: true, plan: true },
 };

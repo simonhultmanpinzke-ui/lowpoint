@@ -31,8 +31,9 @@ export function greeting(name, d = new Date()) {
   return f((name || '').trim());
 }
 
-function todayLine() {
-  if (!W().freeLessonUsed) return [h('b', {}, 'Your first lesson is on us.'), ' The full in-depth one.'];
+export function todayLine() {
+  // with Pro every lesson is in depth already, so the free first one is not news
+  if (!W().freeLessonUsed && !isPro()) return [h('b', {}, 'Your first lesson is on us.'), ' The full in-depth one.'];
   const plan = lessons().find((l) => l.tier === 'indepth' && l.planStart);
   if (plan) {
     const day = Math.min(14, Math.max(1, Math.floor((Date.parse(todayKey()) - Date.parse(plan.planStart)) / 864e5) + 1));
@@ -47,7 +48,7 @@ function todayLine() {
   const st = liveStreak();
   if (st) return [h('b', {}, `${st}-day streak.`), ' Keep it alive today.'];
   if (isPro()) return [h('b', {}, 'Pro.'), ' Every lesson is in-depth.'];
-  return ['Every upload gets a ', h('b', {}, 'free snapshot'), '.'];
+  return ['Every upload gets a ', h('b', {}, 'free quick check'), '.'];
 }
 
 export function homeScreen({ pick, go, name, openMe }) {
@@ -349,7 +350,7 @@ export function lessonScreen(id, { topBar, go }) {
       h('span', { class: 'eyebrow' }, `${T.name} · ${fmtDate(l.at)}`),
       h('h1', {}, l.kind === 'swing' ? ['Swing ', h('em', {}, clubName(l.club))] : 'Putting'),
       h('p', { class: 'muted' }, `${l.inRange} of ${l.measured} measurements in the tour range.`))));
-  const fixes = l.fixes.slice(0, T.fixes);
+  const fixes = (l.fixes || []).slice(0, T.fixes);
   // the plan letters its drills in this order (the fixes that have one, up to three)
   const withDrill = (l.fixes || []).filter((x) => x && x.drill).slice(0, 3);
   // the same cards as the lesson, without the video still (the video stays on the device it was filmed on)
@@ -372,8 +373,25 @@ export function lessonScreen(id, { topBar, go }) {
     main.append(h('div', { class: 'sec saved-sec' }, h('span', { class: 'sec-tab' }, h('b', {}, fixes.length ? '02' : '01'), 'Your 2-week plan')), h('div', { class: 'plan-view' }, ...planView(l, { drillsAbove: true })));
   }
   if (l.later) main.append(h('p', { class: 'note', style: { marginTop: '20px' } }, `${l.later} more ${l.later === 1 ? 'pattern was' : 'patterns were'} saved for the next lesson.`));
-  main.append(h('p', { class: 'note', style: { marginTop: '28px' } }, 'Videos stay on the device you filmed them on, so past lessons show their summary and plan.'),
-    h('button', { class: 'btn', onclick: () => go('progress') }, 'All lessons'));
+  // the video is in the Library on the phone that analysed it; elsewhere the lesson shows its summary
+  const vidNote = h('p', { class: 'note', style: { marginTop: '28px' } }, 'Videos stay on the device you filmed them on, so past lessons show their summary and plan.');
+  const actions = h('div', { class: 'row lesson-acts' }, h('button', { class: 'btn', onclick: () => go('progress') }, 'All lessons'));
+  main.append(vidNote, actions);
+  listClips().then((all) => {
+    const mine = all.filter((c) => c.lessonId === l.id);
+    if (!mine.length || !main.isConnected) return;
+    vidNote.textContent = mine.length > 1 ? 'The videos this lesson was made from are in your Library, on this phone.' : 'The video this lesson was made from is in your Library, on this phone.';
+    actions.prepend(h('button', { class: 'btn primary', onclick: async () => {
+      const b = await clipBlob(mine[0].id);
+      if (!b) return;
+      const sh = openSheet({ title: `${l.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(l.at)}`, label: 'Your video' });
+      const u = URL.createObjectURL(b);
+      const v = h('video', { class: 'lib-player', controls: true, playsinline: true, loop: true, autoplay: true, muted: true, src: u });
+      v.muted = true;
+      sh.body.append(v, mine.length > 1 ? h('p', { class: 'note' }, `${VIEW_NAME[mine[0].view] || mine[0].view}. The other camera is in your Library.`) : h('p', { class: 'note' }, VIEW_NAME[mine[0].view] || mine[0].view));
+      sh.done.then(() => { URL.revokeObjectURL(u); });
+    } }, 'Watch the video'));
+  });
   return [topBar('Lesson'), main];
 }
 
@@ -408,7 +426,7 @@ const PRIVACY = {
     ['Purchases', 'Payments are handled by Apple. Lowpoint never sees your card details; it receives only confirmation of what you bought.'],
     ['Camera and photos', 'Lowpoint asks for access to your camera to film a swing, and to your photo library to choose a video. You can change this at any time in Settings.'],
     ['No tracking', 'Lowpoint does not track you across other apps or websites and does not sell your data.'],
-    ['Deleting your data', 'Deleting the app removes the data on your device. To remove data in your account storage, use “Delete my lesson history” in the app.'],
+    ['Deleting your data', 'Deleting the app removes the data on your device. To remove data in your account storage, use “Delete lesson history” under You in the app.'],
   ],
 };
 

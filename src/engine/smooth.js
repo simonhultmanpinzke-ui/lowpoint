@@ -117,7 +117,14 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
   // shaft turns about them, so a faint frame swings the club in the hands instead of pulling it off them
   const fin = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
   const pivots = club.map((c) => (!c ? null : fin(c.hands) ? c.hands.slice(0, 2) : fin(c.grip) ? c.grip.slice(0, 2) : null));
-  const sH = club.map((c) => (c && fin(c.hands) && fin(c.grip) ? Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]) : 0));
+  // how far the top of the grip sits past the hands along the shaft (signed: face on it is read off the
+  // hand dots, and can sit a touch on the clubhead side of the point between them)
+  const sH = club.map((c) => {
+    if (!c || !fin(c.hands) || !fin(c.grip)) return 0;
+    const dx = c.head[0] - c.grip[0], dy = c.head[1] - c.grip[1], L = Math.hypot(dx, dy);
+    if (!(L > 1)) return Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]);
+    return ((c.hands[0] - c.grip[0]) * dx + (c.hands[1] - c.grip[1]) * dy) / L;
+  });
   const piv = robustSmooth(pivots, pivots.map((p) => (p ? 1 : 0)), lambdaFor(fs, fcGrip), { anchors, floor: 1 });
   // angle and length: smoothed over each stretch between flips on its own. A flip (down the line, the
   // shaft passing the camera's line of sight) turns the drawn angle half way round in a few frames while
@@ -156,7 +163,7 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
   for (let k = Math.max(0, k0); k < n; k++) {
     if (!th[k] || !len[k]) continue;
     const t = (th[k][0] * Math.PI) / 180, L = Math.max(0, len[k][0]), u = [Math.cos(t), Math.sin(t)];
-    const h = club[k] && fin(club[k].hands) && fin(club[k].grip) ? sH[k] : sH[k] || sH[k0] || 0;
+    const h = club[k] && fin(club[k].hands) && fin(club[k].grip) ? sH[k] : sH[k0] || 0;
     const grip = [piv[k][0] - u[0] * h, piv[k][1] - u[1] * h];
     out[k] = { grip, head: [grip[0] + u[0] * L, grip[1] + u[1] * L] };
   }

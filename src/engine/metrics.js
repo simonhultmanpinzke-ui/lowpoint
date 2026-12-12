@@ -142,6 +142,9 @@ const PLAUSIBLE = {
   downswingTime: [0.12, 0.6], trailHeelTiming: [-700, 900], armShaft: [80, 200],
   // centre of mass between the ankles (0% trail, 100% lead): outside the feet means the feet were lost
   com: [-40, 140],
+  // face-on turn from the width of the hip or shoulder line: past these the body model has crossed the two
+  // sides over (on a test clip the chest read 144° at the top), not a real turn
+  pelvisTurnFO: [-120, 80], thoraxTurnFO: [-135, 125],
 };
 
 export function computeSwingMetrics(ctx) {
@@ -430,6 +433,7 @@ export function computeSwingMetrics(ctx) {
   }
 
   // ---------- one camera: turn from the face-on video, elbows as seen ----------
+  let foTurn = null; // per frame, for the lesson's live numbers
   if (!two) {
     const dt = (T[n - 1] - T[0]) / (n - 1), fs = 1 / dt;
     if (hasFO) {
@@ -451,6 +455,8 @@ export function computeSwingMetrics(ctx) {
         return r.map((x, k) => (kSq > 0 && k > kSq ? -1 : 1) * Math.acos(x) * DEG);
       };
       const pT = turnFO(S.leadHip, S.trailHip), cT = turnFO(S.leadSh, S.trailSh);
+      const inB = (a, id) => a && a.map((v) => (v >= PLAUSIBLE[id][0] && v <= PLAUSIBLE[id][1] ? v : NaN));
+      foTurn = { pelvis: inB(pT, 'pelvisTurnFO'), thorax: inB(cT, 'thoraxTurnFO') };
       for (const P of POSITIONS) {
         const k = kOf(P);
         if (pT) put('pelvisTurnFO', P, pT[k], 0.6 * visConf(k, [S.leadHip, S.trailHip]));
@@ -516,7 +522,7 @@ export function computeSwingMetrics(ctx) {
   if (tImp - tTop > PLAUSIBLE.downswingTime[1]) for (const id of CLOCKED) delete out[id];
   // on a guessed clock the same values are off by the guess (120 or 240 fps is a factor of two): shown, not scored
   else if (ctx.clockGuessed) for (const id of CLOCKED) for (const x of Object.values(out[id]?.values || {})) x.conf = Math.min(x.conf, 0.4);
-  return { metrics: out, sequence: seq, series: { pelvis: pel, thorax: tho } };
+  return { metrics: out, sequence: seq, series: { pelvis: pel, thorax: tho, ...(foTurn ? { foTurn } : {}) } };
 }
 
 function quadFit(xs, ys) {

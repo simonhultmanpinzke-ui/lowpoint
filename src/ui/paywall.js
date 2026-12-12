@@ -65,7 +65,7 @@ export function openPlans({ reason = '' } = {}) {
   };
 
   const feat = (list) => h('ul', { class: 'feat' }, list.map((t) => h('li', {}, check(), h('span', {}, t))));
-  const sub = activeSub();
+  let sub = activeSub();
 
   const periodSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Billing period' });
   const subsRow = h('div', { class: 'plan-row' });
@@ -76,7 +76,7 @@ export function openPlans({ reason = '' } = {}) {
     const key = period === 'year' ? 'proYearly' : 'proMonthly';
     const p = PRODUCTS[key];
     const current = sub && sub.productId === p.id;
-        subsRow.append(
+    subsRow.append(
       h('article', { class: 'plan' },
         h('h4', {}, 'Free'),
         h('div', { class: 'plan-price num' }, '0 kr'),
@@ -105,7 +105,8 @@ export function openPlans({ reason = '' } = {}) {
   } }, 'Restore purchases');
 
   const manage = sub ? h('button', { class: 'linkish', onclick: async () => {
-    if (sub.test) { endTestSub(); status.textContent = 'Test subscription ended.'; return; }
+    // the plan card stops saying "Your plan" and this link goes, as soon as the test plan ends
+    if (sub.test) { endTestSub(); sub = null; manage.remove(); drawSubs(); status.textContent = 'Test subscription ended.'; return; }
     if (!(await manageSubscriptions())) status.textContent = 'Manage your subscription in Settings, under your name, then Subscriptions.';
   } }, sub.test ? 'End test subscription' : 'Manage subscription') : null;
 

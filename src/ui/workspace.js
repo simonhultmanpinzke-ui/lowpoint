@@ -529,9 +529,22 @@ export function renderWorkspace(root, state, { topBar, go }) {
     const kAf = kind === 'swing' ? R.P.P1.k : (R.phases.address?.k ?? 0);
     function drawStrip(k) {
       const m = frameMetrics(R.fused, k, kAf, R.hand);
+      // one camera face on: the turn is read off how much narrower the hip and shoulder lines look, as
+      // the lesson's turn findings are. The body model's own depth is a guess, and on some clips it put
+      // the chest 150° round at the top
+      const ft = R.fused.mode !== 'two-view' && R.series?.foTurn;
+      if (ft) {
+        if (ft.pelvis) m.pelvisRot = ft.pelvis[k];
+        if (ft.thorax) m.thoraxRot = ft.thorax[k];
+        m.xFactor = m.thoraxRot - m.pelvisRot;
+      }
+      // a turn no body makes is a misread frame: shown as not read, not as a number
+      if (!(m.pelvisRot >= -130 && m.pelvisRot <= 95)) m.pelvisRot = NaN;
+      if (!(m.thoraxRot >= -150 && m.thoraxRot <= 135)) m.thoraxRot = NaN;
+      if (!(m.xFactor >= -70 && m.xFactor <= 100)) m.xFactor = NaN;
       const f = R.fused.frames[k], a = R.fused.frames[kAf];
       const items = [];
-      const dir = (v, pos, neg, eps = 0.05) => (Math.abs(v) < eps ? '' : v > 0 ? pos : neg);
+      const dir = (v, pos, neg, eps = 0.05) => (!Number.isFinite(v) || Math.abs(v) < eps ? '' : v > 0 ? pos : neg);
       // one camera cannot see movement along its own line of sight: the body model is centred on the hips
       const noFO = !R.views.fo, noDTL = !R.views.dtl;
       const na = (need) => [NaN, '', need];
@@ -572,7 +585,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       strip.style.setProperty('--cols', String(Math.max(1, Math.ceil(nItems / rowsN))));
       const parts = [];
       if (missing.length) parts.push(`${missing.join(', ').replace(/^./, (c) => c.toUpperCase())} need${missing.length === 1 ? 's' : ''} the ${noFO ? 'face-on' : 'down-the-line'} camera too.`);
-      if (!has3D) parts.push('With one camera, turn and bend are the body model’s estimate.');
+      if (!has3D) parts.push(R.series?.foTurn ? 'With one camera, the turn is read from the face-on video and is a guide; bend is the body model’s estimate.' : 'With one camera, turn and bend are the body model’s estimate.');
       stripNote.textContent = parts.join(' ');
       stripNote.hidden = !parts.length;
     }
@@ -618,7 +631,8 @@ export function renderWorkspace(root, state, { topBar, go }) {
     let say, sub;
     const side = (x) => `${Math.abs(x).toFixed(1)} in ${x >= 0 ? 'ahead of' : 'behind'} the ball`;
     const zone = `The target for this club is ${side(tour.lo)} to ${side(tour.hi)}.`;
-    if (!ok) { say = [kind === 'swing' ? 'Where your club ' : 'Where your putter ', h('em', {}, 'bottoms out'), '.']; sub = 'Film face on with the whole club in view and Lowpoint marks the low point here.'; }
+    // with a face-on clip the advice to film face on was no help: say what was missing
+    if (!ok) { say = [kind === 'swing' ? 'Where your club ' : 'Where your putter ', h('em', {}, 'bottoms out'), '.']; sub = R.views.fo ? `The ${kind === 'swing' ? 'clubhead' : 'putter head'} was not clear enough through impact to mark it. Film in good light, in slow motion if your phone has it, with the whole ${kind === 'swing' ? 'club' : 'putter'} and the ball in view.` : 'Film face on with the whole club in view and Lowpoint marks the low point here.'; }
     else if (v < tour.lo) { say = ['You bottom out ', h('em', {}, 'early'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
     else if (v > tour.hi) { say = ['You bottom out ', h('em', {}, 'late'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
     else { say = ['Your low point is ', h('em', {}, 'on target'), '.']; sub = `It sits ${side(v)}. ${zone}`; }
@@ -668,7 +682,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     }
     const from = { free: 'Your first lesson, on us', recheck: 'Your free re-check', pro: 'Included with Pro', member: 'Member lesson', 'credit-indepth': 'Lesson credit', 'credit-lesson': 'Lesson credit' }[lesson.unlockedBy];
     const more = h('div', { class: 'strip-more', id: 'strip-more', hidden: true }, key, lostBox, clubBox,
-      h('div', { class: 'side-tier' }, h('span', { class: 'tier-badge ' + tier }, tier === 'snapshot' ? 'Free snapshot' : T.name), from && tier !== 'snapshot' ? h('span', { class: 'note' }, from) : null));
+      h('div', { class: 'side-tier' }, h('span', { class: 'tier-badge ' + tier }, tier === 'snapshot' ? 'Free quick check' : T.name), from && tier !== 'snapshot' ? h('span', { class: 'note' }, from) : null));
     const head = h('button', { class: 'strip-head', 'aria-expanded': 'false', 'aria-controls': 'strip-more' },
       dial.el,
       h('span', { class: 'strip-txt' }, h('span', { class: 'side-word' }, scoreWord(lesson.score)), line, bar, delta),
@@ -886,7 +900,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       out.push(`${VIEW_NAMES[k]}: ${v.tr.idx.length} frames tracked at ${Math.round(v.fs)} frames per real second${v.vs.timeReason ? ` (${v.vs.timeReason})` : ''}.`);
       if (v.sync) out.push(v.sync.method === 'offset' ? `${VIEW_NAMES[k]} synced to ${VIEW_NAMES[R.master].toLowerCase()} by motion (offset ${Math.round(v.sync.offset * 1000)} ms).` : `${VIEW_NAMES[k]} matched to ${VIEW_NAMES[R.master].toLowerCase()} position by position (separate recordings).`);
     }
-    if (R.fused) out.push(has3D ? '3D model built from both cameras.' : `One camera (${R.fused.mode}): no 3D model, and rotation is the body model’s estimate.`);
+    if (R.fused) out.push(has3D ? '3D model built from both cameras.' : `One camera (${R.fused.mode}): no 3D model, and rotation is ${R.series?.foTurn ? 'read from the face-on video, as a guide' : 'the body model’s estimate'}.`);
     if (kind === 'swing') out.push(`The score judges each measurement against the tour range for the club you picked (${clubLabel(R.club || '7i').toLowerCase()}), allowing for what video can measure. Values the camera cannot pin down are shown in grey and left out of the score.`);
     out.push('Tour ranges come from published biomechanics and launch-monitor research; model swing values are estimated from tour footage and are approximate.');
     return out;

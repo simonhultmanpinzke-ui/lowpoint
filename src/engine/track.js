@@ -363,7 +363,9 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
   const sH = Math.max(0, Math.min(0.35 * L0, (hs[0] - grip[0]) * u0[0] + (hs[1] - grip[1]) * u0[1]));
   tr.club = buildClub(tr.prof, sol, { L0, sH, fs, mode, hands: handsAt, view: tr.view, seedK: tr.seedK, theta0, kImp });
   tr.clubL0 = L0;
-  tr.wristsFixed = wristsToGrip(tr.lm, tr.club, S, L0);
+  tr.wristsFixed = wristsToGrip(tr.lm, tr.club, S, L0, fs);
+  // face on, the top of the grip is read off the hand dots (the drawn wrists), see gripToHands
+  if (tr.view === 'fo' && mode === 'swing') tr.gripAnchored = gripToHands(tr.lm, tr.club, S, L0, { seedK: tr.seedK, grip0: grip });
   tr.clubSolve = { theta: Array.from(sol.theta), q: Array.from(sol.q) };
   delete tr.prof; // large, and not needed once solved
   return tr;
@@ -374,11 +376,22 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
  * trail one, dropped onto the hip) while the shaft is plain to see: where the shaft was clearly seen
  * and a wrist sits well off it, the wrist is brought onto the shaft at the spot along it where that
  * wrist usually sits in this clip. Frames where the wrist is near the grip are left alone; in between
- * the two are blended so nothing jumps. Returns how many wrist positions were moved.
+ * the two are blended so nothing jumps. A frame where the shaft was a blur borrows the confidence of a
+ * well-seen frame a few hundredths of a second away, fading with the distance: the shaft showing for one
+ * frame in the middle of the downswing used to put the wrist on it for that frame alone, and the dot
+ * jumped there and back. Returns how many wrist positions were moved.
  */
-export function wristsToGrip(lm, club, S, L0) {
+export function wristsToGrip(lm, club, S, L0, fs = 60) {
   const lim = 0.12 * L0, n = lm.length;
   let moved = 0;
+  const cf = (c) => (c && c.hands && c.conf >= 0.35 ? Math.min(1, (c.conf - 0.35) / 0.25 + 0.4) : 0);
+  const R = Math.max(2, Math.round(0.06 * (fs > 0 ? fs : 60)));
+  const conf = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    let best = cf(club[k]);
+    for (let i = Math.max(0, k - R); i <= Math.min(n - 1, k + R); i++) if (i !== k) best = Math.max(best, cf(club[i]) * (1 - Math.abs(i - k) / (R + 1)));
+    conf[k] = best;
+  }
   for (const j of [S.leadWr, S.trailWr]) {
     // where along the shaft (from the hands point, towards the head) this wrist sits when it is on the grip
     const along = [];
@@ -395,11 +408,11 @@ export function wristsToGrip(lm, club, S, L0) {
     const a0 = along[along.length >> 1];
     for (let k = 0; k < n; k++) {
       const c = club[k], f = lm[k];
-      if (!c || !f || !c.hands || c.conf < 0.35) continue;
+      if (!c || !f || !c.hands || !(conf[k] > 0)) continue;
       const u = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]], L = Math.hypot(u[0], u[1]);
       if (!(L > 1)) continue;
       const d = Math.hypot(f[j][0] - c.hands[0], f[j][1] - c.hands[1]);
-      const w = Math.max(0, Math.min(1, (d - 0.6 * lim) / (0.4 * lim))) * Math.min(1, (c.conf - 0.35) / 0.25 + 0.4);
+      const w = Math.max(0, Math.min(1, (d - 0.6 * lim) / (0.4 * lim))) * conf[k];
       if (!(w > 0)) continue;
       const tx = c.hands[0] + (u[0] / L) * a0, ty = c.hands[1] + (u[1] / L) * a0;
       f[j][0] += w * (tx - f[j][0]); f[j][1] += w * (ty - f[j][1]);
@@ -407,6 +420,74 @@ export function wristsToGrip(lm, club, S, L0) {
     }
   }
   return moved;
+}
+
+/**
+ * Face on, the top of the grip is placed from the hand dots. Both hands hold the grip with the lead hand
+ * on top, so the club hangs from the dots: the shaft runs through the middle of the two wrists, and the
+ * top of the grip sits just past the lead wrist, by as much as it did in the frame where the golfer
+ * marked it. The shaft's solved direction and on-screen length are kept. The sideways offset the shaft
+ * detector measured is kept only where the shaft was plainly seen, and then only within a few
+ * centimetres of the dots: in the blur of the downswing it was carried over from frames before and left
+ * the grip a little off the hands. A wrist the body model lost (far from the other, much less visible)
+ * is left out. Returns how many frames were placed.
+ */
+export function gripToHands(lm, club, S, L0, { seedK = 0, grip0 = null } = {}) {
+  const n = Math.min(lm.length, club.length);
+  if (!(L0 > 1) || !n) return 0;
+  const fin = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const dirOf = (c) => {
+    const d = sub(c.head, c.grip), L = Math.hypot(d[0], d[1]);
+    return L > 1 ? { u: [d[0] / L, d[1] / L], L } : null;
+  };
+  // the dots to hang the club from in frame k: { H (between the hands), A (the lead wrist, or where it
+  // would be from the trail one) }
+  let gap = 0.06 * L0; // lead to trail wrist along the shaft (px), from the marked frame below
+  const handsAt = (k, u) => {
+    const f = lm[k];
+    if (!f) return null;
+    const a = f[S.leadWr], b = f[S.trailWr];
+    const okA = fin(a), okB = fin(b);
+    if (!okA && !okB) return null;
+    const va = okA ? a[3] ?? 1 : 0, vb = okB ? b[3] ?? 1 : 0;
+    if (okA && okB && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.22 * L0) return { H: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], A: [a[0], a[1]] };
+    // one wrist is off on its own: keep the one the body model was surer of
+    if (okA && (!okB || va >= 0.6 * vb)) return { H: [a[0] + (u[0] * gap) / 2, a[1] + (u[1] * gap) / 2], A: [a[0], a[1]] };
+    return { H: [b[0] - (u[0] * gap) / 2, b[1] - (u[1] * gap) / 2], A: [b[0] - u[0] * gap, b[1] - u[1] * gap] };
+  };
+  // how far past the lead wrist the top of the grip was marked (along the shaft), and the hands' spread
+  const k0 = Math.max(0, Math.min(n - 1, seedK | 0));
+  let m = 0.03 * L0;
+  const c0 = club[k0], f0 = lm[k0], d0 = c0 && fin(c0.grip) && fin(c0.head) ? dirOf(c0) : null;
+  if (d0 && f0 && fin(f0[S.leadWr]) && fin(f0[S.trailWr])) {
+    const g = dot(sub(f0[S.trailWr], f0[S.leadWr]), d0.u);
+    if (g > 0 && g < 0.15 * L0) gap = g;
+  }
+  if (d0 && f0 && fin(f0[S.leadWr])) m = dot(sub(f0[S.leadWr], fin(grip0) ? grip0 : c0.grip), d0.u);
+  m = Math.max(-0.02 * L0, Math.min(0.08 * L0, m));
+  let placed = 0;
+  for (let k = 0; k < n; k++) {
+    const c = club[k];
+    if (!c || !fin(c.grip) || !fin(c.head)) continue;
+    const d = dirOf(c);
+    if (!d) continue;
+    const hp = handsAt(k, d.u);
+    if (!hp) continue;
+    const { u, L } = d, nn = [-u[1], u[0]];
+    // where the solved line passed the hands, held close to the dots; nearer still where it was faint
+    const seen = Math.max(0, Math.min(1, ((c.conf ?? 0) - 0.2) / 0.4));
+    const lim = (0.008 + 0.017 * seen) * L0;
+    const ref = fin(c.hands) ? c.hands : c.grip;
+    const b = Math.max(-lim, Math.min(lim, dot(sub(ref, hp.H), nn)));
+    const O = [hp.H[0] + nn[0] * b, hp.H[1] + nn[1] * b];
+    const along = dot(sub(hp.A, O), u) - m;
+    c.grip = [O[0] + u[0] * along, O[1] + u[1] * along];
+    c.head = [c.grip[0] + u[0] * L, c.grip[1] + u[1] * L];
+    c.hands = O;
+    placed++;
+  }
+  return placed;
 }
 
 function handsPoint(f) {
