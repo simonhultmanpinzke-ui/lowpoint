@@ -25,7 +25,7 @@ async function homeChecks() {
       };
     });
     const tag = `${w}x${hgt} ${theme}`;
-    if (!r.stage || !r.stage3d) fails.push(`${tag}: no .home-stage with .demo3d-box`);
+    if (!r.stage) fails.push(`${tag}: no .home-stage`);
     if (r.doors) fails.push(`${tag}: ${r.doors} .door left`);
     if (r.n !== 2 || r.labels[0] !== 'Analyse a swing' || r.labels[1] !== 'Analyse a putt') fails.push(`${tag}: buttons ${JSON.stringify(r.labels)}`);
     if (w < 900 && r.tabTop != null && r.lastBottom > r.tabTop) fails.push(`${tag}: Putt button bottom ${r.lastBottom} under tab bar top ${r.tabTop}`);

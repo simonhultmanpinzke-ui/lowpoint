@@ -1,8 +1,6 @@
 // Home, progress and the legal pages.
 import { gsap } from 'gsap';
 import { h, s, fmtVal } from './dom.js';
-import { poseSVG, playSwing } from './poses.js';
-import { mountDemoSwing } from './demo3d.js';
 import { reduced, flame, medal, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
 import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
@@ -62,9 +60,9 @@ export function homeScreen({ pick, go, name, openMe }) {
     now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }));
   const sub = h('p', { class: 'home-sub' }, ...todayLine());
 
-  // one stage with the swing playing, then the two choices as plain buttons
-  const fig = poseSVG('P1', { cls: 'live tile-fig', ground: false });
-  const stage = h('section', { class: 'home-stage', 'aria-hidden': 'true' }, h('div', { class: 'stage-art' }, fig));
+  // the yardage-book figure: the low point drawn as the brand's one picture (ground, ball, the club's arc
+  // and where it bottoms out), then the two choices, each with a small moving drawing of its own
+  const stage = h('section', { class: 'home-stage', 'aria-hidden': 'true' }, lowPointArt());
   const arrow = () => h('span', { class: 'hg-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
   const choice = (kind, word, kick, label) => h('button', { class: 'home-go home-go-' + kind, 'aria-label': label, onclick: (e) => {
       const d = e.currentTarget;
@@ -73,6 +71,7 @@ export function homeScreen({ pick, go, name, openMe }) {
       d.classList.add('launch');
       setTimeout(() => pick(kind), 170);
     } },
+    kind === 'swing' ? swingIcon() : puttIcon(),
     h('span', { class: 'hg-t' }, h('b', { class: 'hg-word' }, word), h('span', { class: 'hg-kick' }, kick)),
     arrow());
   const goRow = h('div', { class: 'home-go-row' },
@@ -89,15 +88,7 @@ export function homeScreen({ pick, go, name, openMe }) {
   const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet, sub), stage, goRow, recent);
   const hd = homeHeader({ name, openMe, go });
   // entrance: built once the screen is in the document, so GSAP reads the real resting positions
-  let stopSwing = () => {}, demo = null;
   let tl = null, gone = false;
-  // the 3D demo replaces the drawn figure once its first frame is up; without WebGL the figure stays
-  const box = h('div', { class: 'demo3d-box', 'aria-hidden': 'true' });
-  stage.append(box);
-  const start3d = () => mountDemoSwing(box, {
-    still: reduced(),
-    onFirstFrame: () => { if (gone) return; stage.classList.add('has3d'); setTimeout(() => stopSwing(), 500); },
-  }).then((d) => { if (gone) d.stop(); else demo = d; }).catch(() => {});
   queueMicrotask(() => {
     if (gone) return;
     tl = gsap.timeline({ onComplete: () => { goRow.classList.add('live'); greet.classList.add('settled'); gsap.set([stage, ...goRow.children], { clearProps: 'transform,opacity' }); } });
@@ -109,11 +100,55 @@ export function homeScreen({ pick, go, name, openMe }) {
         .from(sub, { opacity: 0, y: 10, duration: 0.6, ease: 'power2.out' }, 0.5)
         .fromTo([stage, ...goRow.children], { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0.35);
       if (recent) tl.fromTo(recent.querySelectorAll('.rchip'), { opacity: 0, x: 20 }, { opacity: 1, x: 0, duration: 0.5, stagger: 0.05, ease: 'power2.out' }, 0.7);
-      stopSwing = playSwing(fig, { trail: true });
     } else { nameEl.style.setProperty('--hl', 1); goRow.classList.add('live'); greet.classList.add('settled'); }
-    start3d();
+    stage.classList.add('drawn');
   });
-  return { els: [hd, main], dispose: () => { gone = true; stopSwing(); demo?.stop(); if (tl) tl.kill(); } };
+  return { els: [hd, main], dispose: () => { gone = true; if (tl) tl.kill(); } };
+}
+
+// The home figure: a page from a yardage book. Mown stripes, the ground line, the ball, the club's arc
+// drawing itself in and the orange mark where it bottoms out, a few inches past the ball.
+function lowPointArt() {
+  const W = 480, H = 360, G = 250, BX = 210, LX = 262;
+  return s('svg', { class: 'lp-art', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid meet' },
+    s('text', { class: 'lpa-cap', x: 24, y: 34 }, 'FIG. 0 — THE LOW POINT'),
+    s('text', { class: 'lpa-cap lpa-r', x: W - 24, y: 34, 'text-anchor': 'end' }, 'BALL FIRST, THEN TURF'),
+    s('line', { class: 'lpa-rule', x1: 24, y1: 48, x2: W - 24, y2: 48 }),
+    [0, 1, 2, 3].map((i) => s('rect', { class: 'lpa-turf', x: 0, y: G + 8 + i * 24, width: W, height: 12 })),
+    s('path', { class: 'lpa-ghost', d: `M${LX - 230} 70 Q${LX} ${2 * G - 70} ${LX + 230} 70` }),
+    s('path', { class: 'lpa-arc', pathLength: 1, d: `M${LX - 200} 64 Q${LX} ${2 * G - 64} ${LX + 200} 64` }),
+    s('line', { class: 'lpa-ground', x1: 0, y1: G, x2: W, y2: G }),
+    s('rect', { class: 'lpa-zone', x: BX + 18, y: G + 3, width: 72, height: 10 }),
+    s('text', { class: 'lpa-small', x: BX + 96, y: G + 12 }, 'target zone'),
+    s('circle', { class: 'lpa-ball', cx: BX, cy: G - 10, r: 10 }),
+    s('rect', { class: 'lpa-mark', x: LX - 14, y: G - 1, width: 28, height: 8 }),
+    s('path', { class: 'lpa-dim', d: `M${BX} ${G + 30}v10M${BX} ${G + 35}H${LX}M${LX} ${G + 30}v10` }),
+    s('text', { class: 'lpa-num', x: (BX + LX) / 2, y: G + 58, 'text-anchor': 'middle' }, 'low point'));
+}
+
+// The swing button's drawing: a club swinging round the hands, back slowly, through fast, a hold at the finish.
+function swingIcon() {
+  return s('svg', { class: 'hg-ic hg-ic-swing', viewBox: '0 0 64 56', 'aria-hidden': 'true' },
+    s('path', { class: 'hgi-arc', d: 'M9 25 A23 23 0 0 0 55 25' }),
+    s('circle', { class: 'hgi-ball', cx: 35, cy: 50, r: 2.6 }),
+    s('g', { class: 'hgi-club' },
+      s('line', { x1: 32, y1: 22, x2: 32, y2: 47 }),
+      s('path', { class: 'hgi-head', d: 'M31 46h6.5a1.5 1.5 0 0 1 0 3H31z' })),
+    s('circle', { class: 'hgi-hands', cx: 32, cy: 22, r: 3 }));
+}
+
+// The putt button's drawing: a blade putter held at the top of the stroke, then through, and the ball
+// rolling end over end with a line on it.
+function puttIcon() {
+  return s('svg', { class: 'hg-ic hg-ic-putt', viewBox: '0 0 64 56', 'aria-hidden': 'true' },
+    s('line', { class: 'hgi-green', x1: 2, y1: 47, x2: 62, y2: 47 }),
+    s('g', { class: 'hgi-putter' },
+      s('line', { x1: 18, y1: 6, x2: 18, y2: 41 }),
+      s('rect', { class: 'hgi-blade', x: 12, y: 40, width: 13, height: 5, rx: 1 })),
+    s('g', { class: 'hgi-roll' },
+      s('g', { class: 'hgi-spin' },
+        s('circle', { class: 'hgi-pball', cx: 30, cy: 42, r: 4.6 }),
+        s('line', { class: 'hgi-line', x1: 30, y1: 37.4, x2: 30, y2: 46.6 }))));
 }
 const em2 = (t) => h('em', {}, t);
 

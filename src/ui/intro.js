@@ -7,7 +7,7 @@ import { poseSVG, playSwing, POSE_IDS, POSE_INFO } from './poses.js';
 import { mountDemoSwing, loadDemoSwing } from './demo3d.js';
 import { reshapeSwing, measure } from './reshape.js';
 import { reduced } from './sheet.js';
-import { play, haptic } from './sound.js';
+import { haptic } from './sound.js';
 import { SWING_REF } from '../data/reference.js';
 import { LEVELS } from '../store/rewards.js';
 
@@ -80,7 +80,7 @@ export function tracer(svg, d, { cls = '', w = 2 } = {}) {
     /** add the draw to a timeline */
     draw(tl, at, dur = 0.9, ease = 'power2.inOut') {
       const o = { p: 0 };
-      tl.to(o, { p: 1, duration: dur, ease, onUpdate: () => set(o.p), onStart: () => play('whoosh') }, at);
+      tl.to(o, { p: 1, duration: dur, ease, onUpdate: () => set(o.p) }, at);
     },
   };
 }
@@ -390,29 +390,86 @@ export function splash(root, { onDone }) {
     for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
     return lo.slice(0, -1).concat(up.slice(0, -1));
   };
-  // the golfer as the camera sees them: red shirt, black trousers and golf cap, white glove and shoes
+  // the golfer as the camera sees them: white polo, stone trousers, white cap, glove and shoes. Every limb is
+  // a tapered solid lit from the upper left (a gradient across it), so the body has volume instead of
+  // reading as flat strokes; widths are body proportions in metres, scaled by depth.
   const drawGolfer = (fr, pr, butt, head, V) => {
     const px = V.px;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const seg = (a, b, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, w * px((a[2] + b[2]) / 2)); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
-    const dotAt = (q, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(1.5, r * px(q[2])), 0, 7); ctx.fill(); };
-    const C3 = { shirt: ['#d0151f', '#9c1019'], pants: ['#15161a', '#0a0b0d'], skin: ['#93644a', '#74503b'] };
+    const C3 = {
+      shirt: ['#f6f5f1', '#bdbcb5'], shirtFar: ['#dedcd5', '#a3a29b'],
+      pants: ['#d3c8aa', '#968a6b'], pantsFar: ['#bfb394', '#83785b'],
+      skin: ['#dcab84', '#a8754f'], skinFar: ['#c3936c', '#8f6141'],
+    };
+    const lit = (nx, ny) => nx * -0.7 + ny * -0.7 > 0; // is the +normal side toward the light?
+    const limb = (a, b, wa, wb, col) => {
+      const ra = Math.max(1, (wa * px(a[2])) / 2), rb = Math.max(1, (wb * px(b[2])) / 2);
+      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-6, nx = -dy / L, ny = dx / L;
+      const sgn = lit(nx, ny) ? 1 : -1, r = (ra + rb) / 2, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const g = ctx.createLinearGradient(m[0] + nx * r * sgn, m[1] + ny * r * sgn, m[0] - nx * r * sgn, m[1] - ny * r * sgn);
+      g.addColorStop(0, col[0]); g.addColorStop(0.55, col[0]); g.addColorStop(1, col[1]);
+      const ang = Math.atan2(ny, nx);
+      ctx.fillStyle = g; ctx.beginPath();
+      ctx.moveTo(a[0] + nx * ra, a[1] + ny * ra); ctx.lineTo(b[0] + nx * rb, b[1] + ny * rb);
+      ctx.arc(b[0], b[1], rb, ang, ang - Math.PI, true);
+      ctx.lineTo(a[0] - nx * ra, a[1] - ny * ra);
+      ctx.arc(a[0], a[1], ra, ang + Math.PI, ang, true);
+      ctx.closePath(); ctx.fill();
+    };
+    const blob = (q, r, col) => {
+      const R = Math.max(1.5, r * px(q[2]));
+      const g = ctx.createRadialGradient(q[0] - R * 0.35, q[1] - R * 0.4, R * 0.1, q[0], q[1], R);
+      g.addColorStop(0, col[0]); g.addColorStop(1, col[1]);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q[0], q[1], R, 0, 7); ctx.fill();
+    };
     const sh = mid2(pr[11], pr[12]), hp = mid2(pr[23], pr[24]);
     // the head sits between the ears and the nose, so the nose dot lands on the face
     const ear3 = lerp3(fr.lm[7], fr.lm[8], 0.5), hc3 = lerp3(ear3, fr.lm[0], 0.4), hd = V.p(hc3);
     const far = pr[11][2] > pr[12][2] ? 'lead' : 'trail';
-    const legs = (side, f) => { const [h1, k1, a1, t1] = side === 'lead' ? [23, 25, 27, 31] : [24, 26, 28, 32]; seg(pr[h1], pr[k1], 0.17, C3.pants[f]); seg(pr[k1], pr[a1], 0.13, C3.pants[f]); seg(pr[a1], pr[t1], 0.1, '#ece8df'); };
+    const legs = (side, f) => {
+      const [h1, k1, a1, t1] = side === 'lead' ? [23, 25, 27, 31] : [24, 26, 28, 32];
+      const P = f ? C3.pantsFar : C3.pants;
+      limb(pr[h1], pr[k1], 0.19, 0.13, P); limb(pr[k1], pr[a1], 0.13, 0.1, P);
+      // the shoe
+      limb(pr[a1], pr[t1], 0.1, 0.085, f ? ['#e4e2dc', '#b9b7b0'] : ['#fbfaf7', '#cfcdc6']);
+    };
     const arm = (side, f) => {
       const [s1, e1, w1, i1] = side === 'lead' ? [11, 13, 15, 19] : [12, 14, 16, 20];
-      seg(pr[s1], pr[e1], 0.105, C3.shirt[f]); seg(pr[e1], pr[w1], 0.075, C3.skin[f]);
-      dotAt(mid2(pr[w1], pr[i1]), 0.045, side === 'lead' ? '#f4f2ec' : C3.skin[f]); // a golf glove on the lead hand
+      limb(pr[s1], lerp3(pr[s1], pr[e1], 0.55), 0.115, 0.1, f ? C3.shirtFar : C3.shirt); // the sleeve
+      limb(lerp3(pr[s1], pr[e1], 0.5), pr[e1], 0.085, 0.075, f ? C3.skinFar : C3.skin);
+      limb(pr[e1], pr[w1], 0.075, 0.058, f ? C3.skinFar : C3.skin);
+      // a white glove on the lead hand, a bare trail hand
+      blob(mid2(pr[w1], pr[i1]), 0.046, side === 'lead' ? ['#ffffff', '#cfcfca'] : (f ? C3.skinFar : C3.skin));
     };
     legs(far, 1); arm(far, 1);
-    seg(sh, hp, 0.31, C3.shirt[0]); seg(pr[11], pr[12], 0.15, C3.shirt[0]);
-    seg(pr[23], pr[24], 0.2, C3.pants[0]); seg(hp, lerp3(hp, sh, 0.12), 0.28, C3.pants[0]);
-    seg(sh, hd, 0.1, C3.skin[0]);
+    // the torso: a shirt shape through the shoulders and hips, a little wider than the joints
+    const grow2 = (q, c, k) => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k];
+    const tc = mid2(sh, hp);
+    const T = [grow2(pr[11], tc, 1.12), grow2(pr[12], tc, 1.12), grow2(pr[24], tc, 1.08), grow2(pr[23], tc, 1.08)];
+    {
+      const g = ctx.createLinearGradient(Math.min(T[0][0], T[1][0]), 0, Math.max(T[0][0], T[1][0]), 0);
+      g.addColorStop(0, C3.shirt[0]); g.addColorStop(0.6, C3.shirt[0]); g.addColorStop(1, C3.shirt[1]);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(T[0][0], T[0][1]);
+      ctx.quadraticCurveTo(sh[0], sh[1] - 0.02 * px(sh[2]), T[1][0], T[1][1]);
+      ctx.lineTo(T[2][0], T[2][1]); ctx.lineTo(T[3][0], T[3][1]); ctx.closePath(); ctx.fill();
+      // shoulders rounded off
+      blob(pr[11], 0.07, far === 'lead' ? C3.shirtFar : C3.shirt); blob(pr[12], 0.07, far === 'trail' ? C3.shirtFar : C3.shirt);
+      // the placket and collar
+      const nk = lerp3(sh, hd, 0.18), pl = lerp3(sh, hp, 0.22);
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = Math.max(0.8, 0.008 * px(sh[2]));
+      ctx.beginPath(); ctx.moveTo(nk[0], nk[1]); ctx.lineTo(pl[0], pl[1]); ctx.stroke();
+    }
+    // trousers at the hips and a belt
+    limb(pr[23], pr[24], 0.2, 0.2, C3.pants);
+    limb(hp, lerp3(hp, mid2(pr[25], pr[26]), 0.16), 0.24, 0.17, C3.pants);
+    limb(lerp3(pr[23], pr[11], 0.06), lerp3(pr[24], pr[12], 0.06), 0.045, 0.045, ['#3a2a20', '#1d140f']);
+    // neck and head
+    limb(sh, hd, 0.1, 0.085, C3.skin);
     legs(far === 'lead' ? 'trail' : 'lead', 0);
-    dotAt(hd, 0.118, C3.skin[0]);
+    blob(hd, 0.112, C3.skin);
+    // an ear on the side the camera sees
+    const earN = V.p(pr[7][2] < pr[8][2] ? fr.lm[7] : fr.lm[8]);
+    blob([earN[0] * 0.6 + hd[0] * 0.4, earN[1] * 0.6 + hd[1] * 0.4, earN[2]], 0.026, C3.skinFar);
     // the cap: a structured golf cap built from points round the head, so it turns with it. The crown is a
     // dome a little taller than the head, its lower edge dipping to the forehead at the front, with panel
     // seams and a button on top; the peak curves down at the sides. The peak is drawn in front of the crown
@@ -431,10 +488,10 @@ export function splash(root, { onDone }) {
       for (let i = 0; i < 28; i++) { const t = (i / 28) * 2 * Math.PI, e0 = bandAt(t); for (let j = 0; j <= 5; j++) pts.push(V.p(dome(t, e0 + ((Math.PI / 2 - e0) * j) / 5))); }
       const hull = hull2(pts), top = V.p(dome(0, Math.PI / 2)), low = V.p(dome(0, bandAt(0)));
       const cg = ctx.createLinearGradient(top[0], top[1], low[0], low[1]);
-      cg.addColorStop(0, '#3a3c43'); cg.addColorStop(1, '#16171b');
+      cg.addColorStop(0, '#fbfbf9'); cg.addColorStop(1, '#c7c8c3');
       ctx.fillStyle = cg; ctx.beginPath(); hull.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill();
       // the seams between the panels, where they face the camera, and the button
-      ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = Math.max(0.6, 0.004 * px(hd[2]));
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = Math.max(0.6, 0.004 * px(hd[2]));
       for (const t of [Math.PI / 3, -Math.PI / 3, (2 * Math.PI) / 3, (-2 * Math.PI) / 3, Math.PI]) {
         const e0 = bandAt(t), m3 = dome(t, (e0 + Math.PI / 2) / 2);
         if (!facing(m3, sub3(m3, hc3))) continue;
@@ -442,7 +499,7 @@ export function splash(root, { onDone }) {
         for (let j = 0; j <= 6; j++) { const p = V.p(dome(t, e0 + ((Math.PI / 2 - e0) * j) / 6)); if (j) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }
         ctx.stroke();
       }
-      ctx.fillStyle = '#1c1d22'; ctx.beginPath(); ctx.arc(top[0], top[1], Math.max(1, 0.012 * px(top[2])), 0, 7); ctx.fill();
+      ctx.fillStyle = '#d6d6d1'; ctx.beginPath(); ctx.arc(top[0], top[1], Math.max(1, 0.012 * px(top[2])), 0, 7); ctx.fill();
     };
     const peak = () => {
       const inner = [], outer = [];
@@ -453,18 +510,24 @@ export function splash(root, { onDone }) {
       }
       const mid3 = add3(dome(0, bandAt(0)), mul3(fw3, 0.04)), nTop = norm3(add3(up3, mul3(fw3, 0.18)));
       const lw = Math.max(0.7, 0.005 * px(hd[2]));
-      ctx.fillStyle = facing(mid3, nTop) ? '#08090b' : '#1f4232';
+      ctx.fillStyle = facing(mid3, nTop) ? '#efefec' : '#3d4249';
       ctx.beginPath(); inner.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
       for (let i = outer.length - 1; i >= 0; i--) ctx.lineTo(outer[i][0], outer[i][1]);
       ctx.closePath(); ctx.fill();
       // the stitched edge catches the light; a shadow where the peak meets the crown
-      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = lw;
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = lw;
       ctx.beginPath(); outer.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = lw * 1.6;
       ctx.beginPath(); inner.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
     };
     if (facing(hc3, fw3)) { crown(); peak(); } else { peak(); crown(); }
-    seg(butt, head, 0.012, '#c9ced2');
+    // the club: a black grip, a steel shaft and a dark clubhead
+    limb(head, butt, 0.011, 0.013, ['#e2e5e8', '#8d9398']);
+    limb(lerp3(butt, head, 0.27), butt, 0.02, 0.022, ['#3a3b3f', '#161719']);
+    {
+      const dir = norm3(sub3(head, butt)), toe = [head[0] + dir[0] * 0.035 * px(head[2]) + 0.04 * px(head[2]), head[1] + dir[1] * 0.035 * px(head[2]), head[2]];
+      limb(head, toe, 0.05, 0.06, ['#5b6168', '#22262b']);
+    }
     arm(far === 'lead' ? 'trail' : 'lead', 0);
   };
 
@@ -610,14 +673,6 @@ export function splash(root, { onDone }) {
       for (const side of [0, 1]) {
         const col = CALLOUTS.filter((c) => c.side === side && c.s > 0.002).map((c) => ({ c, a: c.at(pr) })).sort((p, q) => p.a[1] - q.a[1]);
         let next = H * 0.13;
-        if (side === 0 && col.length) {
-          // a caption over the left column
-          const y = Math.min(H * 0.8 - ch, Math.max(next, col[0].a[1] - ch / 2)) - 12;
-          ctx.globalAlpha = col[0].c.s * A; ctx.textAlign = 'left';
-          ctx.font = `600 ${small ? 8.5 : 10}px ${MONO}`; ctx.fillStyle = '#FF5A2E'; spaced('1.5px');
-          ctx.fillText('AT THE TOP · P4', colX[0], y); spaced('0px');
-          next = y + 10;
-        }
         for (const { c, a } of col) {
           const x = colX[side];
           const y = Math.min(H * 0.8 - ch, Math.max(next, a[1] - ch / 2));
@@ -731,7 +786,7 @@ export function splash(root, { onDone }) {
       S.f = frameOf(clock.t);
       let i = 0;
       for (let n = 0; n < 10; n++) if (S.f >= P['P' + (n + 1)] - 3) i = n;
-      if (i !== lastPos) { lastPos = i; pos.textContent = `P${i + 1}  ${NAMES[i]}`; if (i === 6) { play('strike'); haptic('light'); } }
+      if (i !== lastPos) { lastPos = i; pos.textContent = `P${i + 1}  ${NAMES[i]}`; if (i === 6) { haptic('light'); } }
       if (!ballOut && S.f >= P.P7) { ballOut = true; gsap.to(S, { ballGone: 1, duration: 0.35, ease: 'power2.out' }); }
       if (!lowShown && S.f >= kLow) { lowShown = true; gsap.to(S, { low: 1, duration: 0.5, ease: 'power2.out' }); }
       // the clubhead path from the top on, sampled every quarter frame so the fast part stays a smooth curve
@@ -747,13 +802,11 @@ export function splash(root, { onDone }) {
       // 1. tracking locks on during the takeaway
       .to(pop, { s: 1, duration: 0.32, stagger: 0.03, ease: 'back.out(3)' }, 0.6)
       .to(S, { dots: 1, duration: 0.2 }, 0.6)
-      .add(() => play('tick'), 0.65)
       // 2. the top: slow motion, the lens closes in, the clothes come off, the picture falls away
       .to(speed, { opacity: 1, duration: 0.25 }, tTop - 0.05)
       .to(S, { zoom: 1, duration: 0.95, ease: 'power3.inOut' }, tTop - 0.1)
       .set(S, { bones: 1 }, tTop + 0.15)
       .to(S, { scan: 1, duration: 0.8, ease: 'power1.inOut' }, tTop + 0.15)
-      .add(() => play('tick'), tTop + 0.15)
       .to(S, { bg: 0, duration: 0.75, ease: 'power2.inOut' }, tTop + 0.25)
       .to(S, { trail: 1, duration: 0.1 }, tTop)
       .to(S, { grid: 1, duration: 0.5 }, tTop + 0.9)
@@ -768,12 +821,10 @@ export function splash(root, { onDone }) {
       .to(speed, { opacity: 0, duration: 0.2 }, tB)
       .to(S, { zoom: 0, duration: 0.55, ease: 'power2.inOut' }, tB - 0.1)
       .to(S, { speedo: 1, duration: 0.2 }, tB - 0.05)
-      .add(() => play('whoosh'), tB + 0.05)
       // the end: the golfer fades and the name comes up in the middle
       .to(hud, { opacity: 0, duration: 0.3 }, tFin - 0.1)
       .to(S, { fade: 0, duration: 0.75, ease: 'power2.inOut' }, tFin + 0.1)
       .to(letters, { yPercent: 0, duration: 0.75, stagger: 0.1, ease: 'expo.out' }, tFin + 0.3)
-      .add(() => play('cup'), tFin + 0.45)
       .to([tag, sub], { opacity: 1, y: 0, duration: 0.5, stagger: 0.08, ease: 'power2.out' }, tFin + 0.6)
       .to({}, { duration: 0.8 });
   };
@@ -839,7 +890,7 @@ function sceneIdea() {
       tl.from(fig, { opacity: 0, scale: 0.92, transformOrigin: '50% 100%', duration: 0.8, ease: 'expo.out' }, 0);
       animateCopy(tl, c, 0.15);
       if (reduced()) { tr.set(1); return; }
-      stop3d = live3d(art, { onFirst: () => stop(), onPos: (id) => { if (id === 'P7') play('strike'); } });
+      stop3d = live3d(art, { onFirst: () => stop() });
       stop = playSwing(fig, {
         trail: true,
         onPos: (i) => {
@@ -847,7 +898,6 @@ function sceneIdea() {
             const t2 = gsap.timeline();
             tr.draw(t2, 0, 0.55, 'power2.out');
             t2.to(tr.g, { opacity: 0, duration: 0.4 }, 1.1).set(tr.g, { opacity: 1 }).add(() => tr.set(0));
-            play('strike');
           }
         },
       });
@@ -912,7 +962,6 @@ function sceneSee() {
   const showP = (id) => {
     pBig.textContent = id; pName.textContent = POSE_INFO[id][0];
     gsap.fromTo(pBig, { yPercent: 30, opacity: 0.2 }, { yPercent: 0, opacity: 1, duration: 0.25, ease: 'power2.out' });
-    play('tick');
   };
   return {
     el, theme: 'dark',
@@ -985,7 +1034,6 @@ function sceneFix() {
       const o = { v: 0 };
       tl.from(ringWrap, { scale: 0.6, opacity: 0, duration: 0.7, ease: 'back.out(1.8)' }, 0)
         .to(o, { v: 78, duration: 1.4, ease: 'power3.out', onUpdate: () => { score.textContent = String(Math.round(o.v)); arc.setAttribute('stroke-dashoffset', C * (1 - o.v / 100)); } }, 0.2)
-        .add(() => play('reveal'), 1.5)
         .from(tickets, { x: 60, opacity: 0, rotate: 8, duration: 0.6, ease: 'back.out(1.6)', stagger: 0.12 }, 0.5)
         .fromTo(pencil.querySelector('path'), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.7, ease: 'power1.inOut' }, 1.3)
         .from(note, { opacity: 0, rotate: -10, y: 6, duration: 0.4, ease: 'back.out(2)' }, 1.8);
@@ -1012,11 +1060,10 @@ function sceneStreak() {
       const o = { v: 0 };
       tl.from(flameSvg, { scale: 0.2, opacity: 0, transformOrigin: '50% 100%', duration: 0.7, ease: 'back.out(2)' }, 0)
         .to(flameSvg.querySelector('.fl-inner'), { scaleY: 1.12, transformOrigin: '50% 100%', duration: 0.35, repeat: 7, yoyo: true, ease: 'sine.inOut' }, 0.5)
-        .to(o, { v: 7, duration: 1.1, ease: 'steps(7)', onUpdate: () => { const n = Math.round(o.v); if (days.textContent !== String(n)) { days.textContent = String(n); play('tick'); } } }, 0.3)
+        .to(o, { v: 7, duration: 1.1, ease: 'steps(7)', onUpdate: () => { const n = Math.round(o.v); if (days.textContent !== String(n)) { days.textContent = String(n); } } }, 0.3)
         .from(dayLbl, { opacity: 0, duration: 0.4 }, 0.5)
         .from(pops, { y: 20, opacity: 0, scale: 0.6, duration: 0.5, ease: 'back.out(3)', stagger: 0.25 }, 0.8)
-        .from(ladder.children, { opacity: 0, y: 10, duration: 0.35, stagger: 0.05 }, 0.6)
-        .add(() => play('levelup'), 1.6);
+        .from(ladder.children, { opacity: 0, y: 10, duration: 0.35, stagger: 0.05 }, 0.6);
       animateCopy(tl, c, 0.2);
     },
     stop() {},
@@ -1027,7 +1074,7 @@ function sceneStreak() {
 function sceneYou({ name, hand, onFinish }) {
   const input = h('input', { class: 'name-in', type: 'text', placeholder: 'Your first name', autocomplete: 'given-name', 'aria-label': 'Your first name', maxlength: 24, value: name || '' });
   let side = hand || 'right';
-  const segBtn = (v, label) => h('button', { type: 'button', class: 'hand-btn' + (side === v ? ' on' : ''), 'aria-pressed': String(side === v), onclick: (e) => { side = v; e.currentTarget.parentElement.querySelectorAll('.hand-btn').forEach((b) => { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); play('tap'); } }, label);
+  const segBtn = (v, label) => h('button', { type: 'button', class: 'hand-btn' + (side === v ? ' on' : ''), 'aria-pressed': String(side === v), onclick: (e) => { side = v; e.currentTarget.parentElement.querySelectorAll('.hand-btn').forEach((b) => { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }, label);
   const go = h('button', { type: 'submit', class: 'tee-btn' }, h('span', {}, 'Tee it up'), h('span', { class: 'tee-arrow', 'aria-hidden': 'true' }, '→'));
   const form = h('form', { class: 'you-form', onsubmit: (e) => { e.preventDefault(); onFinish({ name: input.value.trim().slice(0, 24), hand: side }); } },
     h('label', { class: 'you-lbl' }, h('span', { class: 'kicker' }, 'LAST THING'), h('span', { class: 'shout you-q' }, 'What do we call you?')),
@@ -1035,15 +1082,14 @@ function sceneYou({ name, hand, onFinish }) {
     h('div', { class: 'hand-seg', role: 'group', 'aria-label': 'Which way do you swing?' }, segBtn('right', 'Right-handed'), segBtn('left', 'Left-handed')),
     go,
     h('p', { class: 'you-free' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), 'Your first lesson is on us.'));
-  // on wide screens a golfer swings beside the form
-  const fig = poseSVG('P1', { cls: 'live big' });
-  const art = h('div', { class: 'you-art', 'aria-hidden': 'true' }, fig);
+  // on wide screens the golfer swings beside the form (the same dressed 3D golfer as the first scene)
+  const art = h('div', { class: 'you-art', 'aria-hidden': 'true' });
   const el = h('section', { class: 'scene scene-cobalt scene-you' }, form, art);
   let stop = () => {};
   return {
     el, theme: 'dark', last: true,
     enter(tl) {
-      if (!reduced() && window.matchMedia('(min-width: 900px)').matches) { stop = playSwing(fig, { trail: true }); tl.from(art, { opacity: 0, x: 40, duration: 0.9, ease: 'expo.out' }, 0.1); }
+      if (!reduced() && window.matchMedia('(min-width: 900px)').matches) { stop = live3d(art); tl.from(art, { opacity: 0, x: 40, duration: 0.9, ease: 'expo.out' }, 0.1); }
       tl.from(form.querySelectorAll('.kicker, .you-q'), { yPercent: 60, opacity: 0, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0)
         .from(input, { scaleX: 0.3, opacity: 0, transformOrigin: '0% 50%', duration: 0.7, ease: 'expo.out' }, 0.2)
         .from([form.querySelector('.hand-seg'), go, form.querySelector('.you-free')], { y: 20, opacity: 0, duration: 0.6, ease: 'power3.out', stagger: 0.08 }, 0.35)
@@ -1057,7 +1103,7 @@ function sceneYou({ name, hand, onFinish }) {
 // the story player
 
 export function intro(root, { name, hand, onDone, start = 0 }) {
-  const finishIntro = (who) => { markSeen(); cleanup(); haptic('success'); play('cup'); onDone && onDone(who); };
+  const finishIntro = (who) => { markSeen(); cleanup(); haptic('success'); onDone && onDone(who); };
   const makers = [sceneIdea, sceneFilm, sceneSee, sceneBest, sceneFix, sceneStreak, () => sceneYou({ name, hand, onFinish: finishIntro })];
   const STORY = makers.length - 1; // the last scene is the form, not a story page
   const SECS = 6.5;
@@ -1095,11 +1141,11 @@ export function intro(root, { name, hand, onDone, start = 0 }) {
       if (reduced()) {
         gsap.fromTo(scene.el, { opacity: 0 }, { opacity: 1, duration: 0.25, onComplete: () => { old.stop(); old.el.remove(); } });
       } else {
-        gsap.fromTo(scene.el, { clipPath: from }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.62, ease: 'expo.inOut', onComplete: () => { old.stop(); old.el.remove(); gsap.set(scene.el, { clearProps: 'clipPath' }); } });
+        const nu = scene;
+        gsap.fromTo(nu.el, { clipPath: from }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.62, ease: 'expo.inOut', onComplete: () => { old.stop(); old.el.remove(); gsap.set(nu.el, { clearProps: 'clipPath' }); } });
         gsap.fromTo(wipe, { left: dir > 0 ? '100%' : '0%', opacity: 1 }, { left: dir > 0 ? '0%' : '100%', duration: 0.62, ease: 'expo.inOut', onComplete: () => gsap.set(wipe, { opacity: 0 }) });
         gsap.fromTo(old.el, { x: 0 }, { x: dir > 0 ? '-12%' : '12%', duration: 0.62, ease: 'expo.inOut' });
       }
-      play('whoosh');
     }
     scene.enter(tl);
     if (old) tl.delay(reduced() ? 0 : 0.22);
@@ -1123,7 +1169,6 @@ export function intro(root, { name, hand, onDone, start = 0 }) {
     downAt = 0;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { show(cur + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); return; }
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
-      play('tap');
       if (e.clientX < window.innerWidth / 3) show(cur - 1, -1); else show(cur + 1, 1);
     }
   };

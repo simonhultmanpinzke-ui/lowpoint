@@ -117,7 +117,7 @@ function openMe() {
 function openCredits() {
   const c = openSheet({ title: 'Credits', label: 'Credits and acknowledgements' });
   c.body.append(
-    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen and the home screen is real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
+    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen and in the intro is real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
     h('p', {}, h('b', {}, 'Pose tracking. '), 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'),
     h('p', {}, h('b', {}, '3D. '), 'three.js (MIT License).'),
     h('p', {}, h('b', {}, 'Animation. '), 'GSAP, by GreenSock (Standard No Charge License).'),

@@ -1001,3 +1001,9 @@ Moved from the old session to a project thread; the code now lives in GitHub.
   "power", "classic" and "arc" model swings. "You vs. Tiger." is now "You vs. the tour."
 - Engine tests skip the private pose fixture when it is not present. All checks pass.
 - Published as version 1797054256-e5be. Not done: club tracking (the clip test set stayed in the old session).
+
+## Round 16 (2026-12-12): intro and home buttons
+- The intro's 3D golfer is dressed (white polo with short sleeves, stone trousers, belt, white cap, glove on the lead hand, white shoes) instead of a plain mannequin; the opening screen's drawn golfer wears the same. `Mannequin` takes an optional `outfit`; the lesson's scan figure is unchanged.
+- Intro fixes: tapping quickly through the scenes no longer pops the next scene in mid-wipe; the drawn swing plane no longer sits misaligned behind the 3D golfer; the last step shows the 3D golfer on desktop instead of the old stick figure; the opening screen's "AT THE TOP · P4" caption (a repeat of the top bar) that ran into a leader line is gone.
+- No sound effects in the opening screen or the first-run intro.
+- Home: the swinging 3D golfer is gone; the stage holds the drawn low-point figure. Swing and Putt buttons are a little taller (84px) with small looping drawings: a club swinging round the hands, and a blade putter at the top of the stroke that strikes a ball rolling end over end with a line on it.
