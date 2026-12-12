@@ -31,3 +31,4 @@ test/fixtures/dtl_sample_pose.json
 *.log
 .env
 .env.*
+scratchpad/icon/sheet.html
