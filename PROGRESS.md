@@ -1057,3 +1057,40 @@ Moved from the old session to a project thread; the code now lives in GitHub.
   - A face-on turn past what a body can do (hips over 80° or chest over 125° at the top) is now left out of the findings and the live numbers: it is the body model crossing the two sides over.
 - Checked: engine tests pass; a phone sweep of the screens around the analysis (`scratchpad/r20/sweep.cjs`: home, library, lessons, You, plans with a test purchase and its end, stacked sheets, terms and privacy, import for swing and putt, a dropped text file, landscape phone, desktop, the intro) with no page errors; the swap bug reproduced on the old build and gone on the new (`scratchpad/r20/swap.cjs`); a face-on lesson and a two-camera lesson run end to end with no errors.
 - Published as artifact version 1797096512-d18a (app.js only; the styles did not change).
+
+## Club tracking down the line: the clubhead through the hidden stretches
+
+Asked for: the down-the-line club is lost a little before the top and a couple of times through the swing.
+Dial it in; test on high-quality clips at 120 fps or more.
+
+- Test clips (none are in the repo or the app): the 480 fps down-the-line clip from the user (UA, 38 frames
+  marked by hand at the hosel), three iPhone slow-motion down-the-line swings at 120 fps (SP1–3, Apache-2.0),
+  and one MIT-licensed down-the-line clip (HR1). HR1 turned out to be mostly repeated frames (351 of 464
+  frame pairs are near-identical), so it was not used to tune anything.
+- Why the club was lost: down the line the shaft points almost at the camera going back, near the top and
+  coming down, and is a smear through impact. The line solver cannot see a line there, so it drew a guess.
+- New `src/engine/headtrack.js` (`followClubHead`): in a slow-motion clip (100 fps and up, not face on) it
+  follows the clubhead itself between frames where the shaft was seen. It looks for what moves (each frame
+  against the frames either side and against the scene without the golfer, `scenePlate`), ignores the
+  arms, head, legs and feet (they move too), and finds the best path for the head between the two seen
+  frames. Where the head is found the frame is drawn solid; over a short gap with nothing found the curve
+  bridges it; over a long one the solver's drawing is left as it was.
+- Through impact: the head is back at the ball at impact (within about a tenth of a club length of the
+  address head on all four clips), so the path is pulled through that spot. Between the last frame the shaft
+  is seen coming down and the first going on to the finish (about a tenth of a second) the curve is filled,
+  and drawn faint where nothing was found, so it reads as a guess.
+- The display smoothing keeps followed frames as built (as it does for flips), so it no longer swings the
+  club off the head the follower found.
+- Results, offline bench and the app's own pipeline (frames from address to finish, before → after):
+  - UA: head error against the hand marks median 14 px, worst 44 px (the club is about 410 px long), down
+    from a median of about 50 px. Frames drawn faint 188 → 22; frames left on the solver's lost guess
+    (confidence under 0.25) 73 → 0.
+  - SP1 / SP2 / SP3 (120 fps): the club is held through the takeaway, the top and the downswing. Frames
+    drawn faint 40 → 2, 62 → 8, 45 → 8; frames left on the lost guess 28 → 0, 58 → 0, 39 → 3. On SP2 the
+    downswing frames just before impact now sit on the visible blur and on the shaft to the ball.
+  - The frames after impact (P7 to P8) are the ones still drawn faint on every clip: at 120 fps the head
+    there is a long smear moving almost straight away from the camera.
+- Engine tests: a synthetic head on a thin shaft, hidden for twenty frames, is followed within 1 px slow
+  and fast; a head that cannot be seen is not made up over a long stretch; through impact it is bridged by
+  way of the ball and drawn faint; face on nothing is filled. All checks pass.
+- Still open: HR1-style clips with repeated frames; checking more 240 fps down-the-line swings.

@@ -12,6 +12,7 @@ import { guessTimeScale } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
 import { LM } from '../src/engine/landmarks.js';
 import { anchorImpact } from '../src/engine/club3d.js';
+import { followClubHead } from '../src/engine/headtrack.js';
 import { pickFocus, diagnose } from '../src/engine/diagnose.js';
 import { reshapeSwing, finishFrame, lowFrame, measure } from '../src/ui/reshape.js';
 import { refFor, clubCategory } from '../src/data/reference.js';
@@ -897,6 +898,70 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(!good.findings.some((x) => NEW.includes(x.id) || x.id === 'restricted-turn'), `a swing with every number in range raises none of the new findings (${good.findings.map((x) => x.id).join(', ') || 'none'})`);
   const dd = diagnose(result([['handsHeelTop', 'P4', 14], ['headThrust', 'P7', 5], ['pelvisRot', 'P4', 22], ['transitionLead', 'P4', 130]]));
   ok(dd.focus.length >= 1 && dd.focus.length <= 3 && dd.focus.every((x) => x.score > 0), `four faults at once: a focus of ${dd.focus.length} (${dd.focus.map((x) => x.id).join(', ')}), the rest later`);
+}
+
+console.log('\nclubhead followed where the shaft is not seen (down the line, slow motion)');
+{
+  // a dark head on a thin shaft swinging round still hands over a lightly textured scene; the solver saw
+  // the shaft in the first and last ten frames and nothing in the twenty between. The drawn head is where
+  // the shaft meets it (the hosel), as the solver draws it
+  const W = 200, H = 200, hands = [100, 100], L0 = 100, R = 60, rH = 6, Rh = R - rH, sH = 10;
+  let sd = 3; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  const tex = Float32Array.from({ length: W * H }, () => 185 + 20 * rnd());
+  const frame = (ang, show = true) => {
+    const g = Float32Array.from(tex), u = [Math.cos(ang), Math.sin(ang)], hd = [hands[0] + u[0] * R, hands[1] + u[1] * R];
+    if (show) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const dx = x - hands[0], dy = y - hands[1], t = dx * u[0] + dy * u[1], d = Math.abs(dx * -u[1] + dy * u[0]);
+        if (t > 0 && t < R && d < 1.2) g[y * W + x] = 70;
+        if (Math.hypot(x - hd[0], y - hd[1]) < rH) g[y * W + x] = 35;
+      }
+    }
+    return { g, hosel: [hands[0] + u[0] * Rh, hands[1] + u[1] * Rh] };
+  };
+  const run = async (stepDeg, { view = 'dtl', hidden = false, imp = false } = {}) => {
+    const n = 40, frames = [], club = [];
+    for (let k = 0; k < n; k++) {
+      const ang = (200 + stepDeg * k) * Math.PI / 180, seen = k < 10 || k >= 30;
+      const f = frame(ang, seen || !hidden);
+      frames.push(f);
+      // unseen frames carry what a lost solver draws: a wrong angle, nothing to trust
+      const a2 = seen ? ang : ang + 1.2, u2 = [Math.cos(a2), Math.sin(a2)];
+      club.push({ grip: [hands[0] - u2[0] * sH, hands[1] - u2[1] * sH], head: [hands[0] + u2[0] * Rh, hands[1] + u2[1] * Rh], hands: hands.slice(), theta: a2 * 180 / Math.PI, len: (Rh + sH) / L0, conf: seen ? 1 : 0 });
+    }
+    const plate = scenePlate(frames.filter((_, k) => k % 4 === 0).map((f) => f.g));
+    const tr = { club, clubL0: L0, W, H, view };
+    // impact at frame 20: the head is back where it was at address (frame 0 stands in for address here)
+    if (imp) club[0] = { ...club[0], head: frames[20].hosel.slice() };
+    const filled = await followClubHead(tr, async (k) => frames[k].g, { fs: 240, plate, ...(imp ? { kImp: 20, addrK: 0 } : {}) });
+    let worst = 0, minConf = 1;
+    for (let k = 10; k < 30; k++) { worst = Math.max(worst, Math.hypot(club[k].head[0] - frames[k].hosel[0], club[k].head[1] - frames[k].hosel[1])); minConf = Math.min(minConf, club[k].conf); }
+    return { filled, worst, minConf, club };
+  };
+  const slow = await run(2);
+  ok(slow.filled === 20, `a slow head is followed through all twenty unseen frames (${slow.filled})`);
+  ok(slow.worst < 4, `and lands within 4 px of where the shaft meets it (worst ${slow.worst.toFixed(1)} px)`);
+  ok(slow.minConf >= 0.5, `and is drawn solid there (lowest confidence ${slow.minConf.toFixed(2)})`);
+  let turns = true;
+  for (let k = 1; k < 40; k++) if (Math.abs(slow.club[k].theta - slow.club[k - 1].theta) > 10) turns = false;
+  ok(turns, 'the drawn angle carries on smoothly into and out of the followed frames');
+  const fast = await run(9);
+  ok(fast.filled === 20 && fast.worst < 6, `a head moving most of its size a frame (a smear to a patch) is followed by what moves (${fast.filled} filled, worst ${fast.worst.toFixed(1)} px)`);
+  let fturns = true;
+  for (let k = 1; k < 40; k++) if (Math.abs(fast.club[k].theta - fast.club[k - 1].theta) > 20) fturns = false;
+  ok(fturns, 'and its drawn angle carries on round without a jump');
+  const gone = await run(9, { hidden: true });
+  let kept = 0;
+  for (let k = 10; k < 30; k++) if (!gone.club[k].followed) kept++;
+  ok(kept >= 14, `a head that cannot be seen is not made up over a long stretch (${kept} of 20 frames left as the solver had them)`);
+  const thru = await run(9, { hidden: true, imp: true });
+  let tf = 0, tmax = 0;
+  for (let k = 10; k < 30; k++) if (thru.club[k].followed) { tf++; tmax = Math.max(tmax, thru.club[k].conf); }
+  const e20 = Math.hypot(thru.club[20].head[0] - thru.club[0].head[0], thru.club[20].head[1] - thru.club[0].head[1]);
+  ok(tf === 20 && e20 < 10, `through impact the hidden head is bridged by way of the ball (${tf} of 20 filled, ${e20.toFixed(1)} px from it at impact)`);
+  ok(tmax <= 0.35, `and drawn faint there, as a guess between frames that had something (highest confidence ${tmax.toFixed(2)})`);
+  const fo = await run(2, { view: 'fo' });
+  ok(fo.filled === 0, 'face on, nothing is filled (the shaft is seen side on there)');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

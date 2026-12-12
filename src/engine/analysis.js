@@ -11,6 +11,7 @@ import { median, isNum, nearestIndex, interpAt, lowpass, fillGaps } from '../uti
 import { LM } from './landmarks.js';
 import { displayClub3D } from './club3d.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
+import { followClubHead } from './headtrack.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 
@@ -207,7 +208,25 @@ export async function processSession(session, { onStage = () => {}, onProgress =
         solveClubTrack(tr, { fs, mode: kind === 'putt' ? 'putt' : 'swing', kImp, impTol, hand });
         // wrists the body model lost and the shaft put back on the grip: measure from the corrected ones
         if (tr.wristsFixed) v.canon = canonSeries(tr, cal);
+        // down the line the shaft points at the camera going back, near the top and coming down, and is a
+        // smear through impact: in a slow-motion clip the clubhead is followed through those frames
+        // (only the frames of those stretches are read again)
+        if (kind === 'swing' && tr.club && key !== 'fo') {
+          const c = document.createElement('canvas'); c.width = tr.W; c.height = tr.H;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          try {
+            await followClubHead(tr, async (k) => {
+              if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+              await vs.src.drawFrame(tr.idx[k], ctx, tr.W, tr.H);
+              return toGray(ctx.getImageData(0, 0, tr.W, tr.H));
+            }, { fs, plate: tr.plate, kImp, addrK });
+          } catch (e) {
+            if (e?.name === 'AbortError') throw e;
+            notes.push(`${VIEW_NAMES[key]}: the clubhead could not be followed where the shaft was hidden.`);
+          }
+        }
       }
+      delete tr.plate;
       if (tr.club) v.club = tr.club.map((c) => ({ grip: toCanon(cal, c.grip[0], c.grip[1]), head: toCanon(cal, c.head[0], c.head[1]), conf: c.conf }));
       // the club and hands as drawn on this video: smoothed so the paths follow the motion, not the jitter
       // (held exactly as tracked at address and at impact, where it matters most)
