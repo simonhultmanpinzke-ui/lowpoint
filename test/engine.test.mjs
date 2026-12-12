@@ -103,6 +103,12 @@ console.log('Synthetic swing: fusion and rotation');
   near(m.pelvisSway.values.P7.v, 0.1 * 39.37, 0.01, 'pelvis sway at P7 (in)');
   near(m.thoraxBend.values.P1.v, 38, 0.5, 'forward bend at address');
   ok(m.shoulderTilt.values.P4.v > 20, `lead shoulder lower at the top (tilt ${m.shoulderTilt.values.P4.v.toFixed(1)}°)`);
+  // a landmark carries how well it was seen as a fourth number: that must not bend an angle
+  const seen = fused.frames.map((f) => f.map((q, j) => [q[0], q[1], q[2], j === LM.lwr ? 0.2 : j === LM.lel ? 0.95 : j === LM.lknee ? 0.3 : 0.7]));
+  const m2 = computeSwingMetrics({ ...ctx, frames: seen }).metrics;
+  const bend3 = (f, a, b, c) => { const u = [0, 1, 2].map((i) => f[a][i] - f[b][i]), v = [0, 1, 2].map((i) => f[c][i] - f[b][i]); return 180 - Math.acos((u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / Math.hypot(...u) / Math.hypot(...v)) * DEG; };
+  near(m2.leadElbow.values.P4.v, bend3(frames[70], LM.lsh, LM.lel, LM.lwr), 0.01, 'lead elbow bend is the same however well the wrist was seen');
+  near(m2.leadKnee.values.P1.v, bend3(frames[0], LM.lhip, LM.lknee, LM.lank), 0.01, 'lead knee flex is the same however well the knee was seen');
 }
 
 // ---------- 2. putting: shoulder plane (tilt back, turn through) ----------

@@ -170,17 +170,27 @@ export function renderWorkspace(root, state, { topBar, go }) {
     // 3D
     let viewer = null, v3 = null;
     let drawLegend = () => {}, drawCmp = () => {}, setCompare = () => {};
-    // under the player while the 3D model shows the fixed swing: what each fix changes, and what it cannot show
+    // under the player while the 3D model shows: your swing, the fixed swing over it, or the fixed swing alone
+    // (the switch lives here, not on the picture, where a phone has no room beside the time label), then what
+    // each fix changes and what it cannot show
     const fixNote = h('div', { class: 'fix3d', hidden: true });
+    // the changes themselves go under the controls, so the timeline stays in view on a laptop screen
+    const fixList = h('div', { class: 'fix3d fx-list', hidden: true });
+    const cmpSeg = h('div', { class: 'seg cmp', role: 'group', 'aria-label': 'Your swing or the fixed swing' });
+    const CAPTION = {
+      you: 'Your swing as filmed. Tap Both to see it with the fix.',
+      both: 'Orange is your own swing with the fix. The lines show where each part moves.',
+      fixed: 'Your own swing with the fix, at your own speed.',
+    };
     const drawFixNote = () => {
-      clear(fixNote);
-      const on = !!(viewer && !viewer.failed && ideal?.applied?.length && viewer.compare !== 'you' && shows('3d'));
-      fixNote.hidden = !on;
+      clear(fixNote); clear(fixList);
+      const on = !!(viewer && !viewer.failed && ideal?.applied?.length && shows('3d'));
+      fixNote.hidden = fixList.hidden = !on;
       if (!on) return;
-      fixNote.append(h('p', { class: 'fx-h' }, h('i', { class: viewer.compare === 'both' ? 'fx-sw' : 'fx-sw solid', 'aria-hidden': 'true' }),
-        viewer.compare === 'both' ? 'Orange is your own swing with the fix. The lines show where each part moves.' : 'Your own swing with the fix, at your own speed.'));
-      for (const a of ideal.applied) fixNote.append(h('button', { class: 'fx-row', title: `Show at ${posName(a.at)}`, onclick: () => show3D(a) }, h('b', { class: 'num' }, a.at.length > 3 ? (posList.find((p) => p.id === a.at)?.short || a.at) : a.at), h('span', {}, a.label)));
-      for (const x of ideal.notShown || []) fixNote.append(h('p', { class: 'fx-not' }, h('b', {}, x.title.replace(/\s*\(.*\)$/, '') + '. '), x.why));
+      const mode = viewer.compare in CAPTION ? viewer.compare : 'you';
+      fixNote.append(h('div', { class: 'fx-top' }, cmpSeg, h('p', { class: 'fx-h' }, mode === 'you' ? null : h('i', { class: mode === 'both' ? 'fx-sw' : 'fx-sw solid', 'aria-hidden': 'true' }), CAPTION[mode])));
+      for (const a of ideal.applied) fixList.append(h('button', { class: 'fx-row', title: `Show at ${posName(a.at)}`, onclick: () => show3D(a) }, h('b', { class: 'num' }, a.at.length > 3 ? (posList.find((p) => p.id === a.at)?.short || a.at) : a.at), h('span', {}, a.label)));
+      for (const x of ideal.notShown || []) fixList.append(h('p', { class: 'fx-not' }, h('b', {}, x.title.replace(/\s*\(.*\)$/, '') + '. '), x.why));
     };
     if (has3D) {
       v3 = h('div', { class: 'v3d', 'data-pane': '3d' });
@@ -214,7 +224,6 @@ export function renderWorkspace(root, state, { topBar, go }) {
         };
         drawLegend();
         if (ideal?.applied?.length) {
-          const cmpSeg = h('div', { class: 'seg cmp', role: 'group', 'aria-label': 'Your swing or the fixed swing' });
           drawCmp = () => {
             clear(cmpSeg);
             for (const [id, label, full] of [['you', 'Yours', 'Your swing'], ['both', 'Both', 'The fixed swing over yours'], ['fixed', 'Fixed', 'The fixed swing on its own']]) {
@@ -223,8 +232,6 @@ export function renderWorkspace(root, state, { topBar, go }) {
           };
           setCompare = (id) => { ws.compare = id; viewer.setCompare(id); drawCmp(); drawLegend(); drawFixNote(); };
           drawCmp();
-          v3.classList.add('has-cmp');
-          v3.append(cmpSeg);
           // from a fix in the lesson: the 3D model, the fixed swing over yours, from the side that shows it, at its position
           show3D = (a) => {
             showTab('analysis');
@@ -362,7 +369,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     if (multi) plHead = h('div', { class: 'pl-head' }, viewSeg, h('span', { class: 'pl-sp' }), layersBtn);
     else { layersBtn.classList.add('on-video'); layersBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); (drawers[0]?.box || media).append(layersBtn); }
     const player = h('section', { class: 'player card', id: 'player', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' },
-      plHead, h('div', { class: 'pl-stage' }, media, tLabel), fixNote, ctlBox);
+      plHead, h('div', { class: 'pl-stage' }, media, tLabel), fixNote, ctlBox, fixList);
     if (!has3D && kind === 'swing') {
       player.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, '3D needs both angles. '), 'Film face on and down the line together to see this swing in 3D, with your fix shown on your own swing.')));
     }

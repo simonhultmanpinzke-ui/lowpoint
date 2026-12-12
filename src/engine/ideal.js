@@ -113,6 +113,8 @@ export function idealSwing(R, findings = []) {
   const X = {
     F, C, S, n, P, kA, fps, putt, r: Math.max(1, Math.round(0.03 * fps)),
     ref: (id, at) => personalRef(refFor(id, at, R.club), R.build, id, at)?.tour || null,
+    // the value the lesson measured, so a fix starts from the number the lesson quotes
+    metric: (id, at) => { const x = R.metrics?.[id]?.values?.[at]; return x && Number.isFinite(x.v) ? x.v : null; },
     thumbs: R.hand === 'left' ? [LM.rthumb, LM.lthumb] : [LM.lthumb, LM.rthumb],
   };
   X.HEAD = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -133,7 +135,9 @@ export function idealSwing(R, findings = []) {
     }
     let A = null;
     try { A = def.plan(X, fd); } catch (e) { A = null; }
-    if (!A) { notShown.push({ id: fd.id, title: fd.title, why: 'Your swing is already close here, so there is nothing to move.' }); continue; }
+    // a fix the lesson found but the 3D model can't move with confidence (the part was not tracked well
+    // enough at that point): said plainly, never as "already fine", since the lesson says it is not
+    if (!A) { notShown.push({ id: fd.id, title: fd.title, why: 'The 3D model can’t show this one reliably on this swing. The lesson’s numbers still apply.' }); continue; }
     plans.push({ fd, def, A });
   }
   if (!plans.length) return { frames: null, club3d: null, ball: null, applied: [], notShown };
@@ -489,15 +493,19 @@ const FIXES = {
       const tho = headingSeries(F, S.leadSh, S.trailSh), pel = headingSeries(F, S.leadHip, S.trailHip);
       const t4 = tho[P.P4] - tho[kA], sg = Math.sign(t4) || 1, a4 = Math.abs(t4);
       if (a4 < 15) return null; // no turn read: the shoulders were not tracked
+      // the turn at the top as the lesson reads it: with two cameras the shoulder line against the target
+      // line, so it counts from the golfer's alignment at address and not from zero
+      const m4 = X.metric('thoraxRot', 'P4');
+      const now = Number.isFinite(m4) ? Math.abs(m4) : a4;
       const ref = X.ref('thoraxRot', 'P4');
-      const want = Math.max(a4, Math.min(ref?.mean ?? 92, a4 + 30));
-      const d = want - a4;
+      const want = Math.max(now, Math.min(ref?.mean ?? 92, now + 30));
+      const d = want - now;
       if (d < 4) return null;
       const p4 = Math.abs(pel[P.P4] - pel[kA]), refP = X.ref('pelvisRot', 'P4');
       const dp = p4 < (refP?.lo ?? 38) ? Math.min((refP?.mean ?? 46) - p4, 0.5 * d, 12) : 0;
       // the extra turn builds with the golfer's own turn and unwinds with it, gone by shaft parallel down
       const frac = F.map((_, k) => (k < kA ? 0 : clamp((tho[k] - tho[kA]) / t4, 0, 1) * (1 - ramp(k, P.P5, P.P6))));
-      const A = { d, dp, sg, frac: smoothSeries(frac, X.r), cal: 1 };
+      const A = { d, dp, sg, now, frac: smoothSeries(frac, X.r), cal: 1 };
       // about a leaning spine the turn seen from above is a little different from the turn about the spine:
       // match it at the top
       const q = { f: F[P.P4].map((v) => v.slice()), c: null, X };
@@ -518,10 +526,12 @@ const FIXES = {
       if (A.dp) turn(p, p.X.HIPS, hipC(p.f, p.X.S), [0, 0, 1], A.sg * A.dp * w * RAD);
       this.turnChest(p, A.sg * A.d * A.cal * w * RAD);
     },
-    read(X, F, C, G) {
+    read(X, F, C, G, GC, A) {
       const { S, kA, P } = X;
       const tr = (Q) => { let d = heading(Q[P.P4][S.leadSh], Q[P.P4][S.trailSh]) - heading(Q[kA][S.leadSh], Q[kA][S.trailSh]); while (d > 180) d -= 360; while (d < -180) d += 360; return Math.abs(d); };
-      return { label: `A fuller shoulder turn: ${f0(tr(F))}° → ${f0(tr(G))}° at the top`, before: tr(F), after: tr(G), unit: '°' };
+      // from the lesson's own number, by the turn the fix adds (address is not moved)
+      const b = Number.isFinite(A?.now) ? A.now : tr(F), a = b + tr(G) - tr(F);
+      return { label: `A fuller shoulder turn: ${f0(b)}° → ${f0(a)}° at the top`, before: b, after: a, unit: '°' };
     },
   },
 

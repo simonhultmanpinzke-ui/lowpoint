@@ -142,7 +142,9 @@ export function computeSwingMetrics(ctx) {
   const two = ctx.mode === 'two-view';
   const hasFO = !!ctx.fo, hasDTL = !!ctx.dtl;
   const kOf = (P) => ctx.P[P].k;
-  const p = (k, j) => F[k][j];
+  // a landmark is [x, y, z, visibility]: positions are read as x, y, z only, or the visibility would join
+  // the vector maths as a fourth axis (an elbow angle that changes with how well the wrist was seen)
+  const p = (k, j) => { const q = F[k][j]; return [q[0], q[1], q[2]]; };
   const v = (k, j) => F[k][j][3] ?? 1;
   const midp = (a, b) => [0, 1, 2].map((i) => (a[i] + b[i]) / 2);
   const hipMid = (k) => midp(p(k, S.leadHip), p(k, S.trailHip));
@@ -492,7 +494,7 @@ export function kinematicSequence(ctx, S, pel, tho) {
   const pelV = lowpass(deriv(pel, dt), fc, fs).map((x) => -x);
   const thoV = lowpass(deriv(tho, dt), fc, fs).map((x) => -x);
   // lead arm: angular speed of shoulder->wrist vector (3D)
-  const armVec = F.map((f) => unit(sub(f[S.leadWr], f[S.leadSh])));
+  const armVec = F.map((f) => unit(sub(f[S.leadWr].slice(0, 3), f[S.leadSh].slice(0, 3))));
   const armV = new Array(n).fill(0);
   for (let k = 1; k < n - 1; k++) armV[k] = angleBetween(armVec[k - 1], armVec[k + 1]) / (2 * dt);
   const armS = lowpass(fillGaps(armV), fc, fs);

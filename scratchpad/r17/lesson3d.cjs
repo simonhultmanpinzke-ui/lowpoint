@@ -3,7 +3,7 @@
 const q = `const q = (s, r = document) => r.querySelector(s), qa = (s, r = document) => [...r.querySelectorAll(s)];`;
 const state = `(() => { ${q}
   const st = window.__tl, ws = st.ws || {};
-  const cmp = q('.v3d .cmp');
+  const cmp = q('.fix3d .cmp') || q('.v3d .cmp');
   return {
     mode: st.result?.fused?.mode || st.R?.fused?.mode || null,
     focus: (st.diag?.focus || []).map((f) => f.id), tier: st.tier || null,
@@ -27,7 +27,7 @@ const click = `(() => { ${q}
   return { clicked: q('.fr-3d', row).getAttribute('aria-label'), view: window.__tl.ws.view, sel: window.__tl.ws.sel, compare: window.__tl.ws.compare };
 })()`;
 const cmp = (id) => `(() => { ${q}
-  const b = qa('.v3d .cmp button').find((x) => x.textContent === ${JSON.stringify(id)});
+  const b = qa('.fix3d .cmp button, .v3d .cmp button').find((x) => x.textContent === ${JSON.stringify(id)});
   if (!b) return 'no ' + ${JSON.stringify(id)} + ' button';
   b.click();
   return { compare: window.__tl.ws.compare, legend: q('.v3d .legend')?.innerText.replace(/\\n/g, ' | '), note: q('.fix3d')?.hidden ? 'hidden' : q('.fix3d .fx-h')?.textContent };

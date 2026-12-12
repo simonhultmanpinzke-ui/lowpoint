@@ -1832,12 +1832,11 @@ h1:not(.greet) { line-height: 1; }
 .lib-empty { grid-column: 1 / -1; padding: 28px 0; display: grid; gap: 16px; justify-items: start; color: var(--ink-2); }
 .lib-player { width: 100%; max-height: 64vh; border-radius: var(--radius); background: #000; display: block; }
 /* ---------- the fixed swing in 3D ---------- */
-.v3d .cmp { position: absolute; left: 10px; top: 10px; }
-.v3d .cmp button { padding: 4px 10px; min-height: 28px; font-size: 12px; }
-.v3d .cmp button[aria-pressed="true"] { color: #FAFAFA; background: var(--accent); }
-.v3d.has-cmp .legend { top: 50px; }
-.v3d.small .cmp { top: auto; bottom: 8px; left: 8px; }
-.v3d.small .cmp button { padding: 3px 7px; min-height: 26px; font-size: 11px; }
+.fix3d .fx-top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 2px; }
+.fix3d .cmp { flex: none; }
+.fix3d .cmp button { padding: 6px 13px; min-height: 32px; font-size: 13px; }
+.fix3d .cmp button[aria-pressed="true"] { color: #FAFAFA; background: var(--accent); }
+.fix3d .fx-top .fx-h { flex: 1 1 220px; }
 .fix3d { display: grid; gap: 6px; margin: 2px 4px 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
 .fix3d[hidden] { display: none; }
 .fix3d p { margin: 0; max-width: 62ch; }
@@ -1850,3 +1849,6 @@ h1:not(.greet) { line-height: 1; }
 .fix3d .fx-not { font-size: 12.5px; color: var(--ink-3); }
 .fix3d .fx-not b { color: var(--ink-2); font-weight: 600; }
 .fr-acts .fr-3d svg { width: 15px; height: 15px; }
+/* "Watch" and "See it in 3D" scroll the player to the top: clear of the sticky bar (60px plus the notch) */
+#player { scroll-margin-top: calc(68px + env(safe-area-inset-top, 0px)); }
+.fix3d.fx-list { margin-top: 4px; }
