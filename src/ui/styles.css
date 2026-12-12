@@ -1896,9 +1896,7 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 .home-go-swing .hgi-arc { stroke: var(--accent); opacity: 0.95; }
 .home-go-swing .hgi-head { fill: var(--data-gold); }
 .home-go-swing .hg-kick { color: color-mix(in srgb, var(--on-primary) 72%, var(--accent)); opacity: 0.85; }
-/* putt: a cobalt blade and a cobalt arrow; the ball keeps its orange line */
+/* putt: a cobalt blade; the ball keeps its orange line. The arrows stay black and white (Simon) */
 .home-go-putt .hgi-blade { fill: var(--data); }
-.home-go-putt .hg-arrow { background: var(--data); color: #FFFFFF; }
-/* library: cobalt sprocket holes and arrow ring; the play mark stays orange */
+/* library: cobalt sprocket holes; the play mark stays orange */
 .home-lib .hgi-perf { stroke: var(--data); opacity: 0.9; }
-.home-lib .hg-arrow { border-color: var(--data); color: var(--data); }

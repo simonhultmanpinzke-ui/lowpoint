@@ -32,3 +32,8 @@ test/fixtures/dtl_sample_pose.json
 .env
 .env.*
 scratchpad/icon/sheet.html
+
+# the 3D harness's build copies: h.js is esbuild of main.js; app.css and demo-swing.json are copies of dist/app.css and assets/demo-swing.json
+scratchpad/r17/harness/h.js
+scratchpad/r17/harness/app.css
+scratchpad/r17/harness/demo-swing.json
