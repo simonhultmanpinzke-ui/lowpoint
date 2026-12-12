@@ -5,7 +5,7 @@ import { fmtVal } from './dom.js';
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // ---------------------------------------------------------------------------------------------
-// Tour band: where your value sits against the tour range, with Tiger / Adam (or Faxon) marks.
+// Tour band: where your value sits against the tour range, with the model-swing marks.
 
 export function tourBand({ v, ref, unit, others = [], W = 260 }) {
   const H = 34, padX = 6;

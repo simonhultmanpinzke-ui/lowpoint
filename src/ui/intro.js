@@ -934,8 +934,8 @@ function sceneSee() {
 function sceneBest() {
   const ref = SWING_REF.thoraxRot;
   const rows = [
-    { pos: '1', name: 'WOODS ’00', val: `≈${ref.tiger.P4.mean}°` },
-    { pos: '2', name: 'SCOTT', val: `≈${ref.adam.P4.mean}°` },
+    { pos: '1', name: 'POWER', val: `≈${ref.power.P4.mean}°` },
+    { pos: '2', name: 'CLASSIC', val: `≈${ref.classic.P4.mean}°` },
     { pos: '–', name: 'TOUR RANGE', val: `${ref.byP.P4.lo}–${ref.byP.P4.hi}°` },
     { pos: '?', name: 'YOU', val: '???', you: true },
   ];
@@ -945,11 +945,11 @@ function sceneBest() {
     if (!r.you) vals.push([v, r.val]);
     return h('div', { class: 'lb-row' + (r.you ? ' you' : '') }, h('span', { class: 'lb-pos num' }, r.pos), h('span', { class: 'lb-name' }, r.name), v);
   });
-  const board = h('div', { class: 'board', role: 'table', 'aria-label': 'Chest turn at the top: Tiger Woods 2000 about ' + ref.tiger.P4.mean + ' degrees, Adam Scott about ' + ref.adam.P4.mean + ', tour range ' + ref.byP.P4.lo + ' to ' + ref.byP.P4.hi + ', you to be measured' },
+  const board = h('div', { class: 'board', role: 'table', 'aria-label': 'Chest turn at the top: power model about ' + ref.power.P4.mean + ' degrees, classic model about ' + ref.classic.P4.mean + ', tour range ' + ref.byP.P4.lo + ' to ' + ref.byP.P4.hi + ', you to be measured' },
     h('div', { class: 'lb-head' }, h('span', {}, 'P4 · TOP'), h('span', {}, 'CHEST TURN')),
     ...rowEls,
-    h('div', { class: 'lb-foot' }, 'Tiger and Scott values are estimates from swing footage.'));
-  const c = copyBlock({ kicker: '3  ·  MEASURE UP', shout: 'You vs. Tiger.', voice: ['Every number next to ', em('the best'), '.'], detail: 'The tour range, Tiger Woods in 2000 and Adam Scott, at every position.' });
+    h('div', { class: 'lb-foot' }, 'Model values are estimates from tour swing footage.'));
+  const c = copyBlock({ kicker: '3  ·  MEASURE UP', shout: 'You vs. the tour.', voice: ['Every number next to ', em('the best'), '.'], detail: 'The tour range and two model swings, at every position.' });
   const el = frame('gold', h('div', { class: 'art-best' }, board), c.nodes);
   return {
     el, theme: 'light',

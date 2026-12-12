@@ -55,8 +55,8 @@ and is never billed for both. Pro is level 1 (the highest).
 - Every upload: a free **swing snapshot** (score and headline fix; 3D replay when both angles were filmed).
 - The first lesson: a free **in-depth lesson**.
 - **Lesson** ($4.99): the 1 to 3 fixes that matter most, a drill each, a short coach's note.
-- **In-depth lesson** ($9.99): all ten positions against tour players, Tiger Woods (2000) and
-  Adam Scott, every measurement and motion chart, the full briefing, a 2-week plan and one free
+- **In-depth lesson** ($9.99): all ten positions against tour players and two model swings,
+  every measurement and motion chart, the full briefing, a 2-week plan and one free
   re-check within 14 days.
 - **Member**: 4 lessons per calendar month, progress tracking.
 - **Pro**: unlimited in-depth lessons, the putting lab (overhead camera) and launch-monitor data.
@@ -79,7 +79,7 @@ and is never billed for both. Pro is level 1 (the highest).
   cross on white). Replace AppIcon-512@2x.png (1024 px, no transparency) and the three splash PNGs with
   Lowpoint art before submitting.
 - **Screenshots**: 6.9" and 6.5" iPhone. Good candidates: two or three scenes of the first-run story
-  ("Your swing.", "You vs. Tiger.", "1 to 3 fixes."), the greeting home, the score reveal, the 3D
+  ("Your swing.", "You vs. the tour.", "1 to 3 fixes."), the greeting home, the score reveal, the 3D
   view at the top of the swing, the 2-week plan.
 - **Review notes**: explain that the analysis needs a slow-motion golf video, and attach one or two
   short sample clips (your own footage, filmed face on and down the line) in the review

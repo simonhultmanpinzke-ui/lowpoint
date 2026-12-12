@@ -25,7 +25,7 @@ export const LESSON_TIERS = {
 
 export const PLAN_FEATURES = {
   lesson: ['Your swing score', 'The 1 to 3 fixes that matter most, each with a drill', 'A short note from your coach', '3D replay when you film both angles'],
-  indepth: ['Everything in a lesson', 'All ten positions against tour players, Tiger Woods (2000) and Adam Scott', 'Every measurement and motion chart', 'The full written coaching briefing', 'A 2-week practice plan', 'A free re-check swing to measure your progress'],
+  indepth: ['Everything in a lesson', 'All ten positions against tour players and two model swings', 'Every measurement and motion chart', 'The full written coaching briefing', 'A 2-week practice plan', 'A free re-check swing to measure your progress'],
   member: [`${MEMBER_LESSONS_PER_MONTH} lessons every month`, 'Progress tracking across lessons', 'Your score and fixes over time, side by side'],
   pro: ['Unlimited in-depth lessons', 'Putting lab: overhead face and path tracking', 'Launch-monitor data in every lesson', 'Progress tracking across lessons'],
 };

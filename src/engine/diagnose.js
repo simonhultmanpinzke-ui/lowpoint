@@ -3,6 +3,7 @@
 import { refFor, puttRefFor, clubCategory, TRACKMAN_TOUR } from '../data/reference.js';
 import { isNum } from '../util/math.js';
 import { judge } from './score.js';
+import { measureBuild, personalRef, buildShift } from './build.js';
 
 /** Status of one value against a reference range: 0 inside, 1 just outside, 2 well outside. */
 export function grade(v, ref) {
@@ -28,7 +29,7 @@ export function scoreTable(result) {
     const m = M[id];
     for (const P of Object.keys(m.values)) {
       const x = m.values[P];
-      const ref = result.kind === 'swing' ? refFor(id, P, result.club) : puttRefFor(id, P);
+      const ref = result.kind === 'swing' ? personalRef(refFor(id, P, result.club), result.build, id, P) : puttRefFor(id, P);
       const g = grade(x.v, ref && ref.tour);
       // the status allows for what video can measure, as the score does: a value within the camera's
       // error of the range is not flagged
@@ -67,7 +68,7 @@ const SWING_RULES = [
     fix: 'Keep the trail hip pocket back as you start down, and let the lead hip move back and up, not forward. The belt buckle should turn to the target with the seat staying near its address line.',
     drill: 'Chair or alignment-rod drill: set a chair just touching your seat at address. Make slow swings where your lead glute stays on the chair through impact. Progress to half speed, then full.',
     feel: 'Seat stays back, chest stays over the ball.',
-    model: 'Adam Scott keeps his seat on the address line well past impact; Tiger (2000) moved down and back in transition before posting up.',
+    model: 'The classic model keeps its seat on the address line well past impact; the power model moves down and back in transition before posting up.',
   },
   {
     id: 'over-the-top',
@@ -97,7 +98,7 @@ const SWING_RULES = [
     fix: 'Start down with the lower body: a small shift to the lead foot and a turn of the pelvis while the back stays toward the target for a moment. Let the trail elbow work down in front of the trail hip, which drops the club behind the hands.',
     drill: 'Pump drill: swing to the top, pump down to P5 with the hands dropping inside and the clubhead behind the hands, back to the top, then swing through. Put a headcover just outside and behind the ball: a steep path hits it.',
     feel: 'Back to the target a beat longer; hands fall before they move toward the ball.',
-    model: 'Both models shallow the shaft: at P5 Tiger’s shaft points about 5 in inside the ball, Adam Scott’s about 4 in.',
+    model: 'Both models shallow the shaft: at P5 the power model’s shaft points about 5 in inside the ball, the classic model’s about 4 in.',
   },
   {
     id: 'stuck-under',
@@ -119,7 +120,7 @@ const SWING_RULES = [
     fix: 'Keep the trail elbow in front of the trail hip and keep rotating the chest through impact so the arms stay in front of you.',
     drill: 'Feet-together swings at 70%: they kill the slide and force rotation. Then a "split-hands" drill to feel the trail arm in front of the body.',
     feel: 'Chest keeps turning; hands stay in front of the sternum.',
-    model: 'Adam Scott’s hands stay in front of his chest throughout; his clubhead is barely behind the hands at P6.',
+    model: 'In the classic model the hands stay in front of the chest throughout; the clubhead is barely behind the hands at P6.',
   },
   {
     id: 'sway',
@@ -139,7 +140,7 @@ const SWING_RULES = [
     fix: 'Turn the trail hip pocket back behind you while the trail knee keeps its flex and stays inside the trail foot.',
     drill: 'Place an alignment rod vertically just outside the trail hip at address. Make backswings where the hip turns away from the rod rather than bumping it.',
     feel: 'Trail hip turns behind you; weight stays on the inside of the trail foot.',
-    model: 'Adam Scott’s pelvis barely drifts at the top (well under an inch); Tiger 2000 also turned in a small circle.',
+    model: 'The classic model’s pelvis barely drifts at the top (well under an inch); the power model also turns in a small circle.',
   },
   {
     id: 'hang-back',
@@ -162,7 +163,7 @@ const SWING_RULES = [
     fix: 'Start the downswing with a small bump of the lead hip toward the target, then turn. Finish with almost all of your weight on the lead foot and the trail toe just touching.',
     drill: 'Step drill: start with feet together, step toward the target with the lead foot as the club reaches the top, then swing. Hold the finish for 3 seconds.',
     feel: 'Lead hip moves toward the target before it turns.',
-    model: 'Tiger’s pelvis was well forward at impact (about 4–5 in) with the lead leg posting up.',
+    model: 'The power model’s pelvis is well forward at impact (about 4–5 in) with the lead leg posting up.',
   },
   {
     id: 'restricted-turn',
@@ -173,14 +174,14 @@ const SWING_RULES = [
       if (!t4 || t4.v >= 78) return null;
       return { score: Math.min(2.5, (78 - t4.v) / 8 + 0.8), ev: [['thoraxRot', 'P4'], ['pelvisRot', 'P4'], ['xFactor', 'P4']] };
     },
-    what: (g) => `Your chest turns ${fmt(g('thoraxRot', 'P4')?.v, 0)}° at the top (pelvis ${fmt(g('pelvisRot', 'P4')?.v, 0)}°). Tour players average about 92°, Tiger in 2000 well over 100°.`,
+    what: (g) => `Your chest turns ${fmt(g('thoraxRot', 'P4')?.v, 0)}° at the top (pelvis ${fmt(g('pelvisRot', 'P4')?.v, 0)}°). Tour players average about 92°, the most powerful turners well over 100°.`,
     why: 'A short turn leaves the arms to make up the length of the swing, which pulls them out of sync with the body and reduces speed.',
     effect: 'Lost clubhead speed; arms-dominated swings that tend to come over the top.',
     cause: 'Limited thoracic mobility, a pelvis that is held too still, or arms that stop when they reach the top.',
     fix: 'Let the pelvis turn about 45° and keep turning the chest until your back faces the target. Lead heel can lift slightly if mobility is limited.',
     drill: 'Cross-arm turns: hold a club across your chest in posture and turn until the shaft points at the ball line behind you. 10 slow reps before practice.',
     feel: 'Back to the target, lead shoulder under the chin.',
-    model: 'Adam Scott turns his chest about 98° at the top over roughly 47° of pelvis.',
+    model: 'The classic model turns the chest about 98° at the top over roughly 47° of pelvis.',
   },
   {
     id: 'casting',
@@ -210,16 +211,17 @@ const SWING_RULES = [
     fix: 'Keep rotating the body through impact so the hands arrive in front of the ball. The lead wrist should be flat or slightly bowed at impact.',
     drill: 'Impact bag or towel drill: hit a folded towel 4 in behind the ball. Only a shallow, hands-forward strike misses the towel.',
     feel: 'Handle leads, clubhead last.',
-    model: 'Tiger 2000 kept about 80° between lead arm and shaft at P5, more hinge than average.',
+    model: 'The power model keeps about 80° between lead arm and shaft at P5, more hinge than average.',
   },
   {
     id: 'lead-arm-top',
     title: 'Lead arm bends at the top',
     area: 'Arms & wrists',
-    test: (g) => {
-      const e = g('leadElbow', 'P4');
-      if (!e || e.v <= 28) return null;
-      return { score: Math.min(2, (e.v - 28) / 10 + 0.6), ev: [['leadElbow', 'P4']] };
+    test: (g, R) => {
+      // an arm that is already bent at address (the golfer's build) is judged from where it starts
+      const e = g('leadElbow', 'P4'), lim = 28 + (buildShift(R.build, 'leadElbow', 'P4')?.d || 0);
+      if (!e || e.v <= lim) return null;
+      return { score: Math.min(2, (e.v - lim) / 10 + 0.6), ev: [['leadElbow', 'P4']] };
     },
     what: (g) => `Your lead elbow is bent ${fmt(g('leadElbow', 'P4')?.v, 0)}° at the top. Tour players keep it nearly straight (about 12°).`,
     why: 'A bending lead arm shortens the radius of the swing and makes the length of the arm at impact depend on timing.',
@@ -228,16 +230,16 @@ const SWING_RULES = [
     fix: 'Stop the backswing when the lead arm wants to bend. Width matters more than length.',
     drill: 'Three-quarter swings holding a towel under the lead armpit; keep the lead arm long without locking it.',
     feel: 'Push the hands away from the trail shoulder at the top.',
-    model: 'Both Tiger and Adam Scott show a straight, wide lead arm at P4.',
+    model: 'Both model swings show a straight, wide lead arm at P4.',
   },
   {
     id: 'chicken-wing',
     title: 'Lead elbow folds after impact',
     area: 'Arms & wrists',
-    test: (g) => {
-      const e = g('leadElbow', 'P8');
-      if (!e || e.v <= 45) return null;
-      return { score: Math.min(2, (e.v - 45) / 12 + 0.6), ev: [['leadElbow', 'P8']] };
+    test: (g, R) => {
+      const e = g('leadElbow', 'P8'), lim = 45 + (buildShift(R.build, 'leadElbow', 'P8')?.d || 0);
+      if (!e || e.v <= lim) return null;
+      return { score: Math.min(2, (e.v - lim) / 12 + 0.6), ev: [['leadElbow', 'P8']] };
     },
     what: (g) => `With the shaft parallel after impact (P8) your lead elbow is bent ${fmt(g('leadElbow', 'P8')?.v, 0)}°. Tour arms are still extending at this point.`,
     why: 'The lead arm folds when the body stops turning and the arms keep going, or when the player holds the face open.',
@@ -266,7 +268,7 @@ const SWING_RULES = [
     fix: 'Keep your chest over the ball and let the hips, not the shoulders, lift as the lead leg straightens after impact.',
     drill: 'Set your head against a soft object (a friend’s hand or a padded pole) in front of you and make slow swings keeping contact through impact.',
     feel: 'Chest covers the ball.',
-    model: 'Tiger 2000 actually dropped his head 2–3 in by impact; Adam Scott stays close to level.',
+    model: 'The power model actually drops the head 2–3 in by impact; the classic model stays close to level.',
   },
   {
     id: 'tempo',
@@ -286,7 +288,7 @@ const SWING_RULES = [
     fix: 'Rehearse to a 3:1 count. Let the backswing finish before the downswing starts.',
     drill: 'Hit balls to a 3:1 metronome (for example 27 frames back, 9 down at 30 fps; or Tour Tempo tones).',
     feel: '“One-two-three … four.”',
-    model: 'Tiger and Adam Scott both swing almost exactly 3:1.',
+    model: 'Both model swings run almost exactly 3:1.',
   },
   {
     id: 'sequence',
@@ -319,14 +321,14 @@ const SWING_RULES = [
       if (!p || p.v < lim) return null;
       return { score: Math.min(2, (p.v - lim) / 8 + 0.7), ev: [['pelvisRot', 'P7'], ['thoraxRot', 'P7']], extra: { tour: -(refFor('pelvisRot', 'P7', R.club)?.tour?.mean ?? -40) } };
     },
-    what: (g, x) => `At impact your pelvis is ${fmt(Math.abs(g('pelvisRot', 'P7')?.v), 0)}° ${g('pelvisRot', 'P7')?.v <= 0 ? 'open' : 'closed'}. Tour players are about ${fmt(x.tour ?? 40, 0)}° open with this club (Tiger 2000 around 50°).`,
+    what: (g, x) => `At impact your pelvis is ${fmt(Math.abs(g('pelvisRot', 'P7')?.v), 0)}° ${g('pelvisRot', 'P7')?.v <= 0 ? 'open' : 'closed'}. Tour players are about ${fmt(x.tour ?? 40, 0)}° open with this club (the power model around 50°).`,
     why: 'Without the pelvis leading, the arms and hands have to square the face on their own, which makes the strike timing-dependent.',
     effect: 'Hooks and blocks from a flipping release; reduced speed.',
     cause: 'Hanging back on the trail side, or a pelvis that slides instead of turning.',
     fix: 'Shift then turn: lead hip moves toward the target, then turns back behind you.',
     drill: 'Hold the finish with the belt buckle facing left of the target for three seconds after every shot.',
     feel: 'Hips open, chest just open, hands in front.',
-    model: 'Tiger 2000 is the reference for open hips at impact: about 50° open with the chest about 28° open.',
+    model: 'The power model is the reference for open hips at impact: about 50° open with the chest about 28° open.',
   },
   {
     id: 'reverse-pivot',
@@ -365,7 +367,7 @@ const SWING_RULES = [
     fix: 'Aim for the shaft roughly parallel to the target line at the top, with a flat lead wrist.',
     drill: 'Mirror checks at the top: stop with the club parallel to the target line and the lead wrist flat. 10 reps between shots.',
     feel: 'Hands above the trail shoulder, shaft over the trail shoulder pointing at the target.',
-    model: 'Adam Scott is the benchmark: shaft parallel to the target line with a flat lead wrist.',
+    model: 'The classic model is the benchmark: shaft parallel to the target line with a flat lead wrist.',
   },
   {
     // Address checks, as one finding naming the check furthest from the tour range. Each is changed
@@ -463,7 +465,7 @@ const PUTT_RULES = [
     fix: 'Rock the shoulders on one plane, perpendicular to your spine, in both directions. The trail shoulder should go up and back the same way it comes down and through.',
     drill: 'Hold a shaft across your chest, under the armpits, in putting posture. Rock so that the shaft’s ends point at the ball line on the ground both going back and coming through. Then make strokes with an alignment rod along the ball line and a second rod parallel inside it: the putter should not touch either.',
     feel: 'Lead shoulder goes down going back; trail shoulder goes down, not around, coming through.',
-    model: 'Tiger (2000) and Brad Faxon: shoulders rock perpendicular to the spine with the same plane both ways.',
+    model: 'Both model strokes: shoulders rock perpendicular to the spine with the same plane both ways.',
   },
   {
     id: 'turn-back-tilt-through',
@@ -482,7 +484,7 @@ const PUTT_RULES = [
     fix: 'Match the backstroke to the forward stroke: one rock, perpendicular to your spine, both ways.',
     drill: 'Shaft-across-the-chest rocks, then strokes between two rods as above.',
     feel: 'Back and through on the same tilt.',
-    model: 'Faxon’s stroke is a gentle arc produced by one consistent shoulder plane.',
+    model: 'The arc model’s stroke is a gentle arc produced by one consistent shoulder plane.',
   },
   {
     id: 'plane-both',
@@ -543,7 +545,7 @@ const PUTT_RULES = [
     fix: 'Keep the 2:1 rhythm and change only the backstroke length for distance.',
     drill: 'Putt to a metronome at about 76–80 bpm: back on one beat, impact on the next.',
     feel: 'Swing, don’t hit.',
-    model: 'Tiger and Faxon are both very close to 2:1.',
+    model: 'Both model strokes are very close to 2:1.',
   },
   {
     id: 'decel',
@@ -578,7 +580,7 @@ const PUTT_RULES = [
     fix: 'Keep the triangle of the arms and the putter shaft fixed; move it with the shoulders.',
     drill: 'Putt with a second short shaft or a pencil taped along the grip and resting against the lead forearm; it must not leave the arm.',
     feel: 'Quiet hands, shoulders move.',
-    model: 'Tiger 2000: almost no wrist change through impact.',
+    model: 'Power model: almost no wrist change through impact.',
   },
   {
     id: 'head',
@@ -604,7 +606,7 @@ const PUTT_RULES = [
     fix: 'Keep your eyes on the back of the ball until well after it has gone.',
     drill: 'Listen, don’t look: hold your head still and hear the ball drop on short putts. Put a coin under the ball and look at it after impact.',
     feel: 'Still head, still knees.',
-    model: 'Tiger (2000) kept his head still until the ball was well on its way.',
+    model: 'The power model keeps the head still until the ball was well on its way.',
   },
   {
     id: 'strike',
@@ -632,7 +634,7 @@ const PUTT_RULES = [
     fix: 'Adjust your distance from the ball until a ball dropped from the bridge of your nose lands on or just inside the ball.',
     drill: 'Mirror on the ground under your eyes at address.',
     feel: 'Eyes over the line, arms hanging.',
-    model: 'Faxon: eyes just inside the ball, arms hanging naturally.',
+    model: 'Arc model: eyes just inside the ball, arms hanging naturally.',
   },
 ];
 
@@ -665,8 +667,12 @@ export function ballFlight(lm, club) {
  */
 export function diagnose(result, launch = null) {
   const M = result.metrics;
+  // the golfer's build moves a few tour ranges (plane, posture, lead arm); see build.js
+  if (result.kind === 'swing' && result.build === undefined) {
+    try { result.build = measureBuild(result); } catch { result.build = null; }
+  }
   const g = (id, P) => val(M, id, P);
-  const R = { cat: clubCategory(result.club), sequence: result.sequence, club: result.club };
+  const R = { cat: clubCategory(result.club), sequence: result.sequence, club: result.club, build: result.build };
   // launch-monitor values override the video estimates of the same thing
   if (launch && result.kind === 'swing') {
     const lmMap = { clubPath: 'clubPath', attackAngle: 'attackAngle', clubSpeed: 'clubSpeed', lowPoint: 'lowPoint' };
@@ -696,7 +702,7 @@ export function diagnose(result, launch = null) {
     try {
       const ev = hit.ev.filter(([id, P]) => g(id, P)).map(([id, P]) => {
         const x = g(id, P);
-        const ref = result.kind === 'swing' ? refFor(id, P, result.club) : puttRefFor(id, P);
+        const ref = result.kind === 'swing' ? personalRef(refFor(id, P, result.club), result.build, id, P) : puttRefFor(id, P);
         return { id, P, label: M[id]?.label || id, unit: M[id]?.unit || '', v: x.v, conf: x.conf, source: x.source, ref };
       });
       // A fault needs a number outside what the camera can tell from the tour: when every value the

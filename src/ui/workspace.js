@@ -5,6 +5,7 @@ import { Viewer3D } from './viewer3d.js';
 import { drawOverlay, startIndex, focusStills } from './overlay.js';
 import { tourBand, lineChart, pathChart } from './charts.js';
 import { diagnose } from '../engine/diagnose.js';
+import { describeBuild } from '../engine/build.js';
 import { frameMetrics, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
 import { PHASE_NAMES, PUTT_METRICS } from '../engine/putting.js';
 import { VIEW_NAMES, keyFrames } from '../engine/analysis.js';
@@ -131,6 +132,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     const videoCol = h('div', { class: 'lesson-video' });
     const main = h('div', { class: 'ws lesson-main' });
     panel.append(videoCol, main);
+    main.append(lowPointFig());
     if (lesson) main.append(scoreStrip());
     main.append(focusSection());
     const viewKeys = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
@@ -213,7 +215,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     // Size the shown panels so they share one height and sit side by side, and leave room under them
     // for the controls inside the window; wrap into rows only when that shows them larger.
     // everything in the player card but the video: the head, the controls, the 3D note and the padding
-    const controlsH = () => (player.offsetHeight && media.offsetHeight ? player.offsetHeight - media.offsetHeight : (ctlBox.offsetHeight || 150) + (plHead.offsetHeight || 44) + 48);
+    const controlsH = () => (player.offsetHeight && media.offsetHeight ? player.offsetHeight - media.offsetHeight : (ctlBox.offsetHeight || 150) + (plHead ? plHead.offsetHeight || 44 : 0) + 48);
     const fitMedia = () => {
       const items = [...media.children].filter((el) => el.dataset.pane && !el.hidden);
       media.querySelectorAll('.brk').forEach((el) => el.remove());
@@ -302,7 +304,10 @@ export function renderWorkspace(root, state, { topBar, go }) {
       h('div', { class: 'transport' }, prevBtn, playBtn, nextBtn, tl, speedSel),
       h('div', { class: 'pl-foot' }, h('span', { class: 'pl-hint' }, kind === 'swing' ? 'Drag across the video to scrub. ← → step one frame.' : 'Drag across the video to scrub.')),
       toggles);
-    const plHead = h('div', { class: 'pl-head' }, multi ? viewSeg : null, h('span', { class: 'pl-sp' }), layersBtn);
+    // one camera: no view switch, so the Layers button sits on the video and the head row goes
+    let plHead = null;
+    if (multi) plHead = h('div', { class: 'pl-head' }, viewSeg, h('span', { class: 'pl-sp' }), layersBtn);
+    else { layersBtn.classList.add('on-video'); layersBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); (drawers[0]?.box || media).append(layersBtn); }
     const player = h('section', { class: 'player card', id: 'player', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' },
       plHead, h('div', { class: 'pl-stage' }, media, tLabel), ctlBox);
     if (!has3D && kind === 'swing') {
@@ -344,6 +349,17 @@ export function renderWorkspace(root, state, { topBar, go }) {
       main.append(h('details', { class: 'disclose body-now', open },
         h('summary', {}, 'Your body at this frame', h('span', { class: 'note' }, 'follows the player')),
         strip, stripNote));
+    }
+
+    // the golfer's build, and which tour ranges it moved
+    const bd = kind === 'swing' ? describeBuild(R.build) : null;
+    if (bd) {
+      main.append(h('details', { class: 'disclose build-note' },
+        h('summary', {}, 'Your build', h('span', { class: 'note' }, bd.sure)),
+        h('ul', { class: 'build-lines' }, bd.lines.map((l) => h('li', {}, l))),
+        h('p', { class: 'note' }, bd.moved.length
+          ? `Golfers are built differently, so the tour ranges were adjusted for you: ${bd.moved.join('; ')}. Your score and fixes use the adjusted ranges.`
+          : 'Nothing about your build moved the tour ranges in this lesson.')));
     }
 
     // what to do next, then how this analysis was made
@@ -511,6 +527,46 @@ export function renderWorkspace(root, state, { topBar, go }) {
   // One line under the video: the dial, a word for it and how the measurements sit against the tour. A tap
   // opens the rest (the counts, where the points went, the club it was judged as, the lesson's tier). What
   // unlocks more stays in view under it, never folded.
+  // The low-point drawing that leads every result: the ground, the ball, the club's arc and where it
+  // bottoms out (orange), against the target zone for this club. Values in inches, ahead of the ball +.
+  function lowPointFig() {
+    const P = kind === 'swing' ? 'P7' : 'impact';
+    const row = D.table.find((r) => r.id === 'lowPoint' && r.P === P);
+    const ok = row && isNum(row.v) && row.conf >= LOW_CONF;
+    const tour = row?.ref?.tour || (kind === 'swing' ? { lo: 2, hi: 5 } : { lo: -2.5, hi: 0.3 });
+    const W = 600, G = 140, BX = 300, K = 18;
+    const X = (v) => BX + clamp(v, -14, 14) * K;
+    const v = ok ? row.v : (tour.lo + tour.hi) / 2;
+    const lx = X(v);
+    const kids = [
+      s('rect', { class: 'lp-turf', x: 0, y: G + 4, width: W, height: 10 }),
+      s('rect', { class: 'lp-turf', x: 0, y: G + 24, width: W, height: 10 }),
+      s('path', { class: 'lp-arc' + (ok ? ' solid' : ''), d: `M${lx - 250} 8 Q${lx} ${2 * G - 8} ${lx + 250} 8` }),
+      s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),
+      s('rect', { class: 'lp-zone', x: X(tour.lo), y: G + 2, width: Math.max(4, X(tour.hi) - X(tour.lo)), height: 8 }),
+      s('text', { class: 'lp-txt', x: X(tour.hi) + 8, y: G + 12 }, 'target zone'),
+      s('circle', { class: 'lp-ball', cx: BX, cy: G - 11, r: 11 }),
+    ];
+    if (ok) {
+      const y = G + 22, a = Math.min(BX, lx), b = Math.max(BX, lx);
+      kids.push(s('rect', { class: 'lp-mark', x: lx - 13, y: G - 1, width: 26, height: 8 }));
+      if (b - a > 6) kids.push(s('path', { class: 'lp-ground', d: `M${a} ${y - 5}V${y + 5}M${a} ${y}H${b}M${b} ${y - 5}V${y + 5}`, style: 'stroke-width:1' }));
+      kids.push(s('text', { class: 'lp-num', x: (a + b) / 2, y: y + 20, 'text-anchor': 'middle' }, `${Math.abs(v).toFixed(1)} in`));
+    }
+    const svg = s('svg', { viewBox: `0 0 ${W} 200`, role: 'img', 'aria-label': ok ? `Low point ${Math.abs(v).toFixed(1)} inches ${v >= 0 ? 'ahead of' : 'behind'} the ball; target ${tour.lo} to ${tour.hi}` : 'Low point drawing: not measured in this video' }, ...kids);
+    let say, sub;
+    const side = (x) => `${Math.abs(x).toFixed(1)} in ${x >= 0 ? 'ahead of' : 'behind'} the ball`;
+    const zone = `The target for this club is ${side(tour.lo)} to ${side(tour.hi)}.`;
+    if (!ok) { say = [kind === 'swing' ? 'Where your club ' : 'Where your putter ', h('em', {}, 'bottoms out'), '.']; sub = 'Film face on with the whole club in view and Lowpoint marks the low point here.'; }
+    else if (v < tour.lo) { say = ['You bottom out ', h('em', {}, 'early'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
+    else if (v > tour.hi) { say = ['You bottom out ', h('em', {}, 'late'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
+    else { say = ['Your low point is ', h('em', {}, 'on target'), '.']; sub = `It sits ${side(v)}. ${zone}`; }
+    const club = CLUB_LIST.find(([id]) => id === R.club)?.[1];
+    return h('figure', { class: 'lp-fig' },
+      h('figcaption', { class: 'lp-cap' }, h('span', {}, 'Fig. 1 · Low point' + (club ? ` · ${club}` : '')), h('span', {}, ok ? `Confidence ${Math.round(row.conf * 100)}%` : 'Not measured')),
+      svg, h('p', { class: 'lp-say' }, ...say), h('p', { class: 'lp-sub' }, sub));
+  }
+
   function scoreStrip() {
     const label = kind === 'swing' ? 'Swing score' : 'Putting score';
     const dial = scoreDial({ label });
@@ -742,7 +798,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
 
   function lockedPanel(id) {
     const what = {
-      numbers: ['Every number', `All ${D.table.length} measurements, position by position, against the tour range, Tiger Woods (2000) and ${kind === 'swing' ? 'Adam Scott' : 'Brad Faxon'}; and the motion charts: ${kind === 'swing' ? 'your kinematic sequence, turn, sway and hand path' : 'shoulder plane, stroke profile, face angle and head movement'}.`],
+      numbers: ['Every number', `All ${D.table.length} measurements, position by position, against the tour range, ${kind === 'swing' ? 'the power and classic model swings' : 'the model strokes'}; and the motion charts: ${kind === 'swing' ? 'your kinematic sequence, turn, sway and hand path' : 'shoulder plane, stroke profile, face angle and head movement'}.`],
       briefing: ['The coaching briefing', 'A full written lesson from your coach, built from every measurement and a look at the key frames themselves.'],
     }[id];
     return h('section', { class: 'card pad locked-panel', role: 'tabpanel' },
@@ -772,7 +828,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     }
     if (R.fused) out.push(has3D ? '3D model built from both cameras.' : `One camera (${R.fused.mode}): no 3D model, and rotation is the body model’s estimate.`);
     if (kind === 'swing') out.push(`The score judges each measurement against the tour range for the club you picked (${clubLabel(R.club || '7i').toLowerCase()}), allowing for what video can measure. Values the camera cannot pin down are shown in grey and left out of the score.`);
-    out.push('Tour ranges come from published biomechanics and launch-monitor research; Tiger Woods (2000), Adam Scott and Brad Faxon values are estimated from footage and are approximate.');
+    out.push('Tour ranges come from published biomechanics and launch-monitor research; model swing values are estimated from tour footage and are approximate.');
     return out;
   }
 
@@ -822,7 +878,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
         if (!r) return h('td', { class: 'lc' }, '');
         const cls = [r.level === 1 ? 'c1' : r.level === 2 ? 'c2' : '', r.conf < LOW_CONF ? 'lc' : ''].join(' ').trim();
         const tour = r.ref?.tour;
-        return h('td', { class: cls || null, title: `${m.label}: ${fmtVal(r.v, unit)}${tour ? `; tour ${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}` : ''}; confidence ${Math.round(r.conf * 100)}%` },
+        return h('td', { class: cls || null, title: `${m.label}: ${fmtVal(r.v, unit)}${tour ? `; tour ${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}${r.ref?.build ? ' (adjusted for your build)' : ''}` : ''}; confidence ${Math.round(r.conf * 100)}%` },
           r.level >= 1 ? h('span', { class: 'status ' + STATUS[r.level].cls, style: { marginRight: '4px', verticalAlign: '-1px' } }, icon(STATUS[r.level].ic)) : null,
           fmtVal(r.v, unit),
           tour ? h('span', { class: 'ref' }, `${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}`) : null);
@@ -839,7 +895,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     return panel;
   }
 
-  // one position at a time: every measurement against the tour range, Tiger Woods (2000) and Adam Scott
+  // one position at a time: every measurement against the tour range, the model swings
   function positionDetail() {
     const card = h('section', { class: 'card pad' });
     const seg = h('div', { class: 'seg pseg', role: 'group', 'aria-label': kind === 'swing' ? 'Position' : 'Phase' });
@@ -853,7 +909,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       rowsBox.append(h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'baseline', margin: '14px 0 4px' } },
         h('h2', {}, posName(sel)),
         h('button', { class: 'btn ghost', onclick: () => jumpTo(sel) }, icon('play'), 'Show in the player')));
-      rowsBox.append(h('p', { class: 'note' }, kind === 'swing' ? 'Tour range, ▲ T Tiger Woods (2000), ▲ A Adam Scott' : 'Tour range, ▲ T Tiger Woods (2000), ▲ F Brad Faxon'));
+      rowsBox.append(h('p', { class: 'note' }, kind === 'swing' ? 'Tour range, ▲ P power model, ▲ C classic model' : 'Tour range, ▲ P power model, ▲ A arc model'));
       if (!rows.length) {
         rowsBox.append(h('p', { class: 'empty' }, kind === 'swing' ? 'Nothing is measured at this position with the views you gave.' : 'Nothing is measured in this phase with the views you gave. Try “Whole stroke”, “Top” or “Impact”.'));
         return;
@@ -1092,12 +1148,12 @@ function statusTag(level, text) {
   return h('span', { class: 'status ' + s.cls }, icon(s.ic), text || s.text);
 }
 
-/** The model players marked on a tour band: Tiger Woods (2000), Adam Scott, and Brad Faxon for putting. */
+/** The model players marked on a tour band: power and classic swings, and the arc stroke for putting. */
 function refOthers(ref) {
   const others = [];
-  if (ref?.tiger && isNum(ref.tiger.mean)) others.push({ v: ref.tiger.mean, name: 'Tiger Woods (2000)', short: 'T' });
-  if (ref?.adam && isNum(ref.adam.mean)) others.push({ v: ref.adam.mean, name: 'Adam Scott', short: 'A' });
-  if (ref?.faxon && isNum(ref.faxon.mean)) others.push({ v: ref.faxon.mean, name: 'Brad Faxon', short: 'F' });
+  if (ref?.power && isNum(ref.power.mean)) others.push({ v: ref.power.mean, name: 'Power model', short: 'P' });
+  if (ref?.classic && isNum(ref.classic.mean)) others.push({ v: ref.classic.mean, name: 'Classic model', short: 'C' });
+  if (ref?.arc && isNum(ref.arc.mean)) others.push({ v: ref.arc.mean, name: 'Arc model', short: 'A' });
   return others;
 }
 

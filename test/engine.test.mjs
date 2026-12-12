@@ -17,6 +17,8 @@ import { reshapeSwing, finishFrame, lowFrame, measure } from '../src/ui/reshape.
 import { refFor, clubCategory } from '../src/data/reference.js';
 import { scoreDiagnosis, credit, SCORE_MIN_CONF } from '../src/engine/score.js';
 import { grade } from '../src/engine/diagnose.js';
+import { measureBuild, buildShift, personalRef, BUILD_NORM } from '../src/engine/build.js';
+import { ANTH } from '../src/engine/geometry.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) fails++; };
@@ -138,8 +140,10 @@ console.log('Helpers');
 }
 
 // ---------- 3. real down-the-line clip (GolfDB sample, 30 fps real time) ----------
-console.log('Down-the-line fixture');
-{
+// the pose fixture is private (kept out of the repository); without it these sections are skipped
+const HAS_FX = fs.existsSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url));
+console.log('Down-the-line fixture' + (HAS_FX ? '' : ' (skipped: fixture not present)'));
+if (HAS_FX) {
   const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url)));
   const W = fx.w, H = fx.h, fps = fx.fps;
   const tr = { view: 'dtl', W, H, lm: fx.frames.map((f) => f.lm.map((p) => [p[0] * W, p[1] * H, p[2], p[3]])), world: fx.frames.map((f) => f.w), club: null, idx: fx.frames.map((_, i) => i) };
@@ -168,9 +172,11 @@ console.log('Down-the-line fixture');
 console.log('\nAddress in the clip');
 {
   // the real clip: address must come before the backswing (club parallel is frame 88, the top 115)
-  const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url)));
-  const wReal = findWindow(fx.frames.map((f, i) => ({ i, lm: f.lm, energy: 0 })), 'dtl');
-  ok(wReal.address < 88 && wReal.end > 141, `sample clip: address at frame ${wReal.address}, before club parallel (88); motion to ${wReal.end}`);
+  if (HAS_FX) {
+    const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url)));
+    const wReal = findWindow(fx.frames.map((f, i) => ({ i, lm: f.lm, energy: 0 })), 'dtl');
+    ok(wReal.address < 88 && wReal.end > 141, `sample clip: address at frame ${wReal.address}, before club parallel (88); motion to ${wReal.end}`);
+  }
   // synthetic swings: hips still, hands on an arc round the shoulders, a stop at the top of `pause` s,
   // filmed in real time or as an iPhone slow-motion export (real speed, then `rate` times slower)
   const swing = ({ fileFps = 30, slow = null, addrReal = 0.6, pause = 0.08 }) => {
@@ -536,7 +542,7 @@ console.log('\nOpening swing (wider arms, fuller wrap)');
   ok(fwd(25) >= 2 && fwd(26) <= -1, `at the top the lead knee is ${fwd(25).toFixed(1)} cm forward and the trail knee ${(-fwd(26)).toFixed(1)} cm back`);
   ok(m.chest >= 85 && m.chest <= 105, `chest turn at the top ${m.chest.toFixed(0)}° (tour 85–105)`);
   ok(m.pelvis >= 38 && m.pelvis <= 55, `pelvis turn at the top ${m.pelvis.toFixed(0)}° (tour 38–55)`);
-  ok(m.xFactor >= 38 && m.xFactor <= 58, `X-factor at the top ${m.xFactor.toFixed(0)}° (tour 38–55, Tiger 48–62)`);
+  ok(m.xFactor >= 38 && m.xFactor <= 58, `X-factor at the top ${m.xFactor.toFixed(0)}° (tour 38–55, power model 48–62)`);
   ok(m.leadBend <= 22 && m.armShaft >= 74 && m.armShaft <= 100, `lead elbow ${m.leadBend.toFixed(0)}° bent (tour 0–22), arm–shaft ${m.armShaft.toFixed(0)}° (tour 74–100)`);
   const v = dist(R.frames[P.P7].head, R.frames[P.P7 - 1].head) * d.fps / 0.44704;
   ok(v >= 84 && v <= 100, `club speed at impact ${v.toFixed(0)} mph (7-iron tour 84–96)`);
@@ -619,6 +625,45 @@ console.log('\nThe swing score: a tour swing scores like one');
   // one metric measured at many positions gets one vote
   ok(tour.measured === ids.length, `one vote per metric (${tour.measured} metrics)`);
   ok(Array.isArray(asIron.lost) && asIron.lost.length && asIron.lost[0].points >= asIron.lost[asIron.lost.length - 1].points, 'the points lost are listed, largest first');
+}
+
+// ---------- the golfer's build ----------
+console.log('\nbuild');
+{
+  // a standing golfer with chosen limb lengths (metres), right handed: lead = left (11, 13, 15, 23, 25, 27)
+  const body = (arm, leg, torso = 0.288 * 1.8) => {
+    const f = Array.from({ length: 33 }, () => [0, 0, 1, 1]);
+    const hipZ = leg, shZ = leg + torso;
+    for (const [s, x] of [[0, 0.2], [1, -0.2]]) {
+      const sh = [x, 0, shZ, 1], hip = [x * 0.6, 0, hipZ, 1];
+      const ua = arm * ANTH.upperArm / (ANTH.upperArm + ANTH.forearm);
+      const el = [x, 0.05, shZ - ua, 1], wr = [x, 0.05, shZ - arm, 1];
+      const kn = [x * 0.6, 0, hipZ / 2, 1], an = [x * 0.6, 0, 0, 1];
+      const [Sh, El, Wr, Hp, Kn, An] = s === 0 ? [11, 13, 15, 23, 25, 27] : [12, 14, 16, 24, 26, 28];
+      Object.assign(f, { [Sh]: sh, [El]: el, [Wr]: wr, [Hp]: hip, [Kn]: kn, [An]: an });
+    }
+    return f;
+  };
+  const res = (arm, leg, elbow) => ({ kind: 'swing', hand: 'right', P: { P1: { k: 5 } }, fused: { mode: 'two-view', frames: Array.from({ length: 11 }, () => body(arm, leg)) },
+    metrics: elbow == null ? {} : { leadElbow: { values: { P1: { v: elbow, conf: 0.8 } } } } });
+  const H = 1.8, T = 0.288 * H;
+  const avg = measureBuild(res(BUILD_NORM.arm * T, BUILD_NORM.leg * T));
+  ok(avg && avg.arm.cls === 'average' && avg.leg.cls === 'average', `an average build reads average (arm ${avg?.arm.ratio.toFixed(2)}, leg ${avg?.leg.ratio.toFixed(2)})`);
+  ok(buildShift(avg, 'bsPlane', 'P4') === null, 'an average build moves no range');
+  const long = measureBuild(res(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T));
+  ok(long?.arm.cls === 'long', 'arms 12% long read long');
+  const sh = buildShift(long, 'bsPlane', 'P4');
+  ok(sh && sh.d > 0 && sh.d <= 3, `long arms move the backswing plane up a little (${sh?.d}°)`);
+  const short = measureBuild(res(BUILD_NORM.arm * T * 0.88, BUILD_NORM.leg * T));
+  ok(buildShift(short, 'handHeightTop', 'P4')?.d < 0, 'short arms lower the hand height range');
+  const ref = refFor('bsPlane', 'P4', '7i'), pr = personalRef(ref, long, 'bsPlane', 'P4');
+  ok(pr.tour.lo === ref.tour.lo + sh.d && pr.general === ref.tour && ref.tour.lo !== pr.tour.lo, 'the personal range is a shifted copy; the general one is untouched');
+  const bent = measureBuild(res(BUILD_NORM.arm * T, BUILD_NORM.leg * T, 20));
+  ok(buildShift(bent, 'leadElbow', 'P4')?.d === 12, 'a lead arm bent 20° at address is judged 12° more leniently at the top');
+  ok(buildShift(bent, 'leadElbow', 'P1') === null, 'but not at address itself');
+  const one = measureBuild({ ...res(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T), fused: { mode: 'face on only', frames: Array.from({ length: 11 }, () => body(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T)) } });
+  ok(one.conf < long.conf, 'one camera makes the build less certain');
+  ok(measureBuild({ kind: 'putt' }) === null && measureBuild({ kind: 'swing' }) === null, 'no body frames, no build');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');
