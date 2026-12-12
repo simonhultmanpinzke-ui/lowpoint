@@ -4,7 +4,6 @@ import { refFor, puttRefFor, clubCategory, TRACKMAN_TOUR } from '../data/referen
 import { isNum } from '../util/math.js';
 import { judge } from './score.js';
 import { measureBuild, personalRef, buildShift } from './build.js';
-import { keyChecks } from './checks.js';
 
 /** Status of one value against a reference range: 0 inside, 1 just outside, 2 well outside. */
 export function grade(v, ref) {
@@ -44,6 +43,24 @@ export function scoreTable(result) {
 
 // ---------------------------------------------------------------------------------------------
 // Full swing
+
+/**
+ * How far one value sits outside its tour range for this golfer (the range moved for their build):
+ * { v, conf, ref, level, dev, flag, sev }. `level` is the score's judgement (0 inside, 1 just outside, 2 well
+ * outside, allowing for what video can measure) and `dev` the distance past the range in half-ranges (negative
+ * below). `flag` needs both to say outside, so a value within a camera's error of the range is not coached;
+ * `sev` is the finding's weight, 0.45 to 2 by how far out it is. Null without a value or a range.
+ */
+function outside(g, R, id, P) {
+  const x = g(id, P);
+  const ref = x ? personalRef(refFor(id, P, R.club), R.build, id, P)?.tour : null;
+  if (!x || !ref) return null;
+  const lv = judge(x.v, ref, id);
+  const level = lv == null ? 0 : lv, dev = grade(x.v, ref).dev;
+  const flag = level >= 1 && Math.abs(dev) >= 0.6;
+  return { v: x.v, conf: x.conf, ref, level, dev, flag, sev: Math.min(2, (level >= 2 ? 0.8 : 0.45) + 0.5 * Math.min(Math.abs(dev), 2)), P };
+}
+const worstOf = (...qs) => qs.filter((q) => q && q.flag).reduce((m, q) => (!m || q.sev > m.sev ? q : m), null);
 
 const SWING_RULES = [
   {
@@ -170,12 +187,14 @@ const SWING_RULES = [
     id: 'restricted-turn',
     title: 'Short shoulder turn',
     area: 'Rotation',
-    test: (g) => {
-      const t4 = g('thoraxRot', 'P4');
+    test: (g, R) => {
+      // from one camera the turn comes from how narrow the shoulders look face on (a guide); with both, the 3D turn
+      const id = R.two ? 'thoraxRot' : (g('thoraxTurnFO', 'P4') ? 'thoraxTurnFO' : 'thoraxRot');
+      const t4 = g(id, 'P4');
       if (!t4 || t4.v >= 78) return null;
-      return { score: Math.min(2.5, (78 - t4.v) / 8 + 0.8), ev: [['thoraxRot', 'P4'], ['pelvisRot', 'P4'], ['xFactor', 'P4']] };
+      return { score: Math.min(2.5, (78 - t4.v) / 8 + 0.8) * (id === 'thoraxTurnFO' ? 0.85 : 1), ev: [[id, 'P4'], ...(R.two ? [['pelvisRot', 'P4']] : [['pelvisTurnFO', 'P4'], ['pelvisRot', 'P4']]), ['xFactor', 'P4']], extra: { id, v: t4.v, pelvis: g(R.two ? 'pelvisRot' : 'pelvisTurnFO', 'P4')?.v ?? g('pelvisRot', 'P4')?.v } };
     },
-    what: (g) => `Your chest turns ${fmt(g('thoraxRot', 'P4')?.v, 0)}° at the top (pelvis ${fmt(g('pelvisRot', 'P4')?.v, 0)}°). Tour players average about 92°, the most powerful turners well over 100°.`,
+    what: (g, x) => `Your chest turns ${fmt(x.v, 0)}° at the top${isNum(x.pelvis) ? ` (pelvis ${fmt(x.pelvis, 0)}°)` : ''}. Tour players average about 92°, the most powerful turners well over 100°.${x.id === 'thoraxTurnFO' ? ' Measured from the face-on video alone, so it is a guide: a down-the-line video gives the exact turn.' : ''}`,
     why: 'A short turn leaves the arms to make up the length of the swing, which pulls them out of sync with the body and reduces speed.',
     effect: 'Lost clubhead speed; arms-dominated swings that tend to come over the top.',
     cause: 'Limited thoracic mobility, a pelvis that is held too still, or arms that stop when they reach the top.',
@@ -219,12 +238,15 @@ const SWING_RULES = [
     title: 'Lead arm bends at the top',
     area: 'Arms & wrists',
     test: (g, R) => {
+      // from one camera the angle is read as the camera sees it: a straight arm always looks straight, so a bend
+      // that shows is real, if not its size
+      const id = R.two ? 'leadElbow' : (g('leadElbow2D', 'P4') ? 'leadElbow2D' : 'leadElbow');
       // an arm that is already bent at address (the golfer's build) is judged from where it starts
-      const e = g('leadElbow', 'P4'), lim = 28 + (buildShift(R.build, 'leadElbow', 'P4')?.d || 0);
+      const e = g(id, 'P4'), lim = 28 + (buildShift(R.build, 'leadElbow', 'P4')?.d || 0);
       if (!e || e.v <= lim) return null;
-      return { score: Math.min(2, (e.v - lim) / 10 + 0.6), ev: [['leadElbow', 'P4']] };
+      return { score: Math.min(2, (e.v - lim) / 10 + 0.6) * (id === 'leadElbow2D' ? 0.85 : 1), ev: [[id, 'P4']], extra: { id, v: e.v } };
     },
-    what: (g) => `Your lead elbow is bent ${fmt(g('leadElbow', 'P4')?.v, 0)}° at the top. Tour players keep it nearly straight (about 12°).`,
+    what: (g, x) => `Your lead elbow is bent ${fmt(x.v, 0)}° at the top. Tour players keep it nearly straight (about 12°).${x.id === 'leadElbow2D' ? ' Seen from one camera, so the size is a guide.' : ''}`,
     why: 'A bending lead arm shortens the radius of the swing and makes the length of the arm at impact depend on timing.',
     effect: 'Inconsistent strike height (thin/fat), less width and speed.',
     cause: 'Over-swinging past the body’s turn, or a grip that is too tight in the trail hand.',
@@ -238,11 +260,12 @@ const SWING_RULES = [
     title: 'Lead elbow folds after impact',
     area: 'Arms & wrists',
     test: (g, R) => {
-      const e = g('leadElbow', 'P8'), lim = 45 + (buildShift(R.build, 'leadElbow', 'P8')?.d || 0);
+      const id = R.two ? 'leadElbow' : (g('leadElbow2D', 'P8') ? 'leadElbow2D' : 'leadElbow');
+      const e = g(id, 'P8'), lim = 45 + (buildShift(R.build, 'leadElbow', 'P8')?.d || 0);
       if (!e || e.v <= lim) return null;
-      return { score: Math.min(2, (e.v - lim) / 12 + 0.6), ev: [['leadElbow', 'P8']] };
+      return { score: Math.min(2, (e.v - lim) / 12 + 0.6) * (id === 'leadElbow2D' ? 0.85 : 1), ev: [[id, 'P8']], extra: { id, v: e.v } };
     },
-    what: (g) => `With the shaft parallel after impact (P8) your lead elbow is bent ${fmt(g('leadElbow', 'P8')?.v, 0)}°. Tour arms are still extending at this point.`,
+    what: (g, x) => `With the shaft parallel after impact (P8) your lead elbow is bent ${fmt(x.v, 0)}°. Tour arms are still extending at this point.${x.id === 'leadElbow2D' ? ' Seen from one camera, so the size is a guide.' : ''}`,
     why: 'The lead arm folds when the body stops turning and the arms keep going, or when the player holds the face open.',
     effect: 'Weak fades and slices, loss of distance.',
     cause: 'Body rotation stalls through impact; the hands try to steer the face.',
@@ -369,6 +392,128 @@ const SWING_RULES = [
     drill: 'Mirror checks at the top: stop with the club parallel to the target line and the lead wrist flat. 10 reps between shots.',
     feel: 'Hands above the trail shoulder, shaft over the trail shoulder pointing at the target.',
     model: 'The classic model is the benchmark: shaft parallel to the target line with a flat lead wrist.',
+  },
+  {
+    id: 'head-depth',
+    title: (x) => (x.toward ? 'Head moves in toward the ball' : 'Head moves away from the ball'),
+    area: 'Body',
+    test: (g, R) => {
+      const a = outside(g, R, 'headThrust', 'P4'), b = outside(g, R, 'headThrust', 'P7');
+      // the head point is the middle of the ears and nose, which a turning head and a bobbing body both move
+      // by an inch or two: only a clear move in or out counts
+      const w = worstOf(a && a.level >= 2 ? a : null, b && b.level >= 2 ? b : null);
+      if (!w) return null;
+      return { score: w.sev, ev: [['headThrust', w.P], ['headThrust', w.P === 'P4' ? 'P7' : 'P4']], extra: { toward: w.dev > 0, v: w.v, at: w.P, lo: w.ref.lo, hi: w.ref.hi } };
+    },
+    what: (g, x) => `Down the line, your head is ${fmt(Math.abs(x.v))} in ${x.v >= 0 ? 'closer to' : 'further from'} the ball than at address ${x.at === 'P4' ? 'at the top' : 'at impact'}. Tour heads stay within about an inch and a half of their address depth.`,
+    why: (x) => (x.toward ? 'A head that moves in with the chest shortens the distance to the ball, so the arms have no room and the hands have to adjust at the last moment.' : 'A head that moves back from the ball means the chest has stood up or fallen back, so the hands have to reach for the ball.'),
+    effect: (x) => (x.toward ? 'Toe and heel strikes, jammed shots, and blocks.' : 'Thin strikes and shots out of the heel.'),
+    cause: (x) => (x.toward ? 'Often early extension of the hips, or a chest that tips over the ball to find it.' : 'Standing up out of the posture, or the hips pushing the body back.'),
+    fix: 'Keep your chest at the same distance from the ball while the shoulders turn under it; let the arms swing around, not the head.',
+    drill: 'Set a club or a chair behind your head in a down-the-line mirror or phone video, and make slow swings that keep your head the same distance from it.',
+    feel: 'Head stays at the same depth.',
+  },
+  {
+    id: 'arm-depth',
+    title: (x) => (x.shallow ? 'Hands out in front of you at the top' : 'Hands too deep behind you at the top'),
+    area: 'Arms & wrists',
+    test: (g, R) => {
+      const q = outside(g, R, 'handsHeelTop', 'P4');
+      if (!q || !q.flag) return null;
+      return { score: q.sev, ev: [['handsHeelTop', 'P4']], extra: { shallow: q.dev > 0, v: q.v, lo: q.ref.lo, hi: q.ref.hi } };
+    },
+    what: (g, x) => (x.shallow
+      ? `Down the line, at the top your hands are ${fmt(x.v)} in out past a line straight up from your heels, toward the ball. Good depth keeps them within about ${fmt(x.hi, 0)} in of that line.`
+      : `Down the line, at the top your hands are ${fmt(Math.abs(x.v))} in behind a line straight up from your heels. Good depth keeps them within about ${fmt(-x.lo, 0)} in of that line.`),
+    why: (x) => (x.shallow ? 'Hands out in front of the body at the top leave the club steep. To reach the ball it has to go over the top, or the arms are pulled in against the body at the last moment.' : 'Hands tucked far behind the line leave the club behind you. It then has to come down from the inside, so the arms stall or the hands flip to catch up.'),
+    effect: (x) => (x.shallow ? 'Pulls and slices, thin and fat strikes, and a narrow arc.' : 'Blocks and hooks, and fat shots from a club that gets stuck.'),
+    cause: (x) => (x.shallow ? 'Lifting the arms in the backswing instead of turning the shoulders under them, or a chest that does not turn fully.' : 'Wrapping the arms around the back instead of letting the chest carry them, or a trail elbow that pulls behind you.'),
+    fix: (x) => (x.shallow ? 'Turn the chest until the lead shoulder is under your chin and let the arms follow it back and around, so the hands finish over your trail side, not out in front.' : 'Keep the arms in front of the chest at the top: turn the chest, let the trail elbow fold toward the ground and do not wrap the arms behind you.'),
+    drill: 'Draw a line straight up from your heels on a down-the-line video. Make slow backswings, stop at the top and check where the hands are against that line. Change the turn first and check again.',
+    feel: (x) => (x.shallow ? 'Hands over the back foot.' : 'Hands in front of the trail shoulder.'),
+  },
+  {
+    id: 'flying-elbow',
+    title: 'Trail elbow flies out at the top',
+    area: 'Arms & wrists',
+    test: (g, R) => {
+      const q = outside(g, R, 'trailElbowTop', 'P4');
+      // many good players swing this way: it counts for little unless it is clear, and never as a priority on its own
+      if (!q || !q.flag || q.dev < 0) return null;
+      return { score: Math.min(1.1, q.sev * 0.7), ev: [['trailElbowTop', 'P4']], extra: { v: q.v } };
+    },
+    what: (g, x) => `Down the line, at the top your folded trail elbow points ${fmt(x.v, 0)}° behind you from straight down. On most golfers it points at the ground.`,
+    why: 'With the elbow out and behind the body the trail arm has to come back in before the club can drop, so it is harder to start down from the inside. Many good players swing this way: it is a problem only if the club comes over the top or the strike depends on timing.',
+    effect: 'Over-the-top pulls and slices, or timing-dependent strikes.',
+    cause: 'Often a stiff shoulder or upper back, or a trail arm that lifts instead of folding.',
+    fix: 'Fold the trail arm so the elbow points down toward the ground at the top, in front of the trail side of your chest.',
+    drill: 'Half swings with a towel held lightly between the trail elbow and your side. Let it fall only after the top.',
+    feel: 'Trail elbow points at the ground.',
+    model: 'Most golfers, tour players included, fold the trail elbow to point at the ground at the top.',
+  },
+  {
+    id: 'hip-turn',
+    title: (x) => (x.little ? 'Hips barely turn going back' : 'Hips turn too far going back'),
+    area: 'Rotation',
+    test: (g, R) => {
+      const id = R.two ? 'pelvisRot' : (g('pelvisTurnFO', 'P4') ? 'pelvisTurnFO' : 'pelvisRot');
+      const q = outside(g, R, id, 'P4');
+      if (!q || !q.flag) return null;
+      const little = q.dev < 0;
+      // hips that turn a little too far are a smaller fault than hips that hold still
+      const sc = little ? q.sev : Math.min(1.1, q.sev * 0.7);
+      return { score: sc * (id === 'pelvisTurnFO' ? 0.85 : 1), ev: [[id, 'P4'], [R.two ? 'thoraxRot' : 'thoraxTurnFO', 'P4'], ['xFactor', 'P4']], extra: { id, little, v: q.v, lo: q.ref.lo, hi: q.ref.hi } };
+    },
+    what: (g, x) => `At the top your hips have turned ${fmt(x.v, 0)}°. Tour players turn them about ${fmt(x.lo, 0)}° to ${fmt(x.hi, 0)}°.${x.id === 'pelvisTurnFO' ? ' Measured from the face-on video alone, so it is a guide: a down-the-line video gives the exact turn.' : ''}`,
+    why: (x) => (x.little ? 'A lower body that holds still leaves the arms and shoulders to make the whole backswing, which pulls them out of sync with the body and leaves nothing to push against.' : 'Hips that turn as far as the chest give away the stretch between them, where much of the downswing speed comes from, and they tend to slide rather than turn on the way down.'),
+    effect: (x) => (x.little ? 'Lost speed, and arm-driven swings that come over the top.' : 'Lost speed and timing-dependent strikes.'),
+    cause: (x) => (x.little ? 'Stiff hips, a trail leg that locks straight, or a stance that is too wide.' : 'Trying to turn bigger by freeing the hips instead of the chest, or a trail knee that straightens.'),
+    fix: (x) => (x.little ? 'Keep the trail knee flexed and let the trail hip turn back behind you, about 45°, while the chest keeps going.' : 'Keep the trail knee flexed and let the chest turn against the hips: the hips turn about 45°, the chest nearly twice that.'),
+    drill: (x) => (x.little ? 'Hold a club across your hips and turn it back until it points about 45° behind the target line, keeping the trail knee flexed. 10 slow reps before practice.' : 'Hold a club across your hips and stop its turn at about 45°. Turn the chest on from there. 10 slow reps before practice.'),
+    feel: (x) => (x.little ? 'Trail hip pocket moves back behind you.' : 'Hips turn about half as far as the chest.'),
+    model: 'Tour players turn the pelvis about 46° at the top (the power model 50°, the classic model 47°).',
+  },
+  {
+    id: 'chest-impact',
+    title: (x) => (x.early ? 'Chest opens too early' : 'Chest is late to turn through impact'),
+    area: 'Rotation',
+    test: (g, R) => {
+      const q = outside(g, R, 'thoraxRot', 'P7');
+      // only with both cameras: from one, bend and side bend narrow the shoulder line as much as the turn does
+      if (!R.two || !q || !q.flag) return null;
+      return { score: q.sev, ev: [['thoraxRot', 'P7'], ['pelvisRot', 'P7']], extra: { early: q.dev < 0, v: q.v, lo: q.ref.lo, hi: q.ref.hi } };
+    },
+    what: (g, x) => `At impact your chest is ${fmt(Math.abs(x.v), 0)}° ${x.v <= 0 ? 'open' : 'closed'}. Tour players are about ${fmt(-x.hi, 0)}° to ${fmt(-x.lo, 0)}° open with this club.`,
+    why: (x) => (x.early ? 'The shoulders have already turned toward the target before the club arrives, so the club is pulled across the ball from outside to in.' : 'A chest that is still closed at impact leaves the arms to catch up, so the hands have to flip the face closed.'),
+    effect: (x) => (x.early ? 'Pulls and slices, weak glancing contact.' : 'Hooks and blocks, and timing-dependent strikes.'),
+    cause: (x) => (x.early ? 'Starting the downswing with the shoulders, or a lower body that stalls so the chest takes over.' : 'A trail shoulder that stays back, or hanging back on the trail side.'),
+    fix: (x) => (x.early ? 'Let the hips lead and keep the chest closed a beat longer: it should still look toward the ball when the hips are well open.' : 'Keep turning the chest toward the target through impact, with the hips already open ahead of it.'),
+    drill: (x) => (x.early ? 'Slow swings pausing at P6 (shaft parallel in the downswing) with the chest still facing the ball and the belt buckle already left of the target.' : 'Half shots that finish with the chest facing the target and the trail shoulder under the chin.'),
+    feel: (x) => (x.early ? 'Hips first, chest a beat later.' : 'Chest keeps turning to face the target.'),
+    model: 'The power model is about 28° open at impact with the pelvis about 50° open: the chest trails the hips by some 20°.',
+  },
+  {
+    id: 'late-hips',
+    title: (x) => (x.early ? 'Hips start down before the top' : 'Hips start down late'),
+    area: 'Tempo',
+    test: (g, R) => {
+      const id = R.two ? 'transitionLead' : 'transitionFO';
+      const t = g(id, 'P4');
+      if (!t) return null;
+      // timing from video is good to about 40 ms: the limits sit well outside the tour range of -90 to 0 ms
+      const late = t.v > 60, early = t.v < -180;
+      if (!late && !early) return null;
+      const sc = late ? Math.min(2, 0.7 + (t.v - 60) / 70) : Math.min(1, 0.5 + (-180 - t.v) / 150);
+      return { score: sc * (id === 'transitionFO' ? 0.85 : 1), ev: [[id, 'P4']], extra: { early, v: t.v, rough: id === 'transitionFO' } };
+    },
+    what: (g, x) => `Your hips start turning back toward the target ${fmt(Math.abs(x.v), 0)} ms ${x.v >= 0 ? 'after' : 'before'} the top of the swing. Tour players start them about 40 ms before the club gets to the top.${x.rough ? ' Timed from the face-on video alone, so it is a guide.' : ''}`,
+    why: (x) => (x.early ? 'Hips that start back before the backswing is finished cut the swing short and leave the arms and club behind, so the upper body has to rush to catch up.' : 'When the hips wait, the shoulders and arms start the downswing, so the club is thrown outward and steepens, and the body then has to catch up.'),
+    effect: (x) => (x.early ? 'Short, rushed backswings and timing-dependent strikes.' : 'Over-the-top pulls and slices, and lost speed.'),
+    cause: (x) => (x.early ? 'Tension, or a backswing that is rushed.' : 'An upper body in a hurry from the top, or hips that have no room to turn.'),
+    fix: (x) => (x.early ? 'Finish the backswing, then start down: let the arms reach the top while the hips are still turning back.' : 'Start down with the lower body: a small shift to the lead foot while the arms are still finishing the backswing.'),
+    drill: 'Step drill: start with feet together, step toward the target with the lead foot as the club reaches the top, then swing.',
+    feel: (x) => (x.early ? 'Top first, then the hips.' : 'Lower body starts, arms follow.'),
+    model: 'Tour hips start turning back before the club reaches the top, by about 40 ms on average.',
   },
   {
     // Address checks, as one finding naming the check furthest from the tour range. Each is changed
@@ -673,7 +818,9 @@ export function diagnose(result, launch = null) {
     try { result.build = measureBuild(result); } catch { result.build = null; }
   }
   const g = (id, P) => val(M, id, P);
-  const R = { cat: clubCategory(result.club), sequence: result.sequence, club: result.club, build: result.build };
+  // `two`: both cameras saw the swing, so turn and elbow angles are measured in 3D; with one camera the turn
+  // comes from the face-on picture (see metrics.js) and is held to a lower weight
+  const R = { cat: clubCategory(result.club), sequence: result.sequence, club: result.club, build: result.build, two: result.fused?.mode === 'two-view' };
   // launch-monitor values override the video estimates of the same thing
   if (launch && result.kind === 'swing') {
     const lmMap = { clubPath: 'clubPath', attackAngle: 'attackAngle', clubSpeed: 'clubSpeed', lowPoint: 'lowPoint' };
@@ -733,10 +880,7 @@ export function diagnose(result, launch = null) {
   const keyPos = result.kind === 'swing' ? ['P1', 'P4', 'P6', 'P7'] : ['address', 'top', 'impact', 'stroke'];
   const strengths = table.filter((r) => r.level === 0 && r.conf >= 0.55 && keyPos.includes(r.P)).slice(0, 12);
   const { focus, later } = pickFocus(confirmed);
-  // the key checks every swing lesson reads out: head, toward the ball and target, arms, rotation
-  let checks = null;
-  if (result.kind === 'swing') { try { checks = keyChecks(result, confirmed); } catch (e) { console.warn('key checks skipped', e); } }
-  return { findings: confirmed, focus, later, unconfirmed, strengths, table, checks, flight: launch && result.kind === 'swing' ? ballFlight(launch, result.club) : null };
+  return { findings: confirmed, focus, later, unconfirmed, strengths, table, flight: launch && result.kind === 'swing' ? ballFlight(launch, result.club) : null };
 }
 
 // ---------------------------------------------------------------------------------------------

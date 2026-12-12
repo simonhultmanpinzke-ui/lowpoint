@@ -20,7 +20,6 @@ import { grade } from '../src/engine/diagnose.js';
 import { measureBuild, buildShift, personalRef, BUILD_NORM } from '../src/engine/build.js';
 import { ANTH } from '../src/engine/geometry.js';
 import { idealSwing } from '../src/engine/ideal.js';
-import { keyChecks } from '../src/engine/checks.js';
 import { UNSCORED } from '../src/engine/score.js';
 
 let fails = 0;
@@ -480,6 +479,8 @@ console.log('\nDiagnosis never throws');
   const pairs = new Map();
   for (const m of src.matchAll(/g\('(\w+)',\s*'(\w+)'\)/g)) pairs.set(m[1] + m[2], [m[1], m[2]]);
   for (const m of src.matchAll(/\['(\w+)',\s*'(\w+)'\]/g)) pairs.set(m[1] + m[2], [m[1], m[2]]);
+  for (const m of src.matchAll(/outside\(g, R, '(\w+)',\s*'(\w+)'\)/g)) pairs.set(m[1] + m[2], [m[1], m[2]]);
+  for (const [id, P] of [['transitionLead', 'P4'], ['transitionFO', 'P4'], ['pelvisTurnFO', 'P4'], ['pelvisTurnFO', 'P7'], ['thoraxTurnFO', 'P4'], ['pelvisRot', 'P4'], ['thoraxRot', 'P7']]) pairs.set(id + P, [id, P]);
   let sd = 3, thrown = null, runs = 0;
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (const kind of ['swing', 'putt']) for (let it = 0; it < 4000 && !thrown; it++) {
@@ -490,7 +491,7 @@ console.log('\nDiagnosis never throws');
       metrics[id] ??= { id, label: id, unit: '', values: {} };
       metrics[id].values[P] = { v: (rnd() - 0.5) * 2 * scale, conf: rnd(), ...(rnd() < 0.3 ? { max: (rnd() - 0.5) * 2 * scale } : {}) };
     }
-    try { diagnose({ kind, club: ['driver', '7i', 'pw', null][it % 4], metrics }); runs++; } catch (e) { thrown = e; }
+    try { diagnose({ kind, club: ['driver', '7i', 'pw', null][it % 4], metrics, fused: { mode: ['two-view', 'face-on only', 'down-the-line only'][it % 3] } }); runs++; } catch (e) { thrown = e; }
   }
   ok(!thrown, thrown ? `diagnosis threw: ${thrown.message}` : `${runs} random swings and putts diagnosed without an error`);
 }
@@ -738,7 +739,7 @@ console.log('\nThe fixed swing (your own 3D swing with the lesson\'s fixes)');
   ok(idealSwing({ kind: 'swing', fused: null }, [{ id: 'sway' }]) === null && idealSwing(R, []) === null, 'no 3D frames or no fixes: no fixed swing');
 }
 
-console.log('\nThe key checks (head, toward the ball and target, arms, rotation)');
+console.log('\nThe four areas every swing is checked on: head, toward the ball and target, arms, rotation');
 {
   // the motion-capture demo seen by each camera: face on keeps X and height, down the line Y and height
   const d = JSON.parse(fs.readFileSync(new URL('../assets/demo-swing.json', import.meta.url), 'utf8'));
@@ -754,8 +755,7 @@ console.log('\nThe key checks (head, toward the ball and target, arms, rotation)
   const run = (mode, fo, dtl) => {
     const ctx = { t, frames, mode, P, takeaway: { k: P.P1.k + 10, t: t[P.P1.k + 10] }, clubTop: null, club3: null, hand: 'right', club: '7i', fo, dtl };
     const m = computeSwingMetrics(ctx);
-    const views = {}; if (fo) views.fo = {}; if (dtl) views.dtl = {};
-    const R = { kind: 'swing', hand: 'right', club: '7i', fused: { mode, t, frames }, views, P, metrics: m.metrics, sequence: m.sequence };
+    const R = { kind: 'swing', hand: 'right', club: '7i', fused: { mode, t, frames }, views: {}, P, metrics: m.metrics, sequence: m.sequence };
     return { R, D: diagnose(R) };
   };
   const two = run('two-view', view(0), view(1));
@@ -775,30 +775,67 @@ console.log('\nThe key checks (head, toward the ball and target, arms, rotation)
   const sh = f4[12], el = f4[14], wr = f4[16];
   const want = Math.atan2(-(el[1] - (sh[1] + wr[1]) / 2), -(el[2] - (sh[2] + wr[2]) / 2)) * DEG;
   near(v(dtl.R, 'trailElbowTop', 'P4'), want, 0.5, 'trail elbow direction at the top, down the line');
-  // what each lesson reads out
-  const ids = (C) => C.groups.map((g) => g.id).join(',');
-  ok(two.D.checks && ids(two.D.checks) === 'head,body,arms,rotation', 'four groups, always in the same order: head, body, arms, rotation');
-  const items = (C) => C.groups.flatMap((g) => g.items);
-  const ST = new Set(['good', 'watch', 'off', 'unseen']);
-  ok(items(two.D.checks).every((i) => ST.has(i.status) && i.label && i.text), 'every check has a status, a name and a sentence');
-  ok(items(two.D.checks).filter((i) => i.status === 'unseen').length === 0, `both cameras: every check is made (${items(two.D.checks).length} checks)`);
-  ok(two.D.checks.groups.every((g) => g.status === (['off', 'watch', 'good'].find((st) => g.items.some((i) => i.status === st)) || 'unseen')), 'a group shows its worst check');
-  const unseen = (C) => items(C).filter((i) => i.status === 'unseen').map((i) => i.id);
-  ok(['head-depth', 'early-extension', 'trail-elbow-top', 'trail-elbow-down', 'arm-depth', 'chest-impact'].every((id) => unseen(fo.D.checks).includes(id))
-    && items(fo.D.checks).filter((i) => i.status === 'unseen' && i.id !== 'chest-impact').every((i) => /down-the-line/.test(i.text)), `face on alone: ${unseen(fo.D.checks).length} checks wait for the down-the-line video, and say so`);
-  ok(['head-side', 'sway', 'shift', 'hip-turn', 'chest-turn', 'hips-impact'].every((id) => unseen(dtl.D.checks).includes(id))
-    && items(dtl.D.checks).filter((i) => i.status === 'unseen' && i.needs === 'fo').every((i) => /face-on/.test(i.text)), `down the line alone: ${unseen(dtl.D.checks).length} checks wait for the face-on video, and say so`);
-  const hip = items(fo.D.checks).find((i) => i.id === 'hip-turn');
-  ok(hip.rough && hip.status !== 'off' && /face-on video alone/.test(hip.text), 'a one-camera turn is a guide: marked as an estimate, never more than Watch');
-  const fly = items(dtl.D.checks).find((i) => i.id === 'trail-elbow-top');
-  ok(fly.status !== 'off', `a flying elbow is only ever Watch: many good players have one (${fly.status}, ${fly.value})`);
-  // a check's words follow its status
-  const turnC = items(two.D.checks).find((i) => i.id === 'chest-turn');
-  ok(turnC.status !== 'good' || !/too little/.test(turnC.text), 'a check in range never says "too little"');
-  // the score stays as it was: the checks' own measurements are read out, not scored
-  const sc = scoreDiagnosis(two.D);
-  ok(!sc.metrics.some((m) => UNSCORED.has(m.id)), 'the new measurements do not change the score');
-  ok(keyChecks({ kind: 'putt' }) === null, 'putting has no swing checks');
+  const NEW = ['head-depth', 'arm-depth', 'flying-elbow', 'hip-turn', 'chest-impact', 'late-hips'];
+  // the demo golfer's own numbers: hands 12.7 in out past the heel line, a folded trail elbow pointing 106° behind, the chest 8° closed at impact
+  const demoNew = two.D.findings.filter((f) => NEW.includes(f.id)).map((f) => f.id);
+  ok(['arm-depth', 'flying-elbow', 'chest-impact'].every((id) => demoNew.includes(id)) && !demoNew.includes('hip-turn'), `the motion-capture golfer's own faults are found, and its in-range hip turn is not (${demoNew.join(', ')})`);
+  // the score only moves through findings: the new measurements are read out, never scored
+  ok(!scoreDiagnosis(two.D).metrics.some((m) => UNSCORED.has(m.id)), 'the new measurements are not scored themselves');
+
+  // each fault, set on a result by hand: it is found, in the right place, with a fix and a drill; a value inside the range is not
+  const result = (vals, mode = 'two-view') => {
+    const metrics = {};
+    for (const [id, P, val, conf = 0.8] of vals) { metrics[id] ??= { id, label: id, unit: '', values: {} }; metrics[id].values[P] = { v: val, conf }; }
+    return { kind: 'swing', hand: 'right', club: '7i', metrics, fused: { mode } };
+  };
+  const find = (vals, id, mode) => diagnose(result(vals, mode)).findings.find((f) => f.id === id);
+  const complete = (f) => f && f.what && f.why && f.fix && f.drill && f.feel && f.evidence.length;
+  let f = find([['headThrust', 'P7', 5]], 'head-depth');
+  ok(complete(f) && /toward the ball|in toward/.test(f.title), `head ${f?.evidence[0].v} in toward the ball: "${f?.title}"`);
+  f = find([['headThrust', 'P4', -6]], 'head-depth');
+  ok(complete(f) && /away from the ball/.test(f.title), 'head moving away from the ball is named as such');
+  ok(!find([['headThrust', 'P4', 0.4], ['headThrust', 'P7', -0.3]], 'head-depth') && !find([['headThrust', 'P4', 2.5], ['headThrust', 'P7', 0.7]], 'head-depth'), 'a steady head depth is not flagged, nor a drift of an inch or two (as on the tour sample clip)');
+  f = find([['handsHeelTop', 'P4', 14]], 'arm-depth');
+  ok(complete(f) && /out in front/.test(f.title) && f.evidence[0].P === 'P4', `hands 14 in past the heel line: "${f?.title}"`);
+  f = find([['handsHeelTop', 'P4', -14]], 'arm-depth');
+  ok(complete(f) && /too deep/.test(f.title), `hands 14 in behind the heel line: "${f?.title}"`);
+  ok([-1.1, 0.8, 4, 8, -8].every((x) => !find([['handsHeelTop', 'P4', x]], 'arm-depth')), 'hands on the heel line, or within a hand\'s breadth either side: good depth, not flagged');
+  f = find([['trailElbowTop', 'P4', 80]], 'flying-elbow');
+  ok(complete(f) && f.score < 1.2, `a flying elbow is found, but only as a small one (score ${f?.score.toFixed(2)})`);
+  ok(!find([['trailElbowTop', 'P4', 25]], 'flying-elbow') && !find([['trailElbowTop', 'P4', -15]], 'flying-elbow'), 'an elbow pointing at the ground, or in toward the ball, is not flagged');
+  f = find([['pelvisRot', 'P4', 22]], 'hip-turn');
+  ok(complete(f) && /barely turn/.test(f.title), `hips turn 22° at the top: "${f?.title}"`);
+  f = find([['pelvisRot', 'P4', 78]], 'hip-turn');
+  ok(complete(f) && /too far/.test(f.title) && f.score < 1.2, `hips turn 78° at the top: "${f?.title}", a smaller fault`);
+  ok(!find([['pelvisRot', 'P4', 44]], 'hip-turn'), 'a 44° hip turn is not flagged');
+  f = find([['pelvisTurnFO', 'P4', 20, 0.6]], 'hip-turn', 'face-on only');
+  ok(complete(f) && /face-on video alone/.test(f.what), 'from one camera the hip turn is found from the face-on picture, and says it is a guide');
+  f = find([['thoraxTurnFO', 'P4', 55, 0.55]], 'restricted-turn', 'face-on only');
+  ok(complete(f) && f.confidence >= 0.45 && /face-on video alone/.test(f.what), `a short chest turn is found from the face-on picture alone (${f?.evidence[0].id})`);
+  f = find([['thoraxRot', 'P7', -48]], 'chest-impact');
+  ok(complete(f) && /too early/.test(f.title), `chest 48° open at impact: "${f?.title}"`);
+  f = find([['thoraxRot', 'P7', 12]], 'chest-impact');
+  ok(complete(f) && /late/.test(f.title), `chest still 12° closed at impact: "${f?.title}"`);
+  ok(!find([['thoraxRot', 'P7', -25]], 'chest-impact') && !find([['thoraxRot', 'P7', -48, 0.3]], 'chest-impact', 'face-on only'), 'a chest 25° open is not flagged, and one camera does not judge the chest at impact');
+  f = find([['transitionLead', 'P4', 130]], 'late-hips');
+  ok(complete(f) && /late/.test(f.title), `hips start down 130 ms after the top: "${f?.title}"`);
+  f = find([['transitionLead', 'P4', -260]], 'late-hips');
+  ok(complete(f) && /before the top/.test(f.title), 'hips starting well before the top are found too');
+  ok(!find([['transitionLead', 'P4', -40]], 'late-hips') && !find([['transitionLead', 'P4', 20]], 'late-hips'), 'hips starting 40 ms before the top, or 20 after, are not flagged');
+  f = find([['transitionFO', 'P4', 140, 0.5]], 'late-hips', 'face-on only');
+  ok(complete(f) && /face-on video alone/.test(f.what), 'from one camera the hip timing comes from the face-on picture, and says it is a guide');
+  // the free check: the new fixes are ranked and counted like any other
+  // straight or bent arms from one camera: the angle as the camera sees it
+  f = find([['leadElbow2D', 'P4', 52, 0.5]], 'lead-arm-top', 'face-on only');
+  ok(complete(f) && f.confidence >= 0.45 && /one camera/.test(f.what), `a lead arm seen bent 52° from one camera is found, and says so (${f?.evidence[0].id})`);
+  ok(!find([['leadElbow2D', 'P4', 10, 0.5]], 'lead-arm-top', 'face-on only'), 'a lead arm that looks straight is not flagged');
+  f = find([['leadElbow2D', 'P8', 80, 0.5]], 'chicken-wing', 'face-on only');
+  ok(complete(f) && /one camera/.test(f.what), 'a lead elbow seen folding after impact from one camera is found');
+  // a good swing, all in range: none of the new findings
+  const good = diagnose(result([['handsHeelTop', 'P4', -1], ['headThrust', 'P4', -0.3], ['headThrust', 'P7', 0.3], ['pelvisRot', 'P4', 46], ['thoraxRot', 'P4', 92], ['thoraxRot', 'P7', -25], ['pelvisRot', 'P7', -40], ['transitionLead', 'P4', -40], ['trailElbowTop', 'P4', 20]]));
+  ok(!good.findings.some((x) => NEW.includes(x.id) || x.id === 'restricted-turn'), `a swing with every number in range raises none of the new findings (${good.findings.map((x) => x.id).join(', ') || 'none'})`);
+  const dd = diagnose(result([['handsHeelTop', 'P4', 14], ['headThrust', 'P7', 5], ['pelvisRot', 'P4', 22], ['transitionLead', 'P4', 130]]));
+  ok(dd.focus.length >= 1 && dd.focus.length <= 3 && dd.focus.every((x) => x.score > 0), `four faults at once: a focus of ${dd.focus.length} (${dd.focus.map((x) => x.id).join(', ')}), the rest later`);
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

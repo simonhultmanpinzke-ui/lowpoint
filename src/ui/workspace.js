@@ -5,7 +5,6 @@ import { Viewer3D } from './viewer3d.js';
 import { drawOverlay, startIndex, focusStills } from './overlay.js';
 import { tourBand, lineChart, pathChart } from './charts.js';
 import { diagnose } from '../engine/diagnose.js';
-import { keyChecks, CHECK_STATUS } from '../engine/checks.js';
 import { idealSwing } from '../engine/ideal.js';
 import { describeBuild } from '../engine/build.js';
 import { frameMetrics, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
@@ -144,8 +143,6 @@ export function renderWorkspace(root, state, { topBar, go }) {
     main.append(lowPointFig());
     if (lesson) main.append(scoreStrip());
     main.append(focusSection());
-    const ck = kind === 'swing' ? checksSection() : null;
-    if (ck) main.append(ck);
     const viewKeys = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
     // One player: a switch picks what fills the stage (each camera, the 3D model, or all side by side),
     // and the slider sits right under it, so the video and its controls are always on screen together.
@@ -773,61 +770,6 @@ export function renderWorkspace(root, state, { topBar, go }) {
     return wrap;
   }
 
-  // ---------- the key checks: head, toward the ball and target, arm structure, rotation ----------
-  // Read out on every swing lesson, the free check too: each says what was measured and how it compares,
-  // and a check this video cannot make says which camera would.
-  function checksSection() {
-    let C = D.checks;
-    if (C === undefined) { try { C = D.checks = keyChecks(R, D.findings); } catch (e) { console.warn('key checks skipped', e); C = null; } }
-    if (!C?.groups?.length) return null;
-    const all = C.groups.flatMap((g) => g.items);
-    const n = (st) => all.filter((i) => i.status === st).length;
-    const nOff = n('off'), nWatch = n('watch'), nGood = n('good'), nUnseen = n('unseen');
-    const word = (k, one, many) => `${k} ${k === 1 ? one : many}`;
-    const sub = [nOff ? word(nOff, 'to work on', 'to work on') : '', nWatch ? word(nWatch, 'to watch', 'to watch') : '', nGood ? word(nGood, 'looks good', 'look good') : '']
-      .filter(Boolean).join(', ');
-    const focusIdx = (id) => (D.focus || []).findIndex((f) => f.id === id);
-    const statusChip = (st) => h('span', { class: 'ck-st ' + st }, h('i', { 'aria-hidden': 'true' }), CHECK_STATUS[st].text);
-    const card = (gr) => {
-      const list = h('ul', { class: 'ck-list' });
-      // a group this video cannot see at all is one line, not a column of grey rows
-      if (gr.status === 'unseen') {
-        // one plain line: the camera that would show these (a check needing both is covered by either missing one)
-        const need = gr.items.some((i) => i.needs === 'fo') ? 'Needs the face-on video.' : gr.items.some((i) => i.needs === 'dtl') ? 'Needs the down-the-line video.' : gr.items[0]?.text || '';
-        return h('article', { class: 'ck-card unseen', 'aria-label': gr.title },
-          h('header', { class: 'ck-hd' }, h('h3', {}, gr.title), statusChip('unseen')),
-          h('p', { class: 'ck-q' }, gr.question), h('p', { class: 'ck-all' }, gr.items.map((i) => i.label).join(', ') + '. ', h('b', {}, need)));
-      }
-      for (const it of gr.items) {
-        if (it.status === 'unseen') {
-          list.append(h('li', { class: 'ck-item unseen' }, h('div', { class: 'ck-row' }, h('i', { class: 'ck-dot', 'aria-hidden': 'true' }), h('span', { class: 'ck-l' }, it.label), h('span', { class: 'ck-v' }, CHECK_STATUS.unseen.text)), h('p', { class: 'ck-need' }, it.text)));
-          continue;
-        }
-        const fi = it.finding ? focusIdx(it.finding) : -1;
-        const acts = h('div', { class: 'ck-acts' },
-          it.P ? h('button', { class: 'btn ghost ck-watch', 'aria-label': `Watch ${posName(it.P)} in the player`, onclick: () => { play('tap'); haptic('select'); jumpTo(it.P); } }, icon('play'), `Watch ${it.P}`) : null,
-          fi >= 0 ? h('span', { class: 'ck-fix' }, `Fix ${fi + 1} in your focus`) : null);
-        const det = h('details', { class: 'ck-det' },
-          h('summary', { class: 'ck-row' }, h('i', { class: 'ck-dot', 'aria-hidden': 'true' }), h('span', { class: 'ck-l' }, it.label), h('span', { class: 'ck-v num' }, it.value || CHECK_STATUS[it.status].text)),
-          h('div', { class: 'ck-body' }, h('p', {}, it.text),
-            it.ref || it.rough ? h('p', { class: 'ck-ref' }, [it.ref, it.rough ? 'estimate' : ''].filter(Boolean).join(' · ')) : null, acts));
-        // what needs attention is open; what looks good is a tap away
-        if (it.status !== 'good') det.open = true;
-        list.append(h('li', { class: 'ck-item ' + it.status }, det));
-      }
-      return h('article', { class: 'ck-card ' + gr.status, 'aria-label': gr.title },
-        h('header', { class: 'ck-hd' }, h('h3', {}, gr.title), statusChip(gr.status)),
-        h('p', { class: 'ck-q' }, gr.question), list);
-    };
-    const cams = !C.two ? (R.views.fo ? 'Add a down-the-line video to see the rest.' : R.views.dtl ? 'Add a face-on video to see the rest.' : '') : '';
-    return h('section', { class: 'checks sec', 'aria-labelledby': 'checks-h' },
-      h('div', { class: 'focus-hd' },
-        h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Key checks'),
-        h('h2', { id: 'checks-h', class: 'checks-title' }, 'Head, hips, arms, ', h('em', {}, 'turn')),
-        h('p', { class: 'focus-sub' }, (sub ? sub.charAt(0).toUpperCase() + sub.slice(1) + '.' : '') + (nUnseen ? ` ${word(nUnseen, 'check needs', 'checks need')} another camera angle. ${cams}` : ''))),
-      h('div', { class: 'ck-grid' }, C.groups.map(card)));
-  }
-
   function fixRow(f, i, locked, imgs, onToggle) {
     const ev = f.evidence?.[0];
     const P = ev?.P;
@@ -900,7 +842,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
         h('div', { class: 'later-areas' }, areas.map((a) => h('span', { class: 'chip' }, lock(), a)))]);
     }
     return h('section', { class: 'next-card sec', 'aria-labelledby': 'next-h' },
-      h('span', { class: 'sec-tab' }, h('b', {}, kind === 'swing' && D.checks?.groups?.length ? '03' : '02'), 'Then'),
+      h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Then'),
       h('h2', { id: 'next-h' }, 'What’s ', h('em', {}, 'next')),
       h('ol', { class: 'next-steps' }, steps.map(([t, p, x], i) => h('li', {},
         h('span', { class: 'ns-n num', 'aria-hidden': 'true' }, String(i + 1)),
