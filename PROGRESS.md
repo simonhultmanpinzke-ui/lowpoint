@@ -1,0 +1,978 @@
+# Tourline progress log (resume point)
+
+Artifact: slug 784956cf-9c2c-4e84-8506-ceb62df344b9, https://claude.ai/artifact/FrW8eWxozPMmmLca7LbVfn
+Build: `node scripts/build.mjs` (full model no longer copied); publish app.js, app.css, index.html, fonts/* (patch mode).
+Local test server: `python3 -m http.server 8777 --directory /home/user/tourline/dist` (build wipes dist: restart).
+E2E (scratchpad e2e/): clubcheck.cjs (club at P1-P9 + dump.json), ui.cjs (no video), flow.cjs (full paid flow), run.cjs, putt.cjs.
+`?debug` exposes window.__tl (state), __tlgo (go), __tlw (wallet) for tests.
+
+## Round 3 (user request, 2026-12-08 late)
+- [ ] 3D club shaft must match the video (DTL-only and two-view)
+- [ ] P7 impact ~6 frames early on the GolfDB sample: club tracker loses blurred club; add ball-leaves-spot detection
+- [ ] Realistic 3D club heads per club type (iron/wedge, wood/driver, putter)
+- [ ] Design refresh inspired by horizonx.so, with animations and graphics (respect reduced motion)
+- [ ] Putting overhead e2e (putt.cjs now uses oh_synth.mp4)
+- [ ] Rebuild + publish
+
+## Round 4 (user request, 2026-12-09) — do AFTER round 3 items
+Keep everything from round 3, then turn Tourline into a paid iPhone app:
+- Decisions (user picked):
+  - Lesson $4.99: 3D replay, swing score, top 3 fixes with one drill each, short coach note.
+  - In-depth lesson $9.99: everything — full P1–P10 vs tour/Tiger/Scott, every metric, full coach briefing,
+    2-week practice plan, plus one free re-check swing to measure progress.
+  - Subscriptions: Member $14.99/mo (4 lessons a month + progress tracking); Pro $29.99/mo (unlimited lessons incl.
+    in-depth, putting lab, launch-monitor import). Yearly $99 / $199; 7-day free trial on yearly.
+  - Free: first full lesson free; every later upload gets a free "swing snapshot" (3D replay + score + 1 headline fix).
+  - Stores: iPhone only (App Store, StoreKit in-app purchases; Capacitor shell). Web artifact = test-mode purchases.
+- Rewarding animations + sound effects (habit loop: streaks, score reveal, achievements, haptics). Reference video:
+  "How to design an app SO addictive people cant stop using it" (App Breakdown, youtu.be/NHIq3HnokOI) — only the
+  title was reachable (YouTube bot check); design from that brief.
+- Look: friendly, premium yet inviting; similar vibe to The Tips Golf site (artifact f983c8db…: Fraunces display,
+  IBM Plex Mono numerals, warm paper #E9E7E2, navy ink #0F1B2E, gold #C9A24B, ball-rolls-to-cup progress, GSAP motion,
+  big wordmark footer). Merge with the horizonx motion ideas (word rise, arc filmstrip, shimmer, count-up).
+
+## Done this round
+- Side-by-side media layout (JS fitMedia), legend backing, marker label flip, minus signs
+- Low-confidence findings moved to "Not confirmed by this video" (diagnose.js CONFIRM_CONF=0.45)
+- Impact search window scales with downswing length (events.js)
+
+## horizonx.so design study (fetched 2026-12-08; hosts horizonx.so, www., cdn. allowed in env)
+- White bg #fff, ink rgb(23,23,23), body copy ink at 60% opacity; Inter only (100-900 variable).
+- Display: H1 56px/700, letter-spacing -0.05em (-2.8px); H2 40px/700 -0.04em; body 17px -0.56px; nav 13px/450.
+- Nav: centred pill group with hairline border (Explore/Tools/...), black pill primary CTA (Sign up), plain text secondary.
+- Hero signature: curved perspective "arc gallery" of tilted cards (rotateY by position), edges get motion blur +
+  chromatic split; it sweeps in from the right on load and settles.
+- Headline: staggered word rise (opacity+translateY+blur), subtitle fades after.
+- Cards: radius ~24px, faint gradient wash in footer, hairline border; grids of 4.
+- Scroll reveal: items rise 10px + fade (keyframes hx-market-rise / fadeIn), page transitions 6px rise (hx-vt-page-in),
+  tab underline scaleX(0.4→1) (market-tab-in), loading shimmer bars (nav-progress-shimmer), skeleton pulse 0.4-1 opacity.
+- Textures section: dithered/halftone/ASCII treatments of photos.
+Plan for Tourline: home arc filmstrip of P1-P10 skeleton cards (authored face-on keyframes) + looping swing,
+word-rise headline, reveal-on-mount, sliding segmented indicator, shimmer progress, live tracking preview on Analysing,
+count-up numbers, halftone dot texture accents. Respect prefers-reduced-motion.
+
+## Round 4 status (2026-12-09, continued)
+Done:
+- Round 3 club: planeFill tolerance 110°→45° (club3d.js PLANE_TOL). On the 30 fps GolfDB clip the 2D tracker follows the
+  forearms with conf 1.0 in the backswing; now P3/P5/P9 follow the plane template (P3 up-left long, matches video).
+- Fonts (Fraunces, Plex Mono) via index.html @font-face + build copy.
+- New modules: store/purchases.js (StoreKit bridge or labelled test mode), store/rewards.js (score, levels, badges, plan),
+  ui/sheet.js (sheets, toast, count-up, ring), ui/paywall.js (plans + test confirm + quickBuy), ui/reveal.js (score reveal,
+  unlock logic: bestUnlock/applyUnlock/purchaseUnlock, coachNote), ui/home.js (hero swing + reel, today panel, how, pricing,
+  footer wordmark, progress, saved lesson, legal pages), ui/poses.js (P1-P10 stick poses + playSwing with trails).
+- app.js: new routing (home/import/mark/process/reveal/workspace/progress/lesson/terms/privacy), bar with level chip, streak,
+  plan chip, sound toggle; analysing screen = putt rolling to the cup + tips; Pro gating of overhead view + launch data.
+- workspace.js: tier gating (snapshot/lesson/indepth), lesson bar with ring + upgrade, locked tabs, plan tab, teaser rows.
+- iOS: Capacitor 9 project in ios/ (SPM), TourlineStorePlugin.swift (StoreKit 2), TourlineBridgeViewController.swift,
+  Tourline.storekit, shared scheme with StoreKit config, Info.plist usage strings. docs/APP_STORE.md.
+
+## 2026-12-09 (late) status
+- flow.cjs passed end to end with no page errors (reveal, free in-depth unlock, plan tick, snapshot paywall,
+  test purchase, upgrade, returning home). 390px pass done (ui390/).
+- Fixed: hero figure lost its trail-side limbs while the trail faded (fade reused the --trail colour var; now --fade);
+  thinner hand trace; XP toast now counts streak XP; sideways scroll from the full-bleed reel (#app overflow-x: clip);
+  cloud save only starts after a fresh (non-cache) read answers.
+- Capabilities declared {sample:{images}, db, user, ui:{claims:"all"}}; bar carries <claude-share> on the web.
+- Published version 1796783513-9afa (paid lessons, rewards, new home). iOS synced (npx -p node@24 ... cap sync ios).
+- Club check in the browser (club2/): 3D shaft matches video at P1, P3, P5, P6, P7. P2 and P8 still differ:
+  P2 frame is a timing estimate (36% of P1→P4) and the golfer sets the club early; P8 came out right after impact
+  because P7 was ~7 frames early.
+- New: BallSpot (club.js) samples a patch at the address clubhead every frame (track.js -> tr.spot ->
+  viewSeries.spot); events.js ballLeavesSpot() takes impact as the first lasting change after the top (95th-pct
+  change > max(28, 3x backswing noise) for 3 frames). P7 method 'ball leaves its spot'.
+- Ball spot tuned on real patch dumps (club4/, club5/ spot.json): patch centred on the marked head, r = 0.13 L,
+  98th-percentile change, jump > max(10, 2x noise) with a lasting shift (ball gone) -> impact = next frame.
+  Browser (club6/): P7 130 'ball leaves its spot' (was 126 from the hands); ball still on the ground at 130, 3D
+  iron head at the ball. Unit test added (engine.test.mjs 'ball spot').
+- Remaining on the 30 fps GolfDB clip: P2 and P8 frames are timing estimates (club invisible), so the 3D shows the
+  textbook position 1-3 frames off what the video shows. On sharp 240 fps footage they come from the shaft.
+
+
+- Putting (Pro, DTL + synthetic overhead) runs end to end after fixing a crash: the 'face at impact' rule's effect
+  text took the getter as its only argument but is called with (extra). Now (g, x).
+- Published version 1796785862-e753 (impact from the ball, putting fix). iOS synced again.
+- tourline-project.zip in the project root (no node_modules, dist or ios/App/App/public; rebuild with
+  npm install, node scripts/build.mjs, npx cap sync ios). test/fixtures/dtl_sample_pose.json is pose data from
+  the GolfDB research sample: keep it out of anything public.
+Open ideas: putts filmed face on could use the ball spot for impact too (only the overhead view has ballMoved now);
+P2/P8 timing without a visible club.
+
+## Round 5 (user request, 2026-12-09 night) — redesign the app shell
+User: current look "looks stupid", feels like an ad / long website scroll. Wants:
+- An opening (splash) page with animation; first launch = animated onboarding that explains everything in a fun way
+  WITHOUT scrolling (graphics + motion hook the user).
+- A clean home like Claude's ("Up late, Simon?"), no marketing text.
+- Loud, inspiring design: play with fonts, sizes, highlights, graphics. Keep the look they asked for (friendly, premium
+  yet inviting, The Tips vibe, horizonx motion), but nothing like the current boring version.
+- Focus on this now; other issues later. If usage runs out, resume immediately.
+
+### Round 5 done (2026-12-09)
+- New visual world "Sunday broadcast" (DESIGN.md rewritten): paper #F1ECE1, fairway #0F3D2A, tracer red #FF4D2E,
+  gold #F2B33D; Archivo condensed shout type, Fraunces with an italic for the personal word, Plex Mono for broadcast
+  labels. Fonts bundled: fonts/archivo.woff2 (wght + wdth axes), fonts/fraunces-italic.woff2. GSAP 3 added (licence
+  note in docs/APP_STORE.md).
+- src/ui/intro.js: splash() on every launch (ball, shot tracer arc, TOUR/line wordmark, tap to skip, ~2 s, drawn in
+  screen pixels so it fits any shape); intro() the first time: six tap-through scenes with story bars (6.5 s each,
+  tap left/right, swipe, arrow keys, hold to pause, Skip, Escape), then "What do we call you?" (name + hand, saved in
+  tourline:prefs). Scenes: Your swing (golfer + tracer at impact), Shoot slow-mo (240 counter + camera map), P1->P10
+  (P label flips with the swing), You vs. Tiger (leaderboard with real reference values, YOU = ???), Score. Fix. Drill.
+  (ring + fix tickets + pencil circle; example numbers), Streaks. Levels. (flame, XP, level ladder).
+  Reduced motion: no auto-advance, fades only. localStorage tourline:intro = '1' once done. Replay from You sheet.
+- Home rewritten (home.js homeScreen): header (wordmark, streak, level, Plans/tier, avatar), date, greeting by hour
+  ("Up late, Simon?", name italic on a gold marker), one sub-line, two doors SWING / PUTT (live figure, putt rolling
+  in on a tracer), recent lesson chips. Marketing sections (hero, reel, how it works, pricing, footer) removed.
+- Floating tab bar Home / Lessons / Me on home, Lessons (progress) and saved lessons. You sheet (app.js openMe):
+  name, hand, height, sound, plans & restore, replay intro, terms, privacy, delete history.
+- Debug: ?nosplash skips the opening screen, ?intro forces the story. E2E scripts set tourline:intro and use
+  ?nosplash. Full paid flow passes; engine tests pass.
+- Published 1796788438-9c04. iOS synced.
+
+## Round 6 (user request, 2026-12-09) — perfect the 3D skeleton, a real demo swing, a 3D body
+User: perfect the 3D skeleton "exactly how OnForm and many other apps have done"; the home Swing demo "still looks
+cheap", make it as real as possible (suggested importing e.g. Tiger Woods' swing and overlaying the dots); new
+feature: a full 3D body estimate (head, legs, torso) from the dots, like 3D golf scans. Main goal: skeleton, dots
+and club in sync with the user's swing, then a super realistic demo.
+
+Decisions: no Tiger Woods footage (copyright and likeness in a paid app). The demo uses CMU motion capture
+(mocap.cs.cmu.edu, free incl. commercial use, credit required). CMU has one golfer (subject 64, trial 63_01 is the
+same), an upright amateur practice swing without a club, so the motion is re-posed and the club modelled.
+
+### Done
+- Club sync (#18): src/engine/clubsolve.js replaces the frame-by-frame ShaftTracker with a whole-swing solve
+  (ridge profile per frame, scene-line suppression, wrapped DP over shaft angle with arm rules and impact anchor,
+  buildClub smoothing). track.js collects profiles, solveClubTrack runs after the swing events. Engine test with a
+  synthetic 360-degree shaft loop passes. Video overlay restyled (dark-edged bones, ringed dots, white shaft with a
+  gold head, tracer clubhead path fading with confidence).
+- Demo swing (#20): tools/mocap_demo_convert.py (+ tools/bvh.py) turns CMU 64_04 into assets/demo-swing.json
+  (copied to dist/demo/swing.json, ~90 KB, 120 fps, 33 landmarks + club frame, 0.5 mm int16). Corrections: scaled
+  to 1.80 m; tempo 0.79 s back / 0.28 s down; +14 deg thorax turn at the top (92 deg); spine hinged to 37 deg at
+  address with the arms kept hanging; spine angle held through impact (solved so the club reaches the ball);
+  7-iron (0.938 m) as a lead-arm double pendulum in the plane through the ball line and the hands, late release at
+  ~1100 deg/s, ~92 mph face speed, 6 deg forward shaft lean, turf clamp; trail hand IK'd onto the grip; hands wrap
+  the grip. src/ui/demo3d.js renders it on the Swing door: mannequin body, dots and bones on top, the club model
+  with a white shaft line and gold face dot, a fading tracer comet from the top, ball launch streak, soft shadow,
+  slow motion from the transition through impact, slow camera drift, pauses offscreen/hidden, static P4 for
+  reduced motion, SVG figure stays without WebGL. The figure stands in front of the SWING word, under the arrow.
+- Credits sheet (You > Credits) with the CMU acknowledgement text, MediaPipe, three.js, GSAP, fonts.
+  docs/APP_STORE.md has the same, plus how to rebuild the demo data.
+- 3D viewer (#19/#21, in progress): Mannequin body layer ("3D body" toggle, on by default; torso box now off by
+  default), shadows on the stage, skeleton as fat screen-space lines with a dark underlay and ringed joint dots drawn
+  on top (like the video), club shaft overlay + gold face dot, hand and club paths as 2.4 px fat lines.
+- Story onboarding: scenes 1 (Your swing) and 3 (P1 to P10) now play the same 3D demo swing; scene 3 flips the
+  P-number as the 3D swing passes each position, scene 1 plays the strike sound at impact. Drawn figure stays for
+  reduced motion and no-WebGL.
+- 3D club sync (one camera, down the line): the address shaft is now the length reference (it lies square to
+  the camera), not the longest-looking frame (perspective inflated it and tipped the address shaft 36 deg out of
+  the picture, so the club floated 8 cm above the ball). New anchorImpact() turns the shaft around impact so
+  the head meets the address ball spot (sample: 31 cm miss -> 3 mm), fading out by P6/P8, and slides the club
+  through the hands by up to 8 cm for the leftover length. Engine test added.
+- Paths: 3D hand and club paths are centripetal Catmull-Rom curves from address to the finish; the video
+  tracer and hand path are chord-weighted Bezier curves, and a zigzag filter calms the flicker of a blurred,
+  slow clubhead at the top without cutting the arc through impact.
+- Offline harness (scratchpad/harness): loads a dumped analysis into Viewer3D, renders any P in seconds.
+- Verified and shipped: engine tests pass (new impact test included); paid flow (free lesson, paid lesson,
+  upgrade, returning home) passes; published as 1796816164-4c7c; iOS synced; project zip rebuilt. Demo
+  recording and P1-P10 sheet sent to the user (files in /home/user/demo, not part of the project).
+
+## Round 7: 3D gating, smoother lines, the score unlock, a focused lesson
+
+User asks: 3D only when both angles were filmed; no wiggles in the hand and club lines; a score-only unlock
+animation that flies into a results page with the score on the side; 1 to 3 fixes depending on how hard
+they are, less text and more visuals; a longer, more in-depth feeling analysis.
+
+- 3D gating (#23): the 3D viewer, its layer toggles and the 3D body only show when `R.fused.mode ===
+  'two-view'`. One-camera lessons say "Your 3D model needs both angles" under the video.
+- Smoothing (#24): src/engine/smooth.js. Whittaker smoother (banded solve, Tukey reweighting, anchors);
+  the club is smoothed as grip, angle and on-screen length separately so its length cannot wobble; hands
+  at 3.5 Hz. Video overlays draw tr.clubDisp / tr.handDisp; the 3D paths smooth their points first.
+- Focus (#26): diagnose() now returns `focus` and `later` (pickFocus: budget 3, a change costs 2, a quick fix
+  1, always the top finding, others must be >= 35% of its weight). QUICK_FIXES lists the set-up and
+  single-feel rules. New swing rule `setup` (ball position, stance width, spine angle, arm hang at P1,
+  naming the one furthest outside). Lessons save the focus, a count of the rest and their areas. Briefing
+  (Claude and local) coaches the focus only and names the rest in "Next lesson". Tests added.
+- Unlock (#25): renderReveal is the score moment only: scoreDial (sheet.js) charges 2.3 s, locks in
+  (strike + bells, pop, shock ring, sparks), holds 1.5 s, then flies (FLIP) onto the lesson's dial while
+  the night backdrop fades. Free first lesson, re-check and Pro unlock on their own here (autoUnlock);
+  credits and member lessons wait for a tap in the score column.
+- Lesson tab: score column (dial, score word, tour-range meter, tier, actions) beside the focus header,
+  fix cards (golfer's still with the coach's circle, effort chip, title, tour band with T/A, fix, drill,
+  folded "Why it matters"), the player, "Saved for your next lesson", "About this analysis". The per-position
+  measurement rows moved to the Positions tab. Overlay drawing moved to src/ui/overlay.js (shared with stills).
+- Analysis (#27): after tracking, "Building your lesson" runs seven real steps with what each found and a
+  minimum dwell (about ten seconds); the fix stills are drawn here.
+- Copy: "top 3 fixes" became "the 1 to 3 fixes that matter most"; 3D is described as needing both angles.
+- Polish after the first look: the lesson column no longer spills sideways on a phone (minmax(0,1fr) on
+  .lesson-main, .focus, .fix-cards); the tour band takes a width (tourBand W) so it fills the fix card; the
+  P label on a still sits on a dark tab; a drill shows its first sentence with the rest folded under "More
+  on this drill"; the locked card class is `is-locked` (the old `.locked` panel style was leaking in); the
+  flight waits two frames and 90 ms for the lesson to paint before it measures where to land.
+- e2e scripts (scratchpad): flow.cjs, rec.cjs, v3d*.cjs wait for `.unlock`, then for the lesson to open by
+  itself; the snapshot path buys from the score column's price buttons. live.cjs with STAGES=1 shoots the
+  build steps (build-NNN.png).
+- Second look: the build stage's status line names the step it is on ("Measuring against the tour…") and
+  ends on "Your lesson is ready"; the stray thin bar beside it was an inline spinner (fixed with flex); the
+  analysing lede only mentions the 3D model when two views were filmed; T and A labels on a tour band are
+  pushed apart when the marks nearly meet; phone stills are 128 px wide and the lock note runs full width;
+  the score column's "Your first lesson, on us" note is hidden on a snapshot; the unlock stage's class is
+  `is-locked` (the generic `.locked` panel style was matching it).
+
+## Round 8: demo, docked tab bar, motion, home balance
+
+User asks: a demo of the swing analysis; the floating Home / Lessons / Me bar replaced by a stationary bar
+at the bottom (like the Claude phone app) that doesn't cover the app; fine-tuned presses, hovers and page
+transitions that feel rewarding without being a game; the PUTT door is far more inviting than SWING
+(swing green too close to the dark background); in dark mode the name in the greeting looks cut off.
+
+- Demo: rec7.cjs (scratchpad) records the round-7 build at 390x844 in dark mode; cut to 2:17 with the
+  two long waits sped up and labelled. Sent as /home/user/demo/tourline-demo-round7-phone-dark.mp4.
+  Note: Playwright records at CSS pixels and pads a 2x canvas, so the cut crops 390x844 and scales up.
+- Tab bar: full-width, docked, opaque, hairline above, safe-area padding; #app.has-tabs pads 76 px so
+  pages end above it; toasts sit above it. Selected tab: filled glyph on a pill that slides (spring) from
+  the tab you left; selection haptic; tapping the current tab scrolls to top.
+- Home: SWING door is a sunlit mown fairway (#4E9F5D / #58AB67 stripes, night text, green arrow on night).
+  The name: in dark mode the gold marker covers the whole word (the dark letters above a half band were
+  invisible); word-reveal masks get more headroom and stop clipping once the entrance has settled.
+- Motion: presses 80 ms down / spring back; hover lifts only on hover-capable pointers; screens rise
+  14 px on arrival (not home, not the reveal, not during the score flight); section tabs in the lesson get
+  a sliding pill and each section fades up; a tapped door gives and its arrow leans before navigating;
+  a picked clip settles with a check; "Watch" on a fix lands with a gold ring round the video; the level
+  ring fills on home; mobile sheets glide up without overshoot.
+- Bug fixed: h() dropped CSS custom properties in style objects (Object.assign ignores --vars), so the
+  level ring, marker colours and intro ticket tilts never applied. h() now uses setProperty for --vars.
+- Status lines (.state) are flex everywhere (the thin bar beside "Reading the video…" was the spinner).
+
+## Fix: "Analysis stopped: null is not an object (evaluating 'Dt.diag.focus')"
+
+Reported from the phone on a two-camera swing (240 frames, 9 of 10 positions seen).
+- Root cause: the set-up rule reads its advice from SETUP[id]; ballPos and stanceRatio give `fix` as a
+  function, spineDTL and armHang give it as text, but the rule called `.fix(x)` on all of them. When the
+  address fault furthest from tour was posture or arm hang (needs down-the-line, so two-camera lessons
+  hit it), diagnose() threw. saveLesson swallowed it inside the "Measured" step, state.diag stayed null,
+  and the next line read state.diag.focus.
+- Fix: setupText() takes each part as text or function. Defence in depth: a rule that cannot word its
+  finding is skipped with a warning instead of failing the whole diagnosis, and the "Measured" step is
+  marked `must`, so a real failure there now shows its own message instead of a later null error.
+- Tests: both set-up faults build every part of their advice; 8000 random swings and putts are diagnosed
+  without an error (a fuzz over every metric and position the rules read).
+
+## Fix: the mark screen could not reach address ("starts at club parallel")
+
+Reported from the phone on a two-camera import: one view opened past address and the scrubber would not
+go back far enough to place the grip and hosel markers.
+- Root cause: findWindow walks back from the main burst of hand motion to the first still sample and
+  calls that address. The hands also stop at the top of the backswing; a pause of even 30 ms (one scan
+  sample), or an iPhone slow-motion export that stretches the turnaround over many frames, ended the walk
+  at the top. The window then began 0.25 s (real) before the top, about club parallel, and the
+  scrubber's range was that window. The bundled GolfDB sample had the same fault: address 118 (the top
+  is 115) where the swing really starts at 76.
+- Fix: a stop with the hands above the middle of the chest (hands-to-hips < -0.5 torso) is walked through;
+  address always has the hands low. Putts are unchanged by this (the hands never rise), so a putt with a
+  still moment at the end of the backstroke could still open late; the scrubber change covers that.
+- Mark screen: the address scrubber spans the whole clip, with previous/next frame buttons; choosing a
+  frame outside the found window grows the window (same lead before address), so the tracker is seeded
+  on the chosen frame. On phones the "Address" word is dropped and the frame count stays on one line.
+- Tests: the sample clip's address is before club parallel; six synthetic swings (240 and 30 fps, a clip
+  that starts at address, iPhone slow-motion exports with short and long stops at the top) all find
+  address within 0.05 s of the takeaway. Six of the seven fail with the old rule.
+
+## Rename to Coil, new opening screen
+
+- Name: Coil (App Store name suggestion "Coil: Swing & Putt Analysis"); no golf app of that name found.
+  Wordmark: COIL in Archivo 900 condensed, the O an open ellipse arc in tracer (gold on dark bars)
+  with the ball in its gap (intro.js wordmark / RING).
+- Renamed everywhere a person reads it: title, wordmark, brand aria labels, intro copy, plans sheet,
+  test purchase note, terms and privacy, Capacitor appName, iOS CFBundleDisplayName, artifact title.
+  Kept on purpose (renaming breaks saved data or store setup): localStorage keys tourline:*, product ids
+  tourline.*, the subscription group, the TourlineStore plugin, bundle id app.tourline.golf, the Xcode
+  scheme and file names. Change those together before the first App Store submission if wanted.
+- Opening (splash in intro.js): see DESIGN.md "Opening". Checked at 390x844 and 1440x900, dark.
+
+## Rename to Lowpoint, broadcast-replay opening
+
+- Name: Lowpoint (picked by the user from three rounds of ten). The low point is where the clubhead
+  bottoms out; it is what a swing is judged by. Wordmark: LOW in Archivo 900 condensed, *point* in Fraunces
+  italic (tracer-ink on paper, gold on dark). No trademark or App Store name search has been done yet: do
+  one before submission.
+- Renamed everywhere a person reads it: title, wordmark and brand aria labels, intro copy, plans sheet,
+  test purchase note, terms and privacy, Credits, Capacitor appName (both copies), iOS CFBundleDisplayName
+  and the camera, microphone and photo-library usage strings (these still said Tourline). Kept on purpose,
+  as before: localStorage keys tourline:*, product ids tourline.*, subscription group "Tourline" (its display
+  name is set in App Store Connect), the TourlineStore plugin, bundle id app.tourline.golf, Xcode scheme and
+  file names.
+- Opening (splash in intro.js, DESIGN.md "Opening"): the user asked for Tiger Woods at the 2019 Masters with
+  tracking dots overlaid. Not used: the footage belongs to Augusta National and the broadcaster, and a
+  player's likeness implies an endorsement. Instead the CMU motion-capture swing (the home screen's demo) is
+  shown as a drawn broadcast replay: fairway, tree line, grain, REPLAY / P-position / SLOW MOTION HUD, a
+  backlit golfer. Dots pop onto 15 joints during the takeaway, the picture falls away at the top, the
+  downswing runs at 1/3 speed while the camera turns ~55 degrees round the dots over a ground grid, the
+  clubhead path draws in tracer, the ball leaves, a gold LOW POINT marker drops where the clubhead bottoms
+  out (just past the ball, as with an iron), then the wordmark rises. About 5 s, tap to skip. Reduced
+  motion: the last frame and the name fade in. The dots, bones and figure are all drawn from the same
+  mocap joints each frame, so the dots sit on the figure exactly; the head is centred between the ears and
+  the nose so the nose dot lands on the face.
+- Also: the wipe off the opening waits 0.15 s so the home screen's first 3D paint doesn't stall it; the web
+  vibration call is skipped before the first tap (Chrome logged an error); the resize listener is removed
+  when the opening ends by itself, not only on tap.
+- Checked: 390x844 and 1440x900 recordings (no page errors), reduced motion, tap to skip, engine tests.
+
+## Opening: wider arms, fuller wrap, new tempo, red shirt
+
+- reshape.js (opening only; the home demo keeps the captured motion): hands pushed out from the sternum,
+  25 % at the top (0.35 → 0.44 m) and 20 % through (0.45 → 0.49 m at P9+8, 0.41 → 0.44 at the finish).
+  Elbows re-solved with two-bone IK so arm bones keep their length; when an arm would have to stretch, the
+  shoulders turn a little further about the spine (up to 25°) instead, so shoulder width is kept. The arms,
+  shoulders and club turn a further 25° round the body from P8 to the finish. Nothing changes from P6+2 to
+  just past the low point, so the strike is the captured one. P10 for the opening is the fullest wrap
+  (frame 236): the capture's P10 (252) is after the arms start to unwind.
+- Tempo: backswing 1.75 s on a sine-shaped speed curve along the clubhead and hand path (smooths the
+  capture's quick spot after the takeaway); downswing at 1.6x slow motion (was 3x) with the capture's own
+  acceleration; from P8 a power2.out ease into the finish whose starting speed matches the downswing. The
+  clubhead trail is sampled every quarter frame so the fast part stays a smooth curve. Ball launch and the
+  LOW POINT marker now fire on the frame, not on a precomputed time.
+- Golfer: red shirt, black trousers, black cap with a peak toward the face, white glove on the lead hand,
+  white shoes. No logos or names.
+- Fix: the name no longer flashes on screen while the swing data loads.
+- Tests: "Opening swing" section in test/engine.test.mjs (bones, shoulder width, club in hands, untouched
+  strike, wider top/through/finish, fuller wrap, data not mutated).
+
+## Opening: no hip sway, zoom with measurements, slow motion at the top, name in the middle
+
+- Hip sway: in the capture the pelvis slid 7.7 in away from the target by the top (feet still). reshape.js
+  now slides it back toward its address position with a soft limit (about half an inch left, the tour
+  average at P4 is −0.5 in), feet planted, knees re-solved so leg bones keep their length; untouched from
+  P5 on, so the move toward the target in the downswing and the strike are the captured ones.
+- Width at the top now comes from a straighter lead arm (8° bend, tour 0–22°) and at most 6° of extra
+  shoulder turn; the earlier 25° allowance had pushed chest turn to 119° and X-factor to 80°. After the ball
+  the 25° allowance stays (the fuller finish). Top: hands 0.35 → 0.39 m from the sternum.
+- Measurements at the top (reshape.js measure, the app's definitions): chest turn 95° (tour 85–105),
+  pelvis turn 40° (38–55), X-factor 55° (38–55), lead arm–shaft 84° (74–100), pelvis sway −0.5 in
+  (−1.8 to 0.8), club speed at impact 95 mph (7-iron 84–96). All tested in engine.test.mjs.
+- Opening choreography (intro.js splash, DESIGN.md "Opening"): backswing as before; at the top 1/12 slow
+  motion, a lens zoom toward the chest, a scan line that takes the clothes off down to the skeleton, the
+  picture falls away, an address line at the pelvis and five measurement callouts (values at P4, counted
+  up); the playback rate then climbs to near real speed by the frame before impact while the lens pulls
+  out and club speed counts up to the impact reading and holds it; finish, camera turn, low point; the golfer fades
+  and the name comes up in the middle (.sp-lock centred). One clock drives the frame (frameOf), with the
+  rate continuous at every join.
+
+## Opening: knees turn with the hips instead of sliding
+
+- In the re-shaped swing the knees still slid toward the trail side in the backswing (lead knee 17.7 cm,
+  trail knee 9.8 cm by the top) because they were re-solved in the captured, swayed direction. reshape.js
+  now re-solves them (same thigh and shin lengths, feet planted) pointing the way they pointed at address,
+  carried by their hip (40 % of the hip's sideways move), and lifts the trail hip up to 1 cm with the
+  pelvis turn so the trail leg eases a little straighter. At the top the lead knee is 5.2 cm forward
+  (toward the ball) and the trail knee 4.1 cm back; neither drifts more than 1.4 cm sideways in the
+  backswing. From P5 the knees hand back to the captured ones, which lead the downswing; the strike frames
+  are untouched. Tested in engine.test.mjs ("knees stay over the feet", "lead knee forward, trail knee back").
+
+## Opening: a tee box with a gallery, and a real golf cap
+
+- Backdrop (intro.js paintBg): placed in metres round the golfer and projected with the opening camera as it
+  stands before it turns (camAt(0, PITCH0)), so it lines up with the swing and zooms with the lens. A raised
+  tee (back edge 3.4 m behind the golfer) mown in stripes along the line of play, sanded divots clear of the
+  stance, two navy-and-gold tee markers a stride ahead of the ball; the rough a little below it; ropes on
+  stakes 9.2 m back; a gallery of 8 rows on a bank that turns into terraces (generated people: varied skin,
+  hair, shirts, caps, visors, wide hats, sunglasses, folded arms, a few children; no branding), painted on a
+  layer at 0.4 of screen size so it comes out soft, shaded and hazed more with height. The golfer casts a
+  soft shadow on the tee while the picture is up. Painted once per size; the camera's eye is now exposed
+  (cam().eye) for this and for the cap.
+- Golf cap (drawGolfer): built from 3D points round the head (up from the shoulders to the ears, forward to
+  the nose): a crown a little taller than the head whose lower edge dips to the forehead, panel seams where
+  they face the camera, a button, and a peak 7.8 cm long that curves down at the sides, with a lit edge and
+  a green underside when seen from below. The peak is drawn in front of the crown when the face is toward
+  the camera. It goes with the clothes when the scan line passes.
+- Checked: stills at 390x844 and 1440x900 (address, takeaway, top, zoom), reduced motion and tap to skip, a
+  frame-by-frame render; no page errors.
+
+## Overnight: tracking accuracy (dots, hands, club, 3D)
+
+How OnForm places its dots could not be read (its pages are blocked from here), so the tracking was held to
+what a real body and club must do instead, and checked on a test set of public swing clips: 31 phone and
+broadcast clips (face on and down the line, 10 to 30 fps, 192x144 to 1280x720, bright sky, night range,
+indoor bays, handheld cameras) and 18 HD clips. None of the clips is published or shipped. Each clip runs
+through the app's own pipeline in a browser (the same pose model, seed, solver and overlay) and is scored on
+physical consistency (dot jitter at address, jerk, bone-length spread, grip-to-hands gap, hands off the
+shaft, club angular acceleration) and looked at frame by frame.
+
+Club shaft (src/engine/clubsolve.js, src/engine/track.js):
+- The shaft is found with a thin-line detector over the whole swing: every direction from the hands is
+  scored by how much a line of shaft width differs from both sides of it, a few centimetres at a time, so a
+  faint line broken by compression, blur or the legs behind it still adds up. Lines that sat at the same
+  pixels before the hands got there (horizon, nets, alignment sticks) are discounted; the forearms, upper
+  arms and now the head are masked out, and a line along a thigh or shin is ruled unlikely.
+- One dynamic-programming pass picks the shaft in every frame at once. The state is now the angle the
+  wrists put between the shaft and the arms (shoulders to hands), not the shaft's angle on screen:
+  - the wrists bend at most about 150 degrees either way, so the club can no longer run a whole turn ahead
+    of the arms (the striped-shirt clip had it lapping round to the shirt's stripes in the takeaway);
+  - going back and coming down the shaft trails the arms (the hinge, then the lag), after impact it leads
+    them (the release and the fold of the finish); the side is judged against how the shaft sat at
+    address, so down the line, where it points out to the ball, it works the same;
+  - face on, the club turns with the arms, up to three times as far, and never back against them; while the
+    arms are all but still (address, the top) it cannot flick round either;
+  - at the marked frame it is where it was marked, and at impact near where it was at address.
+- The seed is found on the full-resolution address frame: the shaft runs from the hands down to the ground
+  beside the body, and the release band check was widened (a clip had its correct club thrown out).
+- Down the line, where the drawn angle can swing fast as the shaft passes the camera's line of sight, the
+  club is kept smooth about the arms, but while the arms are all but still it is held still too (a clip
+  had the club jump to the mat's edge for three frames at the start of the takeaway).
+- The drawn club now turns about the hands: the hands come from the body model in every frame, so they are
+  smoothed on their own and the shaft is drawn through them; before, the grip was smoothed with weights
+  from how clearly the shaft was seen, so in the blur of the downswing it could drift off the hands.
+- A club-head blob detector was tried for the top of the swing, where a thin shaft can vanish against a
+  white sky while the head still shows; it fired more on body parts and scenery than on club heads, so it
+  was left out.
+
+Impact (src/engine/events.js):
+- The impact search stops 0.8 s after the top (no downswing takes longer): a 15 fps clip had impact put at
+  the golfer grounding the club again after the shot.
+- Where impact falls back to the hands coming back to address (the ball and the clubhead were not clear),
+  it is moved to the nearby frame where the shaft swings back through its address angle: the hands lead
+  the clubhead into the ball and come back a frame or three early.
+
+### From two broadcast-quality slow-motion clips
+
+The owner sent two screen recordings of a tour swing in high-resolution slow motion (one face on, one down
+the line; different swings). They were used only to test against, frame by frame with the glove and the
+clubhead as reference, and are not stored in the project or shipped. On them the earlier tracker drew the
+club wrong through most of the face-on backswing and at the down-the-line address. What was wrong and what
+changed:
+
+- **Lines in the scene that never move** (src/engine/clubsolve.js `scenePlate`, `sceneCorrect`). Face on, the
+  edge of a tree line against the sky ran diagonally past the hands, and the hands travelled along it going
+  back, so the old check (the same pixels in an earlier frame where the hands sat to one side of the line)
+  never applied, and at address the hands had not moved at all. Now 21 frames spread through the clip give a
+  per-pixel median, the scene without the club (the shaft is in any one place for a small part of the swing),
+  and a line found at the same pixels in it is discounted like a line found in an earlier frame. A hand-held
+  or broadcast camera drifts a few pixels (the down-the-line clip moved 7 px), so the line is looked for a
+  little to either side and a degree or two round. On the face-on clip the shaft is now the strongest line
+  in every backswing frame checked (it was third or fourth behind the tree line and a fence).
+- **The club stays where it was marked while the hands do** (`solveShaft`, `holdTol`). Down the line a
+  bunker edge at the height of the hands outscored the shaft for the whole still address; the solver could
+  pay the one-frame cost of leaving the marked line and take the stronger line for 70 frames. Now, while
+  the hands stay within 12% of the club length of where they were at the marked frame, the club may only
+  turn as far as the hands' travel allows (8 degrees plus 290 degrees per club length moved).
+- **Address in a slow-motion clip** (src/engine/track.js `findWindow`). A slow-motion takeaway creeps: the
+  hands leave address over many frames, each step under the stillness line, so address was put in the
+  middle of the takeaway (face on, 250 px of clubhead travel after the real address). The ball watcher then
+  watched an empty patch of grass and impact came out 30 frames early. Now the search walks on back while
+  the hands were still further from where the fast motion began. Face on, address is now the first frame
+  and impact the frame the clubhead meets the ball.
+- **Slow-motion speed read off the downswing** (src/engine/analysis.js `guessTimeScale`, src/ui/app.js).
+  The clips were 60 fps files of a 480 fps capture (the clubhead moves 47 px a frame at impact, about 12 cm,
+  which at tour speed is 1/480 s), while the app assumed 240 fps, so every time and speed would have been
+  half what it was. The downswing (hands highest to back at address height) takes about 0.3 s in real time
+  for nearly every golfer, so "Recorded at" now defaults to "Detect from the swing": the capture rate (120,
+  240, 480 or 960 fps, or normal speed) that makes the downswing closest to 0.29 s. A rate picked by hand is
+  kept, and the mark screen offers 480 fps too. Both clips now read 480 fps: face on, backswing 0.74 s,
+  downswing 0.26 s, tempo 2.9:1.
+- **P2 before P3 and P6 after P5** (src/engine/events.js). A driver at the top, seen down the line, hovers
+  about level, so the first "shaft parallel" after the top was taken for P6, ahead of P5. The shaft is now
+  looked for only before the lead arm reaches parallel going back and after it coming down.
+- **Down the line after impact** (`solveShaft`, `sideOf`). The rule that the club leads the arms after impact
+  holds face on, where the arms keep turning the same way; down the line the hands come back up the same
+  side of the screen they went back on, so on screen the arms reverse and the rule pushed the club the wrong
+  way through the follow-through (a clear shaft against the sky was turned down for 20 frames). It now
+  applies face on only.
+- **Wrists back on the grip** (src/engine/track.js `wristsToGrip`). In the blur of the downswing the body
+  model dropped the trail wrist onto the hip while the shaft was plain to see, so the forearm was drawn to
+  the hip. Where the shaft was clearly seen and a wrist sits more than 12% of the club length off it, the
+  wrist is brought onto the shaft at the spot where that wrist usually sits in the clip, blended in so
+  nothing jumps; the measurements are then taken from the corrected wrists.
+
+- **The shaft end on to the camera, down the line** (`solveShaft`, `buildClub`, src/engine/smooth.js
+  `smoothClub2D`). Down the line the shaft passes through the camera's line of sight three times: at the
+  top, coming down (the plane is seen edge on) and after impact (it points down the target line). There it
+  shrinks to a stub behind the hands and comes out on the other side; frame by frame on the slow-motion clip
+  the head goes from beside the ball (k496) to a stub (k506), is hidden behind the hands (k508 to k516) and
+  comes out up and to the left (k518). The solver had to pick an angle in every frame, so it took faint
+  lines (a trouser edge, the horizon) through that stretch, and the display smoothing then swept a
+  full-length club round through the air over about 45 frames. Now:
+  - the solver has a hidden state: for up to 0.05 s the shaft may be hidden, paid for like the clearest line
+    in that frame (so it only wins where no line stands out), and it may come out at any angle; not at the
+    marked frame or at impact;
+  - where the drawn angle turns more than 75 degrees across a gap, the head is interpolated in the picture
+    (it comes straight through the hands, shrinking and growing again) instead of by angle, and the
+    stretches either side are smoothed each on its own;
+  - a faint line seen for under 0.05 s between two such flips is dropped (at the top a long line out to the
+    left made two flips in a row);
+  - at impact the drawn length is held near the address length (the far end of a shaft that fast is a faint
+    smear that stops the measured line short; it was drawn 40% short).
+  On the down-the-line clip the drawn head now sits on the real head through the downswing flip and the
+  follow-through, and within 10 to 15% of its length through impact. On the 17 down-the-line clips of the
+  test set, old and new were compared at the frames that changed most: the new one is right where the old
+  one was wrong in most frames that can be judged by eye (the club now swings up and back in the takeaway
+  where it used to stay at its address angle for 8 frames, and leaves the horizon and a trouser edge alone);
+  it is worse in two frames (a stub while the shaft is still in view). Face-on clips are unchanged.
+- **Face on, a shaft tipped toward the camera** (tried, dropped). Face on the drawn length comes from the
+  swing plane, which misses a shaft tipped toward the camera at the start of the downswing. Letting a clear
+  line that ends early shorten the club fixed that stretch on the face-on clip, but on the low-resolution
+  test clips a line ends early for want of contrast, and it cut correct clubs short (at address too), so it
+  was taken out.
+- **Impact from the ball itself** (src/engine/events.js `ballLeavesSpot`). The ball watcher looked for a
+  change over the whole patch round the address clubhead; on 30 fps clips the ball is a few pixels, too
+  small to move that measure, so it fired on the follow-through 2 to 3 frames late (checked by eye on four
+  clips). It now first finds the ball (the few bright samples in the still patch) and takes the first frame
+  those change for good: on three of those clips impact moved onto the frame the ball is gone (the fourth
+  shows no clear ball and keeps the old test). On the down-the-line slow-motion clip, checked frame by
+  frame, the clubhead reaches the ball at frame 474 to 475 and impact is put at 477, the first frame the
+  ball has visibly moved: 2 to 3 frames late at 480 fps (5 ms).
+- **Down the line at the top** (`solveShaft`, `buildClub`). On the slow-motion clip the club goes across the
+  line at the top: it points at the target, so on screen it is a short shaft (a quarter of its length) lying
+  back toward the shoulders, with the clubhead a dark blob beside the cap. From k352 to k400 the app drew a
+  long level line from below the hands to the middle of the cap, and the wrists were pulled 55 px down onto
+  that line, off the gloves where the body model had them right. Three things were wrong:
+  - the profile looks for lines up to 16% of the club length to the side of the wrists, because in the blur
+    of the downswing the wrists can be that far off; at the top the hands are nearly still and the body
+    model has them where they are, and the cap brim and shoulder line 55 px below them won. The allowance
+    now grows with hand speed: 6% of the club length plus 1.2% per club length a second (about 7% at the
+    top, 13% near impact, 16% where the hands are lost). It also grows with how far apart the two wrists
+    are, since both hands hold the grip: at the finish of one test clip the body model put the wrists 15 to
+    20% of the club apart, the hands point was off by half that, and the tight allowance cut the plainly
+    visible shaft for six frames until this was added;
+  - the clear short shaft through the hands (the strongest line in frame k352) was ruled out by three rules
+    about the wrists: it lay more than 145 degrees round from the arms' line, along the lead forearm, and
+    on what the side rule took for the wrong side of the arms (it wrapped 220 degrees ahead to 140 behind).
+    Those rules are true of the club in 3D, not of a shaft seen end on, so for a clear line that passes
+    through the hands and ends well short of the club's length they now give way (down the line only); the
+    evidence comes and goes from frame to frame at the top (blended frames), so it counts for a hundredth of
+    a second either side. Before impact the side rule no longer wraps a club hinged on past the arms' line;
+  - the line's run now and then carried on past the head (to 1.1 club lengths) for a frame or two and
+    stretched the drawn club; down the line each frame's length is now the median of the seen frames within
+    0.015 s.
+  Frame by frame against the glove and the clubhead (k312 to k424, every 8th frame), the drawn head now
+  follows the real one up, over to the right and back down, within about 20 to 30 px (5 to 7% of the club),
+  where it was 150 px off or on the cap.
+- **Frames read before the video had moved** (src/engine/video.js `seekFrame`). A seek that took over 3 s
+  went ahead and drew whatever frame was showing. On a busy machine two test clips came back with the
+  swing window squeezed into their first half second (stale frames read as no motion); run again alone they
+  were fine. It now waits on while the video still reports it is seeking, up to 12 s.
+- **The drawn club held exactly at impact** (src/engine/analysis.js). The display smoothing pinned only the
+  address frame; the length, smoothed at 3 Hz, carried the long frames either side into impact (face on it
+  was drawn 9% long there). Impact is now pinned too.
+- **Down the line in the follow-through the club was drawn half as long as it is** (`solveShaft` `climb`,
+  `buildClub`, `smoothClub2D`). From k530 to k585 the shaft lies side on against the sky, the crispest line
+  in the clip, and the app drew it from the hands to the middle of the shaft. The line's run was measured
+  right (415 px at k546 for a 411 px club), but in the direction 2 to 4 degrees off it: the evidence is
+  capped at 1.5 times how clear the shaft was at address, so a line five times as clear as that is at the
+  cap for two bins either side of it, the solver could not tell those apart and drifted with the turning
+  arms to the edge of that plateau, and over 400 px, 4 degrees misses the shaft's far end. Where the chosen
+  direction is at the cap it now moves to the strongest line within two bins (4 degrees) either way, by the
+  uncapped evidence with the arm rules still applied. The length was then flattened twice more: by the
+  solver's own 6 Hz smoothing and by the display's 3 Hz, while in this clip the shaft goes from end on to
+  side on and back in under a tenth of a second (0.56 to 1.02 to 0.37 of the club). Both now follow the
+  real frame rate: unchanged up to 120 fps, up to 12 Hz in the solver and 10 Hz on screen in slow motion.
+  Against the video the drawn head is now on the real clubhead from k530 to k586 (it reached half way up the
+  shaft); the drawn length is 0.97 of the club at k548 where the video shows about 1.03. A new test builds
+  the same case (a faint shaft coming in, then a crisp one holding still while the arms turn past it): the
+  old code draws it 3 degrees off at a third of its length, the new one on the line at full length. On the
+  30 other test clips the drawn head moved by more than 10% of the club in under 2% of frames on 25 of
+  them (it did not move at all on 8); the most-moved frames on D13, D21, D31, golfdb and heleena were looked at by eye
+  and are the same or closer to the shaft, and the scores are flat (hands off the shaft better on D40, 18.8
+  to 14.2% of the club, slightly worse on D05, 12.1 to 13.5, and golfdb, 8.6 to 9.4). The same clip run
+  through the whole app in the browser draws the follow-through within 1 to 4 px of the offline run.
+- **The run measured across the bin** (tried, dropped). Just after impact (k474 to k486) the drawn club
+  still stops 10 to 18% short of the clubhead although the shaft is crisp to its end: a long shaft lying
+  between two of the 2-degree directions drifts out of the few-pixel-wide line part of the way along (at 1
+  degree off, after some 170 px). Measuring the run again a quarter and half a bin either way brought the
+  drawn length 5 to 9% closer there (0.82 to 0.87 of the club at k482, 0.69 to 0.77 at k490), but on the
+  test clips it also lengthened wrong lines: at the top of one HD down-the-line clip, where the club points
+  at the camera and shows as a stub beside the gloves, the line the solver wrongly takes toward the tree
+  line was drawn twice as long, and a correct stub a frame later was overshot. Fed to the solver as well,
+  it changed angles on low-quality clips (one clip's club went level at the top where it had been right).
+  Not a clear gain, so it was taken out.
+- **Choosing between three ways to smooth the measured length** (tried). In slow motion the run measured
+  per frame jumps about (261 to 453 px over a few frames just after impact, where the real length changes
+  smoothly), mostly short. Taking the top of the window instead of its median, or the top about a straight
+  line through it, moved the drawn length by up to 10% either way against the video, as often worse (late
+  in the follow-through, where the club shrinks fast) as better, so the median stays.
+
+Checked across the 30-clip test set, the top-of-swing changes against the same code without them (the
+handsOffShaft figure is partly circular, since wrists are moved onto a clearly seen shaft, so the frames
+that moved most were also looked at by eye): the hands sit nearer the drawn shaft in 16 clips and further
+in 4 (by 1 to 3% of the club, one of them a clip whose marked club is 10 px long); the drawn angle is much
+steadier in five clips (D27, D34, D18, D16, golfdb) and jerkier in four down-the-line clips (D09, D13 (a
+clip of someone walking, not a swing), D21, D30), where end-on passes are now followed instead of held. By
+eye the new solve is right where the old was wrong at D09's finish (it follows the club down to the head
+instead of a level line), D30's impact (it reaches the head) and D03's address; it is worse for three frames
+after golfdb's follow-through flip (the shaft grows back out 0.1 s late), and D21's top is unclear either way.
+A full run through the app in the browser with two clips at once on this machine came back with the swing
+window of two clips squeezed into their first half second; run alone they were right (see the seek fix).
+
+Still not right: down the line at the top the drawn head is 20 to 30 px (5 to 7% of the club) off the real
+one, and longer than it in a few frames; the evidence there flickers between frames, so the head is partly
+interpolated. The two slow-motion clips are different swings, so they cannot check that the two-camera 3D
+lines up with the video; the two-camera path ran end to end on them (a rigid 1.08 m club in all 688 frames,
+none rejected), which is all they can show. Face on, at the start of the downswing (the shaft steep and tipped toward the camera, the
+club already turning fast) the drawn club runs about a third of its length past the head for some 15 frames
+(0.03 s). Down the line, just after impact on the slow-motion clip (k474 to k486), the drawn shaft stops 10
+to 18% short of the clubhead; from k490 it reaches it. On a backlit down-the-line clip (the golfer a dark
+silhouette against the sky) the body model loses the wrists at the top: the hands point jumps 185 px in two
+frames and wanders for some ten frames (k32 to k42), so the shaft, plain against the sky, is searched for
+from the wrong place and drawn into the body; tracking the hands from the club there needs its own work.
+One HD down-the-line clip in
+the test set has the club drawn level with the water's edge at the top instead of up and back, before and
+after these changes. Two test clips are broken in ways no tracker can fix (one freezes for half a second at
+the top; in another the swing starts after the ten seconds the clip holds).
+
+## Round 9: a fairer swing score, tour ranges per club, one player for every camera
+
+The ask: a tour player's swing imported into the app scored 55, which is harsh; tour averages should
+follow the club; the lesson's videos were awkward to look at with one slider under several videos; and
+a sweep of the whole swing-analysis part for faults.
+
+### Why a tour swing scored 55
+Run through the app's own pipeline, the two slow-motion clips the user sent (a driver off a tee, one
+down the line and one face on, two different swings) were read row by row against the old score:
+- **The club.** The import screen defaults to a 7-iron, so a driver swing was judged against iron
+  ranges: ball position, stance, shaft lean, hands ahead, side bend, attack angle, low point and the
+  length of the swing at the top were all "outside" for being a driver.
+- **Every row voted.** The old score averaged every measurement at every position (about 150 rows), so
+  a metric measured at ten positions counted ten times, and peak rotation speeds counted as much as
+  posture at impact.
+- **No room for video error.** A value a degree outside a range counted as a miss, though a camera
+  estimate is only good to several degrees.
+- **What one camera cannot measure still counted.** Down the line only, the body model's turn read 23°
+  closed at address and +127° at P8 (its depth flipped); knee and elbow angles with confidence 0.05 to
+  0.27 (a lead knee bent 95° at address) still pulled the score down, at a floor weight of 0.15.
+- **A measure that read the turn as standing up.** The down-the-line spine angle used the trail shoulder
+  alone, which swings back and up as the chest turns: 29° at address, 20° at the top, 26° at impact. From
+  the middle of the hips to the middle of the shoulders the same frames read 29°, 27° and 29°, which is
+  what the video shows (drawn on the frames and checked by eye).
+- **Faults were counted twice**: once as values outside the range, then again as a penalty of up to 18.
+
+### The new score (`src/engine/score.js`)
+- Each measurement is judged against the tour range **for the club** (below), with a per-metric video
+  tolerance (about one standard error of a camera estimate: 7° for turn, 4° for posture, 0.9 in for
+  sway, 0.3 for tempo and so on). Inside the range, or within half a tolerance of it, is full credit;
+  beyond that credit falls smoothly (about 0.6 one half-range plus one tolerance out, near 0 at twice that).
+- **One vote per metric**, the confidence-weighted mean of its positions (the positions that decide a
+  swing, P1, P4 and P7, count fully; passing positions less).
+- Metrics are weighted by what matters to the strike: 3 for turn, posture through impact, lag, shaft
+  lean, low point, club path and tempo; 2 for set-up and the positions that feed them; 1 for detail;
+  0.4 for peak rotation speeds and clubhead speed (strength more than technique). Reasoned estimates
+  count 0.6 of a range from measurement research.
+- **What the video cannot pin down is shown but not scored** (confidence below 0.45, the same line as the
+  grey cells in the tables and as findings that are not coached on). From one camera, everything that
+  needs depth (turn, forward and side bend, knee and elbow angles, and tilt down the line) now carries
+  confidence 0.3 instead of 0.45, and one-camera turn is measured from address (address reads 0).
+- Coached faults take up to 3 points each by how clear and how sure (at most 9), not 18.
+- Score = 25 + 74 × the weighted credit − the fault points, from 20 to 99.
+- "Where the points went" lists the metrics that cost the most, and "Video measures to about ±N points"
+  comes from scoring the swing again 48 times with every value moved by a random amount on the scale of
+  its tolerance (more for less sure values) and taking twice the spread.
+- The positions table, the position detail and the meter beside the score use the same judgement, so a
+  value within the camera's error of the range is no longer flagged "just outside".
+- Lessons now carry `scoreV: 2`. A re-check is only compared with a lesson scored the same way (no fake
+  "+20" or "Getting better" badge from the change of scoring), and the trend chart keeps to one way of
+  scoring once there are two new lessons.
+
+### Tour ranges per club (`src/data/reference.js`)
+- The general ranges are for a mid iron. Clubhead speed and attack angle now come from the Trackman PGA
+  Tour averages **for each club** (driver 113 mph / −1.3°, 3 wood 107 / −2.9°, 5 wood 103 / −3.3°, hybrid
+  100 / −3.5°, 4 iron 96 / −3.4° … 9 iron 85 / −4.7°, pitching wedge 83 / −5.0°; gap, sand and lob wedges
+  use the pitching-wedge figures, the shortest club in that set).
+- Driver, wood (and hybrid) and wedge versions where a position depends on the club: ball position and
+  stance (already there), forward bend, spine angle down the line, side bend at address and impact,
+  arm–shaft angle at address and impact, shaft lean and hands ahead at address and impact, length at the
+  top, head and pelvis at impact, centre of mass, swing planes and low point. The body-position splits
+  are coaching checkpoints and are labelled that way (`clubSrc`), not as research.
+- Three faults now use the club's own range instead of a fixed number: hanging back (pelvis shift and
+  centre of mass), early release (shaft lean and hands ahead) and the pelvis not open at impact; their
+  text quotes the club's tour figure.
+- `clubCategory` reads hybrids as woods, and accepts "d"/"1w" for a driver.
+- The club is the golfer's pick: the import screen says the ranges and score are for that club, and the
+  lesson's score column has a **"Club in this swing"** picker that judges the same measurements again
+  against another club and keeps the new score and focus on the lesson. Guessing the club from the video
+  was tried and left out: the tracked club's length at address against the legs ran from 0.9 to 1.7 on
+  the HD test clips alone (driver against 7-iron should be about 1.3 against 1.06), too loose to call.
+
+### One player for every camera (`src/ui/workspace.js`)
+Before, every camera and the 3D model were laid out side by side with one slider in a card below them;
+on a phone that card was a screen away from the videos, and nothing said which video it moved. Now the
+videos, the 3D model and their controls are one card:
+- A switch on top picks what fills the stage: **Face on**, **Down the line**, **3D model** or **Side by
+  side** (short labels on a phone). The choice is remembered.
+- The stage is sized so the video and its controls fit in the window together, and the slider, frame
+  steps, playback speed and the P1–P10 chips sit right under the video. The chip for the position you
+  are in is shaded as you scrub; the selected one names the position.
+- **Drag across a video to scrub** (half the swing per width of the video); arrow keys still step one
+  frame, shift-arrow ten.
+- In side by side, tap a video (or its expand button; the 3D model has one too) to show it alone.
+- The layer toggles fold behind one "Layers" button.
+- A hidden camera draws nothing until it is shown, so the one on screen scrubs faster.
+
+### Faults found and fixed in the sweep
+- **Trail heel release timed at the top.** On the down-the-line clip it read 269 ms before impact, which
+  is exactly the top of the swing: the search started at the top and measured the rise from address, so
+  a heel reading a little high at the top (the body rising, or a dark foot on a backlit clip) counted as
+  released there. The rise is now measured from where the heel sits at the top (the median of five
+  frames), a rise already under way at the top is not timed, and the value's confidence follows how
+  well the heel is seen at impact.
+- **The slider's position labels ran into each other on a phone** ("P1P2 … P5P6P8"): the spacing check
+  was a fixed 3.2% of the width. Labels now show only where they are at least 26 px apart, recomputed as
+  the slider resizes; the ticks stay for every position.
+- **The new player's own play button shadowed the tap sound**, so picking a view would have started
+  playback; and a drag that began on a button inside a video scrubbed the video. Both fixed.
+- **Tempo timed to the hands, not the club.** On the down-the-line clip the app put the top at frame 348
+  (of 480 fps) and read a 2.09:1 tempo, coached as a rushed backswing. Frame by frame the hands stop
+  near 350 but the clubhead keeps going back until about 370 to 380 (the downswing starts from the
+  ground up); timed there the ratio is 2.7 to 3.1. The published 3:1 tour figure is timed to the club
+  changing direction, so tempo now uses the club's own top where the shaft is seen through it (the
+  middle of the stretch where the head is within 2 cm of its furthest point along the way it was
+  travelling). On this clip the shaft is not seen at the top at all (a thin shaft against a bright
+  sky; only one frame in 0.15 s is a real detection, the rest are filled in from either side), so the
+  moment it turns cannot be told: tempo, backswing and downswing time are then shown but not scored or
+  coached on, instead of a wrong "rushed" fault. P4 for the position checks is unchanged.
+- **Impossible readings were shown and judged.** A failed measurement (a lost club, or a camera given
+  the wrong label) produced a ball position of 2288% of the stance and a clubhead speed of 4.3 mph, both
+  marked "outside the tour range" and scored. Readings no swing can produce (ball position outside −60
+  to 160%, clubhead speed outside 25 to 160 mph, tempo outside 0.8 to 8, and so on) are now left out.
+- **The player could not shrink back.** Its card was a grid whose column grew to the video's width, so
+  after the window narrowed or a phone turned, the video and controls ran 60 px past the card (the speed
+  menu and P8 to P10 cut off). The column is now the card's width and the stage refits; on a phone the P
+  chips sit in two rows of five, and a narrow 3D panel drops its legend, which covered the camera switch.
+- **Position rows ran off a phone screen.** Each row needed 436 px (name, value, range bar) in a
+  300 px card, so the tour-range bars were cut off; on a phone the bar now has its own line.
+- **A clip under the wrong camera gives a low score full of false faults.** Fed in as face on, the
+  down-the-line GolfDB clip of a tour player read a stance a third of shoulder width, a centre of mass
+  at 188% of the stance (outside the feet), a 0.8 s downswing and a "reverse pivot", and scored 65.
+  Telling the camera from the pose was tried and left out: on the labelled test clips the shoulder
+  spread at address against torso length ran 0.02 to 0.85 face on and 0.07 to 0.75 down the line (the
+  foot spread overlapped the same way), too loose to warn on. What a wrong label produces is now caught
+  further down: centre of mass outside −40 to 140% of the stance, a stance under 0.45 of shoulder width
+  and a downswing over 0.6 s (which also drops the backswing time, on the same clock; the ratio stays)
+  are left out, and the tempo text words itself from the ratio alone when the times are gone.
+- **Unsure values showed red "Outside" tags.** One-camera turn estimates, shown but not scored, carried
+  the same red tag as scored faults. Their status is now grey and says "not scored".
+- **"Normal speed" was trusted even when the swing said otherwise.** The GolfDB clip is a slowed
+  broadcast replay saved at 30 fps. Set to normal speed, its downswing read 0.87 s (a full swing comes
+  down in 0.2 to 0.45 s), and every speed and time was measured on that clock: tempo times, heel release
+  timing, rotation speeds, clubhead speed. A downloaded tour clip is usually exactly this kind of file.
+  Now "Normal speed" is checked against the downswing first: over 0.6 s, the clip is read as slow
+  motion by the same downswing estimate Automatic uses, and the marking screen's timing line says so
+  ("not normal speed: the downswing would take 0.87 s, slower than any full swing; …"); the menu there
+  still lets the golfer insist. If a clip still reaches the analysis on a clock no swing has, the speeds
+  and millisecond timings are left out and only ratios and positions are judged.
+- **Judging a guessed clock against itself.** A slow-motion file saved at 30 or 60 fps (a phone's slow
+  motion shared on, or a broadcast replay) says nothing about how fast it was filmed, so the app reads
+  the capture rate off the swing: the rate (120, 240, 480 or 960 fps) that makes the downswing last
+  about 0.29 s. Judging the downswing time against the tour afterwards was circular, and club and
+  rotation speeds depended on the guess (120 against 240 fps is a factor of two). Tempo also assumes the
+  replay speed never changes, which broadcast replays break: on the GolfDB replay the events are right
+  by eye (takeaway 72, top 116 with the club still at the top from 110 to 118, impact 144 when the ball
+  goes) and the clip still reads 1.6:1, because the replay slows down toward impact. On a guessed clock
+  these values are now shown but not scored, and the lesson's notes say so; choosing the capture rate
+  on the marking screen (or at import) makes them count again.
+- **A fault coached from values inside the camera's error.** The tour-pro clip was coached on early
+  extension from a hip thrust of 2.3 in at P7 and a spine-angle loss of 8°, both within the tolerance of
+  their tour ranges. Early extension now needs its own evidence (a thrust over 2.5 in or a spine loss
+  over 7°), and any swing finding whose cited values are all within tolerance of the tour range is not
+  coached on, so the score's judgement and the coaching agree.
+
+### Results on the final code
+Scored through the app's own pipeline (old score → new):
+
+| Clip | Judged as 7 iron | Judged as driver |
+|---|---|---|
+| User's down-the-line driver clip (slow motion) | 66 → 93 | 66 → 93 |
+| User's face-on driver clip (slow motion) | 90 | 95 |
+| Tour player, down the line (GolfDB slowed broadcast replay, run as a full lesson) | 92 (with a false early-extension fault) → 94, "Tour quality", nothing to fix | — |
+
+- The face-on clip loses most as a 7 iron on stance width (a driver stance is wide for an iron), which is
+  the club ranges doing their job; judged as the driver it was, nothing is coached.
+- The tour lesson's points went on trail heel lift and handle height at impact (2 each); "Video
+  measures to about ±3 points". Six possible faults were seen but not confirmed, so none are coached.
+- No footage of the player the user imported is in the project; the GolfDB tour clip stands in for it.
+- Engine tests: all checks pass (17 new: 8 for club ranges, 9 for the score). The lesson ran with no page
+  errors at desktop and phone sizes, one and two cameras.
+
+### Still open
+- Turn and chest readings from one backlit down-the-line camera stay unreliable; they are now shown but
+  not scored rather than fixed.
+- Tempo on clips where the shaft is lost at the top (thin shaft against a bright sky) is shown but not
+  scored; a clubhead detector would let it count.
+
+## Round 10: the marking screen on a phone, and the lesson in a clear order
+
+The ask: placing the grip and hosel markers glitched on a phone until it was turned sideways and back;
+and the information the app gives was still jumbled.
+
+### Marking the club on a phone
+- **Cause.** Below 960 px the marking screen is one grid column of `1fr`, which may grow to fit its
+  content. On first layout the frame's canvas is at its full pixel size (734 px wide for a portrait phone
+  clip), so the column grew to match, and `fit()` read that stretched column as the room available. At
+  the iPhone app's full height (844 px) the frame then opened 424 px wide on a 390 px screen: the right
+  edge, the clubhead marker on many clips, and the frame counter were off screen. Turning the phone
+  shrank the canvas first, so after turning back the column was the screen's width and it fitted. In a
+  shorter window (664 px, Safari with its bars) the height cap happened to keep a portrait clip inside.
+- **Fix.** The column is `minmax(0, 1fr)` and its items have `min-width: 0`, so the frame is sized from
+  the page, never from itself. Checked on an emulated iPhone at 844 px: 342 px wide in a 342 px column on
+  the first try, the same after turning; a touch drag on the clubhead marker moves it exactly with the
+  finger, shows the magnifier, and does not scroll the page.
+- The screen's resize watcher is now released when you leave it (one was left behind per visit), and a
+  clip that finishes loading after you have left draws nothing.
+
+### The marking screen, in the order it is done
+Before, the frame came first and what to do was below it, under the clip's frame rate and size, with the
+Analyse button a scroll away. Now: which camera, "Mark the club", three short steps led by their dot's
+colour (slide to address; white dot on the top of the grip; orange dot on the hosel), the frame, the
+address slider, then Back and Analyse. Clip speed and file details fold away. The speed menu's automatic
+line is short ("Automatic (read from the swing)") with the reason written under it, instead of a sentence
+cut off inside the menu.
+
+### The lesson, in the order a golfer asks
+- **Sections**: Lesson, Numbers, Briefing, Plan. On a phone the old five (Lesson, Positions, Motion,
+  Briefing, Plan) did not fit: Plan sat off the edge, and "New analysis" took a row of its own. Positions
+  and Motion are now one section, Numbers, with a switch: by position, the full table, the motion charts.
+  "New analysis" is a plus button beside the sections on a phone.
+- **Score column**: the score and a word for it, "N of M measurements at tour level", where the points
+  went, then "Judged as [club]". The two buttons that repeated the Plan and Briefing tabs are gone; the
+  tier and unlock buttons show only while there is something to unlock.
+- **Lesson page**: your focus, the player (the 3D hint now sits inside the player), "Your body at this
+  frame" (folded on a phone; values the video cannot measure are named once instead of shown as dashes),
+  then **What's next**: practise (with the plan), film again (with the re-check date when there is one),
+  and what the next lesson picks up. "About this analysis" stays folded at the end.
+- **Briefing**: the written briefing first; "Behind the briefing" folds the numbers behind each fix, what
+  was saved for the next lesson and what the video could not confirm. On a phone the page was about
+  13,000 px long because the fixes came twice.
+- **Plan**: each drill is written out once (A, B, C, with its feel), then Week 1 and Week 2, each with a
+  line on what the week is for. A day lists "Drill A · 3 sets of 10, slow" with the fix it is for on one
+  line under it, and the tick boxes (saved ticks carry over: the keys are unchanged). Before, every day
+  repeated the full drill text. Today's day is outlined.
+- **A saved lesson** (from the Lessons tab) follows the same order: "Your focus" with the fixes (their
+  drills labelled Drill A, B, C), the coach's note, the plan's two weeks (without listing the drills a
+  second time), then what was saved for the next lesson.
+- **Body values** sit in balanced rows (no single value alone on a last row), re-balanced when a phone
+  is turned.
+- **"What's next"** words itself for a lesson with nothing to fix ("film again whenever you want a fresh
+  read") instead of "once the fixes feel natural".
+
+### Checked
+- Marking: an emulated iPhone (390 × 844, touch) on a portrait phone clip: frame inside the screen on the
+  first try, after turning and back; a touch drag on the clubhead marker moves it exactly, no page
+  scroll. Phone and desktop screenshots of the new layout.
+- Lesson: a two-camera and two one-camera lessons on the new build, phone and desktop, every section: no
+  page errors. On the phone the four sections fit with 44 px to spare. The briefing went from about
+  13,100 px to 5,500 px on a phone (the rest folded); the two-camera desktop lesson reads score column,
+  focus, player, body values, what's next.
+- The saved-lesson and plan layout was checked with a lesson given the three fixes the two-camera run
+  produced (their text copied from that run), since the one-camera clip had nothing to fix.
+- Engine tests: all checks pass. Published as version 1796920351-1c48; iOS project synced.
+
+## Round 11: the broadcast cut (a design pass on every screen)
+
+Asked: the app still looked a bit sloppy; make it more inspiring with braver type and angles.
+
+What was wrong: the home screen and the intro spoke in the loud house style (shout caps, a voice word, colour
+blocks), but every other screen fell back to a generic web look: serif headings, pill buttons in the system
+font, soft floating cards nested inside cards, and two different top bars (mono caps chips on home, sentence
+case chips elsewhere).
+
+### Changed
+- **Titles**: every screen title is a mixed line, a shout word and a voice word in tracer-ink italic:
+  IMPORT *your swing*, MARK *the club*, READING *your swing*, COACHING *briefing*, TWO WEEKS, *then film
+  again*, SWING *7 iron*, SCORE *over time*, YOUR *lessons*, WHAT'S *next*. Section heads are shout caps.
+- **One slant**: buttons are slanted blocks in condensed caps (the block is a skewed layer behind an upright
+  label, and the focus ring follows the slant). The picked option in a switch, the lesson tabs, the number
+  and letter tags, score chips, the home door arrows, the P label on a still and the "recommended" tag end on
+  the same cut. Status chips stay pills.
+- **Section rule**: a heavy ink rule with a slanted ink tab hanging from it ("01 The clips"), then a shout
+  heading. Used on import (01 The clips, 02 You and the club), the Lessons tab (01 Progress, 02 Earned,
+  03 Saved), the lesson (01 Your focus, 02 Your swing, 03 What's next) and a saved lesson.
+- **Panels**: printed, not floating: smaller corners, a firmer line, no soft shadow. Sections sit on the
+  paper instead of inside cards. A hard offset shadow marks the plan to pick and the card under the pointer.
+- **One top bar**: every screen's bar now matches home (mono caps chips, the Plans chip, a slashed context
+  "/ FULL SWING").
+- **Import**: a card per camera ("Camera 1", FACE ON as a shout, the diagram, where to stand, a slanted
+  Choose a video block), then you and the club; on a phone Back and Continue ride in a band docked to the
+  bottom of the screen.
+- **Lessons tab**: earned badges are gold blocks, the rest dashed outlines; saved lessons are rows with the
+  score on a slanted ink tag.
+- **Plans**: prices as shout numerals, the plan name as a mono kicker, the free-lesson line as a gold block.
+- **Score column**: the night block ends on a slanted foot, like a broadcast score bug.
+
+All in `src/ui/styles.css` (the button and switch rules, and a "Round 11" layer at the end) plus title and
+section markup in `app.js`, `home.js` and `workspace.js`. No lesson logic changed. DESIGN.md: Type,
+Graphic devices ("The broadcast cut", "Section rule", "Printed panels", "Score bug"), Import, Lessons tab.
+
+### Checked
+- Screens on the final build: home, import, marking (portrait phone clip), plans, Lessons tab, and a
+  two-camera lesson with every tab (Lesson, Numbers, Briefing, Plan) at 390 px and 1440 px, light and dark:
+  no page errors. The four lesson tabs and the plus button fit exactly at 390, 375 and 360 px (at 320 px
+  the row scrolls).
+- Engine tests: all checks pass. Published as version 1797001176-f8da; iOS project synced.
+
+## Round 12: new colours and a copy pass
+
+Asked for: drop the dark green background and the whole colour scheme, which felt like AI slop, and run
+the unslop check over the app's words.
+
+### Colour
+The cream paper, fairway green and mustard gold are gone. The new palette is a clear Sunday afternoon:
+- Paper `#F2F3F6` with white cards, ink `#0B0F1A`.
+- Navy `#0A1130` for every dark block that used to be green (score column, section tabs, intro scenes,
+  the unlock screen, the night half of the opening).
+- Cobalt `#2042F5` for what you press. Lemon yellow `#FFD23F` for the marker, rewards, premium and the
+  PUTT door. The SWING door is open sky (`#7DB6FF` stripes). The tracer red stays.
+- Dark theme on navy black (`#080C18`), cobalt lifted to `#4A66FF`.
+- Contrast checked: ink-2 on paper 7.1:1, white on cobalt 6.7:1 (4.5:1 in dark), yellow-ink on paper
+  5.8:1, tracer-ink on paper 4.8:1, navy on yellow 12.8:1.
+- The opening's sky is now clear blue; the grass and trees stay green because they are grass and trees.
+- Also changed: theme-color tags, the iOS launch background, the 3D mannequin and studio, the marking
+  overlay, the intro canvases. Token names follow (`--yellow`, `--yellow-ink`, `--navy`, `--cobalt`;
+  the intro's `scene-fairway` is now `scene-cobalt`). DESIGN.md Colour section rewritten.
+
+### Copy
+Most of the app's copy was already plain and specific (the coaching text names joints, degrees and
+drills). Changed:
+- Removed an unsourced loading tip ("Most amateurs lose more strike from early extension than from any
+  grip fault").
+- The first-run story had a run of clipped slogans ("Score. Fix. Drill.", "Streaks. Levels.", "Ten
+  positions. One 3D you."). Now "1 to 3 fixes.", "Streaks and levels.", "Ten positions, address to
+  finish." and "a 2-week plan of short daily sessions" instead of "a plan to make it stick".
+- "Any iPhone does it" is now "Every iPhone since the iPhone 6 films it" (240 fps).
+- "Worth knowing, not worth working on yet" is now "Lower priority than your fixes".
+- Cut the closing maxim on the set-up model note and replaced the em dashes in coaching text.
+
+### Checked
+- Screens on the final build: opening, first-run story, home, import, Lessons tab, Plans, and a two-camera
+  lesson (score unlock, Lesson tab, 3D model, Plan) at 390 px and 1440 px, light and dark: no page errors.
+- Engine tests: all checks pass. Published as version 1797036257-4ff2 (app.js, app.css, index.html);
+  iOS project synced, launch background `#F2F3F6`.
+
+## Round 13: the studio (a new look, same words)
+
+Asked for: the whole app's design still did not work. Experiment, keep the wording, change the look toward
+MotionSites and HorizonX, and use the MotionSites skill.
+
+- Research: read the MotionSites web-builder skill (its craft and review notes, the technique index: one
+  signature per screen, two to four quiet supporting effects, never five stacked, media carries the motion)
+  and looked at horizonx.so (white page, Inter set tight, black pills, rounded media cards). Nothing from
+  the skill's example prompts or media went into the app.
+- Prototyped three looks for home with the real wording: A "Floodlit" (night, serif italic voice word,
+  floodlit media cards), B "Gallery" (white, HorizonX-style, a 3D ring of P positions), C "Telemetry" (black,
+  mono). Took B for the light theme and A for the dark theme, since the app follows the phone's setting.
+- Type: Inter (variable, optical sizes) replaces Archivo and the system font; Instrument Serif italic
+  replaces Fraunces as the voice word; IBM Plex Mono stays for small labels. Both new faces are SIL OFL, from
+  npm (@fontsource-variable/inter, @fontsource/instrument-serif). The font credit in Credits names them.
+- Colour: white `#FFFFFF` and ink `#141414` by day, `#0A0A0A` and `#F4F4F5` at night. Primary is an ink pill.
+  The tracer red is the only accent (score arc, live dot, what is earned); cobalt, navy and lemon are gone.
+  Data colours did not change; the clubhead gold is now its own token, `--data-gold`.
+- Shapes: every slant is gone. Buttons, switches, chips, P chips and tags are pills; cards have 20–30 px
+  corners and a hairline; section labels sit on a soft pill with the number on an ink disc. The tab bar is
+  a glass pill floating over a fade.
+- Signature: floodlit night cards (the home doors, the score column, the In-depth plan, earned badges)
+  plus the tracer. The home doors are night in both themes, with a glass arrow that turns and fills under
+  the pointer; on a phone the golfer stands right of the word.
+- Opening and story: night, white, studio grey and one tracer-red scene; titles in Inter, second lines in
+  the serif; the opening canvas draws its scan line, callouts and low point in tracer red on night, with
+  Inter numerals. The wordmark is "Low" in Inter with "point" in the serif italic (it was "LOW" + "point").
+- Motion: a new screen rises out of a soft blur; the rest of the motion is unchanged.
+- iOS launch background is `#FFFFFF`; the page's theme colours are `#FFFFFF` and `#0A0A0A`.
+- Last fix before publishing: the word masks that make headlines rise clipped the "g" in "Your swing." (Inter's
+  descenders fall below the tight 0.96 line height), so the mask now leaves room under each word.
+- The design work used the MotionSites skill's code and notes (MIT). Its example designs, prompts and media are
+  not in the app, the zip or the artifact.
+- Checks: engine tests pass; no page errors at 390 and 1440 wide, light and dark (home, import, lessons,
+  plans, opening, story 0 to 6) or through a two-camera lesson. Published; iOS synced and compared file by file.

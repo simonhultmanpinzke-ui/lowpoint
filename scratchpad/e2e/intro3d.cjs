@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+const [,, W = '1280', H = '820'] = process.argv;
+const out = '/tmp/claude-0/s/895735921151/scratchpad/e2e/demo';
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: 1, hasTouch: +W < 600 });
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('pageerror', (e) => errs.push('pageerror ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto('http://localhost:8777/?intro&nosplash', { waitUntil: 'load' });
+  await p.waitForTimeout(2600);
+  await p.screenshot({ path: `${out}/intro-${W}-s1a.png` });
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: `${out}/intro-${W}-s1b.png` });
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(900);
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(2600);
+  await p.screenshot({ path: `${out}/intro-${W}-s3a.png` });
+  await p.waitForTimeout(1300);
+  await p.screenshot({ path: `${out}/intro-${W}-s3b.png` });
+  console.log(JSON.stringify({ errs, has3d: await p.evaluate(() => document.querySelectorAll('.has3d').length) }));
+  await b.close();
+})();

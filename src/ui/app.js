@@ -1,0 +1,701 @@
+// App shell and the flow: home → import → mark → analyse → workspace.
+import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
+import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
+import { renderWorkspace, disposeWorkspace } from './workspace.js';
+import { analysisSize } from '../engine/video.js';
+import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar } from './home.js';
+import { splash, intro, introSeen, wordmark } from './intro.js';
+import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
+import { openPlans } from './paywall.js';
+import { flame, lock, check, reduced, openSheet } from './sheet.js';
+import { soundOn, setSound, play, haptic } from './sound.js';
+import { focusStills } from './overlay.js';
+import { sides } from '../engine/geometry.js';
+import { diagnose } from '../engine/diagnose.js';
+import { levelFor } from '../store/rewards.js';
+import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, clearHistory } from '../store/wallet.js';
+import { startStore, isTestMode } from '../store/purchases.js';
+
+const root = () => document.getElementById('app');
+
+const state = {
+  kind: null,                    // 'swing' | 'putt'
+  name: '', hand: 'right', heightCm: 180, club: '7i', units: 'in',
+  capture: 'auto',               // 'auto' | 'slow240' | 'slow120' | 'real'
+  sameMoment: false,
+  files: {},                     // view -> File
+  views: {},                     // view -> view state from openView
+  launch: {},
+  result: null,
+};
+try {
+  const saved = JSON.parse(localStorage.getItem('tourline:prefs') || '{}');
+  Object.assign(state, { name: saved.name || '', hand: saved.hand || state.hand, heightCm: saved.heightCm || state.heightCm, club: saved.club || state.club });
+} catch { /* storage may be unavailable */ }
+const savePrefs = () => { try { localStorage.setItem('tourline:prefs', JSON.stringify({ name: state.name, hand: state.hand, heightCm: state.heightCm, club: state.club })); } catch { /* ignore */ } };
+
+const VIEWS_FOR = { swing: ['fo', 'dtl'], putt: ['fo', 'dtl', 'oh'] };
+const VIEW_ORDER = (kind) => VIEWS_FOR[kind];
+const CLUBS = CLUB_LIST;
+
+function barMe() {
+  const L = levelFor();
+  const st = liveStreak();
+  const me = h('button', { class: 'mechip', onclick: () => go('progress'), 'aria-label': `${L.name}, ${L.xp} XP${st ? `, ${st}-day streak` : ''}. Open your lessons.` },
+    h('span', { class: 'mechip-ring', style: { '--p': Math.round(L.progress * 100) } }, h('b', { class: 'num' }, String(L.i + 1))),
+    h('span', { class: 'mechip-name' }, L.name),
+    st ? h('span', { class: 'mechip-streak num' }, flame(), String(st)) : null);
+  const sub = activeSub();
+  const plan = sub
+    ? h('button', { class: 'tier-chip ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans({ focus: isPro() ? 'pro' : 'member' }) }, isPro() ? 'Pro' : 'Member')
+    : h('button', { class: 'pill plans', onclick: () => openPlans({ focus: 'lessons' }) }, 'Plans');
+  const initial = state.name.trim().charAt(0).toUpperCase();
+  const av = h('button', { class: 'avatar small', onclick: openMe, 'aria-label': 'You: name, settings and plans' }, initial || personIcon());
+  return h('div', { class: 'bar-me' }, me, plan, av);
+}
+
+const personIcon = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('aria-hidden', 'true'); sv.innerHTML = '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6"/>'; return sv; };
+
+function topBar(ctx, right, { dark = false } = {}) {
+  return h('header', { class: 'bar' + (dark ? ' dark' : '') },
+    h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
+    ctx ? h('div', { class: 'ctx' }, ctx) : null,
+    h('div', { class: 'spacer' }),
+    right || null,
+    barMe(),
+    // the claude.ai viewer's own Share button (the page claims the platform row); nothing renders in the iPhone app
+    window.Capacitor?.isNativePlatform?.() ? null : h('claude-share', { class: 'cl-share' }));
+}
+
+/** You: name, hand, height, sound, plans, the legal pages, the intro again, and deleting history. */
+function openMe() {
+  play('tap');
+  const sh = openSheet({ title: 'You', label: 'You: settings and plans' });
+  const L = levelFor();
+  const nameIn = h('input', { class: 'input me-name', type: 'text', value: state.name, maxlength: 24, placeholder: 'Your first name', autocomplete: 'given-name', 'aria-label': 'Your first name' });
+  nameIn.addEventListener('change', () => { state.name = nameIn.value.trim().slice(0, 24); savePrefs(); });
+  const seg2 = (opts, get, set, label) => {
+    const el = h('div', { class: 'seg', role: 'group', 'aria-label': label });
+    const draw = () => el.replaceChildren(...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(get() === v), onclick: () => { set(v); savePrefs(); play('tap'); draw(); } }, t)));
+    draw();
+    return el;
+  };
+  const height = h('input', { class: 'input me-h num', type: 'number', min: 120, max: 220, inputmode: 'numeric', value: state.heightCm, 'aria-label': 'Height in centimetres' });
+  height.addEventListener('change', () => { const v = +height.value; if (v >= 120 && v <= 220) { state.heightCm = v; savePrefs(); } else height.value = state.heightCm; });
+  const sound = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(soundOn()), 'aria-label': 'Sound effects' }, h('i'));
+  sound.addEventListener('click', () => { setSound(!soundOn()); sound.setAttribute('aria-checked', String(soundOn())); if (soundOn()) play('tap'); });
+  const row = (label, ctl, note) => h('div', { class: 'me-row' }, h('div', { class: 'me-l' }, h('span', {}, label), note ? h('span', { class: 'note' }, note) : null), ctl);
+  const link = (label, onclick, cls = '') => h('button', { class: 'me-link ' + cls, onclick }, h('span', {}, label), h('span', { class: 'me-chev', 'aria-hidden': 'true' }, '›'));
+  sh.body.append(
+    h('div', { class: 'me-hero' },
+      h('span', { class: 'me-lvl num' }, `LEVEL ${L.i + 1} · ${L.xp} XP`),
+      h('b', { class: 'me-lvlname' }, L.name)),
+    h('div', { class: 'me-group' },
+      row('Name', nameIn),
+      row('Swing', seg2([['right', 'Right'], ['left', 'Left']], () => state.hand, (v) => { state.hand = v; }, 'Which way you swing')),
+      row('Height', h('span', { class: 'me-unit' }, height, 'cm'), 'Scales the 3D model'),
+      row('Sound', sound)),
+    h('div', { class: 'me-group' },
+      link('Plans and restore purchases', () => { sh.close(); openPlans({}); }),
+      link('Replay the intro', () => { sh.close(); runIntro(); }),
+      link('Terms of Use', () => { sh.close(); go('terms'); }),
+      link('Privacy Policy', () => { sh.close(); go('privacy'); }),
+      link('Credits', () => { sh.close(); openCredits(); })),
+    lessons().length ? h('div', { class: 'me-group' }, link('Delete lesson history', async () => {
+      sh.close();
+      const c = openSheet({ title: 'Delete lesson history?' });
+      c.body.append(h('p', {}, 'This removes every saved lesson summary, score and practice tick on this device and in your account storage. Purchases, credits and your plan are kept. This cannot be undone.'),
+        h('div', { class: 'sheet-actions' }, h('button', { class: 'btn', onclick: () => c.close(false) }, 'Cancel'), h('button', { class: 'btn danger', onclick: () => c.close(true) }, 'Delete history')));
+      if (await c.done) { clearHistory(); go(root().dataset.screen === 'progress' ? 'progress' : 'home'); }
+    }, 'danger')) : '',
+    isTestMode() ? h('p', { class: 'note me-foot' }, 'Purchases on this page are in test mode.') : '');
+  const was = state.name;
+  sh.done.then(() => { if (root().dataset.screen === 'home' && state.name !== was) go('home'); });
+}
+
+/** where the demo swing and the open-source parts come from */
+function openCredits() {
+  const c = openSheet({ title: 'Credits', label: 'Credits and acknowledgements' });
+  c.body.append(
+    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen and the home screen is real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
+    h('p', {}, h('b', {}, 'Pose tracking. '), 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'),
+    h('p', {}, h('b', {}, '3D. '), 'three.js (MIT License).'),
+    h('p', {}, h('b', {}, 'Animation. '), 'GSAP, by GreenSock (Standard No Charge License).'),
+    h('p', {}, h('b', {}, 'Type. '), 'Inter, Instrument Serif and IBM Plex Mono (SIL Open Font License).'));
+}
+
+function runIntro() {
+  intro(document.body, {
+    name: state.name, hand: state.hand,
+    onDone: (who) => {
+      if (who) { if (who.name) state.name = who.name; state.hand = who.hand || state.hand; savePrefs(); }
+      go('home');
+    },
+  });
+}
+
+let screenDispose = null;
+export function go(screen, arg) {
+  disposeWorkspace();
+  if (screenDispose) { try { screenDispose(); } catch { /* ignore */ } screenDispose = null; }
+  const r = clear(root());
+  r.dataset.screen = screen;
+  window.scrollTo(0, 0);
+  const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
+  if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
+  r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson');
+  // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
+  if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
+  const tabs = (id) => tabBar(id, { go, openMe });
+  if (screen === 'home') { const hs = homeScreen({ pick, go, name: state.name, openMe }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
+  if (screen === 'import') return r.append(...importScreen());
+  if (screen === 'mark') return markScreen(r, arg || 0);
+  if (screen === 'process') return processScreen(r);
+  if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
+  if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
+  if (screen === 'progress') return r.append(...progressScreen({ topBar, go }), tabs('lessons'));
+  if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go }), tabs('lessons'));
+  if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar }));
+}
+
+function arrive(r) {
+  const el = r.querySelector(':scope > main') || r.querySelector(':scope > .page');
+  if (!el) return;
+  el.classList.add('screen-in');
+  el.addEventListener('animationend', () => el.classList.remove('screen-in'), { once: true });
+}
+
+// a light tap under the finger on the actions that move you forward
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest?.('.btn.primary, .btn.gold, .home-go, .price-btn, .fr-head, .fr-watch')) haptic('light');
+}, { passive: true });
+
+function pick(kind) {
+  state.kind = kind; state.files = {}; state.launch = {}; disposeViews();
+  state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null;
+  play('tap');
+  go('import');
+}
+
+// ---------------------------------------------------------------------------------------------
+
+function importScreen() {
+  const kind = state.kind;
+  const views = VIEWS_FOR[kind];
+  const err = h('p', { class: 'error', role: 'alert' });
+  const cont = h('button', { class: 'btn primary large', onclick: () => start() }, 'Continue');
+  const updateCont = () => { cont.disabled = !views.some((v) => state.files[v]); };
+
+  const dropFor = (v, i) => {
+    const camK = h('span', { class: 'drop-k' }, `Camera ${i + 1}`);
+    if (v === 'oh' && !isPro()) {
+      return h('div', { class: 'drop locked-drop' },
+        h('span', { class: 'opt pro-tag' }, 'Pro'),
+        camK,
+        h('div', { class: 'name' }, VIEW_NAMES[v]),
+        h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])),
+        h('div', { class: 'hint' }, 'The putting lab: face angle, path and strike from a phone held straight above the ball.'),
+        h('button', { class: 'btn', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'The putting lab and launch-monitor data come with Pro.' })) go('import'); } }, lock(), 'Unlock with Pro'));
+    }
+    const input = h('input', { type: 'file', accept: 'video/*,.mov,.mp4,.m4v', class: 'sr', id: 'file-' + v });
+    const box = h('label', { class: 'drop', for: 'file-' + v });
+    const render = () => {
+      clear(box);
+      const f = state.files[v];
+      box.classList.toggle('filled', !!f);
+      if (v === 'oh' || (kind === 'putt' && v !== 'fo')) box.append(h('span', { class: 'opt' }, v === 'oh' ? 'face and path' : 'recommended'));
+      if (kind === 'swing' && v === 'dtl') box.append(h('span', { class: 'opt' }, 'recommended'));
+      if (f) camK.textContent = `Camera ${i + 1} · ready`; else camK.textContent = `Camera ${i + 1}`;
+      box.append(camK, h('div', { class: 'name' }, VIEW_NAMES[v]));
+      if (f) box.append(h('span', { class: 'drop-ok', 'aria-hidden': 'true' }, check()));
+      if (f) {
+        const vid = h('video', { muted: true, playsinline: true, preload: 'metadata' });
+        vid.src = URL.createObjectURL(f);
+        vid.addEventListener('loadeddata', () => { vid.currentTime = Math.min(0.5, vid.duration / 2); });
+        box.append(vid, h('div', { class: 'row' }, h('span', { class: 'hint' }, f.name), h('button', { class: 'btn ghost', onclick: (e) => { e.preventDefault(); delete state.files[v]; render(); updateCont(); } }, 'Remove')));
+      } else {
+        box.append(h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])), h('div', { class: 'hint' }, {
+          fo: 'Camera in front of you, square to the target line, at hip to chest height. Whole body, club and ball in frame.',
+          dtl: kind === 'swing' ? 'Camera behind you on your hand line, pointing at the target, at hip height.' : 'Camera behind you on your hand line, pointing at the target, at waist height.',
+          oh: 'Phone straight above the putter and ball, lens down, with the ball and a stroke length either side in frame.',
+        }[v]), h('div', { class: 'drop-cta' }, h('span', { class: 'drop-btn' }, icon('plus'), 'Choose a video'), h('span', {}, 'or drop it here')));
+      }
+      box.append(input);
+    };
+    // a picked clip lands with a small settle and a check, so the choice feels taken
+    const landed = () => { if (reduced()) return; box.classList.remove('just'); void box.offsetWidth; box.classList.add('just'); play('tick'); haptic('light'); };
+    input.addEventListener('change', () => { if (input.files[0]) { state.files[v] = input.files[0]; render(); updateCont(); landed(); } });
+    box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
+    box.addEventListener('dragleave', () => box.classList.remove('over'));
+    box.addEventListener('drop', (e) => { e.preventDefault(); box.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) { state.files[v] = f; render(); updateCont(); landed(); } });
+    render();
+    return box;
+  };
+
+  const seg = (opts, get, set) => {
+    const el = h('div', { class: 'seg', role: 'group' });
+    const draw = () => { clear(el); for (const [val, label] of opts) el.append(h('button', { type: 'button', 'aria-pressed': String(get() === val), onclick: () => { set(val); draw(); } }, label)); };
+    draw();
+    return el;
+  };
+  const heightIn = h('input', { class: 'input', type: 'number', min: 120, max: 220, value: state.heightCm, inputmode: 'numeric', id: 'height' });
+  heightIn.addEventListener('input', () => { const v = +heightIn.value; if (v >= 120 && v <= 220) state.heightCm = v; });
+  const clubSel = h('select', { class: 'input', id: 'club' }, CLUBS.map(([v, l]) => h('option', { value: v, selected: state.club === v }, l)));
+  clubSel.addEventListener('change', () => { state.club = clubSel.value; });
+  const capSel = h('select', { class: 'input', id: 'cap' },
+    h('option', { value: 'auto', selected: state.capture === 'auto' }, 'Detect from the swing'),
+    h('option', { value: 'slow240', selected: state.capture === 'slow240' }, '240 fps slow motion'),
+    h('option', { value: 'slow120', selected: state.capture === 'slow120' }, '120 fps slow motion'),
+    h('option', { value: 'real', selected: state.capture === 'real' }, 'Normal speed'));
+  capSel.addEventListener('change', () => { state.capture = capSel.value; });
+  const same = h('input', { type: 'checkbox', checked: state.sameMoment });
+  same.addEventListener('change', () => { state.sameMoment = same.checked; });
+
+  const lmFields = kind === 'swing'
+    ? [['clubSpeed', 'Club speed', 'mph'], ['ballSpeed', 'Ball speed', 'mph'], ['clubPath', 'Club path', '° (+ in-to-out)'], ['faceAngle', 'Face angle', '° (+ open)'], ['attackAngle', 'Attack angle', '°'], ['dynamicLoft', 'Dynamic loft', '°'], ['launch', 'Launch angle', '°'], ['spin', 'Spin rate', 'rpm'], ['spinAxis', 'Spin axis', '° (+ right)'], ['carry', 'Carry', 'yd'], ['lowPoint', 'Low point', 'in (+ ahead)'], ['impactHeight', 'Impact height', 'mm'], ['impactOffset', 'Impact offset', 'mm (+ toe)']]
+    : [['faceImpact', 'Face at impact', '° (+ open)'], ['pathImpact', 'Path at impact', '° (+ in-to-out)'], ['faceAim', 'Face aim at address', '°'], ['riseAngle', 'Attack angle', '°'], ['dynamicLoft', 'Dynamic loft', '°'], ['skid', 'Skid distance', 'in'], ['ballSpeed', 'Ball speed', 'mph']];
+  const lmGrid = h('div', { class: 'form' }, lmFields.map(([k, label, unit]) => {
+    const inp = h('input', { class: 'input num', type: 'number', step: 'any', id: 'lm-' + k, value: state.launch[k] ?? '', inputmode: 'decimal' });
+    inp.addEventListener('input', () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) state.launch[k] = v; else delete state.launch[k]; });
+    return h('div', { class: 'field' }, h('label', { for: 'lm-' + k }, `${label} (${unit})`), inp);
+  }));
+
+  async function start() {
+    err.textContent = '';
+    savePrefs();
+    if (!isPro()) delete state.files.oh;
+    if (!views.some((v) => state.files[v])) { err.textContent = 'Add at least one video.'; play('soft'); return; }
+    if (kind === 'swing' && !state.files.fo && !state.files.dtl) return;
+    go('mark', 0);
+  }
+  updateCont();
+  return [
+    topBar(kind === 'swing' ? 'Full swing' : 'Putting'),
+    h('main', { class: 'page' },
+      h('header', { class: 'imp-hd' },
+      h('h1', {}, 'Import ', h('em', {}, kind === 'swing' ? 'your swing' : 'your stroke')),
+      h('p', { class: 'lede' }, kind === 'swing'
+        ? 'Both angles unlock your 3D model. One angle works too: the video analysis, with rotation marked as an estimate.'
+        : 'Down the line shows the shoulder tilt and turn. Face on shows the head, wrists and rhythm. Overhead shows face angle, path and strike.')),
+      h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'The clips'),
+        h('div', { class: kind === 'swing' ? 'grid2' : 'grid3' }, views.map(dropFor))),
+      h('section', { class: 'sec imp-you' }, h('span', { class: 'sec-tab' }, h('b', {}, '02'), kind === 'swing' ? 'You and the club' : 'You and the putter'),
+        h('div', { class: 'form' },
+          h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Golfer'), seg([['right', 'Right-handed'], ['left', 'Left-handed']], () => state.hand, (v) => { state.hand = v; })),
+          h('div', { class: 'field' }, h('label', { for: 'height' }, 'Height (cm)'), heightIn),
+          kind === 'swing' ? h('div', { class: 'field' }, h('label', { for: 'club' }, 'Club'), clubSel, h('span', { class: 'note' }, 'The tour ranges and your score are for this club.')) : null,
+          h('div', { class: 'field' }, h('label', { for: 'cap' }, 'Recorded at'), capSel)),
+        h('label', { class: 'check' }, same, h('span', {}, h('b', {}, 'Same ' + (kind === 'swing' ? 'swing' : 'stroke') + ', filmed at the same time'), h('br'), h('span', { class: 'note' }, 'Leave off if you filmed separate swings one camera at a time. The views are then matched by position instead of by clock.'))),
+        isPro()
+          ? h('details', { class: 'disclose', style: { marginTop: '18px' } },
+            h('summary', {}, kind === 'swing' ? 'Launch monitor data (optional)' : 'Putting analyser data (optional)'),
+            h('p', { class: 'note' }, 'Measured numbers replace the video estimates of the same thing and are used to explain ball flight.'),
+            lmGrid)
+          : h('div', { class: 'disclose locked-row', style: { marginTop: '18px' } },
+            h('div', {}, h('b', {}, kind === 'swing' ? 'Launch monitor data' : 'Putting analyser data'), h('span', { class: 'pro-tag' }, 'Pro'),
+              h('p', { class: 'note', style: { margin: '4px 0 0' } }, kind === 'swing' ? 'Add club speed, path, face, spin and carry, and the lesson explains your ball flight from them.' : 'Add face and path at impact, attack angle, loft and skid from a putting analyser, and they replace the video estimates.')),
+            h('button', { class: 'btn', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'Launch-monitor data and the putting lab come with Pro.' })) go('import'); } }, lock(), 'Unlock with Pro'))),
+      err,
+      h('div', { class: 'imp-go' }, h('button', { class: 'btn', onclick: () => go('home') }, 'Back'), cont)),
+  ];
+}
+
+function disposeViews() { for (const v of Object.values(state.views)) try { v.src.dispose(); } catch { /* ignore */ } state.views = {}; }
+
+// ---------------------------------------------------------------------------------------------
+// Mark: confirm the address frame and place the club / putter points for each view.
+
+// 'Normal speed' is read like Automatic first, so a clip that cannot be real time can be caught (below)
+const captureFps = () => (state.capture === 'auto' || state.capture === 'real' ? 'auto' : state.capture === 'slow120' ? 120 : 240);
+
+async function markScreen(r, idx) {
+  const views = VIEWS_FOR[state.kind].filter((v) => state.files[v]);
+  const v = views[idx];
+  // where this camera sits in the flow: one line, not a separate list of steps
+  const stepLine = views.length > 1 ? `Camera ${idx + 1} of ${views.length} · ${VIEW_NAMES[v]}` : VIEW_NAMES[v];
+  const status = h('div', { class: 'state' }, h('span', { class: 'spinner' }), h('span', {}, 'Reading the video…'));
+  const bar = h('div', { class: 'progress' }, h('i'));
+  const main = h('main', { class: 'page wide' });
+  r.append(topBar(`${state.kind === 'swing' ? 'Full swing' : 'Putting'} · ${VIEW_NAMES[v]}`), main);
+  main.append(h('div', { class: 'card pad mark-load' }, h('span', { class: 'eyebrow' }, stepLine), h('h2', {}, `Finding the ${state.kind === 'swing' ? 'swing' : 'stroke'}`), h('p', { class: 'muted' }, 'Scanning the clip for the motion and the address position. The precise body model loads the first time (31 MB).'), status, bar));
+
+  let vs = state.views[v];
+  try {
+    if (!vs) {
+      vs = await openView(state.files[v], v, { kind: state.kind, captureFps: captureFps(), onProgress: (f) => { bar.firstChild.style.width = Math.round(f * 100) + '%'; } });
+      if (state.capture === 'real') {
+        // A full swing comes down in 0.2 to 0.45 s. Set to normal speed, a downswing over 0.6 s means the
+        // clip is a slow-motion replay (a broadcast or a phone's slow motion saved at 30 fps), and every
+        // speed and time measured on that clock would be wrong: read it as slow motion and say so.
+        const down = state.kind !== 'putt' && vs.scan.downFrames > 0 ? vs.scan.downFrames / vs.src.fileFps : null;
+        if (down > 0.6 && vs.timeScale < 1) vs.timeReason = `not normal speed: the downswing would take ${down.toFixed(2)} s, slower than any full swing; ${vs.timeReason}`;
+        else { vs.timeScale = 1; vs.timeReason = 'set to normal speed'; vs.timeGuessed = false; }
+      }
+      state.views[v] = vs;
+      await suggestSeed(vs, state.kind, { hand: state.hand });
+    }
+  } catch (e) {
+    clear(main).append(h('div', { class: 'card pad' }, h('h2', {}, 'This video could not be read'), h('p', { class: 'error' }, e.message || String(e)), h('button', { class: 'btn', onclick: () => go('import') }, 'Back to import')));
+    return;
+  }
+  // the golfer may have left while the clip was being read: draw nothing for a screen that is gone
+  if (!main.isConnected) return;
+  clear(main);
+  const isOH = v === 'oh';
+  const points = isOH
+    ? [['heel', 'Heel', '#ffffff'], ['toe', 'Toe', '#ffffff'], ['ball', 'Ball', '#f2a600'], ['aim', 'Target line', '#9887ef']]
+    : [['grip', 'Top of grip', '#ffffff'], ['head', state.kind === 'swing' ? 'Clubhead (hosel)' : 'Putter head', '#f2a600']];
+  const seed = vs.seed || (vs.seed = isOH ? { kind: 'putter-oh', frame: vs.addressFrame } : { kind: 'club', frame: vs.addressFrame });
+  if (isOH && !seed.aim) {
+    // default target point: straight out from the face, through the ball
+    const fc = [(seed.heel[0] + seed.toe[0]) / 2, (seed.heel[1] + seed.toe[1]) / 2];
+    const d = [seed.ball[0] - fc[0], seed.ball[1] - fc[1]], L = Math.hypot(...d) || 1;
+    const r = 0.3 * Math.min(vs.src.width, vs.src.height);
+    seed.aim = [seed.ball[0] + (d[0] / L) * r, seed.ball[1] + (d[1] / L) * r];
+  }
+
+  const { w, hgt } = (() => { const a = analysisSize(vs.src.width, vs.src.height, 1280); return { w: a.w, hgt: a.h }; })();
+  const cv = h('canvas', { width: w, height: hgt });
+  const ctx = cv.getContext('2d');
+  const stage = h('div', { class: 'stage' }, cv);
+  const loupeC = h('canvas', { width: 132, height: 132 });
+  const loupe = h('div', { class: 'loupe' }, loupeC);
+  stage.append(loupe);
+  const handles = {};
+  const sx = () => cv.clientWidth / vs.src.width, sy = () => cv.clientHeight / vs.src.height;
+  const place = () => {
+    for (const [k] of points) {
+      const p = seed[k];
+      if (!p || !handles[k]) continue;
+      handles[k].style.left = p[0] * sx() + 'px';
+      handles[k].style.top = p[1] * sy() + 'px';
+      handles[k].classList.toggle('flip', p[0] * sx() > cv.getBoundingClientRect().width - 150);
+    }
+    drawLines();
+  };
+  const overlay = h('canvas', { style: { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' } });
+  stage.append(overlay);
+  const drawLines = () => {
+    overlay.width = cv.clientWidth * devicePixelRatio; overlay.height = cv.clientHeight * devicePixelRatio;
+    const o = overlay.getContext('2d');
+    o.scale(devicePixelRatio, devicePixelRatio);
+    o.lineWidth = 2; o.strokeStyle = 'rgba(255,255,255,0.9)'; o.setLineDash([]);
+    const P = (k) => [seed[k][0] * sx(), seed[k][1] * sy()];
+    if (!isOH && seed.grip && seed.head) { o.beginPath(); o.moveTo(...P('grip')); o.lineTo(...P('head')); o.stroke(); }
+    if (isOH && seed.heel && seed.toe) { o.beginPath(); o.moveTo(...P('heel')); o.lineTo(...P('toe')); o.stroke(); }
+    if (isOH && seed.ball && seed.aim) { o.setLineDash([6, 5]); o.strokeStyle = 'rgba(152,135,239,0.95)'; o.beginPath(); o.moveTo(...P('ball')); o.lineTo(...P('aim')); o.stroke(); }
+  };
+  const drawFrame = async (i) => {
+    await vs.src.drawFrame(i, ctx, w, hgt);
+    place();
+  };
+  for (const [k, label, color] of points) {
+    const el = h('div', { class: 'handle', role: 'slider', tabindex: 0, 'aria-label': label + ' marker. Arrow keys move it.', style: { '--hc': color } }, h('span', { class: 'tag' }, label));
+    handles[k] = el;
+    stage.append(el);
+    let drag = false;
+    const move = (e) => {
+      const rect = cv.getBoundingClientRect();
+      const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left)), y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+      seed[k] = [x / sx(), y / sy()];
+      seed.auto = false;
+      place();
+      // loupe
+      loupe.style.display = 'block';
+      loupe.style.left = Math.min(rect.width - 140, x + 24) + 'px';
+      loupe.style.top = Math.max(0, y - 150) + 'px';
+      const lc = loupeC.getContext('2d');
+      const zoom = 4, r = 132 / zoom / 2;
+      const px = x * (cv.width / rect.width), py = y * (cv.height / rect.height);
+      lc.imageSmoothingEnabled = false;
+      lc.clearRect(0, 0, 132, 132);
+      lc.drawImage(cv, px - r, py - r, 2 * r, 2 * r, 0, 0, 132, 132);
+      lc.strokeStyle = '#fff'; lc.lineWidth = 1;
+      lc.beginPath(); lc.moveTo(66, 56); lc.lineTo(66, 76); lc.moveTo(56, 66); lc.lineTo(76, 66); lc.stroke();
+    };
+    el.addEventListener('pointerdown', (e) => { drag = true; el.setPointerCapture(e.pointerId); move(e); });
+    el.addEventListener('pointermove', (e) => { if (drag) move(e); });
+    el.addEventListener('pointerup', () => { drag = false; loupe.style.display = 'none'; });
+    el.addEventListener('keydown', (e) => {
+      const d = e.shiftKey ? 10 : 1;
+      const m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
+      if (!m) return;
+      e.preventDefault();
+      seed[k] = [seed[k][0] + m[0] / sx(), seed[k][1] + m[1] / sy()];
+      place();
+    });
+  }
+  // click on the stage moves the nearest unplaced or nearest handle
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.handle')) return;
+    const rect = cv.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / sx(), y = (e.clientY - rect.top) / sy();
+    let best = null, bd = Infinity;
+    for (const [k] of points) { const p = seed[k]; if (!p) { best = k; break; } const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = k; } }
+    seed[best] = [x, y];
+    seed.auto = false;
+    place();
+  });
+  // fit the frame inside the column and the window height, keeping its shape
+  const fit = () => {
+    const col = stage.parentElement;
+    if (!col) return;
+    // on a phone the steps sit above the frame, so leave room for them and the button below
+    const narrow = window.innerWidth <= 960;
+    const maxW = col.clientWidth, maxH = Math.max(320, window.innerHeight * (narrow ? 0.62 : 0.74));
+    const k = Math.min(maxW / w, maxH / hgt);
+    cv.style.width = Math.floor(w * k) + 'px';
+    cv.style.height = Math.floor(hgt * k) + 'px';
+    place();
+  };
+  const fitRO = new ResizeObserver(fit);
+  fitRO.observe(document.body);
+  screenDispose = () => fitRO.disconnect();
+
+  // scrubber for the address frame: the whole clip, so address can always be reached even when the
+  // motion search got it wrong; the analysis window grows to take in whatever frame is chosen
+  const win = vs.window;
+  const range = h('input', { type: 'range', min: 0, max: vs.src.frameCount - 1, value: vs.addressFrame, 'aria-label': 'Address frame' });
+  const fLabel = h('span', { class: 'small muted num' });
+  const setLabel = () => { fLabel.textContent = `Frame ${range.value}`; };
+  const lead = Math.max(0, vs.addressFrame - win.start); // frames tracked before address
+  let pend = null;
+  range.addEventListener('input', () => {
+    setLabel();
+    const i = +range.value;
+    vs.addressFrame = i; seed.frame = i;
+    win.start = Math.min(win.start, Math.max(0, i - lead));
+    if (i >= win.end) win.end = Math.min(vs.src.frameCount - 1, i + Math.max(lead, 1));
+    if (pend) return;
+    pend = drawFrame(i).finally(() => { pend = null; if (+range.value !== i) range.dispatchEvent(new Event('input')); });
+  });
+  const nudge = (d) => { range.value = String(Math.max(0, Math.min(vs.src.frameCount - 1, +range.value + d))); range.dispatchEvent(new Event('input')); };
+  const prevF = h('button', { class: 'btn icon ghost', type: 'button', 'aria-label': 'Previous frame', onclick: () => nudge(-1) }, icon('prev'));
+  const nextF = h('button', { class: 'btn icon ghost', type: 'button', 'aria-label': 'Next frame', onclick: () => nudge(1) }, icon('next'));
+  setLabel();
+
+  const timeSel = h('select', { class: 'input', id: 'ts' },
+    h('option', { value: 'auto' }, 'Automatic (read from the swing)'),
+    h('option', { value: '1' }, 'Real time (file plays at normal speed)'),
+    h('option', { value: String(vs.src.fileFps / 480) }, `480 fps capture played at ${Math.round(vs.src.fileFps)} fps`),
+    h('option', { value: String(vs.src.fileFps / 240) }, `240 fps capture played at ${Math.round(vs.src.fileFps)} fps`),
+    h('option', { value: String(vs.src.fileFps / 120) }, `120 fps capture played at ${Math.round(vs.src.fileFps)} fps`));
+  const autoScale = vs.timeScale, autoGuessed = !!vs.timeGuessed;
+  // a rate the golfer picks is known; the automatic one may be a guess read off the swing
+  timeSel.addEventListener('change', () => {
+    const auto = timeSel.value === 'auto';
+    vs.timeScale = auto ? autoScale : +timeSel.value;
+    vs.timeGuessed = auto ? autoGuessed : false;
+  });
+
+  // what to do, in the order it is done: find address, then place each dot
+  const dot = (c) => h('i', { class: 'mk-dot', style: { '--hc': c }, 'aria-hidden': 'true' });
+  const todo = isOH
+    ? [[null, 'Slide to the frame where you are set up over the ball.'],
+      ['#ffffff', 'Drag the two white dots to the heel and toe ends of the putter face.'],
+      ['#f2a600', 'Drag the orange dot to the centre of the ball.'],
+      ['#9887ef', 'Drag the purple dot to any point on your target line: the hole, or an alignment stick.']]
+    : [[null, 'Slide to the frame where you are set up over the ball.'],
+      ['#ffffff', 'Drag the white dot to the top of the grip.'],
+      ['#f2a600', state.kind === 'swing' ? 'Drag the orange dot to where the shaft enters the clubhead (the hosel).' : 'Drag the orange dot to the centre of the putter head.']];
+  const head = h('header', { class: 'mark-hd' },
+    h('span', { class: 'eyebrow' }, stepLine),
+    h('h1', {}, 'Mark ', h('em', {}, isOH ? 'the putter and the line' : state.kind === 'swing' ? 'the club' : 'the putter')),
+    h('ol', { class: 'mark-todo' }, todo.map(([c, t], i) => h('li', {}, c ? dot(c) : h('span', { class: 'mk-n' }, String(i + 1)), h('span', {}, t)))),
+    seed.auto ? h('p', { class: 'note' }, 'We placed the dots for you. Check both ends before you go on.') : null);
+  const next = h('button', { class: 'btn primary large', onclick: () => { vs.seed = seed; if (idx + 1 < views.length) go('mark', idx + 1); else go('process'); } }, idx + 1 < views.length ? `Next: ${VIEW_NAMES[views[idx + 1]].toLowerCase()}` : 'Analyse');
+  const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => go('import') }, 'Back');
+  const speedNow = () => (timeSel.value === 'auto' ? vs.timeReason : timeSel.selectedOptions[0]?.textContent || '');
+  const speedSum = h('span', { class: 'note' });
+  const drawSpeed = () => { speedSum.textContent = speedNow(); };
+  timeSel.addEventListener('change', drawSpeed);
+  drawSpeed();
+  const details = h('details', { class: 'disclose mark-more' },
+    h('summary', {}, 'Clip speed and details'),
+    h('div', { class: 'stack', style: { marginTop: '12px' } },
+      h('div', { class: 'field' }, h('label', { for: 'ts' }, 'Recorded at'), timeSel, speedSum),
+      h('p', { class: 'note' }, `File: ${Math.round(vs.src.fileFps)} fps, ${vs.src.width}×${vs.src.height}, ${vs.src.frameCount} frames. Motion found in frames ${win.start}–${win.end}.`)));
+  main.append(h('div', { class: 'prep mark' },
+    head,
+    h('div', { class: 'mark-stage' }, stage, h('div', { class: 'scrub' }, h('span', { class: 'small muted scrub-l' }, 'Address'), prevF, range, nextF, fLabel)),
+    h('div', { class: 'row mark-go' }, back, next),
+    details));
+  fit();
+  await drawFrame(vs.addressFrame);
+}
+
+// ---------------------------------------------------------------------------------------------
+
+const TIPS = [
+  'Tour players reach the top with the chest turned about 90° and the hips about 45°.',
+  'At impact, tour players have the hips open about 35° to 45° while the chest is only slightly open.',
+  'The hands lead the clubhead at impact with irons: about 5° to 10° of forward shaft lean.',
+  'A good downswing peaks in order: pelvis, then chest, then arms, then the club.',
+  'Slow motion at 240 fps shows the club at impact that normal video blurs.',
+];
+
+async function processScreen(r) {
+  const views = VIEW_ORDER(state.kind).filter((v) => state.views[v]);
+  const items = {};
+  const list = h('div', { class: 'plist' });
+  for (const v of views) {
+    const bar = h('div', { class: 'progress' }, h('i'));
+    const st = h('span', { class: 'small muted' }, 'Waiting');
+    items[v] = { bar, st };
+    list.append(h('div', { class: 'it' }, h('b', {}, VIEW_NAMES[v]), st, bar));
+  }
+  const stage = h('p', { class: 'state' }, h('span', { class: 'spinner' }), h('span', {}, 'Starting'));
+  const ctl = new AbortController();
+  // the progress is a putt: the ball rolls toward the cup as the frames are tracked
+  const ball = h('i', { class: 'green-ball' });
+  const green = h('div', { class: 'green', role: 'progressbar', 'aria-label': 'Analysis progress', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 },
+    h('div', { class: 'green-line' }), h('div', { class: 'green-cup' }, h('i', { class: 'flag' })), ball);
+  const pctEl = h('b', { class: 'green-pct num' }, '0%');
+  const tip = h('p', { class: 'tip-line' });
+  let tipI = Math.floor(Math.random() * TIPS.length);
+  const nextTip = () => { tip.classList.remove('in'); setTimeout(() => { tip.textContent = TIPS[tipI++ % TIPS.length]; tip.classList.add('in'); }, reduced() ? 0 : 250); };
+  nextTip();
+  const tipTimer = setInterval(nextTip, 7000);
+  screenDispose = () => clearInterval(tipTimer);
+  const setTotal = (f) => {
+    const p = Math.max(0, Math.min(1, f));
+    ball.style.setProperty('--p', p);
+    green.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+    pctEl.textContent = Math.round(p * 100) + '%';
+  };
+  const eyebrow = h('span', { class: 'eyebrow' }, 'Analysing');
+  const title = h('h1', {}, 'Reading ', h('em', {}, state.kind === 'swing' ? 'your swing' : 'your stroke'));
+  const lede = h('p', { class: 'lede' }, `Every frame is tracked at full resolution: body, ${state.kind === 'swing' ? 'club' : 'putter'}, ${views.length > 1 ? 'then the 3D model and ' : 'then '}the measurements. Keep this screen open.`);
+  const card = h('div', { class: 'card pad green-card' }, h('div', { class: 'green-top' }, stage, pctEl), green, list);
+  r.append(topBar(state.kind === 'swing' ? 'Full swing' : 'Putting'), h('main', { class: 'page narrow analysing' },
+    eyebrow, title, lede, card,
+    h('div', { class: 'tip-card' }, h('span', { class: 'eyebrow' }, 'From the tour'), tip),
+    h('div', { class: 'footer-actions' }, h('button', { class: 'btn', onclick: () => { ctl.abort(); go('import'); } }, 'Cancel'))));
+  let cur = null;
+  const session = {
+    kind: state.kind, hand: state.hand, heightM: state.heightCm / 100, club: state.club, sameMoment: state.sameMoment,
+    views: Object.fromEntries(views.map((v) => [v, state.views[v]])),
+  };
+  try {
+    const res = await processSession(session, {
+      signal: ctl.signal,
+      onStage: (name, v) => {
+        stage.lastChild.textContent = name + (v ? `: ${VIEW_NAMES[v].toLowerCase()}` : '') + '…';
+        if (v) { cur = v; for (const k of views) items[k].st.textContent = k === v ? 'Tracking' : items[k].st.textContent; }
+        if (!v && cur) { items[cur].st.textContent = 'Done'; items[cur].bar.firstChild.style.width = '100%'; setTotal(0.92 + 0.06 * Math.random()); }
+      },
+      onProgress: (f) => {
+        if (!cur) return;
+        const i = views.indexOf(cur);
+        const local = Math.max(0, Math.min(1, f * views.length - i));
+        items[cur].bar.firstChild.style.width = Math.round(local * 100) + '%';
+        if (local >= 1) items[cur].st.textContent = 'Done';
+        setTotal(f * 0.92);
+      },
+    });
+    for (const k of views) { items[k].st.textContent = 'Done'; items[k].bar.firstChild.style.width = '100%'; }
+    setTotal(1);
+    ball.classList.add('holed');
+    play('cup');
+    res.launch = isPro() && Object.keys(state.launch).length ? { ...state.launch } : null;
+    state.result = res;
+    state.diag = null;
+    state.briefing = null;
+    state.ws = null;
+    state.stills = null;
+    await buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal: ctl.signal });
+    if (ctl.signal.aborted) return;
+    go('reveal');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    console.error(e);
+    play('soft');
+    stage.replaceChildren(h('span', { class: 'error' }, `Analysis stopped: ${e.message || e}`));
+  }
+}
+
+/**
+ * After the tracking: build the lesson in steps the golfer can watch, each one real work with what it
+ * found. Every step stays on screen long enough to be read, so the whole build takes about ten seconds.
+ */
+async function buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal }) {
+  const R = state.result;
+  const swing = R.kind === 'swing';
+  eyebrow.textContent = 'Almost there';
+  title.textContent = 'Building your lesson';
+  lede.textContent = 'Your score, the positions, and the fixes that matter most.';
+  if (pctEl) pctEl.hidden = true;
+  const steps = h('ol', { class: 'build-steps', 'aria-live': 'polite' });
+  list.replaceWith(steps);
+  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+  // each step names what it is doing in the status line, then lands in the list with what it found
+  // a step marked `must` is one the lesson cannot exist without: its error stops the build with its own message
+  const step = async (text, doing, work, min = 1250, { must = false } = {}) => {
+    if (signal.aborted) return;
+    stage.lastChild.textContent = doing + '…';
+    const ic = h('i', { class: 'bs-ic' }, h('span', { class: 'spinner' }));
+    const v = h('b', { class: 'bs-v num' });
+    const li = h('li', { class: 'bstep' }, ic, h('span', { class: 'bs-t' }, text), v);
+    steps.append(li);
+    const t0 = performance.now();
+    let val = null;
+    try { val = await work(); } catch (e) { if (must) { li.remove(); throw e; } console.warn(e); }
+    const left = (reduced() ? 0 : min) - (performance.now() - t0);
+    if (left > 0) await wait(left);
+    li.classList.add('done');
+    ic.replaceChildren(check());
+    if (val) v.textContent = val;
+    play('tick');
+    haptic('light');
+  };
+  const vs = Object.values(R.views);
+  const frames = vs.reduce((a, v) => a + v.tr.idx.length, 0);
+  await step('Body tracked', 'Checking the body tracking', () => `${frames} frames`);
+  await step(swing ? 'Club traced' : 'Putter traced', swing ? 'Checking the club line' : 'Checking the putter line', () => {
+    const seen = vs.reduce((a, v) => a + (v.tr.club || []).filter((c) => c && (c.conf ?? 1) >= 0.3).length, 0);
+    return `${seen} of ${frames} frames`;
+  });
+  if (R.fused?.mode === 'two-view') await step('3D model built from both cameras', 'Building your 3D model', () => `${R.fused.t.length} frames`, 1500);
+  await step(swing ? 'Swing positions found' : 'Stroke phases found', swing ? 'Finding P1 to P10' : 'Finding the stroke phases', () => {
+    if (!swing) return `${Object.keys(R.phases || {}).length} phases`;
+    const est = Object.values(R.P).filter((p) => p.estimated).length;
+    return est ? `${10 - est} of 10 seen` : 'P1 to P10';
+  });
+  await step('Measured against the tour', 'Measuring against the tour', () => {
+    state.diag ??= diagnose(R, R.launch);
+    try { saveLesson(state); } catch (e) { console.warn(e); } // the lesson page saves it again if this fails
+    return `${state.diag.table.filter((r) => r.level >= 0).length} checks`;
+  }, 1700, { must: true });
+  await step('Picked your focus', 'Picking what to work on first', () => { const n = state.diag.focus.length; return n ? `${n} ${n === 1 ? 'fix' : 'fixes'}` : 'nothing major'; });
+  if (state.diag.focus.length) await step('Marked up your key frames', 'Marking up your key frames', async () => { const st = await focusStills(state, sides(R.hand)); return `${Object.values(st).filter(Boolean).length} stills`; }, 1300);
+  stage.firstChild.replaceWith(check());
+  stage.lastChild.textContent = 'Your lesson is ready';
+  if (!reduced() && !signal.aborted) await wait(650);
+}
+
+
+export function boot() {
+  const q = location.search;
+  if (/[?&]debug\b/.test(q)) { window.__tl = state; window.__tlgo = go; window.__tlw = W; } // test hooks for the e2e scripts
+  const route = () => {
+    const hsh = location.hash.replace('#', '');
+    if (hsh === 'terms' || hsh === 'privacy') go(hsh);
+    else if (!root().dataset.screen) go('home');
+    else if (root().dataset.screen === 'terms' || root().dataset.screen === 'privacy') go('home');
+  };
+  window.addEventListener('hashchange', route);
+  // the opening screen on every launch, then the intro the first time, else home
+  const legal = /^#(terms|privacy)$/.test(location.hash);
+  const first = () => { if (!legal && (/[?&]intro\b/.test(q) || !introSeen())) runIntro(); else route(); };
+  if (legal || /[?&]nosplash\b/.test(q)) first();
+  else splash(document.body, { onDone: first });
+  // keep the bar's level, streak and plan current after purchases and rewards
+  onWallet(() => {
+    const el = document.querySelector('.bar-me'); if (el) el.replaceWith(barMe());
+    const hd = root().dataset.screen === 'home' && document.querySelector('.home-hd');
+    if (hd) hd.replaceWith(homeHeader({ name: state.name, openMe, go }));
+  });
+  connectCloud();
+  startStore();
+}
+export { state };

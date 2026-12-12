@@ -1,0 +1,33 @@
+# dependencies and build output
+node_modules/
+dist/
+ios/App/App/public/
+*.zip
+
+# video clips and anything cut from them: never commit
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.m4v
+*.webm
+*.avi
+*.mkv
+corpus/
+scratchpad/testdata/
+scratchpad/**/img/
+scratchpad/**/out/
+scratchpad/**/*.png
+scratchpad/**/*.jpg
+scratchpad/e2e/cmd.json
+scratchpad/e2e/ans.json
+scratchpad/e2e/_seed.json
+
+# pose data from a test clip: keep out of anything shared
+test/fixtures/dtl_sample_pose.json
+
+# local and system files
+.DS_Store
+*.log
+.env
+.env.*

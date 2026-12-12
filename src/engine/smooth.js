@@ -1,0 +1,164 @@
+// Smoothing for the drawn paths (hand path, club path, the club on screen).
+//
+// A tracked point jitters a few pixels frame to frame and now and then jumps to the wrong thing (a blurred
+// shaft traced along the forearm, a wrist swapped for an elbow). Drawn as a path, that jitter reads as
+// wiggles the real motion never had. The fix is a Whittaker smoother: the smooth curve that stays closest to
+// the tracked points while penalising sharp bends (second differences). It is zero-phase, so the curve does
+// not lag the video. Each point is weighted by how clearly it was seen, and points far from the curve are
+// down-weighted and refitted (Tukey biweight), so a wrong frame cannot pull the line off course.
+//
+// The smoothing is set as a cutoff frequency in hertz, so a 30 fps and a 240 fps clip of the same swing get
+// the same curve.
+
+/** Penalty weight for a cutoff `fc` (Hz) at `fs` frames per second: the response is one half at fc. */
+export function lambdaFor(fs, fc) {
+  const f = Math.min(fc, fs * 0.45);
+  const s = 2 * Math.sin((Math.PI * f) / fs);
+  return 1 / s ** 4;
+}
+
+/** Weighted Whittaker smoother of one series (second differences), solved as a banded system. */
+export function whittaker(y, w, lambda) {
+  const n = y.length;
+  if (n < 3) return Float64Array.from(y);
+  const a0 = new Float64Array(n), a1 = new Float64Array(n), a2 = new Float64Array(n), b = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const wi = Math.max(1e-6, w[i] || 0); a0[i] = wi; b[i] = wi * (Number.isFinite(y[i]) ? y[i] : 0); }
+  // lambda * D'D, D the second-difference operator: each row adds [1, -2, 1] (x) [1, -2, 1]
+  const c = [1, -2, 1];
+  for (let r = 0; r < n - 2; r++) {
+    for (let p = 0; p < 3; p++) {
+      for (let q = p; q < 3; q++) {
+        const v = lambda * c[p] * c[q], i = r + p, j = r + q;
+        if (j === i) a0[i] += v; else if (j === i + 1) a1[i] += v; else a2[i] += v;
+      }
+    }
+  }
+  // LDL' of the symmetric pentadiagonal matrix
+  const d = new Float64Array(n), l1 = new Float64Array(n), l2 = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let di = a0[i];
+    if (i >= 1) di -= d[i - 1] * l1[i - 1] * l1[i - 1];
+    if (i >= 2) di -= d[i - 2] * l2[i - 2] * l2[i - 2];
+    d[i] = di;
+    let e1 = a1[i];
+    if (i >= 1) e1 -= d[i - 1] * l1[i - 1] * l2[i - 1];
+    l1[i] = i < n - 1 ? e1 / di : 0;
+    l2[i] = i < n - 2 ? a2[i] / di : 0;
+  }
+  const u = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = b[i];
+    if (i >= 1) v -= l1[i - 1] * u[i - 1];
+    if (i >= 2) v -= l2[i - 2] * u[i - 2];
+    u[i] = v;
+  }
+  const z = new Float64Array(n);
+  for (let i = n - 1; i >= 0; i--) {
+    let v = u[i] / d[i];
+    if (i + 1 < n) v -= l1[i] * z[i + 1];
+    if (i + 2 < n) v -= l2[i] * z[i + 2];
+    z[i] = v;
+  }
+  return z;
+}
+
+const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+/**
+ * Robust smoothing of a series of points (each an array of `dims` numbers, or null where unseen).
+ * conf: per-point weight 0..1 (unseen points weigh 0 and are filled by the curve).
+ * anchors: indices the curve must pass through (address, impact).
+ * Returns an array of points (arrays) of the same length.
+ */
+export function robustSmooth(pts, conf, lambda, { anchors = [], iters = 3, floor = 0 } = {}) {
+  const n = pts.length;
+  const first = pts.find(Boolean);
+  if (!first || n < 3) return pts.map((p) => (p ? p.slice() : null));
+  const dims = first.length;
+  const w0 = pts.map((p, i) => (p && p.every(Number.isFinite) ? Math.max(0, Math.min(1, conf ? conf[i] ?? 1 : 1)) : 0));
+  const anch = new Set(anchors.filter((k) => k >= 0 && k < n && w0[k] > 0));
+  const big = 400;
+  let w = w0.map((x, i) => (anch.has(i) ? big : x));
+  let out = null;
+  for (let it = 0; it <= iters; it++) {
+    const cols = [];
+    for (let d = 0; d < dims; d++) cols.push(whittaker(pts.map((p) => (p ? p[d] : 0)), w, lambda));
+    out = Array.from({ length: n }, (_, i) => cols.map((c) => c[i]));
+    if (it === iters) break;
+    const res = pts.map((p, i) => (w0[i] > 0 ? Math.hypot(...p.map((v, d) => v - out[i][d])) : NaN));
+    const s = Math.max(floor, 1.4826 * median(res.filter(Number.isFinite)));
+    if (!(s > 1e-9)) break;
+    w = w0.map((x, i) => {
+      if (anch.has(i)) return big;
+      if (!(x > 0)) return 0;
+      const u = res[i] / (4.685 * s);
+      return u >= 1 ? 0 : x * (1 - u * u) ** 2;
+    });
+  }
+  return out;
+}
+
+/**
+ * The club and hands as drawn on one camera's video: grip, shaft angle and on-screen shaft length are
+ * smoothed separately (the clubhead swings fast but its angle and the hands move smoothly), then the head
+ * is rebuilt from them, so the arc through impact keeps its shape.
+ * club: [{ grip:[x,y], head:[x,y], theta (deg, unwrapped), conf }] per frame; fs: frames per second;
+ * anchors: frame indices where the club must stay exactly as tracked (address, impact).
+ * The length is smoothed hardest in ordinary clips (3 Hz); slow motion (fs in frames per real second)
+ * follows it faster, up to 10 Hz, since there the shaft really does go from end on to side on and back
+ * within a few frames' worth of an ordinary clip.
+ * Returns per frame { grip, head } (or null before the first tracked frame).
+ */
+export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14, fcLen = Math.max(3, Math.min(10, fs / 48)) } = {}) {
+  const n = club.length;
+  const conf = club.map((c) => (c ? Math.max(0.05, Math.min(1, c.conf ?? 0.5)) : 0));
+  // the shaft is held in the hands, which the body model gives in every frame whether or not the shaft
+  // shows: they are smoothed on their own (not weighted by how clearly the shaft was seen) and the drawn
+  // shaft turns about them, so a faint frame swings the club in the hands instead of pulling it off them
+  const fin = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const pivots = club.map((c) => (!c ? null : fin(c.hands) ? c.hands.slice(0, 2) : fin(c.grip) ? c.grip.slice(0, 2) : null));
+  const sH = club.map((c) => (c && fin(c.hands) && fin(c.grip) ? Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]) : 0));
+  const piv = robustSmooth(pivots, pivots.map((p) => (p ? 1 : 0)), lambdaFor(fs, fcGrip), { anchors, floor: 1 });
+  // angle and length: smoothed over each stretch between flips on its own. A flip (down the line, the
+  // shaft passing the camera's line of sight) turns the drawn angle half way round in a few frames while
+  // the shaft shrinks to a stub, and buildClub has already drawn it coming through the hands there:
+  // smoothed across, the turn would be spread over a long stretch either side as a full-length club
+  // sweeping round through the air. In a flip the club is kept as built.
+  const th = new Array(n).fill(null), len = new Array(n).fill(null);
+  const isFlip = (c) => !!(c && c.flip);
+  for (let a = 0; a < n;) {
+    if (isFlip(club[a])) {
+      const c = club[a];
+      th[a] = [Number.isFinite(c.theta) ? c.theta : Math.atan2(c.head[1] - c.grip[1], c.head[0] - c.grip[0]) * 180 / Math.PI];
+      len[a] = [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1])];
+      a++; continue;
+    }
+    let b = a;
+    while (b + 1 < n && !isFlip(club[b + 1])) b++;
+    const part = club.slice(a, b + 1), pc = conf.slice(a, b + 1);
+    const pa = anchors.filter((k) => k >= a && k <= b).map((k) => k - a);
+    // from the track's unwrapped theta where it has one, else from the points, unwrapped here
+    let prev = null;
+    const ang = part.map((c) => {
+      if (!c) return null;
+      let v = Number.isFinite(c.theta) ? c.theta : Math.atan2(c.head[1] - c.grip[1], c.head[0] - c.grip[0]) * 180 / Math.PI;
+      if (prev !== null && !Number.isFinite(c.theta)) v += 360 * Math.round((prev - v) / 360);
+      prev = v;
+      return [v];
+    });
+    const ts = robustSmooth(ang, pc, lambdaFor(fs, fcAngle), { anchors: pa, floor: 1.5 });
+    const ls = robustSmooth(part.map((c) => (c ? [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1])] : null)), pc, lambdaFor(fs, fcLen), { anchors: pa, floor: 1 });
+    for (let i = 0; i < part.length; i++) { th[a + i] = ts[i]; len[a + i] = ls[i]; }
+    a = b + 1;
+  }
+  const k0 = club.findIndex(Boolean);
+  const out = new Array(n).fill(null);
+  for (let k = Math.max(0, k0); k < n; k++) {
+    if (!th[k] || !len[k]) continue;
+    const t = (th[k][0] * Math.PI) / 180, L = Math.max(0, len[k][0]), u = [Math.cos(t), Math.sin(t)];
+    const h = club[k] && fin(club[k].hands) && fin(club[k].grip) ? sH[k] : sH[k] || sH[k0] || 0;
+    const grip = [piv[k][0] - u[0] * h, piv[k][1] - u[1] * h];
+    out[k] = { grip, head: [grip[0] + u[0] * L, grip[1] + u[1] * L] };
+  }
+  return out;
+}

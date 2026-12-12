@@ -1,0 +1,499 @@
+// Per-view processing: a fast scan to find the swing, then a dense pass with body + club tracking,
+// then clean-up (left/right swap repair, zero-phase smoothing).
+import { detectPose, resetTracking, LM } from './pose.js';
+import { analysisSize } from './video.js';
+import { BallSpot, toGray, sampler } from './club.js';
+import { PutterTracker } from './putter.js';
+import { shaftGeometry, shaftProfile, solveShaft, buildClub, armCapsules, inCaps, scenePlate, sceneCorrect } from './clubsolve.js';
+import { sides } from './geometry.js';
+import { medianFilter, lowpass, fillGaps, isNum } from '../util/math.js';
+
+const D2R = Math.PI / 180;
+
+const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  return { c, ctx };
+}
+
+/**
+ * Fast scan of a whole clip at low resolution to find the motion and the address frame.
+ * @returns { samples:[{i, lm}], address:int, start:int, end:int, stride:int }
+ */
+export async function scanView(src, { view, onProgress = () => {}, signal } = {}) {
+  const N = src.frameCount;
+  let stride = Math.max(1, Math.round(src.fileFps / 30));
+  stride = Math.max(stride, Math.ceil(N / 260));
+  const { w, h } = analysisSize(src.width, src.height, 640);
+  const { c, ctx } = makeCanvas(w, h);
+  const samples = [];
+  resetTracking();
+  let prevGray = null, prevHip = null;
+  for (let i = 0; i < N; i += stride) {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    await src.drawFrame(i, ctx, w, h);
+    let pose = null;
+    if (view !== 'oh') {
+      pose = detectPose(c, prevHip, 1000 * stride / src.fileFps);
+      if (pose) prevHip = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
+    }
+    // motion energy (used for the overhead view and as a backup)
+    const g = toGray(ctx.getImageData(0, 0, w, h));
+    let energy = 0;
+    if (prevGray) { for (let p = 0; p < g.length; p += 7) energy += Math.abs(g[p] - prevGray[p]) > 18 ? 1 : 0; energy /= g.length / 7; }
+    prevGray = g;
+    samples.push({ i, lm: pose ? pose.lm : null, energy });
+    onProgress(Math.min(1, i / N));
+    if (samples.length % 4 === 0) await yieldUI();
+  }
+  return { ...findWindow(samples, view, src), samples, stride, w, h };
+}
+
+/** Find the main burst of hand motion relative to the hips, and the still address just before it. */
+export function findWindow(samples, view, src) {
+  const n = samples.length;
+  const act = new Array(n).fill(0);
+  // hands above the hips, in torso lengths (image y points down, so raised hands are negative)
+  const lift = new Array(n).fill(NaN);
+  const pos = new Array(n).fill(null);
+  if (view !== 'oh') {
+    let prev = null;
+    for (let k = 0; k < n; k++) {
+      const lm = samples[k].lm;
+      if (!lm) { act[k] = NaN; continue; }
+      const hx = (lm[15][0] + lm[16][0]) / 2 - (lm[23][0] + lm[24][0]) / 2;
+      const hy = (lm[15][1] + lm[16][1]) / 2 - (lm[23][1] + lm[24][1]) / 2;
+      const torso = Math.hypot((lm[11][0] + lm[12][0] - lm[23][0] - lm[24][0]) / 2, (lm[11][1] + lm[12][1] - lm[23][1] - lm[24][1]) / 2) || 0.2;
+      if (prev) act[k] = Math.hypot(hx - prev[0], hy - prev[1]) / torso;
+      lift[k] = hy / torso;
+      pos[k] = [hx / torso, hy / torso];
+      prev = [hx, hy];
+    }
+  } else {
+    for (let k = 0; k < n; k++) act[k] = samples[k].energy;
+  }
+  const a = medianFilter(fillGaps(act.map((v) => (isNum(v) ? v : NaN))), 3);
+  const peak = Math.max(...a.filter(isNum));
+  let pk = a.indexOf(peak);
+  // largest cumulative burst
+  const hi = peak * 0.12;
+  let bestSum = -1, bS = pk, bE = pk;
+  for (let k = 0; k < n; k++) {
+    if (a[k] < hi) continue;
+    let e = k, sum = 0, gap = 0;
+    while (e < n && gap <= 3) { if (a[e] >= hi) { gap = 0; sum += a[e]; } else gap++; e++; }
+    e = e - gap - 1;
+    if (sum > bestSum) { bestSum = sum; bS = k; bE = e; }
+    k = e;
+  }
+  let s = bS, e = bE;
+  const lo = peak * 0.035;
+  // Walk back to the still address. The hands also stop for a moment at the top of the backswing, which
+  // a slow-motion clip stretches over many frames; that stop has the hands above the middle of the
+  // chest, and address never does, so a stop with raised hands is walked through.
+  const raised = (k) => isNum(lift[k]) && lift[k] < -0.5;
+  while (s > 0 && (a[s - 1] > lo || raised(s - 1))) s--;
+  // a slow-motion takeaway creeps: the hands leave address over many samples, each step under the
+  // stillness line. Walk on back while they were still further from where the burst began (on their
+  // way), and stop where they were holding still
+  if (view !== 'oh' && pos[s]) {
+    const px = medianFilter(fillGaps(pos.map((p) => (p ? p[0] : NaN))), 3), py = medianFilter(fillGaps(pos.map((p) => (p ? p[1] : NaN))), 3);
+    let kk = s, miss = 0, dBest = 0;
+    for (let k = s - 1; k >= 0 && pos[k]; k--) {
+      const d = Math.hypot(px[k] - px[s], py[k] - py[s]);
+      if (d > dBest + 0.006) { dBest = d; kk = k; miss = 0; } else if (++miss > 2) break;
+    }
+    s = kk;
+  }
+  while (e < n - 1 && a[e + 1] > lo) e++;
+  // address = stillest sample in the stretch before the takeaway
+  let addr = Math.max(0, s - 1), best = Infinity;
+  for (let k = Math.max(0, s - 12); k < s; k++) { const v = (a[k] || 0) + (a[k + 1] || 0); if (v < best) { best = v; addr = k; } }
+  if (s - addr > 3) addr = s - 1;
+  // the downswing in file frames, for the playback speed: from the hands' highest point before the
+  // fastest motion to the hands back down at their address height (about impact)
+  let downFrames = null;
+  if (view !== 'oh' && isNum(lift[addr])) {
+    const l0 = lift[addr];
+    let kTop = -1, top = Infinity;
+    for (let k = s; k <= pk; k++) if (isNum(lift[k]) && lift[k] < top) { top = lift[k]; kTop = k; }
+    if (kTop > s && top < l0 - 0.5) {
+      for (let k = kTop + 1; k <= e; k++) {
+        if (isNum(lift[k]) && lift[k] >= l0 - 0.1 * (l0 - top)) { downFrames = samples[k].i - samples[kTop].i; break; }
+      }
+    }
+  }
+  return {
+    address: samples[addr].i,
+    takeaway: samples[Math.max(0, s)].i,
+    start: samples[Math.max(0, addr - 3)].i,
+    end: samples[Math.min(n - 1, e + 4)].i,
+    motionPeak: samples[pk].i,
+    downFrames,
+  };
+}
+
+/**
+ * Suggest the club line at address from the body: the shaft runs from the hands down to the ground,
+ * on the side the golfer faces, so the search is only over lines that do that. Each candidate is scored
+ * with the shaft detector's piecewise line contrast along its whole length (a phone clip's shaft is a
+ * pixel or two wide and broken by compression and by the legs behind it), with the golfer's arms masked
+ * and lines that lie along a leg (trouser edges) set aside.
+ * @param f landmarks at address in analysis pixels ([x, y, z, visibility], MediaPipe order)
+ * @param o { view: 'fo'|'dtl', hand: 'right'|'left', kind: 'swing'|'putt' }
+ * @returns { grip, head, score, theta } in analysis pixels, or null
+ */
+export function suggestClub(gray, W, H, f, o = {}) {
+  if (!f) return null;
+  const S = sampler(gray, W, H);
+  const P = (j) => f[j];
+  const d = (a, b) => Math.hypot(P(a)[0] - P(b)[0], P(a)[1] - P(b)[1]);
+  const vis = (j) => P(j)[3] ?? 1;
+  // stature on screen, from the legs (segment lengths survive the knee flex) and the trunk
+  const legs = (d(23, 25) + d(25, 27) + d(24, 26) + d(26, 28)) / 2;
+  const mid = (a, b) => [(P(a)[0] + P(b)[0]) / 2, (P(a)[1] + P(b)[1]) / 2];
+  const sh = mid(11, 12), hp = mid(23, 24);
+  const stat = Math.max(legs / 0.49, Math.hypot(sh[0] - hp[0], sh[1] - hp[1]) / 0.3);
+  if (!(stat > 20)) return null;
+  // the grip: through the palms, a little past the wrists along the forearms
+  const wl = Math.max(0.05, vis(15)), wr = Math.max(0.05, vis(16));
+  const wrist = [(P(15)[0] * wl + P(16)[0] * wr) / (wl + wr), (P(15)[1] * wl + P(16)[1] * wr) / (wl + wr)];
+  const elb = mid(13, 14);
+  const fl = Math.hypot(wrist[0] - elb[0], wrist[1] - elb[1]) || 1;
+  const G = [wrist[0] + ((wrist[0] - elb[0]) / fl) * 0.035 * stat, wrist[1] + ((wrist[1] - elb[1]) / fl) * 0.035 * stat];
+  // the ground under the club: the feet's lowest points; face on the clubhead sits nearer the camera
+  // than the feet (lower on screen), down the line about level with them
+  const feet = Math.max(...[27, 28, 29, 30, 31, 32].map((j) => P(j)[1]));
+  const band = o.view === 'fo' ? [feet - 0.05 * stat, feet + 0.12 * stat] : o.view === 'dtl' ? [feet - 0.14 * stat, feet + 0.07 * stat] : [feet - 0.14 * stat, feet + 0.12 * stat];
+  // which way the golfer faces (down the line the club points that way from the hands)
+  const ear = mid(7, 8), toe = mid(31, 32), heel = mid(29, 30);
+  const faceX = 0.6 * Math.sign(P(0)[0] - ear[0]) + 0.4 * Math.sign(toe[0] - heel[0]);
+  let lo = 15, hi = 165;
+  if (o.view === 'fo') { lo = 55; hi = 125; } else if (o.view === 'dtl') { if (faceX > 0.15) { lo = 12; hi = 88; } else if (faceX < -0.15) { lo = 92; hi = 168; } }
+  const caps = armCapsules(f);
+  const legSegs = [[23, 25], [25, 27], [24, 26], [26, 28]].map(([a, b]) => [P(a), P(b)]);
+  const w = Math.max(1.5, 0.006 * stat);
+  const nSeg = 12;
+  const score = (th, b) => {
+    const c = Math.cos(th), s = Math.sin(th), nx = -s, ny = c;
+    const ox = G[0] + nx * b, oy = G[1] + ny * b;
+    const rEnd = ((band[0] + band[1]) / 2 - oy) / s;
+    const r0 = 0.06 * stat;
+    // hands to clubhead is about half the golfer's height (a putter or wedge less, a driver more)
+    if (!(rEnd > 0.2 * stat && rEnd < 0.9 * stat)) return { v: -1 };
+    let acc = 0, valid = 0;
+    for (let g = 0; g < nSeg; g++) {
+      let m = 0, l = 0, p = 0, n = 0, out = false;
+      for (let q = 0; q < 4; q++) {
+        const r = r0 + ((g * 4 + q) / (nSeg * 4 - 1)) * (rEnd - r0);
+        const x = ox + c * r, y = oy + s * r;
+        const vm = S(x, y), vl = S(x + nx * w, y + ny * w), vp = S(x - nx * w, y - ny * w);
+        if (vm !== vm || vl !== vl || vp !== vp) { out = true; break; }
+        if (inCaps(caps, x, y)) continue;
+        m += vm; l += vl; p += vp; n++;
+      }
+      if (out || n < 3) continue;
+      m /= n; l /= n; p /= n;
+      acc += Math.max(0, Math.abs(m - (l + p) / 2) - 0.6 * Math.abs(l - p)); valid++;
+    }
+    let v = acc / Math.max(valid, nSeg * 0.5);
+    // a line that lies along a leg is most likely a trouser edge
+    for (const [A, B] of legSegs) {
+      const ang = Math.abs(((Math.atan2(B[1] - A[1], B[0] - A[0]) - th + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+      const along = Math.min(ang, Math.PI - ang);
+      if (along > 0.14) continue;
+      const dist = (Q) => Math.abs((Q[0] - ox) * nx + (Q[1] - oy) * ny);
+      if ((dist(A) + dist(B)) / 2 < 0.035 * stat) v *= 0.4;
+    }
+    return { v, rEnd, c, s, nx, ny, ox, oy };
+  };
+  let best = { v: -1 };
+  const bMax = 0.05 * stat, bStep = Math.max(1, w * 0.8);
+  for (let deg = lo; deg <= hi; deg += 1) {
+    const th = deg * D2R;
+    for (let b = -bMax; b <= bMax; b += bStep) {
+      const r = score(th, b);
+      if (r.v > best.v) best = { ...r, th, b };
+    }
+  }
+  for (let deg = -0.8; deg <= 0.8; deg += 0.2) {
+    const th = best.th + deg * D2R;
+    for (let b = best.b - bStep; b <= best.b + bStep; b += bStep / 3) {
+      const r = score(th, b);
+      if (r.v > best.v) best = { ...r, th, b };
+    }
+  }
+  if (!(best.v > 0)) return null;
+  // where the line ends: the last strong piece inside the ground band, else the middle of the band
+  const { c, s, nx, ny, ox, oy } = best;
+  const rLo = (band[0] - oy) / s, rHi = (band[1] - oy) / s;
+  let rHead = best.rEnd, lastStrong = -1;
+  const step = Math.max(1, 0.01 * stat);
+  for (let r = Math.max(0.3 * best.rEnd, 0.1 * stat); r <= rHi; r += step) {
+    let m = 0, l = 0, p = 0, n = 0;
+    for (let t = -1; t <= 1; t++) {
+      const x = ox + c * (r + t * step / 2), y = oy + s * (r + t * step / 2);
+      const vm = S(x, y), vl = S(x + nx * w, y + ny * w), vp = S(x - nx * w, y - ny * w);
+      if (vm !== vm || vl !== vl || vp !== vp) continue;
+      m += vm; l += vl; p += vp; n++;
+    }
+    if (!n) break;
+    m /= n; l /= n; p /= n;
+    if (Math.abs(m - (l + p) / 2) - 0.6 * Math.abs(l - p) > 0.5 * best.v) lastStrong = r;
+  }
+  if (lastStrong >= rLo && lastStrong <= rHi) rHead = lastStrong;
+  const grip = [ox - c * 0.04 * stat, oy - s * 0.04 * stat];
+  const head = [ox + c * rHead, oy + s * rHead];
+  return { grip, head, score: best.v, theta: best.th / D2R };
+}
+
+/**
+ * Dense pass over the window: body pose every frame, club or putter tracking when seeded.
+ * @param seed { kind:'club'|'putter', ...points in SOURCE pixels, at frame seed.frame }
+ */
+export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1 }) {
+  const { w, h, s } = analysisSize(src.width, src.height, maxSide);
+  const { c, ctx } = makeCanvas(w, h);
+  const i0 = Math.max(0, window.start), i1 = Math.min(src.frameCount - 1, window.end);
+  const idx = [];
+  for (let i = i0; i <= i1; i += every) idx.push(i);
+  const lm = [], world = [], club = [], spot = [], prof = [];
+  resetTracking();
+  let prefer = seed && seed.grip && seed.kind !== 'putter-oh' ? { hands: [(seed.grip[0] * s) / w, (seed.grip[1] * s) / h] } : null, prevGray = null;
+  const needGray = !!seed;
+  const seedK = seed ? Math.max(0, idx.findIndex((i) => i >= seed.frame)) : -1;
+  const isOH = seed?.kind === 'putter-oh';
+  // the shaft (full swing and putting from the side): every frame is scored for every direction from
+  // the hands and the whole clip is solved afterwards (clubsolve.js). Recent frames are kept, small,
+  // to tell lines in the scene from the shaft.
+  let shaft = null;
+  const ring = [];
+  // frames spread through the clip, for the scene without the club (scenePlate)
+  const plateEvery = Math.max(1, Math.floor(idx.length / 21)), plate = [];
+  if (seed && !isOH) {
+    const grip = seed.grip.map((v) => v * s), head = seed.head.map((v) => v * s);
+    const L0 = Math.hypot(head[0] - grip[0], head[1] - grip[1]);
+    shaft = { grip, head, L0, theta0: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, geo: shaftGeometry(L0) };
+  }
+  // the overhead putter tracker runs forward from the seed and backward over the frames before it
+  const grays = new Map();
+  let tracker = null, spotter = null;
+  for (let k = 0; k < idx.length; k++) {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    await src.drawFrame(idx[k], ctx, w, h);
+    let pose = null;
+    if (view !== 'oh') pose = detectPose(c, prefer, 1000 * every / src.fileFps);
+    if (pose) {
+      prefer = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
+      lm.push(pose.lm.map((p) => [p[0] * w, p[1] * h, p[2], p[3]]));
+      world.push(pose.world);
+    } else { lm.push(null); world.push(null); }
+    if (needGray) {
+      const g = toGray(ctx.getImageData(0, 0, w, h));
+      if (k === seedK) {
+        if (isOH) tracker = makeTracker(seed, s, w, h);
+        else spotter = new BallSpot({ W: w, H: h, grip: seed.grip.map((v) => v * s), head: seed.head.map((v) => v * s) });
+      }
+      if (spotter) spot[k] = spotter.sample(g);
+      if (shaft) {
+        const hp = lm[k] ? handsPoint(lm[k]).p : null;
+        prof[k] = hp ? shaftProfile(g, w, h, hp, shaft.geo, ring, armCapsules(lm[k])) : null;
+        if (hp) { ring.unshift({ g: new Uint8ClampedArray(g), hands: hp }); if (ring.length > 40) ring.pop(); }
+        if (k % plateEvery === plateEvery >> 1 && plate.length < 21) plate.push(new Uint8ClampedArray(g));
+      }
+      if (isOH) {
+        if (k <= seedK) grays.set(k, g);
+        if (tracker && k >= seedK) club[k] = tracker.step(g, prevGray, null, 0);
+      }
+      prevGray = g;
+    }
+    onProgress((k + 1) / idx.length);
+    if (k % 3 === 0) await yieldUI();
+  }
+  if (isOH && tracker && seedK > 0) {
+    const back = makeTracker(seed, s, w, h);
+    let pg = null;
+    for (let k = seedK; k >= 0; k--) {
+      const g = grays.get(k);
+      const r = back.step(g, pg, null, 0);
+      if (k < seedK) club[k] = r;
+      pg = g;
+    }
+  }
+  if (shaft && plate.length >= 7) sceneCorrect(prof, scenePlate(plate), w, h, shaft.geo, (k) => armCapsules(lm[k]));
+  plate.length = 0;
+  grays.clear();
+  ring.length = 0;
+  if (shaft) delete shaft.geo;
+  return {
+    view, W: w, H: h, scale: s, idx,
+    fileTimes: idx.map((i) => src.times[i]),
+    lm, world, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft,
+    seedK, seedKind: seed?.kind || null,
+  };
+}
+
+/**
+ * The shaft through the clip from the per-frame scores (after the body is smoothed, so the shaft hangs
+ * from the same hands that are drawn). kImp: impact frame if already known, or -1.
+ */
+export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40, hand = 'right' } = {}) {
+  if (!tr.prof || !tr.shaft || !tr.lm.some(Boolean)) return tr;
+  const S = sides(hand), lm = tr.lm;
+  const xy = (f, j) => [f[j][0], f[j][1]];
+  const mid = (f, a, b) => [(f[a][0] + f[b][0]) / 2, (f[a][1] + f[b][1]) / 2];
+  const sol = solveShaft(tr.prof, {
+    theta0: tr.shaft.theta0, seedK: tr.seedK, kImp, impTol, fs, view: tr.view,
+    arms: (k) => (lm[k] ? {
+      leadFore: [xy(lm[k], S.leadEl), xy(lm[k], S.leadWr)],
+      trailFore: [xy(lm[k], S.trailEl), xy(lm[k], S.trailWr)],
+      leadArm: [xy(lm[k], S.leadSh), xy(lm[k], S.leadWr)],
+      swing: [mid(lm[k], S.leadSh, S.trailSh), handsPoint(lm[k]).p],
+      legs: [[xy(lm[k], 23), xy(lm[k], 25)], [xy(lm[k], 25), xy(lm[k], 27)], [xy(lm[k], 24), xy(lm[k], 26)], [xy(lm[k], 26), xy(lm[k], 28)]],
+    } : null),
+    L0: tr.shaft.L0,
+  });
+  const handsAt = (k) => (lm[k] ? handsPoint(lm[k]).p : null);
+  const { grip, L0, theta0 } = tr.shaft;
+  const hs = handsAt(tr.seedK) || tr.prof[tr.seedK]?.hands || grip;
+  const u0 = [Math.cos((theta0 * Math.PI) / 180), Math.sin((theta0 * Math.PI) / 180)];
+  const sH = Math.max(0, Math.min(0.35 * L0, (hs[0] - grip[0]) * u0[0] + (hs[1] - grip[1]) * u0[1]));
+  tr.club = buildClub(tr.prof, sol, { L0, sH, fs, mode, hands: handsAt, view: tr.view, seedK: tr.seedK, theta0, kImp });
+  tr.clubL0 = L0;
+  tr.wristsFixed = wristsToGrip(tr.lm, tr.club, S, L0);
+  tr.clubSolve = { theta: Array.from(sol.theta), q: Array.from(sol.q) };
+  delete tr.prof; // large, and not needed once solved
+  return tr;
+}
+
+/**
+ * The hands hold the grip. In the blur of the downswing the body model can lose a wrist (most often the
+ * trail one, dropped onto the hip) while the shaft is plain to see: where the shaft was clearly seen
+ * and a wrist sits well off it, the wrist is brought onto the shaft at the spot along it where that
+ * wrist usually sits in this clip. Frames where the wrist is near the grip are left alone; in between
+ * the two are blended so nothing jumps. Returns how many wrist positions were moved.
+ */
+export function wristsToGrip(lm, club, S, L0) {
+  const lim = 0.12 * L0, n = lm.length;
+  let moved = 0;
+  for (const j of [S.leadWr, S.trailWr]) {
+    // where along the shaft (from the hands point, towards the head) this wrist sits when it is on the grip
+    const along = [];
+    for (let k = 0; k < n; k++) {
+      const c = club[k], f = lm[k];
+      if (!c || !f || !c.hands || c.conf < 0.35) continue;
+      const u = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]], L = Math.hypot(u[0], u[1]);
+      if (!(L > 1)) continue;
+      const dx = f[j][0] - c.hands[0], dy = f[j][1] - c.hands[1];
+      if (Math.hypot(dx, dy) < 0.6 * lim) along.push((dx * u[0] + dy * u[1]) / L);
+    }
+    if (along.length < 5) continue;
+    along.sort((a, b) => a - b);
+    const a0 = along[along.length >> 1];
+    for (let k = 0; k < n; k++) {
+      const c = club[k], f = lm[k];
+      if (!c || !f || !c.hands || c.conf < 0.35) continue;
+      const u = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]], L = Math.hypot(u[0], u[1]);
+      if (!(L > 1)) continue;
+      const d = Math.hypot(f[j][0] - c.hands[0], f[j][1] - c.hands[1]);
+      const w = Math.max(0, Math.min(1, (d - 0.6 * lim) / (0.4 * lim))) * Math.min(1, (c.conf - 0.35) / 0.25 + 0.4);
+      if (!(w > 0)) continue;
+      const tx = c.hands[0] + (u[0] / L) * a0, ty = c.hands[1] + (u[1] / L) * a0;
+      f[j][0] += w * (tx - f[j][0]); f[j][1] += w * (ty - f[j][1]);
+      moved++;
+    }
+  }
+  return moved;
+}
+
+function handsPoint(f) {
+  const a = f[LM.lwr], b = f[LM.rwr];
+  const va = a[3], vb = b[3];
+  const wa = Math.max(0.05, va), wb = Math.max(0.05, vb);
+  return { p: [(a[0] * wa + b[0] * wb) / (wa + wb), (a[1] * wa + b[1] * wb) / (wa + wb)], conf: Math.max(va, vb) };
+}
+
+function makeTracker(seed, s, w, h) {
+  return new PutterTracker({ W: w, H: h, heel: seed.heel.map((v) => v * s), toe: seed.toe.map((v) => v * s), ball: seed.ball.map((v) => v * s) });
+}
+
+// ---------- clean-up ----------
+
+const ARM_PAIRS = [[11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22]];
+const LEG_PAIRS = [[23, 24], [25, 26], [27, 28], [29, 30], [31, 32]];
+
+function groupCost(a, b, pairs, swap) {
+  let s = 0;
+  for (const [l, r] of pairs) {
+    const al = a[l], ar = a[r], bl = swap ? b[r] : b[l], br = swap ? b[l] : b[r];
+    s += Math.hypot(al[0] - bl[0], al[1] - bl[1]) + Math.hypot(ar[0] - br[0], ar[1] - br[1]);
+  }
+  return s;
+}
+
+/** Repair sudden left/right swaps of arms or legs (a known failure in side views). */
+export function repairSwaps(lm, world) {
+  for (let k = 1; k < lm.length; k++) {
+    if (!lm[k] || !lm[k - 1]) continue;
+    for (const pairs of [ARM_PAIRS, LEG_PAIRS]) {
+      const keep = groupCost(lm[k - 1], lm[k], pairs, false);
+      const swp = groupCost(lm[k - 1], lm[k], pairs, true);
+      if (swp < keep * 0.45) {
+        for (const [l, r] of pairs) {
+          [lm[k][l], lm[k][r]] = [lm[k][r], lm[k][l]];
+          if (world[k]) [world[k][l], world[k][r]] = [world[k][r], world[k][l]];
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Smooth the body series (and the overhead putter). fs = real-time sample rate (Hz).
+ * Body landmarks 9 Hz, hands/arms 14 Hz (full swing); putting uses lower cut-offs. The shaft is solved
+ * afterwards from the smoothed hands: solveClubTrack.
+ */
+export function smoothTrack(tr, fs, mode = 'swing') {
+  const n = tr.lm.length;
+  const J = 33;
+  const fill = (arr) => {
+    // replace null frames by nearest valid
+    let last = arr.find((f) => f);
+    return arr.map((f) => (f ? (last = f) : last));
+  };
+  if (tr.lm.some((f) => f)) {
+    const lmF = fill(tr.lm), wF = fill(tr.world);
+    repairSwaps(lmF, wF);
+    const fast = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+    const fcBody = mode === 'putt' ? 5 : 9, fcFast = mode === 'putt' ? 7 : 14;
+    const out = Array.from({ length: n }, () => new Array(J));
+    const wout = Array.from({ length: n }, () => new Array(J));
+    for (let j = 0; j < J; j++) {
+      const fc = fast.has(j) ? fcFast : fcBody;
+      const xs = lowpass(medianFilter(lmF.map((f) => f[j][0]), 5), fc, fs);
+      const ys = lowpass(medianFilter(lmF.map((f) => f[j][1]), 5), fc, fs);
+      const vs = lmF.map((f) => f[j][3]);
+      const wx = lowpass(medianFilter(wF.map((f) => f[j][0]), 5), fc, fs);
+      const wy = lowpass(medianFilter(wF.map((f) => f[j][1]), 5), fc, fs);
+      const wz = lowpass(medianFilter(wF.map((f) => f[j][2]), 5), fc, fs);
+      for (let k = 0; k < n; k++) { out[k][j] = [xs[k], ys[k], lmF[k][j][2], vs[k]]; wout[k][j] = [wx[k], wy[k], wz[k]]; }
+    }
+    tr.lmRaw = tr.lm; tr.lm = out; tr.world = wout;
+  }
+  if (tr.club && tr.seedKind === 'putter-oh') {
+    const keys = ['heel', 'toe', 'ball'];
+    const sm = {};
+    for (const key of keys) {
+      sm[key] = [0, 1].map((c) => lowpass(fillGaps(tr.club.map((p) => (p && p[key] ? p[key][c] : NaN))), key === 'ball' ? 40 : 18, fs));
+    }
+    tr.clubRaw = tr.club;
+    tr.club = tr.club.map((p, k) => ({
+      heel: [sm.heel[0][k], sm.heel[1][k]], toe: [sm.toe[0][k], sm.toe[1][k]], ball: [sm.ball[0][k], sm.ball[1][k]],
+      ballMoved: p ? p.ballMoved : false, conf: p ? p.conf : 0,
+    }));
+  }
+  return tr;
+}

@@ -1,0 +1,11 @@
+{
+  "appId": "app.tourline.golf",
+  "appName": "Lowpoint",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#FFFFFF",
+    "scheme": "Tourline",
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}

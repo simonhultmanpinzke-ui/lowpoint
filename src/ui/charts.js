@@ -1,0 +1,168 @@
+// Charts: tour-band ruler, line charts with crosshair, and x–y path charts. Plain SVG, text in text inks.
+import { h, s } from './dom.js';
+import { fmtVal } from './dom.js';
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// ---------------------------------------------------------------------------------------------
+// Tour band: where your value sits against the tour range, with Tiger / Adam (or Faxon) marks.
+
+export function tourBand({ v, ref, unit, others = [], W = 260 }) {
+  const H = 34, padX = 6;
+  const vals = [v, ref?.lo, ref?.hi, ref?.mean, ...others.map((o) => o.v)].filter(isNum);
+  if (!vals.length) return h('div', { class: 'band' });
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const span = Math.max(hi - lo, ref ? (ref.hi - ref.lo) * 0.8 : 1, 1e-3);
+  lo -= span * 0.18; hi += span * 0.18;
+  const X = (x) => padX + (x - lo) / (hi - lo) * (W - 2 * padX);
+  const y = 13;
+  const kids = [s('line', { x1: padX, x2: W - padX, y1: y, y2: y, stroke: 'var(--hair-strong)', 'stroke-width': 1 })];
+  if (ref) {
+    kids.push(s('rect', { x: X(ref.lo), y: y - 6, width: Math.max(2, X(ref.hi) - X(ref.lo)), height: 12, rx: 4, fill: 'var(--band)' },
+      s('title', {}, `Tour range ${fmtVal(ref.lo, unit)} to ${fmtVal(ref.hi, unit)}`)));
+    if (isNum(ref.mean)) kids.push(s('line', { x1: X(ref.mean), x2: X(ref.mean), y1: y - 6, y2: y + 6, stroke: 'var(--ink-3)', 'stroke-width': 1.5 }, s('title', {}, `Tour average ${fmtVal(ref.mean, unit)}`)));
+  }
+  // the T / A letters sit under their marks, pushed apart when two marks nearly meet so they never overprint
+  const marks = others.filter((o) => isNum(o.v)).map((o) => ({ o, x: X(o.v), lx: X(o.v) })).sort((a, b) => a.x - b.x);
+  const gap = 11;
+  for (let i = 1; i < marks.length; i++) {
+    const a = marks[i - 1], b = marks[i];
+    if (b.lx - a.lx < gap) { const mid = (a.lx + b.lx) / 2; a.lx = mid - gap / 2; b.lx = mid + gap / 2; }
+  }
+  for (const { o, x, lx } of marks) {
+    kids.push(s('g', {},
+      s('path', { d: `M${x} ${y + 8} l-4 7 h8z`, fill: 'var(--ink-2)' }),
+      s('text', { x: Math.max(5, Math.min(W - 5, lx)), y: y + 25, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)', 'font-weight': 600 }, o.short),
+      s('title', {}, `${o.name}: about ${fmtVal(o.v, unit)}`)));
+  }
+  if (isNum(v)) kids.push(s('circle', { cx: X(v), cy: y, r: 6, fill: 'var(--ink)', stroke: 'var(--surface)', 'stroke-width': 2 }, s('title', {}, `You: ${fmtVal(v, unit)}`)));
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H + 8}`, role: 'img', 'aria-label': `You ${fmtVal(v, unit)}; tour ${ref ? fmtVal(ref.lo, unit) + ' to ' + fmtVal(ref.hi, unit) : 'no reference'}` }, kids);
+  return h('div', { class: 'band' }, svg);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Line chart with a hover crosshair.
+
+let tipEl = null;
+function tip() { if (!tipEl) { tipEl = h('div', { class: 'tip', role: 'status' }); tipEl.style.display = 'none'; document.body.append(tipEl); } return tipEl; }
+
+/**
+ * @param o { series:[{name,color,x[],y[]}], xLabel, yLabel, unit, xUnit, marks:[{x,label}], height, yZero }
+ */
+export function lineChart(o) {
+  const W = 640, H = o.height || 240, m = { l: 48, r: 14, t: 10, b: 34 };
+  const xs = o.series.flatMap((q) => q.x).filter(isNum), ys = o.series.flatMap((q) => q.y).filter(isNum);
+  if (!xs.length || !ys.length) return h('div', { class: 'empty' }, 'Not enough data for this chart.');
+  let x0 = o.xMin ?? Math.min(...xs), x1 = o.xMax ?? Math.max(...xs);
+  let y0 = Math.min(...ys, o.yZero ? 0 : Infinity), y1 = Math.max(...ys, o.yZero ? 0 : -Infinity);
+  const pad = (y1 - y0) * 0.08 || 1; y0 -= pad; y1 += pad;
+  const ticks = niceTicks(y0, y1, 5);
+  y0 = Math.min(y0, ticks[0]); y1 = Math.max(y1, ticks[ticks.length - 1]);
+  const X = (x) => m.l + (x - x0) / (x1 - x0 || 1) * (W - m.l - m.r);
+  const Y = (y) => m.t + (1 - (y - y0) / (y1 - y0 || 1)) * (H - m.t - m.b);
+  const g = [];
+  for (const t of ticks) {
+    g.push(s('line', { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: 'var(--hair)', 'stroke-width': 1 }));
+    g.push(s('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)', class: 'num' }, fmtTick(t)));
+  }
+  if (y0 < 0 && y1 > 0) g.push(s('line', { x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), stroke: 'var(--hair-strong)', 'stroke-width': 1 }));
+  for (const t of niceTicks(x0, x1, 6)) {
+    if (t < x0 || t > x1) continue;
+    g.push(s('text', { x: X(t), y: H - m.b + 16, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink-2)', class: 'num' }, fmtTick(t)));
+  }
+  if (o.xLabel) g.push(s('text', { x: W - m.r, y: H - 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, o.xLabel));
+  if (o.yLabel) g.push(s('text', { x: m.l, y: m.t - 0, 'font-size': 11, fill: 'var(--ink-2)', dy: -2 }, ''));
+  for (const mk of o.marks || []) {
+    if (!isNum(mk.x) || mk.x < x0 || mk.x > x1) continue;
+    g.push(s('line', { x1: X(mk.x), x2: X(mk.x), y1: m.t, y2: H - m.b, stroke: 'var(--hair-strong)', 'stroke-width': 1 }));
+    g.push(s('text', { x: X(mk.x) + 4, y: m.t + 11, 'font-size': 11, fill: 'var(--ink-2)', 'font-weight': 600 }, mk.label));
+  }
+  for (const q of o.series) {
+    let d = '';
+    q.x.forEach((x, i) => { if (!isNum(x) || !isNum(q.y[i]) || x < x0 || x > x1) return; d += (d ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(q.y[i]).toFixed(1); });
+    g.push(s('path', { d, fill: 'none', stroke: q.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    if (q.peak) g.push(s('circle', { cx: X(q.peak.x), cy: Y(q.peak.y), r: 4.5, fill: q.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+  }
+  const cross = s('line', { y1: m.t, y2: H - m.b, stroke: 'var(--ink-3)', 'stroke-width': 1, visibility: 'hidden' });
+  const dots = o.series.map((q) => s('circle', { r: 4, fill: q.color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }));
+  const hit = s('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' });
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.aria || o.series.map((q) => q.name).join(', ') }, g, cross, dots, hit);
+  const T = tip();
+  hit.addEventListener('pointermove', (e) => {
+    const r = svg.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width * W;
+    const xv = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+    cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+    T.replaceChildren(h('b', {}, `${fmtTick(xv)} ${o.xUnit || ''}`));
+    o.series.forEach((q, i) => {
+      let bi = -1, bd = Infinity;
+      q.x.forEach((x, j) => { const dd = Math.abs(x - xv); if (dd < bd && isNum(q.y[j])) { bd = dd; bi = j; } });
+      if (bi < 0) return;
+      dots[i].setAttribute('cx', X(q.x[bi])); dots[i].setAttribute('cy', Y(q.y[bi])); dots[i].setAttribute('visibility', 'visible');
+      T.append(h('div', {}, h('i', { style: { display: 'inline-block', width: '10px', height: '3px', background: q.color, marginRight: '6px', verticalAlign: 'middle', borderRadius: '2px' } }), `${q.name}: ${fmtTick(q.y[bi])} ${o.unit || ''}`));
+    });
+    T.style.display = 'block';
+    T.style.left = Math.min(window.innerWidth - 270, e.clientX + 14) + 'px';
+    T.style.top = e.clientY + 14 + 'px';
+  });
+  hit.addEventListener('pointerleave', () => { T.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); });
+  const legend = o.series.length > 1 ? h('div', { class: 'legend' }, o.series.map((q) => h('span', {}, h('i', { style: { background: q.color } }), q.name))) : null;
+  return h('div', { class: 'chart' }, legend, svg);
+}
+
+/**
+ * x–y path chart with equal scales (e.g. a shoulder path seen down the line, or a putter path from above).
+ * @param o { paths:[{name,color,pts:[[x,y]], dashed}], refLines:[{name, p0, p1, color}], xLabel, yLabel, unit, height }
+ */
+export function pathChart(o) {
+  const W = 420, H = o.height || 300, m = 34;
+  const all = [...o.paths.flatMap((p) => p.pts), ...(o.refLines || []).flatMap((r) => [r.p0, r.p1])].filter((p) => isNum(p[0]) && isNum(p[1]));
+  if (all.length < 2) return h('div', { class: 'empty' }, 'Not enough data for this chart.');
+  let x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0]));
+  let y0 = Math.min(...all.map((p) => p[1])), y1 = Math.max(...all.map((p) => p[1]));
+  const span = Math.max(x1 - x0, y1 - y0, 0.5) * 1.15;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const sc = Math.min(W - 2 * m, H - 2 * m) / span;
+  const X = (x) => W / 2 + (x - cx) * sc;
+  const Y = (y) => H / 2 - (y - cy) * sc;
+  const g = [];
+  // light grid every nice step
+  const step = niceStep(span / 6);
+  for (let v = Math.ceil((cx - span) / step) * step; v <= cx + span; v += step) { const x = X(v); if (x >= 0 && x <= W) g.push(s('line', { x1: x, x2: x, y1: 0, y2: H, stroke: 'var(--hair)' })); }
+  for (let v = Math.ceil((cy - span) / step) * step; v <= cy + span; v += step) { const y = Y(v); if (y >= 0 && y <= H) g.push(s('line', { x1: 0, x2: W, y1: y, y2: y, stroke: 'var(--hair)' })); }
+  g.push(s('text', { x: W - 6, y: H - 8, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, `grid ${fmtTick(step)} ${o.unit || ''}`));
+  for (const r of o.refLines || []) g.push(s('line', { x1: X(r.p0[0]), y1: Y(r.p0[1]), x2: X(r.p1[0]), y2: Y(r.p1[1]), stroke: r.color || 'var(--ink-3)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }, s('title', {}, r.name)));
+  for (const p of o.paths) {
+    const d = p.pts.filter((q) => isNum(q[0]) && isNum(q[1])).map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('');
+    g.push(s('path', { d, fill: 'none', stroke: p.color, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': p.dashed ? '2 4' : null }, s('title', {}, p.name)));
+    const last = p.pts[p.pts.length - 1];
+    if (last && isNum(last[0])) g.push(s('circle', { cx: X(last[0]), cy: Y(last[1]), r: 4, fill: p.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+  }
+  if (o.origin) g.push(s('circle', { cx: X(0), cy: Y(0), r: 4, fill: 'var(--ink)', stroke: 'var(--surface)', 'stroke-width': 2 }, s('title', {}, o.origin)));
+  if (o.xLabel) g.push(s('text', { x: 8, y: H - 8, 'font-size': 11, fill: 'var(--ink-2)' }, o.xLabel));
+  if (o.yLabel) g.push(s('text', { x: 8, y: 16, 'font-size': 11, fill: 'var(--ink-2)' }, o.yLabel));
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.aria || 'Path chart' }, g);
+  const items = [...o.paths.map((p) => ({ name: p.name, color: p.color })), ...(o.refLines || []).map((r) => ({ name: r.name, color: r.color || 'var(--ink-3)', dash: true }))];
+  const legend = h('div', { class: 'legend' }, items.map((q) => h('span', {}, h('i', { style: { background: q.dash ? `repeating-linear-gradient(90deg, ${q.color} 0 5px, transparent 5px 9px)` : q.color } }), q.name)));
+  return h('div', { class: 'chart' }, legend, svg);
+}
+
+function niceStep(x) {
+  const p = 10 ** Math.floor(Math.log10(Math.abs(x) || 1));
+  const f = x / p;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
+}
+function niceTicks(a, b, n) {
+  const st = niceStep((b - a) / n);
+  const out = [];
+  for (let v = Math.floor(a / st) * st; v <= b + st * 0.5; v += st) out.push(+v.toFixed(10));
+  return out;
+}
+function fmtTick(v) {
+  const a = Math.abs(v);
+  if (a >= 10000) return (v / 1000).toFixed(0) + 'K';
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return v.toFixed(0);
+  if (a >= 1) return v.toFixed(1).replace(/\.0$/, '');
+  return v.toFixed(2).replace(/0$/, '');
+}

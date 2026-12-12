@@ -1,0 +1,244 @@
+// After the analysis: saving the lesson, the score unlock moment, and unlocking or buying the lesson.
+import { h } from './dom.js';
+import { scoreDial, celebrate, reduced } from './sheet.js';
+import { openPlans, quickBuy } from './paywall.js';
+import { play, haptic } from './sound.js';
+import { swingScore, rewardLesson } from '../store/rewards.js';
+import { LESSON_TIERS } from '../store/catalog.js';
+import { freeUnlock, unlockLesson, lessonById, addLesson, updateLesson, isPro, W } from '../store/wallet.js';
+import { diagnose } from '../engine/diagnose.js';
+import { PHASE_NAMES } from '../engine/putting.js';
+
+export const CLUB_LIST = [['driver', 'Driver'], ['3w', '3 wood'], ['5w', '5 wood'], ['hybrid', 'Hybrid'], ['4i', '4 iron'], ['5i', '5 iron'], ['6i', '6 iron'], ['7i', '7 iron'], ['8i', '8 iron'], ['9i', '9 iron'], ['pw', 'Pitching wedge'], ['gw', 'Gap wedge'], ['sw', 'Sand wedge'], ['lw', 'Lob wedge']];
+const CLUB_NAMES = { driver: 'Driver', '3w': '3 wood', '5w': '5 wood', hybrid: 'Hybrid', pw: 'Pitching wedge', gw: 'Gap wedge', sw: 'Sand wedge', lw: 'Lob wedge' };
+export const clubName = (c) => CLUB_NAMES[c] || (/^\di$/.test(c || '') ? `${c[0]} iron` : c || '');
+
+/**
+ * Save the analysed swing as a lesson (a free snapshot until it is unlocked). It keeps the focus the
+ * lesson coaches (one to three fixes) and only a count of what else was seen, for the next lesson.
+ */
+export function saveLesson(state) {
+  const R = state.result;
+  if (!state.diag) state.diag = diagnose(R, R.launch);
+  const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag) });
+  state.lessonId = rec.id;
+  return rec;
+}
+
+/**
+ * Which way of scoring a lesson's score came from. 2: per-club tour ranges, one vote per measurement,
+ * room for video error (round 9). Lessons saved before then have none, and are not compared with these.
+ */
+export const SCORE_VERSION = 2;
+export const sameScoring = (a, b) => (a?.scoreV || 1) === (b?.scoreV || 1);
+
+/** What a lesson keeps from its diagnosis: the club, the score and its breakdown, the focus. */
+function lessonFields(R, D) {
+  const sc = swingScore(D, R.kind);
+  const fixes = D.focus.map((f) => ({
+    id: f.id, title: f.title, area: f.area, effort: f.effort, what: f.what, fix: f.fix, drill: f.drill, feel: f.feel,
+    P: f.evidence?.[0]?.P || null,
+    ev: (f.evidence || []).slice(0, 3).map((e) => ({ id: e.id, label: e.label, P: e.P, v: e.v, unit: e.unit, ref: e.ref?.tour || null })),
+  }));
+  return {
+    club: R.club || null, scoreV: SCORE_VERSION,
+    score: sc.score, inRange: sc.inRange, measured: sc.measured, faults: sc.faults, lost: sc.lost, band: sc.band,
+    fixes, later: D.later.length, laterAreas: [...new Set(D.later.map((f) => f.area))].slice(0, 4),
+    strengths: D.strengths.slice(0, 4).map((s) => ({ label: s.label, P: s.P })),
+  };
+}
+
+/**
+ * The golfer says the swing was hit with another club: judge it again against that club's tour ranges
+ * and keep the new score and focus on the saved lesson. The measurements themselves do not change.
+ */
+export function rescoreLesson(state, club) {
+  const R = state.result;
+  if (!R || R.club === club) return null;
+  R.club = club;
+  state.club = club;
+  state.diag = diagnose(R, R.launch);
+  state.briefing = null;
+  state.stills = null;
+  if (!state.lessonId) return null;
+  return updateLesson(state.lessonId, lessonFields(R, state.diag));
+}
+
+/** Two short sentences from the measurements: what to keep, and how to practise. */
+export function coachNote(lesson) {
+  const f = lesson.fixes || [];
+  const s = lesson.strengths?.[0];
+  if (!f.length) return 'Nothing measured sits far enough outside the tour range to call a fault. Film again from both angles to check the details.';
+  const keep = s ? `Your ${s.label.toLowerCase()} at ${lesson.kind === 'swing' ? s.P : (PHASE_NAMES[s.P] || s.P).toLowerCase()} is already tour level, so leave it alone. ` : '';
+  const quick = f.every((x) => x.effort === 'quick');
+  return keep + (quick
+    ? `${f.length > 1 ? 'These are quick fixes' : 'This is a quick fix'}: put ${f.length > 1 ? 'them' : 'it'} in on your next range session, then film again from the same spots.`
+    : 'Give the drills ten minutes a day this week, then film again from the same spots.');
+}
+const firstSentence = (t) => { const m = String(t).match(/^.*?[.!?](\s|$)/); return m ? m[0].trim() : String(t); };
+
+/**
+ * The best way to take this lesson up a tier without paying now. `want` is 'lesson' or 'indepth'.
+ * Returns { source, tier, label } or null.
+ */
+export function bestUnlock(lesson, want = 'lesson') {
+  if (isPro()) return { source: 'pro', tier: 'indepth', label: 'Included with Pro' };
+  const c = W().credits;
+  if (lesson.tier === 'lesson') {
+    if (c.upgrade > 0) return { source: 'upgrade', tier: 'indepth', label: 'Your upgrade' };
+    if (c.indepth > 0) return { source: 'credit-indepth', tier: 'indepth', label: `In-depth credit (${c.indepth} left)` };
+    return null;
+  }
+  const u = freeUnlock(lesson.kind);
+  if (!u) return null;
+  if (want === 'indepth' && u.tier !== 'indepth') {
+    if (c.indepth > 0) return { source: 'credit-indepth', tier: 'indepth', label: `In-depth credit (${c.indepth} left)` };
+  }
+  return u;
+}
+
+/** Apply an unlock, award the rewards and celebrate. Returns the updated lesson. */
+export function applyUnlock(lesson, u, { views = [], delay = 450, quiet = false } = {}) {
+  // only scores from the same way of scoring are compared
+  const prev = u.recheckOf ? lessonById(u.recheckOf) : null;
+  const prevScore = prev && sameScoring(prev, lesson) ? prev.score : null;
+  const better = prevScore != null && lesson.score > prevScore;
+  const l = unlockLesson(lesson.id, u.tier, u.source, u.recheckOf ? { recheckOf: u.recheckOf } : {});
+  const ev = rewardLesson(l, { tier: u.tier, views, better });
+  if (!quiet) { play('cup'); haptic('success'); }
+  setTimeout(() => celebrate(ev, { title: LESSON_TIERS[u.tier].name + ' unlocked' }), reduced() ? 0 : delay);
+  return l;
+}
+
+/**
+ * Unlocks that need no choice from the golfer: the free first lesson, a re-check and Pro. Credits and a
+ * member's monthly lessons are theirs to spend, so those wait for a tap.
+ */
+export const autoUnlock = (lesson) => {
+  if (lesson.tier !== 'snapshot') return null;
+  const u = bestUnlock(lesson, 'indepth');
+  return u && ['free', 'recheck', 'pro'].includes(u.source) ? u : null;
+};
+
+/**
+ * Buy what is needed to reach `want` for this lesson, then unlock. Resolves the updated lesson or null.
+ */
+export async function purchaseUnlock(lesson, want, opts = {}) {
+  let u = bestUnlock(lesson, want);
+  if (!u || (want === 'indepth' && u.tier !== 'indepth')) {
+    const key = want === 'indepth' ? (lesson.tier === 'lesson' ? 'upgrade' : 'indepth') : 'lesson';
+    const got = opts.sheet ? await openPlans({ focus: 'lessons', offerUpgrade: lesson.tier === 'lesson', reason: opts.reason }) : await quickBuy(key);
+    if (!got) return null;
+    u = bestUnlock(lessonById(lesson.id), want) || bestUnlock(lessonById(lesson.id), 'lesson');
+    if (!u) return null;
+  }
+  return applyUnlock(lessonById(lesson.id), u, opts);
+}
+
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The unlock moment: the score alone, charging up and locking in, then flying into its place beside
+ * the lesson. Tap or press a key to skip ahead.
+ */
+export function renderReveal(root, state, { go }) {
+  const lesson = lessonById(state.lessonId) || saveLesson(state);
+  const views = Object.keys(state.result.views);
+  const label = lesson.kind === 'swing' ? 'Swing score' : 'Putting score';
+  const dial = scoreDial({ label });
+  const sparks = h('div', { class: 'sparks', 'aria-hidden': 'true' });
+  const wave = h('i', { class: 'wave', 'aria-hidden': 'true' });
+  const core = h('div', { class: 'unlock-core' }, wave, dial.el, sparks);
+  const cap = h('span', { class: 'unlock-lbl' }, label);
+  const bg = h('div', { class: 'unlock-bg', 'aria-hidden': 'true' });
+  // the count itself is not announced, only the result once it locks in
+  const said = h('p', { class: 'sr-only', role: 'status' });
+  const stage = h('main', { class: 'unlock' }, bg, h('div', { class: 'unlock-mid' }, core, cap), said);
+  root.append(stage);
+
+  const calm = reduced();
+  let phase = 'count', holdTimer = 0, left = false;
+  const leave = () => {
+    if (left) return;
+    left = true;
+    clearTimeout(holdTimer);
+    stage.removeEventListener('pointerdown', onSkip);
+    document.removeEventListener('keydown', onSkip, true);
+    flyToLesson(stage, dial, { go, state, calm });
+  };
+  const onSkip = (e) => {
+    if (e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) return;
+    if (phase === 'count') dial.skip();
+    else leave();
+  };
+  stage.addEventListener('pointerdown', onSkip);
+  document.addEventListener('keydown', onSkip, true);
+
+  (async () => {
+    await new Promise((r) => setTimeout(r, calm ? 0 : 350));
+    stage.classList.add('charging');
+    await dial.run(lesson.score, { ms: 2300 });
+    phase = 'hold';
+    // lock in: the strike, a pop, a shock ring and sparks
+    stage.classList.add('is-locked');
+    said.textContent = `${label}: ${lesson.score} out of 100`;
+    play('strike');
+    setTimeout(() => play('reveal'), calm ? 0 : 140);
+    haptic('success');
+    if (!calm) {
+      dial.num.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 620, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+      burst(sparks);
+    }
+    // the free first lesson, a re-check or Pro opens now; its rewards show once the score has landed
+    const u = autoUnlock(lesson);
+    if (u) applyUnlock(lesson, u, { views, quiet: true, delay: 2400 });
+    holdTimer = setTimeout(leave, calm ? 900 : 1500);
+  })();
+}
+
+/** Gold, tracer and paper sparks thrown out from the rim of the dial. */
+function burst(host) {
+  const colors = ['var(--accent)', 'var(--tracer)', '#FAFAFA', 'var(--accent)'];
+  const r = host.clientWidth / 2;
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2 + Math.random() * 0.2;
+    const d = r * (1.12 + Math.random() * 0.5);
+    const sp = h('i', { style: { background: colors[i % colors.length] } });
+    host.append(sp);
+    sp.animate([
+      { transform: `rotate(${a}rad) translateX(${r * 0.9}px) scaleX(1.6)`, opacity: 1 },
+      { transform: `rotate(${a}rad) translateX(${d}px) scaleX(0.3)`, opacity: 0 },
+    ], { duration: 650 + Math.random() * 450, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' });
+  }
+  setTimeout(() => host.replaceChildren(), 1300);
+}
+
+/**
+ * Open the lesson under the unlock screen, then move the dial onto the lesson's own dial (a FLIP:
+ * measure both, then animate the difference) while the dark screen fades away.
+ */
+function flyToLesson(stage, dial, { go, state, calm }) {
+  state.revealFly = !calm;
+  document.body.append(stage);
+  stage.classList.add('leaving');
+  go('workspace');
+  const done = () => { stage.remove(); state.revealFly = false; document.dispatchEvent(new CustomEvent('tourline:landed')); };
+  if (calm) { done(); return; }
+  // let the lesson page lay out and paint under the still-opaque stage before measuring the landing spot
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  frame().then(frame).then(() => new Promise((r) => setTimeout(r, 90))).then(() => {
+    const target = document.querySelector('.score-strip .dial');
+    if (!target) { done(); return; }
+    land(stage, dial, target, done);
+  });
+}
+
+function land(stage, dial, target, done) {
+  const a = dial.el.getBoundingClientRect(), b = target.getBoundingClientRect();
+  const sx = b.width / a.width, dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  stage.classList.add('flying');
+  const fly = dial.el.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${sx})` }],
+    { duration: 900, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' });
+  stage.querySelector('.unlock-bg').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, delay: 300, easing: 'ease-out', fill: 'forwards' });
+  fly.finished.then(done, done);
+}

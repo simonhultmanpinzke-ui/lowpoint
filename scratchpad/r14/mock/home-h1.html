@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><title>home-h1</title>
+<link rel="stylesheet" href="mock.css"><style>
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 30px 20px 0; }
+.tile { display: block; }
+.tile-media { position: relative; height: 300px; border-radius: 26px; overflow: hidden; }
+.tile-media img { position: absolute; height: 250px; left: 50%; top: 18px; transform: translateX(-53%); }
+.tile-media .putt { position: absolute; inset: 22% 10% 26% 8%; width: 82%; }
+.tile-media .go { position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; }
+.tile-cap { padding: 14px 4px 0; }
+.tile-word { font-size: 30px; font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
+.tile-cap .mono { margin-top: 8px; color: var(--ink-2); font-size: 9.5px; line-height: 1.5; }
+</style></head><body>
+<header class="bar"><div class="wm">Low<em>point</em></div>
+<div class="bar-r"><span class="lv">1</span><span class="pill ink">Plans</span><span class="me"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/></svg></span></div></header>
+<section class="home-top"><div class="date mono"><i></i>Saturday, Dec 12</div>
+<h1 class="greet">Up <em>late?</em></h1>
+<p class="sub"><b>Your first lesson is on us.</b> The full in-depth one.</p></section>
+<div class="tiles">
+<div class="tile"><div class="tile-media night"><img src="img/golfer-02.png"><span class="go white"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span></div>
+<div class="tile-cap"><div class="tile-word">Swing</div><div class="mono">Face on +<br>down the line</div></div></div>
+<div class="tile"><div class="tile-media night"><svg viewBox="0 0 160 140" class="putt" overflow="visible">
+<defs><filter id="bl"><feGaussianBlur stdDeviation="2.6"/></filter></defs>
+<ellipse cx="126" cy="40" rx="11" ry="5" fill="#000" stroke="rgba(255,255,255,.3)"/>
+<path d="M126 40V6" stroke="#EDEDEF" stroke-width="1.6"/><path d="M126 6l18 6-18 6z" fill="#FF4A1F"/>
+<path d="M26 122C44 92 98 92 126 40" fill="none" stroke="#FF4A1F" stroke-width="7" opacity=".45" filter="url(#bl)" stroke-linecap="round"/>
+<path d="M26 122C44 92 98 92 126 40" fill="none" stroke="#FF4A1F" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="113" cy="62" r="5.5" fill="#fff"/></svg><span class="go white"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span></div>
+<div class="tile-cap"><div class="tile-word">Putt</div><div class="mono">Stroke, face, path</div></div></div>
+</div>
+<nav class="tabbar"><span class="tab on"><svg class="ico" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M3.5 11L12 3.8l8.5 7.2V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></svg> Home</span><span class="tab"><svg class="ico" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg> Lessons</span><span class="tab"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/></svg> Me</span></nav>
+</body></html>

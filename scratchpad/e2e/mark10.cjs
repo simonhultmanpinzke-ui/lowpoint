@@ -1,0 +1,37 @@
+// Mark screen at phone size, dark: where address lands, the whole-clip scrubber, the frame steps, the window growing.
+const { chromium } = require('playwright');
+const path = require('path');
+(async () => {
+  const out = path.join(__dirname, 'mark10'); require('fs').mkdirSync(out, { recursive: true });
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: 'dark', hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('pageerror', (e) => errs.push('pageerror: ' + (e.stack || e.message).slice(0, 400)));
+  p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 300)); });
+  await p.addInitScript(() => { try { localStorage.setItem('tourline:intro', '1'); } catch {} });
+  await p.goto('http://127.0.0.1:8777/index.html?debug&nosplash');
+  await p.getByRole('button', { name: 'Analyse a swing' }).click();
+  await p.setInputFiles('#file-dtl', path.join(__dirname, '../testdata/golfdb_test.mp4'));
+  await p.selectOption('#cap', 'real');
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await p.waitForSelector('.stage canvas', { timeout: 240000 });
+  await p.waitForTimeout(800);
+  const r = p.locator('.scrub input[type=range]');
+  const info = async () => p.evaluate(() => { const vs = window.__tl.views.dtl; const r = document.querySelector('.scrub input[type=range]'); return { min: r.min, max: r.max, value: r.value, address: vs.addressFrame, win: { ...vs.window }, seedFrame: vs.seed.frame }; });
+  console.log('opened', JSON.stringify(await info()));
+  await p.locator('.scrub').scrollIntoViewIfNeeded();
+  await p.screenshot({ path: path.join(out, '1-detected.png') });
+  await p.getByRole('button', { name: 'Previous frame' }).click();
+  await p.waitForTimeout(400);
+  console.log('after previous', JSON.stringify(await info()));
+  await p.getByRole('button', { name: 'Next frame' }).click();
+  await p.waitForTimeout(400);
+  console.log('after next', JSON.stringify(await info()));
+  await r.evaluate((el) => { el.value = '10'; el.dispatchEvent(new Event('input')); });
+  await p.waitForTimeout(900);
+  console.log('scrubbed to 10', JSON.stringify(await info()));
+  await p.screenshot({ path: path.join(out, '2-frame10.png') });
+  console.log(errs.join('\n') || 'no page errors');
+  await b.close();
+})();

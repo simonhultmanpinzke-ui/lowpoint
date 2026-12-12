@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>home-h3</title>
+<link rel="stylesheet" href="mock.css"><style>
+.stage { position: relative; margin: 24px 20px 0; height: 300px; border-radius: 30px; overflow: hidden; }
+.stage img { position: absolute; left: 50%; top: 10px; height: 288px; transform: translateX(-47%); }
+.btns { display: grid; gap: 10px; margin: 14px 20px 0; }
+.bb { display: flex; align-items: center; gap: 14px; height: 74px; border-radius: 37px; padding: 0 12px 0 28px; }
+.bb.ink { background: var(--ink); color: #fff; }
+.bb.soft { background: var(--fill); color: var(--ink); }
+.bb-ico { width: 52px; height: 52px; border-radius: 50%; overflow: hidden; flex: none; position: relative; }
+.bb-ico img { position: absolute; height: 150px; left: 50%; top: -10px; transform: translateX(-50%); }
+.bb-ico .putt { position: absolute; inset: 9px; width: 34px; }
+.bb-t { flex: 1; }
+.bb-word { font-size: 22px; font-weight: 600; letter-spacing: -0.035em; line-height: 1; }
+.bb .mono { margin-top: 6px; font-size: 9.5px; opacity: .62; }
+.bb .go { width: 48px; height: 48px; }
+</style></head><body>
+<header class="bar"><div class="wm">Low<em>point</em></div>
+<div class="bar-r"><span class="lv">1</span><span class="pill ink">Plans</span><span class="me"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/></svg></span></div></header>
+<section class="home-top"><div class="date mono"><i></i>Saturday, Dec 12</div>
+<h1 class="greet">Up <em>late?</em></h1>
+<p class="sub"><b>Your first lesson is on us.</b> The full in-depth one.</p></section>
+<div class="stage night"><img src="img/golfer-02.png"></div>
+<div class="btns">
+<div class="bb ink"><span class="bb-t"><div class="bb-word">Swing</div><div class="mono">Face on + down the line</div></span><span class="go white"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></div>
+<div class="bb soft"><span class="bb-t"><div class="bb-word">Putt</div><div class="mono">Stroke, face, path</div></span><span class="go ink"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></div>
+</div>
+<nav class="tabbar"><span class="tab on"><svg class="ico" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M3.5 11L12 3.8l8.5 7.2V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></svg> Home</span><span class="tab"><svg class="ico" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg> Lessons</span><span class="tab"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/></svg> Me</span></nav>
+</body></html>

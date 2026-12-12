@@ -1,0 +1,392 @@
+// Runs a whole session: per-view tracking → smoothing → calibration → events → alignment → 3D fusion → metrics.
+import { VideoSource, analysisSize } from './video.js';
+import { loadPose, detectPose, resetTracking } from './pose.js';
+import { scanView, trackView, smoothTrack, solveClubTrack, suggestClub } from './track.js';
+import { toGray } from './club.js';
+import { calibrateView, canonSeries, toCanon, sides, syncByVertical, fuse3D, fuseClub } from './geometry.js';
+import { detectSwingEvents, detectPuttEvents } from './events.js';
+import { computeSwingMetrics, POSITIONS } from './metrics.js';
+import { computePuttMetrics, calibrateOverhead, measureBallRadius } from './putting.js';
+import { median, isNum, nearestIndex, interpAt, lowpass, fillGaps } from '../util/math.js';
+import { LM } from './landmarks.js';
+import { displayClub3D } from './club3d.js';
+import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
+
+export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
+
+// ---------------------------------------------------------------------------------------------
+// Step 1: open + scan
+
+/**
+ * Real seconds per file second. Files at 100 fps or more are real time; slower files are slow-motion
+ * exports. captureFps 'auto' (a swing): the capture rate is read off the downswing, which takes about
+ * 0.3 s in real time for nearly every golfer (tour players 0.25, slow amateurs 0.4), so a slow-motion
+ * file of unknown speed (a 120, 240 or 480 fps capture, or a screen recording of one) still comes out
+ * in real seconds. downFileSec: the downswing's length in the file, if the scan found it.
+ */
+export function guessTimeScale(fileFps, motionFileSec, kind, captureFps = 240, downFileSec = null) {
+  if (fileFps >= 100) return { scale: 1, reason: `file is ${Math.round(fileFps)} fps, real time` };
+  if (captureFps === 'auto') {
+    if (kind !== 'putt' && downFileSec > 0) {
+      let best = null;
+      for (const rate of [fileFps, 120, 240, 480, 960]) {
+        const scale = Math.min(1, fileFps / rate), real = downFileSec * scale, err = Math.abs(Math.log(real / 0.29));
+        if (!best || err < best.err) best = { scale, rate, real, err };
+      }
+      if (best.real >= 0.15 && best.real <= 0.6) {
+        return { scale: best.scale, reason: best.scale === 1 ? `the downswing takes ${best.real.toFixed(2)} s: normal speed` : `the downswing lasts ${downFileSec.toFixed(1)} s in the file: a ${best.rate} fps slow-motion capture` };
+      }
+    }
+    captureFps = 240;
+  }
+  const slow = fileFps / captureFps;
+  // a swing takes 0.9–2.5 s and a putt 0.6–2.0 s in real time
+  const lo = kind === 'putt' ? 0.5 : 0.7, hi = kind === 'putt' ? 2.6 : 3.2;
+  const asReal = motionFileSec, asSlow = motionFileSec * slow;
+  const okReal = asReal >= lo && asReal <= hi, okSlow = asSlow >= lo * 0.6 && asSlow <= hi;
+  if (okSlow && !okReal) return { scale: slow, reason: `motion lasts ${motionFileSec.toFixed(1)} s in the file: a ${captureFps} fps slow-motion export` };
+  if (okReal && !okSlow) return { scale: 1, reason: `motion lasts ${motionFileSec.toFixed(1)} s: normal speed` };
+  return { scale: slow, reason: `assumed ${captureFps} fps slow motion` };
+}
+
+export async function openView(file, view, { kind, onProgress = () => {}, signal, captureFps = 240 } = {}) {
+  const src = new VideoSource(file);
+  await src.open();
+  await loadPose('heavy');
+  const scan = await scanView(src, { view, onProgress, signal });
+  const motionFileSec = Math.max(0.05, (src.times[scan.end] ?? 0) - (src.times[scan.takeaway] ?? 0));
+  const downFileSec = scan.downFrames > 0 ? scan.downFrames / src.fileFps : null;
+  const ts = guessTimeScale(src.fileFps, motionFileSec, kind, captureFps, downFileSec);
+  // window: a little before address to the end of the motion
+  const pre = Math.round(0.25 / ts.scale * src.fileFps);
+  const window = { start: Math.max(0, scan.address - pre), end: scan.end };
+  // a slow-motion clock read off the swing itself (not the file, not the golfer's pick) is a guess
+  const vs = { view, file, src, scan, window, addressFrame: scan.address, timeScale: ts.scale, timeReason: ts.reason, timeGuessed: captureFps === 'auto' && ts.scale < 1, seed: null };
+  return vs;
+}
+
+/** Suggest the seed taps for a view at its address frame (club line, or putter/ball for overhead). */
+export async function suggestSeed(vs, kind, { hand = 'right' } = {}) {
+  const { src, view } = vs;
+  const { w, h, s } = analysisSize(src.width, src.height, 1280);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  await src.drawFrame(vs.addressFrame, ctx, w, h);
+  if (view === 'oh') {
+    // centre of the frame as a starting point; the user places the taps
+    vs.seed = { kind: 'putter-oh', frame: vs.addressFrame, heel: [src.width * 0.45, src.height * 0.55], toe: [src.width * 0.55, src.height * 0.55], ball: [src.width * 0.5, src.height * 0.45], aim: null };
+    return vs.seed;
+  }
+  const smp = vs.scan.samples.reduce((b, x) => (x.lm && Math.abs(x.i - vs.addressFrame) < Math.abs((b?.i ?? 1e9) - vs.addressFrame) ? x : b), null);
+  // the body at address, at full detail (the scan ran small and fast); near the golfer the scan found
+  let lmN = null;
+  try {
+    resetTracking();
+    const near = smp?.lm ? [(smp.lm[23][0] + smp.lm[24][0]) / 2, (smp.lm[23][1] + smp.lm[24][1]) / 2] : null;
+    const pose = detectPose(c, near, 1000 / src.fileFps);
+    if (pose) lmN = pose.lm;
+  } catch { lmN = null; }
+  if (!lmN && smp?.lm) lmN = smp.lm;
+  let seed = null;
+  if (lmN) {
+    const f = lmN.map((p) => [p[0] * w, p[1] * h, p[2], p[3]]);
+    const g = toGray(ctx.getImageData(0, 0, w, h));
+    const sug = suggestClub(g, w, h, f, { view, hand, kind });
+    if (sug) seed = { kind: 'club', frame: vs.addressFrame, grip: sug.grip.map((v) => v / s), head: sug.head.map((v) => v / s), auto: true };
+    else {
+      const hands = [((f[15][0] + f[16][0]) / 2), ((f[15][1] + f[16][1]) / 2)];
+      const bodyPx = Math.abs(((f[27][1] + f[28][1]) / 2 - f[0][1])) * 1.12;
+      const side = hand === 'left' ? -1 : 1;
+      seed = { kind: 'club', frame: vs.addressFrame, grip: hands.map((v) => v / s), head: [(hands[0] + (view === 'fo' ? 0 : side * 0.15 * bodyPx)) / s, (hands[1] + 0.35 * bodyPx) / s], auto: false };
+    }
+  }
+  vs.seed = seed;
+  return seed;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Step 2: process
+
+function viewSeries(V, hand) {
+  // golf-frame accessor for event detection, NaN on axes this camera cannot see
+  const N = NaN;
+  const P = V.view === 'fo' ? (q) => [q[0], N, q[1], q[2]] : (q) => [N, q[0], q[1], q[2]];
+  const C = V.view === 'fo' ? (q) => [q[0], N, q[1]] : (q) => [N, q[0], q[1]];
+  return {
+    t: V.t,
+    p: (k, j) => (V.canon ? P(V.canon[k][j]) : [N, N, N, 0]),
+    club: (k) => (V.club && V.club[k] ? { grip: C(V.club[k].grip), head: C(V.club[k].head), conf: V.club[k].conf } : null),
+    spot: V.tr?.spot ? (k) => V.tr.spot[k] || null : null,
+  };
+}
+
+function makeMap(knotsFrom, knotsTo) {
+  // piecewise-linear, monotone map; slope 1 outside the knots
+  const a = [], b = [];
+  for (let i = 0; i < knotsFrom.length; i++) {
+    if (!isNum(knotsFrom[i]) || !isNum(knotsTo[i])) continue;
+    if (a.length && (knotsFrom[i] <= a[a.length - 1] || knotsTo[i] <= b[b.length - 1])) continue;
+    a.push(knotsFrom[i]); b.push(knotsTo[i]);
+  }
+  if (a.length === 0) return (t) => t;
+  if (a.length === 1) return (t) => t - a[0] + b[0];
+  return (t) => {
+    if (t <= a[0]) return b[0] + (t - a[0]);
+    if (t >= a[a.length - 1]) return b[b.length - 1] + (t - a[a.length - 1]);
+    let i = 1; while (a[i] < t) i++;
+    const u = (t - a[i - 1]) / (a[i] - a[i - 1]);
+    return b[i - 1] + (b[i] - b[i - 1]) * u;
+  };
+}
+
+const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+
+/**
+ * @param session { kind, hand, heightM, club, sameMoment, views:{fo,dtl,oh}, cams }
+ * @param hooks { onStage(name, viewKey), onProgress(frac), signal }
+ */
+export async function processSession(session, { onStage = () => {}, onProgress = () => {}, signal } = {}) {
+  const kind = session.kind;
+  const hand = session.hand || 'right';
+  const profile = { hand, heightM: session.heightM || 1.78 };
+  const keys = ['fo', 'dtl', 'oh'].filter((k) => session.views[k]);
+  const notes = [];
+  onStage('Loading the body model');
+  await loadPose('heavy', () => {});
+  const V = {};
+  let done = 0;
+  for (const key of keys) {
+    const vs = session.views[key];
+    onStage('Tracking', key);
+    const tr = await trackView(vs.src, {
+      view: key, window: vs.window, seed: vs.seed, signal,
+      onProgress: (f) => onProgress((done + f) / keys.length),
+    });
+    done++;
+    // real time, sample rate
+    const tFile = tr.fileTimes;
+    const t = tFile.map((x) => (x - tFile[0]) * vs.timeScale);
+    const dts = []; for (let k = 1; k < t.length; k++) dts.push(t[k] - t[k - 1]);
+    const fs = 1 / (median(dts) || 1 / 240);
+    smoothTrack(tr, fs, kind === 'putt' ? 'putt' : 'swing');
+    const addrK = Math.max(0, nearestIndex(tr.idx, vs.addressFrame));
+    const v = { view: key, tr, t, fs, addrK, vs, timeScale: vs.timeScale };
+    if (key === 'oh') {
+      const C = tr.club;
+      if (!C) throw new Error('The overhead view needs the putter and ball marked.');
+      // scale from the ball's size at the seed frame
+      const { w, h, s } = analysisSize(vs.src.width, vs.src.height, 1280);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      await vs.src.drawFrame(vs.seed.frame, ctx, w, h);
+      const g = toGray(ctx.getImageData(0, 0, w, h));
+      const seedPx = { heel: vs.seed.heel.map((x) => x * s), toe: vs.seed.toe.map((x) => x * s), ball: vs.seed.ball.map((x) => x * s), aim: vs.seed.aim ? vs.seed.aim.map((x) => x * s) : null };
+      const faceLen = Math.hypot(seedPx.toe[0] - seedPx.heel[0], seedPx.toe[1] - seedPx.heel[1]);
+      const br = measureBallRadius(g, w, h, seedPx.ball[0], seedPx.ball[1], faceLen * 0.2);
+      const cal = calibrateOverhead(tr, seedPx, br ? br.r : null);
+      if (!br) notes.push('Overhead: the ball edge was not clear, so scale comes from the putter face width you marked.');
+      v.cal = cal;
+      v.ohc = C.map((p) => ({ heel: cal.to(p.heel), toe: cal.to(p.toe), ball: cal.to(p.ball), ballMoved: p.ballMoved, conf: p.conf }));
+    } else {
+      if (!tr.lm.some(Boolean)) throw new Error(`${VIEW_NAMES[key]}: no golfer was found in this clip.`);
+      const cal = calibrateView(tr, addrK, profile);
+      v.cal = cal;
+      v.canon = canonSeries(tr, cal);
+      v.world = tr.world;
+      let kImp = -1;
+      if (tr.shaft) {
+        // the shaft is solved over the whole clip; a first impact from the ball and the hands anchors it
+        let impTol = 50;
+        if (kind === 'swing') {
+          try {
+            const pre = detectSwingEvents(viewSeries(v, hand), hand, addrK);
+            kImp = pre.P.P7.k;
+            if (/ball/.test(pre.P.P7.method)) impTol = 35;
+          } catch { kImp = -1; }
+        }
+        solveClubTrack(tr, { fs, mode: kind === 'putt' ? 'putt' : 'swing', kImp, impTol, hand });
+        // wrists the body model lost and the shaft put back on the grip: measure from the corrected ones
+        if (tr.wristsFixed) v.canon = canonSeries(tr, cal);
+      }
+      if (tr.club) v.club = tr.club.map((c) => ({ grip: toCanon(cal, c.grip[0], c.grip[1]), head: toCanon(cal, c.head[0], c.head[1]), conf: c.conf }));
+      // the club and hands as drawn on this video: smoothed so the paths follow the motion, not the jitter
+      // (held exactly as tracked at address and at impact, where it matters most)
+      if (tr.club) tr.clubDisp = smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
+      tr.handDisp = smoothHands2D(tr, hand, fs);
+    }
+    V[key] = v;
+    await yieldUI();
+  }
+
+  // ---------- per-view events ----------
+  onStage('Finding the positions');
+  for (const key of keys) {
+    const v = V[key];
+    if (kind === 'swing') {
+      const ev = detectSwingEvents(viewSeries(v, hand), hand, v.addrK);
+      v.events = ev;
+    } else {
+      const s = viewSeries(v, hand);
+      if (key === 'oh') {
+        s.putterX = (k) => (v.ohc[k].heel[0] + v.ohc[k].toe[0]) / 2;
+        s.ballMoved = (k) => v.ohc[k].ballMoved;
+        // ball centre is the origin: the face (through heel and toe) touches the ball one radius behind it
+        s.contact = (k) => (v.ohc[k].heel[0] + v.ohc[k].toe[0]) / 2 + 0.021335;
+        s.p = () => [NaN, NaN, NaN, 0];
+      } else if (key === 'fo') {
+        if (v.club) s.putterX = (k) => v.club[k].head[0];
+      } else {
+        // down the line cannot see the stroke direction: use the shoulders' rock (trail up = back)
+        const S = sides(hand);
+        s.putterX = (k) => -5 * (v.canon[k][S.trailSh][1] - v.canon[k][S.leadSh][1]);
+      }
+      v.events = detectPuttEvents(s, hand, v.addrK);
+    }
+  }
+  // anchor each view's clock at its impact
+  for (const key of keys) {
+    const v = V[key];
+    const tImp = kind === 'swing' ? v.events.P.P7.t : v.events.phases.impact.t;
+    v.t = v.t.map((x) => x - tImp);
+    const shift = (o) => { if (o && isNum(o.t)) o.t -= tImp; };
+    if (kind === 'swing') { for (const P of POSITIONS) shift(v.events.P[P]); shift(v.events.takeaway); shift(v.events.clubTop); } else for (const ph of Object.values(v.events.phases)) shift(ph);
+  }
+
+  // ---------- align other views to the master ----------
+  const master = kind === 'swing' ? (V.fo ? 'fo' : 'dtl') : (V.fo ? 'fo' : V.dtl ? 'dtl' : 'oh');
+  const M = V[master];
+  const evTimes = (v) => (kind === 'swing'
+    ? [v.events.P.P1.t, v.events.takeaway.t, ...POSITIONS.slice(1).map((P) => (v.events.P[P].estimated ? NaN : v.events.P[P].t))]
+    : ['address', 'start', 'top', 'impact', 'finish'].map((p) => v.events.phases[p].t));
+  for (const key of keys) {
+    const v = V[key];
+    if (key === master) { v.tmap = null; continue; }
+    if (session.sameMoment && key !== 'oh' && M.view !== 'oh') {
+      // same swing from two cameras: a pure time offset found from motion both cameras see
+      const sig = (w) => {
+        const S = sides(hand);
+        if (kind === 'swing') return w.canon.map((f) => (f[S.leadWr][1] + f[S.trailWr][1]) / 2);
+        return w.canon.map((f) => f[S.trailSh][1] - f[S.leadSh][1]);
+      };
+      const r = syncByVertical(M.t, sig(M), v.t, sig(v), 0, kind === 'swing' ? 0.12 : 0.2, 0.0005);
+      v.tmap = (t) => t + r.offset;
+      v.sync = { method: 'offset', offset: r.offset, err: r.err };
+    } else {
+      const a = evTimes(M), b = evTimes(v);
+      v.tmap = makeMap(a, b);
+      v.sync = { method: 'positions' };
+    }
+  }
+  onProgress(1);
+
+  // ---------- 3D fusion on the master clock ----------
+  onStage('Building the 3D model');
+  const pack = (v) => (v && v.canon ? { t: v.t, canon: v.canon, world: v.world, club: v.club } : null);
+  const fo = pack(V.fo), dtl = pack(V.dtl);
+  const cams = session.cams || {};
+  let fused = null, club3 = null;
+  if (fo || dtl) {
+    const base = fo || dtl;
+    const mapD = fo && dtl ? V.dtl.tmap : 0;
+    fused = fuse3D(fo, dtl, mapD, cams);
+    if (fo && dtl && fo.club && dtl.club) club3 = fuseClub(fo, dtl, mapD, cams);
+    fused.base = base === fo ? 'fo' : 'dtl';
+  }
+
+  // ---------- metrics ----------
+  onStage('Measuring');
+  let result;
+  if (kind === 'swing') {
+    const MV = V[fused.base];
+    const ctx = {
+      t: fused.t, frames: fused.frames, mode: fused.mode, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop, clockGuessed: !!MV.vs?.timeGuessed,
+      fo: V.fo ? { t: V.fo.t, canon: V.fo.canon, club: V.fo.club, tmap: fused.base === 'fo' ? null : V.fo.tmap } : null,
+      dtl: V.dtl ? { t: V.dtl.t, canon: V.dtl.canon, club: V.dtl.club, tmap: fused.base === 'dtl' ? null : V.dtl.tmap } : null,
+      club3, hand, club: session.club,
+    };
+    const m = computeSwingMetrics(ctx);
+    result = { metrics: m.metrics, sequence: m.sequence, series: m.series, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop };
+  } else {
+    const pv = {};
+    for (const key of keys) {
+      const v = V[key];
+      pv[key] = { view: key, t: v.t, canon: v.canon, club: v.club, phases: v.events.phases, ohc: v.ohc, cal: v.cal, tmapFromFo: key === 'dtl' && V.fo ? v.tmap : null };
+    }
+    const f = fused ? { ...fused, phases: V[fused.base].events.phases } : null;
+    const m = computePuttMetrics(pv, f, hand, profile);
+    result = { metrics: m.metrics, series: m.series, phases: f ? f.phases : V[master].events.phases };
+  }
+
+  // display club for the 3D view when only one camera saw it
+  const club3d = fused ? displayClub3D({ fused, V, hand, kind, clubKey: session.club, club3, P: result.P, phases: result.phases }) : null;
+
+  // ---------- quality notes ----------
+  for (const key of keys) {
+    const v = V[key];
+    if (v.club) {
+      const lowConf = v.club.filter((c) => c.conf < 0.12).length / v.club.length;
+      if (lowConf > 0.35) notes.push(`${VIEW_NAMES[key]}: the shaft was hard to see in ${Math.round(lowConf * 100)}% of frames (blur or background). Club numbers from this view are less certain.`);
+    }
+    if (v.tr.lm && v.tr.lmRaw) {
+      const vis = median(v.tr.lmRaw.filter(Boolean).map((f) => Math.min(f[15][3], f[16][3])));
+      if (vis < 0.5) notes.push(`${VIEW_NAMES[key]}: the hands were often hidden from the body tracker.`);
+    }
+    if (v.fs < 100) notes.push(`${VIEW_NAMES[key]}: only ${Math.round(v.fs)} frames per real second; fast events (impact, club speed) are less precise.`);
+  }
+  if (kind === 'swing' && keys.some((key) => V[key].vs?.timeGuessed)) {
+    notes.push('The clip plays in slow motion at an unknown speed, so its real speed was estimated from the swing. Swing times, tempo and speeds are shown but not scored; pick the capture rate on the marking screen to have them scored.');
+  }
+  if (fused && fused.mode !== 'two-view') notes.push(`Only ${fused.mode.replace(' only', '')} was available: depth comes from the body model's estimate, so rotation numbers are approximate.`);
+
+  return {
+    kind, hand, club: session.club, heightM: profile.heightM, master, views: V, fused, club3d, ...result, notes,
+    createdAt: Date.now(),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Frames for the visual review
+
+/** JPEG blobs of each view at the key positions, cropped around the golfer. */
+export async function keyFrames(result, { maxSide = 900 } = {}) {
+  const out = [];
+  const want = result.kind === 'swing' ? ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P10'] : ['address', 'top', 'impact', 'finish'];
+  for (const key of Object.keys(result.views)) {
+    const v = result.views[key];
+    const src = v.vs.src;
+    const crop = golferCrop(v, src);
+    for (const name of want) {
+      const e = result.kind === 'swing' ? v.events.P[name] : v.events.phases[name];
+      if (!e) continue;
+      const frame = v.tr.idx[Math.max(0, Math.min(v.tr.idx.length - 1, e.k))];
+      const blob = await src.frameBlob(frame, maxSide, crop, 0.85);
+      out.push({ view: key, pos: name, frame, blob });
+    }
+  }
+  return out;
+}
+
+function golferCrop(v, src) {
+  if (v.view === 'oh' || !v.tr.lm) return null;
+  const s = v.tr.scale;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const f of v.tr.lm) {
+    if (!f) continue;
+    for (const p of f) { if (p[3] < 0.3) continue; x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  }
+  if (v.club) for (const c of v.tr.club) { if (!c || c.conf < 0.2) continue; for (const p of [c.grip, c.head]) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } }
+  if (!isFinite(x0)) return null;
+  const pad = 0.12 * (y1 - y0);
+  x0 = Math.max(0, (x0 - pad) / s); y0 = Math.max(0, (y0 - pad) / s); x1 = Math.min(src.width, (x1 + pad) / s); y1 = Math.min(src.height, (y1 + pad) / s);
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+export { lowpass, fillGaps, LM };
+
+/** The hands on screen (midpoint of the wrists), smoothed for drawing; used where the club was not tracked. */
+function smoothHands2D(tr, hand, fs) {
+  const S = sides(hand);
+  const pts = tr.lm.map((f) => (f ? [(f[S.leadWr][0] + f[S.trailWr][0]) / 2, (f[S.leadWr][1] + f[S.trailWr][1]) / 2] : null));
+  const conf = tr.lm.map((f) => (f ? Math.max(0.05, Math.min(f[S.leadWr][3] ?? 1, f[S.trailWr][3] ?? 1)) : 0));
+  return robustSmooth(pts, conf, lambdaFor(fs, 3.5), { floor: 1 });
+}

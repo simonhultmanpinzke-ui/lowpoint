@@ -1,0 +1,40 @@
+const { chromium } = require('playwright');
+const path = require('path');
+(async () => {
+  const [, , mode = 'swing', shotDir = __dirname] = process.argv;
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  const p = await b.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1 });
+  const errs = [];
+  p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
+  p.on('pageerror', (e) => errs.push('pageerror: ' + (e.stack || e.message).slice(0, 600)));
+  await p.goto('http://127.0.0.1:8777/index.html');
+  await p.screenshot({ path: path.join(shotDir, '1-home.png') });
+  await p.getByRole('button', { name: /Full swing/ }).click();
+  await p.setInputFiles('#file-dtl', path.join(__dirname, '../testdata/golfdb_test.mp4'));
+  await p.selectOption('#cap', 'real');
+  await p.screenshot({ path: path.join(shotDir, '2-import.png') });
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await p.waitForSelector('.stage canvas', { timeout: 240000 });
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: path.join(shotDir, '3-mark.png') });
+  await p.getByRole('button', { name: 'Analyse' }).click();
+  const t0 = Date.now();
+  await p.waitForSelector('.media', { timeout: 900000 }).catch(async (e) => { console.log('no workspace', await p.evaluate(() => document.body.innerText.slice(0, 800))); });
+  console.log('processing ms', Date.now() - t0);
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: path.join(shotDir, '4-workspace.png'), fullPage: true });
+  for (const tab of ['Positions', 'Motion']) {
+    await p.getByRole('tab', { name: tab }).click();
+    await p.waitForTimeout(800);
+    await p.screenshot({ path: path.join(shotDir, `5-${tab}.png`), fullPage: true });
+  }
+  await p.getByRole('tab', { name: 'Briefing' }).click();
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: path.join(shotDir, '6-briefing.png'), fullPage: true });
+  await p.getByRole('tab', { name: 'Analysis' }).click();
+  await p.getByRole('button', { name: /^P7/ }).click();
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: path.join(shotDir, '7-p7.png') });
+  console.log(errs.join('\n'));
+  await b.close();
+})();
