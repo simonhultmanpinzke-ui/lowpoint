@@ -46,3 +46,6 @@ scratchpad/r20/*.log
 scratchpad/r20/sweep/
 scratchpad/e2e/r20*/
 scratchpad/e2e_old/
+scratchpad/r22/*.json
+scratchpad/r22/*.log
+scratchpad/e2e/r22*/
