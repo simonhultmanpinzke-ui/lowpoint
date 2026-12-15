@@ -1939,3 +1939,28 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 @media (min-width: 900px) { .home-trend { flex: none; height: clamp(170px, 26dvh, 250px); } }
 /* a phone on its side scrolls, so the band takes a fixed height there too */
 @media (max-height: 460px) and (max-width: 1000px) { .home-trend { flex: none; height: 170px; } }
+
+/* ---------- draw on your own video ---------- */
+.lib-draw { margin-top: 14px; cursor: pointer; }
+.selfdraw { display: flex; flex-direction: column; gap: 8px; max-width: 900px; margin: 0 auto; padding: 8px 12px calc(14px + env(safe-area-inset-bottom, 0px)); height: calc(100dvh - 60px - env(safe-area-inset-top, 0px)); }
+.sd-stage { position: relative; flex: 1 1 0; min-height: 180px; border-radius: var(--radius); overflow: hidden; background: var(--night); }
+.sd-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.sd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.sd-hint { margin: 0; font: 500 11px/1.3 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); min-height: 1.3em; }
+.sd-bar { display: flex; align-items: center; gap: 8px; }
+.sd-group { display: flex; align-items: center; gap: 6px; }
+.sd-right { margin-left: auto; }
+.sd-play, .sd-step, .sd-tool, .sd-speed, .sd-act, .sd-col { border: 1px solid var(--ink); border-radius: var(--r-pill); background: transparent; color: var(--ink); font: 560 13px/1 var(--font-ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sd-play, .sd-step { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
+.sd-play { background: var(--ink); color: var(--bg); }
+.sd-play svg { width: 20px; height: 20px; fill: currentColor; }
+.sd-step svg, .sd-tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sd-seek { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); height: 44px; }
+.sd-time { flex: none; min-width: 58px; text-align: right; font: 500 12px/1 var(--font-mono); color: var(--ink-2); }
+.sd-speed, .sd-act { min-width: 44px; height: 40px; padding: 0 10px; }
+.sd-act:disabled { opacity: 0.35; cursor: default; }
+.sd-tool { display: grid; justify-items: center; gap: 3px; min-width: 46px; height: 52px; padding: 6px 2px 4px; font-size: 10.5px; }
+.sd-tool[aria-pressed="true"], .sd-speed[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.sd-col { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border-color: var(--hair-strong); }
+.sd-col[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+@media (max-width: 359px) { .sd-tool span { display: none; } .sd-tool { min-width: 44px; height: 44px; } }

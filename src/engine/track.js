@@ -533,6 +533,49 @@ export function repairSwaps(lm, world) {
 }
 
 /**
+ * Shoulders (and hips) on their own: at the top of the backswing the two dots sit almost on top of each other
+ * and the model hands them back the wrong way round, sometimes for a long stretch and without a jump big enough
+ * for the whole-arm check above. Each frame is either as read or swapped; the cheapest path through the swing is
+ * taken, where a frame costs how far the pair moved from the frame before, and calling a frame swapped costs
+ * more the further apart its two dots are. Frame 0, at address, is as read.
+ */
+export function repairPairSwaps(lm, world, pair = [11, 12]) {
+  const n = lm.length;
+  if (n < 3) return 0;
+  const [l, r] = pair;
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  // a swapped reading is only believable while the two dots are close together: the further apart, the dearer
+  const unary = (k, st) => (st ? 0.05 * d(lm[k][l], lm[k][r]) : 0);
+  const get = (k, st) => (st ? [lm[k][r], lm[k][l]] : [lm[k][l], lm[k][r]]);
+  const cost = [[0, Infinity]], back = [[0, 0]];
+  for (let k = 1; k < n; k++) {
+    cost.push([0, 0]); back.push([0, 0]);
+    for (const st of [0, 1]) {
+      const [a, b] = get(k, st);
+      let best = Infinity, arg = 0;
+      for (const pv of [0, 1]) {
+        if (!Number.isFinite(cost[k - 1][pv])) continue;
+        const [pa, pb] = get(k - 1, pv);
+        const c = cost[k - 1][pv] + d(a, pa) + d(b, pb);
+        if (c < best) { best = c; arg = pv; }
+      }
+      cost[k][st] = best + unary(k, st); back[k][st] = arg;
+    }
+  }
+  let st = cost[n - 1][1] < cost[n - 1][0] ? 1 : 0, fixed = 0;
+  for (let k = n - 1; k >= 1; k--) {
+    const prev = back[k][st];
+    if (st) {
+      [lm[k][l], lm[k][r]] = [lm[k][r], lm[k][l]];
+      if (world[k]) [world[k][l], world[k][r]] = [world[k][r], world[k][l]];
+      fixed++;
+    }
+    st = prev;
+  }
+  return fixed;
+}
+
+/**
  * Smooth the body series (and the overhead putter). fs = real-time sample rate (Hz).
  * Body landmarks 9 Hz, hands/arms 14 Hz (full swing); putting uses lower cut-offs. The shaft is solved
  * afterwards from the smoothed hands: solveClubTrack.
@@ -548,6 +591,10 @@ export function smoothTrack(tr, fs, mode = 'swing') {
   if (tr.lm.some((f) => f)) {
     const lmF = fill(tr.lm), wF = fill(tr.world);
     repairSwaps(lmF, wF);
+    // fill() shares one array between neighbouring empty frames: swap each frame's own copy
+    for (let k = 0; k < lmF.length; k++) { lmF[k] = lmF[k].slice(); if (wF[k]) wF[k] = wF[k].slice(); }
+    tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12]);
+    tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24]);
     const fast = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     const fcBody = mode === 'putt' ? 5 : 9, fcFast = mode === 'putt' ? 7 : 14;
     const out = Array.from({ length: n }, () => new Array(J));

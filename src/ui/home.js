@@ -543,7 +543,9 @@ export function libraryScreen({ topBar, go }) {
   const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const grid = h('div', { class: 'lib-grid' });
   const head = h('div', { class: 'lib-hd' }, h('span', { class: 'eyebrow' }, 'Library'), h('h1', { class: 'shout' }, 'Your ', h('em', {}, 'swings')),
-    h('p', { class: 'note' }, 'Every video you analyse is kept here, on this phone only, with the lesson it made.'));
+    h('p', { class: 'note' }, 'Every video you analyse is kept here, on this phone only, with the lesson it made.'),
+    h('label', { class: 'btn lib-draw' }, 'Draw on any video',
+      h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f && /^video\//.test(f.type || 'video/')) go('draw', { blob: f, title: 'Draw on your swing' }); } })));
   const main = h('main', { class: 'page library' }, head, grid);
   let gone = false;
   const draw = async () => {
@@ -575,6 +577,7 @@ export function libraryScreen({ topBar, go }) {
     sh.body.append(v, h('p', { class: 'note' }, VIEW_NAME[c.view] || c.view),
       h('div', { class: 'sheet-actions' },
         h('button', { class: 'btn ghost', onclick: async () => { await deleteClip(c.id); sh.close(); draw(); } }, 'Delete video'),
+        h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { blob: b, title: `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(c.at)}` }); } }, 'Draw on it'),
         hasLesson ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson') : null));
   };
   draw();

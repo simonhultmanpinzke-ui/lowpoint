@@ -3,6 +3,7 @@ import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
+import { drawScreen } from './selfdraw.js';
 import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
@@ -156,6 +157,11 @@ export function go(screen, arg) {
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
   if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
   if (screen === 'library') { const ls = libraryScreen({ topBar, go }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('home')); }
+  if (screen === 'draw') {
+    if (!arg || !arg.blob) return go('library');
+    const ds = drawScreen({ topBar, go, blob: arg.blob, title: arg.title }); screenDispose = ds.dispose;
+    return r.append(...ds.els);
+  }
   if (screen === 'progress') return r.append(...progressScreen({ topBar, go }), tabs('lessons'));
   if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go }), tabs('lessons'));
   if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar }));

@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+  await ctx.addInitScript(() => localStorage.setItem('tourline:intro', '1'));
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+  await p.goto('http://127.0.0.1:8777/index.html?nosplash'); await p.waitForTimeout(1200);
+  await p.getByRole('button', { name: 'Library: your swings' }).click(); await p.waitForTimeout(600);
+  await p.locator('.lib-draw input').setInputFiles(process.argv[2]); await p.waitForTimeout(1500);
+  const bx = await p.locator('.sd-canvas').boundingBox();
+  const at = (fx, fy) => [bx.x + bx.width * fx, bx.y + bx.height * fy];
+  const drag = async (a, z) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2); await p.mouse.move(...z); await p.mouse.up(); };
+  await drag(at(0.3, 0.2), at(0.6, 0.8));
+  await p.getByRole('button', { name: 'Angle' }).click();
+  for (const q of [at(0.5, 0.3), at(0.5, 0.6), at(0.8, 0.6)]) await p.mouse.click(...q);
+  await p.getByRole('button', { name: 'Circle' }).click(); await p.getByRole('button', { name: 'Gold ink' }).click();
+  await drag(at(0.45, 0.15), at(0.52, 0.15));
+  await p.getByRole('button', { name: 'One frame forward' }).click(); await p.getByRole('button', { name: 'Speed ¼' }).click();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: __dirname + '/draw.png' });
+  await p.getByRole('button', { name: 'Undo' }).click(); await p.getByRole('button', { name: 'Clear' }).click();
+  console.log('undo disabled', await p.getByRole('button', { name: 'Undo' }).isDisabled(), 'time', await p.locator('.sd-time').innerText(), 'ERRORS', errs);
+  await b.close();
+})();

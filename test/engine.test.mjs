@@ -6,7 +6,7 @@ import { computeSwingMetrics } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
-import { smoothTrack, findWindow, gripToHands, wristsToGrip } from '../src/engine/track.js';
+import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -897,6 +897,32 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(!good.findings.some((x) => NEW.includes(x.id) || x.id === 'restricted-turn'), `a swing with every number in range raises none of the new findings (${good.findings.map((x) => x.id).join(', ') || 'none'})`);
   const dd = diagnose(result([['handsHeelTop', 'P4', 14], ['headThrust', 'P7', 5], ['pelvisRot', 'P4', 22], ['transitionLead', 'P4', 130]]));
   ok(dd.focus.length >= 1 && dd.focus.length <= 3 && dd.focus.every((x) => x.score > 0), `four faults at once: a focus of ${dd.focus.length} (${dd.focus.map((x) => x.id).join(', ')}), the rest later`);
+}
+
+// ---------- the shoulder dots are not handed back the wrong way round at the top ----------
+{
+  console.log('\nshoulder dots keep their sides through the backswing');
+  const n = 120, truth = [];
+  for (let k = 0; k < n; k++) {
+    // the shoulders close up toward the top (frames 45-75) as the chest turns, then open again
+    const t = Math.sin((Math.PI * k) / (n - 1)), gap = 0.16 * (1 - 0.93 * t);
+    const f = Array.from({ length: 33 }, () => [0.5, 0.5, 0, 0.9]);
+    f[11] = [0.5 + gap / 2, 0.30 + 0.01 * t, 0, 0.9]; f[12] = [0.5 - gap / 2, 0.30 - 0.01 * t, 0, 0.9];
+    f[13] = [0.5 + gap / 2 + 0.02 - 0.10 * t, 0.42 - 0.05 * t, 0, 0.9]; f[14] = [0.5 - gap / 2 - 0.02 - 0.06 * t, 0.42 - 0.08 * t, 0, 0.9];
+    truth.push(f);
+  }
+  const clone = () => truth.map((f) => f.map((p) => p.slice()));
+  const worst = (lm) => Math.max(...lm.map((f, k) => Math.hypot(f[11][0] - truth[k][11][0], f[11][1] - truth[k][11][1])));
+  const a = clone();
+  for (let k = 50; k < 82; k++) [a[k][11], a[k][12]] = [a[k][12], a[k][11]]; // a long swap that starts where the dots overlap
+  const fixedA = repairPairSwaps(a, a.map(() => null));
+  ok(worst(a) < 1e-9 && fixedA === 32, `a 32-frame swap from the top is put back (${fixedA} frames, worst ${worst(a).toExponential(1)})`);
+  const b = clone();
+  for (const k of [58, 59, 63, 70]) [b[k][11], b[k][12]] = [b[k][12], b[k][11]];
+  repairPairSwaps(b, b.map(() => null));
+  ok(worst(b) < 1e-9, 'single flickering frames are put back');
+  const c = clone();
+  ok(repairPairSwaps(c, c.map(() => null)) === 0, 'a clean swing is left alone');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');
