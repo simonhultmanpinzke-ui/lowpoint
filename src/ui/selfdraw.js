@@ -141,7 +141,17 @@ export function drawScreen({ topBar, go, blob, title }) {
     time.textContent = video.currentTime.toFixed(2) + ' s';
     raf = requestAnimationFrame(tick);
   };
-  video.addEventListener('loadedmetadata', () => { paint(); video.currentTime = 0.01; });
+  // a phone shows no picture until the video has played: start it and stop at once, so the first frame is there
+  const note = h('p', { class: 'sd-note', hidden: true }, 'This video could not be opened here. Try another one, or one filmed with this phone.');
+  stage.append(note);
+  video.addEventListener('loadedmetadata', () => {
+    paint();
+    const p = video.play();
+    const hold = () => { video.pause(); try { video.currentTime = 0.01; } catch { /* ignore */ } syncPlay(); };
+    if (p && p.then) p.then(hold, hold); else hold();
+  });
+  video.addEventListener('error', () => { note.hidden = false; });
+  video.load();
   video.addEventListener('play', syncPlay); video.addEventListener('pause', syncPlay);
   const ro = new ResizeObserver(paint); ro.observe(stage);
 

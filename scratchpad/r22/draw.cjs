@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await p.goto('http://127.0.0.1:8777/index.html?nosplash'); await p.waitForTimeout(1200);
-  await p.getByRole('button', { name: 'Library: your swings' }).click(); await p.waitForTimeout(600);
+  await p.getByRole('button', { name: 'Library', exact: true }).click(); await p.waitForTimeout(600);
   await p.locator('.lib-draw input').setInputFiles(process.argv[2]); await p.waitForTimeout(1500);
   const bx = await p.locator('.sd-canvas').boundingBox();
   const at = (fx, fy) => [bx.x + bx.width * fx, bx.y + bx.height * fy];

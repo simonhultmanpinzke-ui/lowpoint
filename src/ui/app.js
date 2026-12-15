@@ -149,14 +149,14 @@ export function go(screen, arg) {
   r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson' || screen === 'library');
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
   if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
-  const tabs = (id) => tabBar(id, { go, openMe });
+  const tabs = (id) => tabBar(id, { go, openMe, plus: openNew });
   if (screen === 'home') { const hs = homeScreen({ pick, go, name: state.name, openMe }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
   if (screen === 'import') return r.append(...importScreen());
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
   if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
-  if (screen === 'library') { const ls = libraryScreen({ topBar, go }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('home')); }
+  if (screen === 'library') { const ls = libraryScreen({ topBar, go }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'draw') {
     if (!arg || !arg.blob) return go('library');
     const ds = drawScreen({ topBar, go, blob: arg.blob, title: arg.title }); screenDispose = ds.dispose;
@@ -178,6 +178,16 @@ function arrive(r) {
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest?.('.btn.primary, .btn.gold, .home-go, .price-btn, .fr-head, .fr-watch')) haptic('light');
 }, { passive: true });
+
+/** The plus in the bar: start something new from anywhere. */
+function openNew() {
+  const sh = openSheet({ title: 'New analysis' });
+  const file = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f) { sh.close(); go('draw', { blob: f }); } } });
+  sh.body.append(h('div', { class: 'new-list' },
+    h('button', { class: 'btn primary', onclick: () => { sh.close(); pick('swing'); } }, 'Analyse a swing'),
+    h('button', { class: 'btn', onclick: () => { sh.close(); pick('putt'); } }, 'Analyse a putt'),
+    h('label', { class: 'btn', role: 'button' }, 'Draw on a video yourself', file)));
+}
 
 function pick(kind) {
   state.kind = kind; state.files = {}; state.launch = {}; disposeViews();

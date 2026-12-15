@@ -1964,3 +1964,17 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 .sd-col { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border-color: var(--hair-strong); }
 .sd-col[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
 @media (max-width: 359px) { .sd-tool span { display: none; } .sd-tool { min-width: 44px; height: 44px; } }
+
+/* ---------- the bar: Home, Library, a plus to start something new, Lessons, Me ---------- */
+.tabbar-in { grid-template-columns: repeat(5, 1fr); }
+.tab-ind { left: calc(4px + (100% - 8px) / 5 * var(--i) + (100% - 8px) / 20); width: calc((100% - 8px) / 10); }
+.tab-plus .tab-ic { width: 46px; height: 46px; border-radius: 50%; background: var(--ink); color: var(--bg); }
+.tab-plus svg { stroke-width: 2.2; }
+.tab-plus.hover .tab-ic { background: var(--accent); }
+.new-list { display: grid; gap: 10px; }
+.new-list .btn { justify-content: center; text-align: center; cursor: pointer; }
+.home-lib .hgi-arc { stroke: var(--data); stroke-width: 1.6; fill: none; }
+.hg-ic-lib path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.hg-ic-lib .hgi-play { fill: var(--accent); stroke: none; }
+.sd-note { position: absolute; inset: auto 16px 16px; margin: 0; padding: 10px 12px; border-radius: var(--radius-s); background: rgba(20, 20, 20, 0.85); color: #fff; font-size: 14px; }
+.sd-note[hidden] { display: none; }

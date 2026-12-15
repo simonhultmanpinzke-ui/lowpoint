@@ -77,10 +77,10 @@ export function homeScreen({ pick, go, name, openMe }) {
     choice('swing', 'Swing', 'Face on + down the line', 'Analyse a swing'),
     choice('putt', 'Putt', 'Stroke, face, path', 'Analyse a putt'));
 
-  const libCount = h('span', { class: 'hg-kick' }, 'Your swings, on this phone');
-  const lib = h('button', { class: 'home-lib', 'aria-label': 'Library: your swings', onclick: () => go('library') },
-    libIcon(), h('span', { class: 'hg-t' }, h('b', { class: 'hl-word' }, 'Library'), libCount), arrow());
-  listClips().then((c) => { const n = c.length; if (n) libCount.textContent = `${n} ${n === 1 ? 'video' : 'videos'}, on this phone`; });
+  // draw on a video yourself: picks a video and opens the drawing screen (the library lives in the bar below)
+  const pickVideo = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f) go('draw', { blob: f }); } });
+  const lib = h('label', { class: 'home-lib', role: 'button', tabindex: '0', 'aria-label': 'Self analysis: draw on a video', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickVideo.click(); } } },
+    drawIcon(), h('span', { class: 'hg-t' }, h('b', { class: 'hl-word' }, 'Self analysis'), h('span', { class: 'hg-kick' }, 'Draw lines and angles yourself')), arrow(), pickVideo);
   goRow.append(lib);
 
   // the swing score, drawn straight onto the page: the number in orange, its line over the last lessons behind it
@@ -217,6 +217,12 @@ export function scoreTrend({ go }) {
 }
 
 // The library button's drawing: a strip of film with a play mark.
+function drawIcon() {
+  return s('svg', { class: 'hg-ic hg-ic-lib', viewBox: '0 0 64 56', 'aria-hidden': 'true' },
+    s('path', { d: 'M14 44 L34 12' }), s('path', { d: 'M14 44 H46' }),
+    s('path', { class: 'hgi-arc', d: 'M30 44 A16 16 0 0 0 22.5 30.5' }),
+    s('circle', { class: 'hgi-play', cx: 14, cy: 44, r: 3 }));
+}
 function libIcon() {
   return s('svg', { class: 'hg-ic hg-ic-lib', viewBox: '0 0 64 56', 'aria-hidden': 'true' },
     s('rect', { x: 12, y: 12, width: 40, height: 32, rx: 3 }),
@@ -268,10 +274,12 @@ export function homeHeader({ name, openMe, go }) {
 
 /** the tab bar, docked to the bottom edge: Home, Lessons, Me. The selected tab's pill slides over from
  *  the tab you came from, so moving between sections feels like one bar, not a new page. */
-const TAB_ORDER = ['home', 'lessons', 'me'];
+const TAB_ORDER = ['home', 'library', 'plus', 'lessons', 'me'];
 let lastTab = null;
-export function tabBar(active, { go, openMe }) {
+export function tabBar(active, { go, openMe, plus }) {
   const ic = {
+    library: [s('rect', { x: 4, y: 6, width: 16, height: 12, rx: 1.5 }), s('path', { class: 'ic-in', d: 'M10.5 9.8v4.4l3.8-2.2z' })],
+    plus: [s('path', { d: 'M12 6v12M6 12h12' })],
     home: [s('path', { d: 'M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z' })],
     lessons: [s('path', { d: 'M6 4h9l4 4v11a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z' }), s('path', { class: 'ic-in', d: 'M15 4v4h4M8.5 12.5h7M8.5 16h5' })],
     me: [s('circle', { cx: 12, cy: 8.4, r: 3.9 }), s('path', { d: 'M4.6 20c1.1-3.9 3.9-5.7 7.4-5.7s6.3 1.8 7.4 5.7z' })],
@@ -284,17 +292,17 @@ export function tabBar(active, { go, openMe }) {
   // icons only: the name is the button's accessible label (and a tooltip on desktop)
   let dragged = false;
   const tab = (id, label, onclick) => {
-    const b = h('button', { class: 'tab' + (active === id && from !== idx ? ' just' : ''), 'aria-current': active === id ? 'page' : null, 'aria-label': label, title: label },
+    const b = h('button', { class: 'tab' + (id === 'plus' ? ' tab-plus' : '') + (active === id && from !== idx ? ' just' : ''), 'aria-current': active === id ? 'page' : null, 'aria-label': label, title: label },
       h('span', { class: 'tab-ic' }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...ic[id])));
     b.go = () => {
-      if (active === id && id !== 'me') { window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); return; }
+      if (active === id && id !== 'me' && id !== 'plus') { window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); return; }
       haptic('select');
       onclick();
     };
     b.addEventListener('click', () => { if (dragged) { dragged = false; return; } b.go(); });
     return b;
   };
-  const tabs = [tab('home', 'Home', () => go('home')), tab('lessons', 'Lessons', () => go('progress')), tab('me', 'Me', openMe)];
+  const tabs = [tab('home', 'Home', () => go('home')), tab('library', 'Library', () => go('library')), tab('plus', 'New analysis', () => plus && plus()), tab('lessons', 'Lessons', () => go('progress')), tab('me', 'Me', openMe)];
   const inner = h('div', { class: 'tabbar-in' }, ind, ...tabs);
   const nav = h('nav', { class: 'tabbar', 'aria-label': 'Main' }, inner);
   // hold and slide along the bar: the marker follows the finger tab by tab, with a tick at each, and

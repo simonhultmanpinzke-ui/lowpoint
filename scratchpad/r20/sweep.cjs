@@ -17,7 +17,7 @@ const URL0 = 'http://127.0.0.1:8777/index.html?debug&nosplash';
   const log = (...a) => console.log('     ', ...a);
   await p.goto(URL0); await p.waitForTimeout(1500);
   await step('home fits without scrolling', async () => { const r = await p.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ih: innerHeight })); log(JSON.stringify(r)); await shot('01-home'); });
-  await step('library (empty)', async () => { await p.getByRole('button', { name: 'Library: your swings' }).click(); await p.waitForTimeout(900); await shot('02-library'); log(await p.locator('main').innerText()); });
+  await step('library (empty)', async () => { await p.getByRole('button', { name: 'Library', exact: true }).click(); await p.waitForTimeout(900); await shot('02-library'); log(await p.locator('main').innerText()); });
   await step('library empty button goes home', async () => { await p.getByRole('button', { name: 'Analyse a swing' }).first().click(); await p.waitForTimeout(800); log(await p.evaluate(() => document.getElementById('app').dataset.screen)); });
   await step('lessons tab (empty)', async () => { await p.getByRole('button', { name: 'Lessons' }).click(); await p.waitForTimeout(900); await shot('03-lessons'); });
   await step('me sheet', async () => { await p.getByRole('button', { name: 'Me', exact: true }).click(); await p.waitForTimeout(700); await shot('04-me'); });
