@@ -757,6 +757,24 @@ export function buildClub(prof, sol, o) {
       if (isNum(th[k]) && Math.abs(angDiff(th[k], o.theta0)) < 25) lnS[k] = Math.max(isNum(lnS[k]) ? lnS[k] : 0, 0.95);
     }
   }
+  // After the last frame the shaft was seen in, a full swing's club does not stop dead: it carries on round
+  // into the finish, slowing as it goes. Holding the last seen angle froze the club in mid follow-through
+  // while the hands went on. So the unseen tail keeps the turning speed it had and loses it steadily
+  // (about a sixth of a second to spend most of it), never more than 210 degrees in all.
+  if (mode !== 'putt' && fs > 0) {
+    let a = n - 1;
+    while (a >= 0 && !isNum(th[a])) a--;
+    if (a >= 2 && a < n - 1 && (!(o.kImp >= 0) || a >= o.kImp)) {
+      let b = a - 1;
+      const back = Math.max(1, Math.round(0.07 * fs));
+      for (let k = a - 1; k >= Math.max(0, a - back); k--) if (isNum(th[k])) b = k;
+      const w = isNum(th[b]) && b < a ? (th[a] - th[b]) / (a - b) : 0; // degrees a frame
+      if (Math.abs(w) * fs > 200) {
+        const tau = 0.15 * fs, total = Math.sign(w) * Math.min(210, Math.abs(w) * tau);
+        for (let k = a + 1; k < n; k++) th[k] = th[a] + total * (1 - Math.exp(-(k - a) / tau));
+      }
+    }
+  }
   const thS = new Array(n).fill(NaN), lF = new Array(n).fill(NaN), flip = new Array(n).fill(false);
   for (const [a, b] of segs) {
     const t = lowpass(fillGaps(th.slice(a, b + 1)), fcA, fs);
