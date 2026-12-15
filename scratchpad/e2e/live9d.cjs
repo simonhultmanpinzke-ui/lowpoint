@@ -14,7 +14,7 @@ try { fs.unlinkSync(ansF); } catch {}
   p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 300)); });
   p.on('pageerror', (e) => errs.push('pageerror: ' + (e.stack || e.message).slice(0, 600)));
   const shot = (n, full) => p.screenshot({ path: path.join(out, n + '.png'), fullPage: !!full });
-  await p.addInitScript(() => { try { localStorage.setItem('tourline:intro', '1'); } catch {} });
+  await p.addInitScript(() => { globalThis.__lpKeepSolve = true; try { localStorage.setItem('tourline:intro', '1'); } catch {} });
   console.log('step 16', Date.now());
   await p.goto('http://127.0.0.1:' + (process.env.PORT || 8777) + '/index.html?debug&nosplash');
   console.log('step 17', Date.now());

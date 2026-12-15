@@ -271,6 +271,8 @@ export function solveShaft(prof, o) {
   // the same without the cap: a crisp shaft saturates q over a few degrees either side of it, and the
   // strongest of those is where it lies (see climb below)
   const qr = prof.map((p, k) => (p ? Float32Array.from(p.sc, (v) => Math.max(0, (v - med[k]) / ref)) : null));
+  // the evidence before the hands rule below, for the frames that rule gets wrong (see the rescue of hidden frames)
+  const q0 = q.map((a) => (a ? Float32Array.from(a) : null));
   // The shaft runs through the hands. The profile searches lines well to the side of the body model's
   // wrists because in the blur of the downswing they can be several centimetres off; while the hands
   // move slowly (address, the top) the body model has them where they are, and a line that far beside
@@ -589,6 +591,39 @@ export function solveShaft(prof, o) {
     let lastJ = -1;
     for (let k = 0; k < n; k++) if (!hidden[k]) { lastJ = st[k]; break; }
     for (let k = 0; k < n; k++) { if (!hidden[k]) lastJ = st[k]; js[k] = lastJ < 0 ? J0 : lastJ; }
+    // Down the line in the downswing the shaft holds its angle on screen while the arms swing through a
+    // quarter turn, and the body model's wrists trail the real hands by a few centimetres in the blur. The
+    // path then prefers to hide the club for those frames, and it was drawn by joining the frames either
+    // side: at the right angle but beside the real shaft, off by however far the wrists were out. Where
+    // the club comes out of hiding pointing the way it went in (so it was never end on) and a plain line
+    // runs that way in a hidden frame, even one further to the side of the wrists than the hands rule
+    // allows, that line is the shaft: the frame is seen after all, at that line.
+    const rescued = new Uint8Array(n);
+    if (!faceOn && o.L0) {
+      for (let a = 1; a < n - 1; a++) {
+        if (!hidden[a] || hidden[a - 1]) continue;
+        let b = a;
+        while (b + 1 < n && hidden[b + 1]) b++;
+        if (b + 1 >= n) break;
+        const tA = binAt(a - 1, js[a - 1]) * BIN, d = angDiff(binAt(b + 1, st[b + 1]) * BIN, tA);
+        if (Math.abs(d) <= 30) {
+          for (let k = a; k <= b; k++) {
+            const p = prof[k], qk = q0[k];
+            if (!p || !qk) continue;
+            const c = wrapBin(Math.round((tA + (d * (k - a + 1)) / (b - a + 2)) / BIN));
+            let best = -1, bi = c;
+            for (let e = -3; e <= 3; e++) { const i = wrapBin(c + e); if (qk[i] > best && Math.abs(p.off[i]) <= 0.2 * o.L0) { best = qk[i]; bi = i; } }
+            if (best < 0.25) continue;
+            let j = bi - aBin[k] + J0;
+            while (j < 0) j += NB; while (j >= NB) j -= NB;
+            if (j >= NJ) j -= NB;
+            if (j < 0 || j >= NJ) continue;
+            hidden[k] = false; js[k] = j; rescued[k] = 1;
+          }
+        }
+        a = b;
+      }
+    }
     if (o._dbg) {
       // the cost terms along the chosen path, for tuning
       o._dbg.total = sEnd < NJ ? Dp[sEnd] : Dh[sEnd - NJ]; o._dbg.terms = [];
@@ -607,7 +642,7 @@ export function solveShaft(prof, o) {
     for (let k = 0; k < n; k++) { const base = (aBin[k] + js[k] - J0) * BIN; theta[k] = base + angDiff(refine(k), base); }
     const m = Math.round((theta0 - theta[k0]) / 360);
     for (let k = 0; k < n; k++) theta[k] += 360 * m;
-    for (let k = 0; k < n; k++) qq[k] = hidden[k] ? 0 : q[k] ? q[k][bin[k]] - armPen(k)[bin[k]] * (1 - eoAt(k)[bin[k]]) : 0;
+    for (let k = 0; k < n; k++) qq[k] = hidden[k] ? 0 : rescued[k] ? Math.min(1, q0[k][bin[k]]) : q[k] ? q[k][bin[k]] - armPen(k)[bin[k]] * (1 - eoAt(k)[bin[k]]) : 0;
     return { theta, q: qq, bin, ref, hidden };
   }
   let D = unary(0);

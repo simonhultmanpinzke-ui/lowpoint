@@ -95,7 +95,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     for (let j = k0; j <= k; j++) { const p = headAt(j); if (p) { pts.push(p); cf.push(seen(club[j])); } }
     ctx.strokeStyle = col.tracer; ctx.lineWidth = lw * 1.5;
     for (let i = 1; i < pts.length; i++) {
-      ctx.globalAlpha = 0.9 * Math.min(cf[i - 1], cf[i]);
+      ctx.globalAlpha = 0.9 * Math.max(0.5, Math.min(cf[i - 1], cf[i]));
       ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); curveTo(pts, i); ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -135,7 +135,9 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   }
   if (L.club && club && club[k]) {
     const c = { grip: gripAt(k), head: headAt(k) || club[k].head };
-    ctx.globalAlpha = seen(club[k]);
+    // the club itself stays plainly visible where the shaft was faint (end on at the top, blurred coming down):
+    // it is still the best reading of where it is, and a club that fades out reads as tracking that stopped
+    ctx.globalAlpha = Math.max(0.75, seen(club[k]));
     line(c.grip, c.head, 'rgba(0,0,0,0.45)', lw * 3.2);
     line(c.grip, c.head, col.white, lw * 1.7);
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 3.1, 0, Math.PI * 2); ctx.fill();

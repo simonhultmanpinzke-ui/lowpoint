@@ -345,6 +345,12 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
   const S = sides(hand), lm = tr.lm;
   const xy = (f, j) => [f[j][0], f[j][1]];
   const mid = (f, a, b) => [(f[a][0] + f[b][0]) / 2, (f[a][1] + f[b][1]) / 2];
+  // test hook: the solver's inputs, so a clip can be replayed outside the browser (scratchpad/r22/replay.mjs)
+  if (globalThis.__lpKeepSolve) {
+    globalThis.__lpSolveIn = JSON.stringify({ view: tr.view, seedK: tr.seedK, shaft: { ...tr.shaft, geo: undefined }, fs, mode, kImp, impTol, hand,
+      lm: lm.map((f) => f && f.map((p) => p.slice(0, 4).map((v) => Math.round(v * 100) / 100))),
+      prof: tr.prof.map((p) => p && { hands: p.hands, sc: Array.from(p.sc, (v) => Math.round(v * 1e4) / 1e4), off: Array.from(p.off, (v) => Math.round(v * 10) / 10), ext: Array.from(p.ext, (v) => Math.round(v * 10) / 10) }) });
+  }
   const sol = solveShaft(tr.prof, {
     theta0: tr.shaft.theta0, seedK: tr.seedK, kImp, impTol, fs, view: tr.view,
     arms: (k) => (lm[k] ? {

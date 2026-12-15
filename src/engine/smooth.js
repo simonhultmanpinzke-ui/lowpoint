@@ -154,7 +154,11 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
       return [v];
     });
     const ts = robustSmooth(ang, pc, lambdaFor(fs, fcAngle), { anchors: pa, floor: 1.5 });
-    const ls = robustSmooth(part.map((c) => (c ? [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1])] : null)), pc, lambdaFor(fs, fcLen), { anchors: pa, floor: 1 });
+    // the length is not weighted by how clearly the shaft showed: it already comes filled and smoothed from
+    // the track, and at the top down the line the shaft is both faint and at its shortest (it points at the
+    // target), so weighting by clarity let the long, clear frames either side stretch it to twice its length
+    // there, out past the clubhead. Nor is it smoothed slower than 5 Hz, for the same reason
+    const ls = robustSmooth(part.map((c) => (c ? [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1])] : null)), pc.map((v) => (v > 0 ? 1 : 0)), lambdaFor(fs, Math.max(5, fcLen)), { anchors: pa, floor: 1 });
     for (let i = 0; i < part.length; i++) { th[a + i] = ts[i]; len[a + i] = ls[i]; }
     a = b + 1;
   }
