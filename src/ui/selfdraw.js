@@ -1,5 +1,5 @@
 // Self analysis: the golfer's own video, full screen, with drawing tools on a rail at the side, body dots
-// on demand, zoom, a frame wheel, a side-by-side compare, a snapshot and a voice-over recording.
+// on demand, zoom, a frame wheel, a side-by-side compare, and a snapshot.
 // Every drawing can be tapped afterwards: its ends drag to new places, its body drags the whole thing.
 // Nothing is measured by the app here; the golfer reads the swing themselves.
 // Drawings are kept in the video's own coordinates (0..1), so they stay put through zoom and turning.
@@ -440,7 +440,7 @@ export function drawScreen({ go, blob, title, from }) {
     }
   }
 
-  // ---------------------------------------------------------------- snapshot and voice-over
+  // ---------------------------------------------------------------- snapshot
   function compose(cv) {
     const r0 = stage.getBoundingClientRect(), k = cv.width / r0.width, g = cv.getContext('2d');
     g.fillStyle = '#141414'; g.fillRect(0, 0, cv.width, cv.height);
@@ -472,34 +472,6 @@ export function drawScreen({ go, blob, title, from }) {
   }
   function flash() { stage.classList.remove('sd-flash'); void stage.offsetWidth; stage.classList.add('sd-flash'); }
 
-  let rec = null;
-  async function toggleRecord() {
-    if (rec) { rec.stop(); return; }
-    if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { say('Recording is not available in this browser', 4000); return; }
-    const cv = document.createElement('canvas');
-    [cv.width, cv.height] = sizeFor(1280);
-    const stream = cv.captureStream(30);
-    let mic = null;
-    try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); mic.getAudioTracks().forEach((t) => stream.addTrack(t)); }
-    catch { say('No microphone: recording the screen without your voice', 3500); }
-    const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
-    let mr;
-    try { mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch { mic?.getTracks().forEach((t) => t.stop()); say('Recording is not available in this browser', 4000); return; }
-    const chunks = [], t0 = performance.now();
-    let draw = 0;
-    const frame = () => { compose(cv); recBtn.dataset.time = fmtClock((performance.now() - t0) / 1000); draw = requestAnimationFrame(frame); };
-    mr.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
-    mr.onstop = async () => {
-      cancelAnimationFrame(draw);
-      mic?.getTracks().forEach((t) => t.stop());
-      rec = null; syncRec();
-      const out = new Blob(chunks, { type: mr.mimeType || type || 'video/webm' });
-      if (out.size && !gone) await saveBlob(out, `lowpoint-voiceover.${/mp4/.test(out.type) ? 'mp4' : 'webm'}`);
-    };
-    rec = mr; mr.start(500); frame(); syncRec();
-    say('Recording. Talk through the swing, draw as you go. Tap again to stop', 3500);
-  }
-
   // ---------------------------------------------------------------- compare two videos side by side
   const pickSecond = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => {
     const f = e.target.files && e.target.files[0];
@@ -525,12 +497,10 @@ export function drawScreen({ go, blob, title, from }) {
   const btn = (cls, label, kid, onclick) => h('button', { class: cls, type: 'button', 'aria-label': label, title: label, onclick }, kid);
   const close = btn('sd-top-b', 'Close', svgIcon('M6 6l12 12M18 6L6 18'), () => go(from || 'home'));
   const camBtn = btn('sd-top-b', 'Save this frame', svgIcon('M4 8h3l1.6-2.2h6.8L17 8h3v11H4zM12 17a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2'), snapshot);
-  const recBtn = btn('sd-rec', 'Record a voice-over', h('span', { class: 'sd-rec-in' }, svgIcon('M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v3')), toggleRecord);
-  const syncRec = () => { recBtn.classList.toggle('on', !!rec); recBtn.setAttribute('aria-label', rec ? 'Stop recording' : 'Record a voice-over'); if (!rec) delete recBtn.dataset.time; };
   const vsBtn = btn('sd-top-b sd-vs', 'Compare with another video', h('span', { class: 'sd-vs-in' }, h('b', {}, 'V'), h('b', {}, 'S')), toggleCompare);
   const syncCompare = () => { vsBtn.setAttribute('aria-pressed', String(panes.length > 1)); vsBtn.setAttribute('aria-label', panes.length > 1 ? 'Close the second video' : 'Compare with another video'); };
   const moreBtn = btn('sd-top-b', 'More', svgIcon('M5 12h.01M12 12h.01M19 12h.01', 'dots'), openMore);
-  const top = h('header', { class: 'sd-top' }, close, camBtn, recBtn, vsBtn, moreBtn, pickSecond);
+  const top = h('header', { class: 'sd-top' }, close, camBtn, vsBtn, moreBtn, pickSecond);
 
   const bodyBtn = btn('sd-side-b', 'Body dots', svgIcon('M12 3.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6M4 9h16M12 9v5.5M8.5 21l3.5-6.5 3.5 6.5'), () => {
     bodyOn = !bodyOn; syncBody();
@@ -753,7 +723,7 @@ export function drawScreen({ go, blob, title, from }) {
   const ro = new ResizeObserver(() => { for (const P of panes) clampPan(P); }); ro.observe(stage);
   const main = h('main', { class: 'selfdraw', 'aria-label': title || 'Self analysis' },
     top, h('div', { class: 'sd-view' }, stage, side, colours, rail, hint, scrub), transport);
-  syncPlay(); syncEdit(); syncTools(); syncBody(); syncCompare(); syncRec();
+  syncPlay(); syncEdit(); syncTools(); syncBody(); syncCompare();
   raf = requestAnimationFrame(tick);
   main._sd = { panes }; // read by the test driver (scratchpad/r24/draw.cjs)
   document.documentElement.dataset.sd = '1';
@@ -763,7 +733,6 @@ export function drawScreen({ go, blob, title, from }) {
       gone = true; cancelAnimationFrame(raf); ro.disconnect(); clearTimeout(hintTimer);
       document.removeEventListener('keydown', onKey);
       delete document.documentElement.dataset.sd;
-      if (rec) try { rec.stop(); } catch { /* ignore */ }
       for (const P of panes) { P.video.pause(); URL.revokeObjectURL(P.src); }
     },
   };

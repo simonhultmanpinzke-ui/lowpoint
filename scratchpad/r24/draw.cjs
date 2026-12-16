@@ -124,7 +124,7 @@ const CLIP = process.argv[2], OUT = __dirname;
   await p.getByRole('button', { name: 'More' }).click(); await p.waitForTimeout(400);
   await p.screenshot({ path: OUT + '/4-more.png' });
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
-  await p.getByRole('button', { name: 'Close' }).first().click(); await p.waitForTimeout(500);
+  await p.getByRole('button', { name: 'Close', exact: true }).first().click(); await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.querySelector('#app')?.dataset.screen || document.querySelector('[data-screen]')?.dataset.screen) === 'library', 'close goes back to the library');
   console.log('ERRORS', errs);
   await b.close();
