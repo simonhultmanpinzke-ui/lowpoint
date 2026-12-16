@@ -650,6 +650,47 @@ export function repairArms(lm, world, fs = 30) {
 }
 
 /**
+ * Single-joint slips: a point that jumps away and straight back (a reversal no body makes, while fast
+ * sustained motion like the hands in the downswing is kept), or a point the model is unsure of, is
+ * bridged from its neighbours when the gap is short (up to 0.075 s). Longer gaps keep the raw point:
+ * repairArms and the smoothing deal with those. Returns how many points were bridged.
+ */
+export function repairJoints(lm, world, fs = 30) {
+  const n = lm.length;
+  if (n < 3) return 0;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const spans = lm.map((f) => dist(f[11], f[23])).filter(Number.isFinite).sort((a, b) => a - b);
+  const span = spans[spans.length >> 1] || 0.25;
+  const maxGap = Math.max(1, Math.round(0.075 * fs));
+  let bridged = 0;
+  for (let j = 0; j < 33; j++) {
+    const thr = span * (j >= 13 && j <= 22 ? 0.33 : 0.17) * Math.max(1, 45 / fs);
+    const good = lm.map((f, k) => {
+      const p = f[j];
+      if (!p || !(p[3] >= 0.32) || !p.slice(0, 3).every(Number.isFinite)) return false;
+      const a = lm[k - 1]?.[j], b = lm[k + 1]?.[j];
+      return !(a && b && Math.min(dist(a, p), dist(p, b)) > thr + 1.35 * dist(a, b));
+    });
+    for (let a = 0; a < n; a++) {
+      if (good[a]) continue;
+      let b = a;
+      while (b + 1 < n && !good[b + 1]) b++;
+      if (a > 0 && b < n - 1 && b - a + 1 <= maxGap) {
+        const L = a - 1, R = b + 1;
+        for (let k = a; k <= b; k++) {
+          const w = (k - L) / (R - L);
+          lm[k][j] = [0, 1, 2].map((c) => lm[L][j][c] * (1 - w) + lm[R][j][c] * w).concat(Math.min(0.3, lm[k][j][3] || 0));
+          if (world[k] && world[L] && world[R]) world[k][j] = [0, 1, 2].map((c) => world[L][j][c] * (1 - w) + world[R][j][c] * w);
+          bridged++;
+        }
+      }
+      a = b;
+    }
+  }
+  return bridged;
+}
+
+/**
  * Smooth the body series (and the overhead putter). fs = real-time sample rate (Hz).
  * Body landmarks 9 Hz, hands/arms 14 Hz (full swing); putting uses lower cut-offs. The shaft is solved
  * afterwards from the smoothed hands: solveClubTrack.
@@ -667,6 +708,7 @@ export function smoothTrack(tr, fs, mode = 'swing') {
     repairSwaps(lmF, wF);
     // fill() shares one array between neighbouring empty frames: swap each frame's own copy
     for (let k = 0; k < lmF.length; k++) { lmF[k] = lmF[k].slice(); if (wF[k]) wF[k] = wF[k].slice(); }
+    tr.jointsBridged = repairJoints(lmF, wF, fs);
     tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12]);
     tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24]);
     tr.armsRebuilt = repairArms(lmF, wF, fs).length;

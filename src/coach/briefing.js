@@ -114,7 +114,7 @@ export async function writeBriefing(sample, result, diag, visual, launch, { sign
 Ground rules:
 - Use only the numbers given below. Quote them with their position (e.g. "P6", "impact") and the tour comparison. Never invent a measurement.
 - Rank by what costs the player the most. Explain cause and effect: often one root cause explains several numbers — say so and fix the root, not the symptoms.
-- Weigh confidence: values under 0.45 are estimates; say so if you rely on them. If the visual review disagrees with a number, trust the frames and say why.
+- Weigh confidence: values under 0.45 are estimates and cannot establish a fault on their own; a hidden joint or a guessed position cannot either. Never claim a difference from the tour range caused a miss. If the visual review disagrees with a number, trust the frames and say why.
 - Compare to ${who} where it helps the player picture the move. Their numbers are approximate (from footage); describe them as such.
 - Plain, direct sentences. No emoji, no hype, no filler, no motivational talk. Use "you".
 - Units: inches and degrees. Right-handed directions unless the player is left-handed.
@@ -131,7 +131,7 @@ Two or three sentences: the one thing that matters most and what will change whe
 **The fix.** What to change in the motion.
 **Drill.** One drill with reps.
 **Feel.** One short cue.
-**Checkpoint.** The measurement to re-test on your next video, and the target value.
+**Checkpoint.** The measurement to re-test on your next video, and the target value. Use the supplied retest (same club and camera) and keep the change only if contact or ball flight improves.
 
 ## Priority 2: … (same layout, only if the lesson focus has a second item)
 
@@ -190,6 +190,7 @@ export function localBriefing(result, diag) {
     out.push(`**Drill.** ${x.drill}`);
     out.push(`**Feel.** ${x.feel}`);
     if (x.model) out.push(`**Model.** ${x.model}`);
+    if (x.retest) out.push(`**Retest.** ${x.retest}`);
     if (x.evidence[0]?.ref?.tour) out.push(`**Checkpoint.** ${x.evidence[0].label} at ${posName(result.kind, x.evidence[0].P)}: now ${fmt(x.evidence[0].v)}${x.evidence[0].unit === '°' ? '°' : ' ' + x.evidence[0].unit}, tour ${rng(x.evidence[0].ref.tour)}.`);
   });
   if (diag.unconfirmed?.length) {

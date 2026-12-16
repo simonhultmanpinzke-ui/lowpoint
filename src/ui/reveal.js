@@ -39,7 +39,7 @@ export const sameScoring = (a, b) => (a?.scoreV || 1) === (b?.scoreV || 1);
 function lessonFields(R, D) {
   const sc = swingScore(D, R.kind);
   const fixes = D.focus.map((f) => ({
-    id: f.id, title: f.title, area: f.area, effort: f.effort, what: f.what, fix: f.fix, drill: f.drill, feel: f.feel,
+    id: f.id, title: f.title, area: f.area, effort: f.effort, what: f.what, fix: f.fix, drill: f.drill, feel: f.feel, retest: f.retest,
     P: f.evidence?.[0]?.P || null,
     ev: (f.evidence || []).slice(0, 3).map((e) => ({ id: e.id, label: e.label, P: e.P, v: e.v, unit: e.unit, ref: e.ref?.tour || null })),
   }));

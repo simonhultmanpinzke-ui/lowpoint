@@ -1,4 +1,5 @@
 // 3D skeleton viewer: fused body, club, swing plane and paths on a grid floor.
+import { rigFrames } from '../engine/rig.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -179,7 +180,8 @@ export class Viewer3D {
     this.disposeGhost();
     this.compare = 'you';
     this.result = result;
-    this.F = this.F0 = result.fused.frames;
+    // drawn with steady limb lengths (engine/rig.js); the measured frames stay as they are
+    this.F = this.F0 = rigFrames(result.fused.frames);
     this.club = this.C0 = result.club3d;
     const S = sides(this.hand);
     this.S = S;

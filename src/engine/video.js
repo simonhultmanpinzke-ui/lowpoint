@@ -1,3 +1,4 @@
+import { isMobile } from '../util/device.js';
 // Video source: loads a local file, works out exact frame times, and grabs frames to a canvas.
 import { readVideoTiming } from './mp4.js';
 
@@ -137,6 +138,7 @@ export class VideoSource {
 
 /** Analysis canvas size: long side capped, keeping aspect. */
 export function analysisSize(w, h, maxSide = 1280) {
-  const s = Math.min(1, maxSide / Math.max(w, h));
+  // phones work on three quarters of the size (640 -> 480, 1280 -> 960): the same model, less memory
+  const s = Math.min(1, (isMobile ? 0.75 : 1) * maxSide / Math.max(w, h));
   return { w: Math.round(w * s), h: Math.round(h * s), s };
 }

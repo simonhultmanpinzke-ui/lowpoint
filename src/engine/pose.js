@@ -4,16 +4,21 @@ import { FilesetResolver, PoseLandmarker } from '../../vendor/mediapipe/vision_b
 import { LM, N_LM } from './landmarks.js';
 export { LM, N_LM };
 
+import { isMobile } from '../util/device.js';
+export { isMobile };
+
 let shared = null; // { landmarker, model, delegate }
 let tsCounter = 0;
 
 async function create(model, delegate) {
   const wasmBase = new URL('mp/wasm', document.baseURI).href;
+  if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run the body model. Update iOS, or analyse on a computer.');
   const fileset = await FilesetResolver.forVisionTasks(wasmBase);
+  if (String(fileset.wasmLoaderPath || '').includes('_nosimd')) throw new Error('This browser is too old for the body model. Update iOS, or analyse on a computer.');
   return PoseLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: new URL(`models/pose_${model}.wasm`, document.baseURI).href, delegate },
     runningMode: 'VIDEO',
-    numPoses: 2,
+    numPoses: isMobile ? 1 : 2,
     minPoseDetectionConfidence: 0.45,
     minPosePresenceConfidence: 0.45,
     minTrackingConfidence: 0.45,
@@ -26,11 +31,20 @@ export async function loadPose(model = 'heavy', onStatus = () => {}) {
   if (shared && shared.model === model) return shared;
   if (shared) { try { shared.landmarker.close(); } catch {} shared = null; }
   onStatus(model === 'heavy' ? 'Loading the precise body model (31 MB, first time only)…' : 'Loading the body model…');
-  // GPU first; a test harness may ask for the CPU (globalThis.__poseDelegate = 'CPU')
-  let landmarker, delegate = globalThis.__poseDelegate === 'CPU' ? 'CPU' : 'GPU';
+  if (isMobile) {
+    // the vision runtime needs a WebGL context even on the CPU: say so instead of freezing
+    const c = document.createElement('canvas');
+    let gl = null;
+    try { gl = c.getContext('webgl2') || c.getContext('webgl'); } catch {}
+    if (!gl) throw new Error('This phone browser has WebGL switched off, which the body model needs. Try Safari, or analyse on a computer.');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  // GPU first on computers; phones use the CPU (steadier memory); a test harness may ask for the CPU
+  let landmarker, delegate = (isMobile || globalThis.__poseDelegate === 'CPU') ? 'CPU' : 'GPU';
   try {
     landmarker = await create(model, delegate);
   } catch (e) {
+    if (delegate === 'CPU') throw new Error('The body model could not start on this browser. ' + (e?.message || 'Try analysing on a computer.'));
     delegate = 'CPU';
     landmarker = await create(model, 'CPU');
   }
@@ -54,7 +68,13 @@ export function resetTracking() {
 export function detectPose(src, prefer = null, stepMs = 4) {
   if (!shared) throw new Error('Pose model not loaded');
   tsCounter += Math.max(1, Math.round(stepMs));
-  const res = shared.landmarker.detectForVideo(src, tsCounter);
+  let res;
+  try { res = shared.landmarker.detectForVideo(src, tsCounter); } catch (e) {
+    if (!isMobile) throw e;
+    try { shared.landmarker.close(); } catch {}
+    shared = null;
+    throw new Error('The body model could not read this video on this phone. Try a short H.264 clip (Settings, Camera, Formats, Most Compatible) or analyse on a computer.');
+  }
   if (!res || !res.landmarks || !res.landmarks.length) return null;
   let best = 0;
   if (res.landmarks.length > 1) {

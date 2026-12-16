@@ -820,7 +820,7 @@ export function diagnose(result, launch = null) {
   const g = (id, P) => val(M, id, P);
   // `two`: both cameras saw the swing, so turn and elbow angles are measured in 3D; with one camera the turn
   // comes from the face-on picture (see metrics.js) and is held to a lower weight
-  const R = { cat: clubCategory(result.club), sequence: result.sequence, club: result.club, build: result.build, two: result.fused?.mode === 'two-view' };
+  const R = { cat: clubCategory(result.club), sequence: result.sequence, club: result.club, build: result.build, two: result.fused?.mode === 'two-view' && !result.composite };
   // launch-monitor values override the video estimates of the same thing
   if (launch && result.kind === 'swing') {
     const lmMap = { clubPath: 'clubPath', attackAngle: 'attackAngle', clubSpeed: 'clubSpeed', lowPoint: 'lowPoint' };
@@ -856,7 +856,8 @@ export function diagnose(result, launch = null) {
       // A fault needs a number outside what the camera can tell from the tour: when every value the
       // finding cites has a tour range and sits within the video's error of it, it is not coached.
       if (result.kind === 'swing' && ev.length && ev.every((e) => e.ref?.tour && judge(e.v, e.ref.tour, e.id) === 0)) continue;
-      const conf = ev.length ? Math.min(...ev.slice(0, 2).map((e) => e.conf)) : 0.5;
+      // a swing finding is only as sure as the least sure number it cites
+      const conf = ev.length ? Math.min(...(result.kind === 'swing' ? ev : ev.slice(0, 2)).map((e) => e.conf)) : 0.5;
       const x = hit.extra || {};
       const call = (f) => (typeof f === 'function' ? f(g, x) : f);
       const callX = (f) => (typeof f === 'function' ? (f.length >= 2 ? f(g, x) : f(x)) : f);
@@ -870,6 +871,7 @@ export function diagnose(result, launch = null) {
       console.warn(`diagnose: rule ${rule.id} skipped`, e);
     }
   }
+  if (result.kind === 'swing') weighEvidence(findings, g);
   findings.sort((a, b) => b.score - a.score);
   // A pattern resting on numbers this video cannot pin down (rotation from one down-the-line camera,
   // a hidden wrist) is not coached on. It is listed apart, as something to confirm with another angle.
@@ -915,3 +917,37 @@ export function pickFocus(findings, { budget = 3, max = 3, floor = 0.35 } = {}) 
 }
 
 export { fmt, sgn };
+
+const POS_NAME = { P1: 'address', P2: 'the takeaway', P3: 'lead arm parallel on the way back', P4: 'the top', P5: 'lead arm parallel on the way down', P6: 'shaft parallel before impact', P7: 'impact', P8: 'shaft parallel after impact' };
+const fmtNum = (v, unit) => `${Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10}${unit === '°' ? '°' : unit ? ' ' + unit : ''}`;
+
+/**
+ * Weigh each swing finding on its evidence before ranking: a pattern needs its own key number (early
+ * extension the pelvis moving toward the ball, sway the pelvis moving back), out-to-in and in-to-out
+ * cannot both be called when the club path does not pick one, and a launch-monitor path that says the
+ * opposite holds it back. Findings backed by two numbers rank a little above single ones. Each gets a
+ * retest: the number to beat, three shots, same club and camera, kept only if the strike improves.
+ */
+export function weighEvidence(findings, g) {
+  const outside = findings.find((f) => f.id === 'over-the-top'), inside = findings.find((f) => f.id === 'stuck-under');
+  const path = g('clubPath', 'P7');
+  for (const f of findings) {
+    const ids = new Set(f.evidence.map((e) => e.id));
+    if (!ids.size || (f.id === 'sequence' && ids.size < 3)) f.confidence = 0;
+    if (f === outside || f === inside) {
+      const against = path && (f === outside ? path.v > 2 : path.v < -2);
+      if (against || (outside && inside && (!path || Math.abs(path.v) <= 2)) || ids.size < 2) f.confidence = Math.min(0.35, f.confidence);
+    }
+    if (f.id === 'early-extension' && !ids.has('pelvisThrust')) f.confidence = Math.min(0.35, f.confidence);
+    if (f.id === 'sway' && !ids.has('pelvisSway')) f.confidence = Math.min(0.35, f.confidence);
+    f.score = f.rawScore * (0.55 + 0.45 * f.confidence) * (ids.size > 1 ? 1.12 : 1);
+    const key = f.evidence.find((e) => e.ref?.tour && (e.v < e.ref.tour.lo || e.v > e.ref.tour.hi)) || f.evidence[0];
+    if (!key) continue;
+    const r = key.ref?.tour, base = fmtNum(key.v, key.unit);
+    const aim = r && key.v < r.lo ? 'higher' : r && key.v > r.hi ? 'lower' : null;
+    f.retest = `At ${POS_NAME[key.P] || key.P}, ${String(key.label).toLowerCase()} was ${base}${key.source === 'launch monitor' ? ' on the launch monitor' : ''}. `
+      + 'Make three slow rehearsals, then film three shots with the same club and camera. '
+      + (aim ? `Look for a ${aim} reading than ${base} on at least two of them. ` : 'Compare this reading on your best strike and your miss. ')
+      + 'Keep the change only if your contact or ball flight gets better.';
+  }
+}

@@ -522,6 +522,7 @@ export function computeSwingMetrics(ctx) {
   if (tImp - tTop > PLAUSIBLE.downswingTime[1]) for (const id of CLOCKED) delete out[id];
   // on a guessed clock the same values are off by the guess (120 or 240 fps is a factor of two): shown, not scored
   else if (ctx.clockGuessed) for (const id of CLOCKED) for (const x of Object.values(out[id]?.values || {})) x.conf = Math.min(x.conf, 0.4);
+  limitConfidence(out, ctx);
   return { metrics: out, sequence: seq, series: { pelvis: pel, thorax: tho, ...(foTurn ? { foTurn } : {}) } };
 }
 
@@ -630,4 +631,41 @@ export function frameMetrics(fused, k, kA, hand) {
     thoraxBend: Math.atan2(dot(Tr, fw), Tr[2]) * DEG, spineTilt: Math.atan2(-dot(Tr, lh), Tr[2]) * DEG,
     headSway: (hh[0] - hh0[0]) * M_TO_IN, headLift: (hh[2] - hh0[2]) * M_TO_IN,
   };
+}
+
+/**
+ * Hold a reading's confidence to what the video can back up, so a hidden joint or a guessed position
+ * never becomes a confident fault or strength: the joints it rests on must be seen at that position and
+ * at address; a shoulder or hip line whose 3D width changes by over 30% since address was not tracked;
+ * a guessed position, a guessed clock, or an impact found only from the hands is an estimate.
+ */
+export function limitConfidence(metrics, ctx) {
+  const S = sides(ctx.hand), P = ctx.P || {}, F = ctx.frames || [];
+  const hips = [S.leadHip, S.trailHip], sh = [S.leadSh, S.trailSh], hands = [S.leadWr, S.trailWr];
+  const jointsOf = (id) => (/^head/.test(id) ? [0, 7, 8] : /^pelvis/.test(id) ? hips : /^thorax|shoulderTilt/.test(id) ? sh
+    : /spine|xFactor/.test(id) ? hips.concat(sh) : /^hand|^handle|handsAhead/.test(id) ? hands
+      : /^leadElbow/.test(id) ? [S.leadSh, S.leadEl, S.leadWr] : /^trailElbow/.test(id) ? [S.trailSh, S.trailEl, S.trailWr] : []);
+  const width = (k, [a, b]) => (F[k]?.[a] && F[k]?.[b] ? Math.hypot(F[k][a][0] - F[k][b][0], F[k][a][1] - F[k][b][1], F[k][a][2] - F[k][b][2]) : NaN);
+  const k1 = P.P1?.k;
+  const lowRate = ctx.t?.length > 2 && (ctx.t.at(-1) - ctx.t[0]) > (ctx.t.length - 1) / 50;
+  for (const [id, m] of Object.entries(metrics)) {
+    for (const [pos, x] of Object.entries(m.values || {})) {
+      const e = P[pos];
+      if (!e || !x || x.source === 'launch monitor') continue;
+      let cap = e.estimated || /estimated/i.test(e.method || '') ? 0.35 : 1;
+      for (const k of [e.k, k1]) for (const j of jointsOf(id)) {
+        const vis = F[k]?.[j]?.[3];
+        if (Number.isFinite(vis)) cap = Math.min(cap, Math.max(vis, 0.3));
+      }
+      if (/^(pelvisRot|thoraxRot|xFactor)$/.test(id) && Number.isFinite(k1)) {
+        for (const pair of id === 'xFactor' ? [hips, sh] : [id === 'pelvisRot' ? hips : sh]) {
+          const r = width(e.k, pair) / width(k1, pair);
+          if (Number.isFinite(r) && (r < 0.7 || r > 1.3)) cap = Math.min(cap, 0.32);
+        }
+      }
+      if (/^(attackAngle|lowPoint|clubPath|clubSpeed|shaftLean|handsAhead)$/.test(id) && pos === 'P7'
+        && (e.method === 'hands return to address' || lowRate)) cap = Math.min(cap, 0.35);
+      x.conf = Number.isFinite(x.conf) ? Math.min(cap, x.conf) : 0;
+    }
+  }
 }

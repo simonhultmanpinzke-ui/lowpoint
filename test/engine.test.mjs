@@ -945,5 +945,15 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(repairArms(clean, clean.map(() => null), 30).length === 0, 'a clean swing is left alone');
 }
 
+// ---------- the 3D drawing keeps steady limbs, without touching the measured frames ----------
+{
+  const { rigFrames } = await import('../src/engine/rig.js');
+  console.log('\n3D limbs keep their length');
+  const fr = []; for (let k = 0; k < 20; k++) { const f = Array.from({ length: 33 }, () => [0, 0, 0, 1]); f[11] = [0, 1.4, 0, 1]; f[13] = [0.1, 1.1 + (k % 3) * 0.05, 0.1, 1]; f[15] = [0.1, 0.85, 0.3, 1]; fr.push(f); }
+  const before = JSON.stringify(fr), g = rigFrames(fr), L = (f, a, b) => Math.hypot(...[0, 1, 2].map((c) => f[a][c] - f[b][c]));
+  ok(new Set(g.map((f) => L(f, 11, 13).toFixed(4))).size === 1 && new Set(g.map((f) => L(f, 13, 15).toFixed(4))).size === 1, 'upper arm and forearm one length all swing');
+  ok(JSON.stringify(fr) === before && g.every((f, k) => f[15].join() === fr[k][15].join()), 'hands stay where measured, measured frames untouched');
+}
+
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');
 process.exit(fails ? 1 : 0);
