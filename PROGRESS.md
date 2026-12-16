@@ -1099,3 +1099,14 @@ Moved from the old session to a project thread; the code now lives in GitHub.
 - Simon: the putter should be a real blade (a classic one), the cup deeper so more balls fit, the lines on the balls jumbled once in the cup, better bounces; then: the first ball drops into the flagstick's socket and the rest stack on it unevenly.
 - Putter drawn from above as a classic heel-toe blade: satin flange and weights, polished top line, the cavity, a white sight line, a plumber's neck at the heel. No brand marks.
 - Cup: a white-lined rim, a ferrule (the flagstick socket) in the middle. Seven balls fit: the first seats in the socket, three lie round it on the bottom at uneven angles, two lean in over the middle, one on top; positions are reseeded each loop. Each ball tumbles as it drops, rattles and bounces (size bobble), knocking the ones below, so the lines end up at random angles and lengths. Two more run up the full pile and roll back to the rim.
+
+## Round 32 (2026-12-16): the cup fills its gaps
+- Simon: balls should go naturally into the empty spots of the cup, and they spun too much when they touched. Each ball now looks for the lowest open place in the cup (the socket first, dead centre), nearest where it dropped in, and rolls there. It turns only while it falls (a set tumble spread over the drop), so the lines still end up jumbled; landing on a ball only nudges it. Reduced-motion still redrawn on resize.
+
+## Round 33 (2026-12-16): a phone on every screen
+- Simon: on a computer or anything that is not a phone, show the app as a phone, with the same layout, function and look.
+- `index.html` decides before anything draws: a phone (iPhone, Android phone, or a screen whose short side is under 500 px) or the iOS app runs the app as before; anything else loads `shell.js` (`src/shell.js`) instead of `app.js`. `?desktop=1` keeps the wide layout for testing.
+- The shell draws an iPhone 15 (body, side keys, Dynamic Island, status bar with the clock, home bar) round a 393 × 852 screen and loads the app again inside it (iframe named `lp-phone`), scaled down to fit a short window. The status bar and home bar turn white over dark screens (read from the app's backgrounds).
+- Inside (`html.phone-sim`, `phoneSim` in `src/util/device.js`): the iPhone's safe areas (59 px top, 34 px bottom; every `env(safe-area-inset-*)` now goes through `--sat`/`--sab`), no scrollbars, mouse-only CSS (hover, fine pointer) switched off and touch-only CSS on (`asPhone` in `src/main.js`), the phone's analysis path (`isMobile`), no auto-focus on the intro's name box.
+- iOS target is now iPhone only (`TARGETED_DEVICE_FAMILY = 1`), so an iPad runs it as a phone too.
+- Checks: `scratchpad/r30/shell.cjs` (computer, short window, tablet, phone), `inside.cjs` (screens used inside the phone), phone sweep clean.
