@@ -13,6 +13,10 @@
 @font-face { font-family: "Fraunces"; src: url("fonts/fraunces-italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
 @font-face { font-family: "Instrument Sans"; src: url("fonts/instrumentsans.woff2") format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; font-style: normal; font-display: swap; }
 @font-face { font-family: "Martian Mono"; src: url("fonts/martianmono.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-style: normal; font-display: swap; }
+/* inside the phone a computer or tablet shows: an iPhone's safe areas (status bar and island, home bar), no scrollbars */
+html.phone-sim { --sat: 59px; --sab: 34px; }
+html.phone-sim, html.phone-sim * { scrollbar-width: none; }
+html.phone-sim ::-webkit-scrollbar { display: none; }
 </style>
 <link rel="stylesheet" href="app.css">
 <script>
@@ -35,9 +39,29 @@
 <noscript>Lowpoint needs JavaScript to analyse your video.</noscript>
 <script>
 (function () {
-  var s = document.createElement('script');
-  if (window.__lpShell) s.src = 'shell.js'; else { s.type = 'module'; s.src = 'app.js'; }
-  document.body.appendChild(s);
+  if (window.__lpShell) { var sh = document.createElement('script'); sh.src = 'shell.js'; document.body.appendChild(sh); return; }
+  // Inside the phone the mouse must not bring the computer's extras: CSS for a mouse (hover colours,
+  // fine-pointer tweaks) is switched off and CSS for touch on, so it looks and behaves as on a phone.
+  var asPhone = function (g) {
+    var rules; try { rules = g.cssRules; } catch (e) { return; }
+    for (var i = 0; i < rules.length; i++) {
+      var r = rules[i];
+      if (r.cssRules) asPhone(r);
+      if (!r.media) continue;
+      var m = r.media.mediaText;
+      var t = m.replace(/\(\s*(hover:\s*hover|pointer:\s*fine|any-hover:\s*hover|any-pointer:\s*fine)\s*\)/g, '(max-width: 0px)')
+        .replace(/\(\s*(hover:\s*none|pointer:\s*coarse|any-pointer:\s*coarse)\s*\)/g, '(min-width: 0px)');
+      if (t !== m) r.media.mediaText = t;
+    }
+  };
+  // the app starts once its stylesheet is in
+  var css = document.querySelector('link[href="app.css"]'), done = false;
+  var go = function () {
+    if (done) return; done = true;
+    if (window.name === 'lp-phone' && css && css.sheet) asPhone(css.sheet);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'app.js'; document.body.appendChild(s);
+  };
+  if (!css || css.sheet) go(); else { css.addEventListener('load', go); css.addEventListener('error', go); }
 })();
 </script>
 </body>

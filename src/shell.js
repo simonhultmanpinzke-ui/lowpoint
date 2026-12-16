@@ -40,7 +40,10 @@ const frame = document.createElement('iframe');
 frame.name = 'lp-phone';
 frame.title = 'Lowpoint';
 frame.allow = 'camera; microphone; fullscreen; autoplay; clipboard-write';
-frame.src = location.pathname + location.search + location.hash;
+// mobile=1: the phone's analysis path too (src/util/device.js)
+const q = new URLSearchParams(location.search);
+q.set('mobile', '1');
+frame.src = `${location.pathname}?${q}${location.hash}`;
 
 const time = el('span', 'lp-time');
 const home = el('div', 'lp-home');
