@@ -1978,3 +1978,6 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 .hg-ic-lib .hgi-play { fill: var(--accent); stroke: none; }
 .sd-note { position: absolute; inset: auto 16px 16px; margin: 0; padding: 10px 12px; border-radius: var(--radius-s); background: rgba(20, 20, 20, 0.85); color: #fff; font-size: 14px; }
 .sd-note[hidden] { display: none; }
+
+/* no double-tap zoom anywhere; two-finger areas set touch-action: none themselves */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
