@@ -195,7 +195,7 @@ export function drawScreen({ go, blob, title, from }) {
       let txt = sh.text || '';
       if (sh.tool === 'timer') { const d = P.video.currentTime - sh.t0; txt = `${d < 0 ? '−' : ''}${Math.abs(d).toFixed(2)} s`; }
       g.shadowBlur = 0;
-      g.font = sh.tool === 'timer' ? '600 15px "Plex Mono", ui-monospace, monospace' : '500 18px Inter, system-ui, sans-serif';
+      g.font = sh.tool === 'timer' ? '500 15px "DM Mono", ui-monospace, monospace' : '600 18px "DM Sans", system-ui, sans-serif';
       g.textBaseline = 'middle'; g.textAlign = 'left';
       const pad = 10, icon = sh.tool === 'timer' ? 20 : 0, tw = g.measureText(txt || ' ').width + pad * 2 + icon, th = 32;
       g.fillStyle = 'rgba(20,20,20,0.82)';
@@ -226,7 +226,7 @@ export function drawScreen({ go, blob, title, from }) {
         g.beginPath(); g.arc(v[0], v[1], 24, a0, a0 + dlt, dlt < 0); g.stroke();
         const mid = a0 + dlt / 2, tx = v[0] + Math.cos(mid) * 50, ty = v[1] + Math.sin(mid) * 50;
         const txt = Math.round(deg) + '°';
-        g.font = '600 15px "Plex Mono", ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '500 15px "DM Mono", ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
         const tw = g.measureText(txt).width + 14;
         g.shadowBlur = 0; g.fillStyle = 'rgba(20,20,20,0.82)';
         g.beginPath(); g.roundRect ? g.roundRect(tx - tw / 2, ty - 13, tw, 26, 8) : g.rect(tx - tw / 2, ty - 13, tw, 26); g.fill();

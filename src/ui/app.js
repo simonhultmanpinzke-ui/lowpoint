@@ -159,7 +159,7 @@ function openCredits() {
     h('p', {}, h('b', {}, 'Pose tracking. '), 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'),
     h('p', {}, h('b', {}, '3D. '), 'three.js (MIT License).'),
     h('p', {}, h('b', {}, 'Animation. '), 'GSAP, by GreenSock (Standard No Charge License).'),
-    h('p', {}, h('b', {}, 'Type. '), 'Inter, Instrument Serif and IBM Plex Mono (SIL Open Font License).'));
+    h('p', {}, h('b', {}, 'Type. '), 'Anton, DM Sans and DM Mono (SIL Open Font License).'));
 }
 
 function runIntro() {

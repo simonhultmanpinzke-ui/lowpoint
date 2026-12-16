@@ -4,24 +4,24 @@
    plane violet, hand-path green, clubhead gold) stay as in the 3D view. See DESIGN.md. */
 :root {
   color-scheme: light;
-  --bg: #F2EDE3;
-  --bg-2: #EAE3D6;
-  --surface: #F7F3EB;
-  --surface-2: #EDE7DB;
-  --ink: #141414;
-  --ink-2: #57524A;       /* 6.6:1 on paper */
-  --ink-3: #8C8579;       /* decoration and large text only */
-  --hair: rgba(20, 20, 20, 0.14);
-  --hair-strong: rgba(20, 20, 20, 0.28);
-  --fill: rgba(60, 45, 20, 0.05);
-  --fill-2: rgba(60, 45, 20, 0.08);
-  --band: rgba(20, 20, 20, 0.06);
-  --primary: #141414;
-  --primary-2: #2C2C2E;
-  --on-primary: #FFFFFF;
-  --accent: #FF5A1F;      /* the tracer: lines, the live dot, the score arc, what is earned */
-  --accent-ink: #B83A14;  /* signal orange as text on paper: about 5:1 */
-  --accent-soft: #F6D9CB;
+  --bg: #E4E3DE;
+  --bg-2: #D8D7D1;
+  --surface: #F7F6F2;
+  --surface-2: #EEEDE8;
+  --ink: #0B0A0B;
+  --ink-2: #4A4843;       /* 7:1 on the canvas */
+  --ink-3: #84827B;       /* decoration and large text only */
+  --hair: rgba(11, 10, 11, 0.12);
+  --hair-strong: rgba(11, 10, 11, 0.26);
+  --fill: rgba(11, 10, 11, 0.05);
+  --fill-2: rgba(11, 10, 11, 0.08);
+  --band: rgba(11, 10, 11, 0.06);
+  --primary: #0B0A0B;
+  --primary-2: #2A282D;
+  --on-primary: #F7F6F2;
+  --accent: #FC5000;      /* ember: the one action, the big moments, the tracer (a fill, not small text) */
+  --accent-ink: #B13800;  /* ember as text: 5.5:1 on limestone */
+  --accent-soft: #FFD9C4;
   --win: #1f8a52;
   --win-ink: #16763f;
   --lead: #257de0;
@@ -33,27 +33,29 @@
   --good: #0aac23; --good-ink: #006c10;
   --warn: #fbb315; --warn-ink: #8a5a00;
   --bad: #dc3c3d;  --bad-ink: #b3261e;
-  --focus: #1E3FD8;
-  --chalk: #F7F3EB; --card: #F7F3EB; --night: #141414; --night-2: #232220;
-  --data: #1E3FD8;        /* cobalt: every measured number and the low-point arc (6.6:1 on paper) */
-  --data-soft: #DCE1F7;
-  --r-pill: 6px;          /* yardage book: squared corners, not pills */
-  --tracer: #FF5A1F;      /* lines, blocks and text at 24px+ on dark */
-  --tracer-ink: #B83A14;
+  --focus: #524AE9;
+  --chalk: #F7F6F2; --card: #F7F6F2; --night: #0B0A0B; --night-2: #1F1E22;
+  --data: #524AE9;        /* plasma violet: what is measured, and Pro (4.7:1 on the canvas) */
+  --data-soft: #DEDBFB;
+  --sulfur: #F5F28E;      /* tags and badges, the self analysis card */
+  --violet-2: #3F37C9;
+  --r-pill: 999px;
+  --tracer: #FC5000;
+  --tracer-ink: #B13800;
   /* the 3D studio and the media cards are night in both themes */
   --stage: #141414; --stage-top: #2B2925; --stage-ink: #EDEDEF; --stage-ink-2: #A1A1A6;
   --stage-grid: #2E2E33; --stage-grid-2: #1B1B1F;
-  --glass: rgba(242, 237, 227, 0.86);
-  --radius: 8px;
-  --radius-s: 5px;
+  --glass: rgba(228, 227, 222, 0.86);
+  --radius: 28px;
+  --radius-s: 16px;
   --shadow: none;
   --shadow-lift: 0 1px 0 rgba(20, 20, 20, 0.12);
-  --font: "Inter", system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-  --font-serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-  --font-mono: "Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font: "DM Sans", system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-display: "Anton", "Arial Narrow", Impact, sans-serif;
+  --font-serif: "Anton", "Arial Narrow", Impact, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --font-shout: var(--font-display);
-  --font-ui: "Inter", system-ui, -apple-system, "SF Pro Display", "Segoe UI", sans-serif;
+  --font-ui: "DM Sans", system-ui, -apple-system, "SF Pro Display", "Segoe UI", sans-serif;
   --expo: cubic-bezier(.16, 1, .3, 1);
   --ease: cubic-bezier(.2, .7, .2, 1);
   --spring: cubic-bezier(.34, 1.56, .64, 1);
@@ -2040,3 +2042,276 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .mark-top-note { margin: 10px 0 0; }
 .mark-hd .btn.ghost.sm { margin-top: 6px; padding-left: 0; }
 .stage .handle[hidden] { display: none; }
+
+/* ==========================================================================
+   Round 27: Forge. Bold and colourful, after Caldera on Refero Styles ("forge fire on warm limestone").
+   A warm grey canvas; limestone cards with big round corners and no borders or shadows; ember for the one
+   action and the big moments; plasma violet, with halftone dots, for what is measured and for Pro; sulfur
+   for tags. Anton (condensed, heavy, upper case) sets titles, names and numbers like a poster; DM Sans 500
+   the words; DM Mono the small labels. Flat: no drop shadows.
+   ========================================================================== */
+html, body { font: 500 15px/1.5 var(--font); letter-spacing: -0.005em; }
+::selection { background: var(--sulfur); color: var(--ink); }
+:focus-visible { outline-color: var(--focus); }
+
+/* titles: Anton, upper case, a hair of tracking; a word set apart goes violet, not italic */
+h1, h2, .greet, .shout, .focus-title, .fix-title, .lvl-name, .lb-name, .ticket b, .hg-word, .hl-word, .me-lvlname,
+.later h3, .next-steps h3, .drop .name, .lr-main b, .mega, .p-big, .side-word, .reveal-word, .p-name, .sheet-title,
+.scene .voice, .sp-tag, .ht-none, .plan-hd h3 {
+  font-family: var(--font-display); font-weight: 400; font-style: normal; text-transform: uppercase; letter-spacing: 0.006em;
+}
+h1:not(.greet) { line-height: 0.94; font-size: clamp(42px, 11.5vw, 64px); margin-bottom: 14px; }
+h2 { font-size: 28px; line-height: 0.98; }
+h3 { font-family: var(--font-ui); font-weight: 700; letter-spacing: -0.012em; text-transform: none; }
+h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sheet-title em {
+  font-family: inherit; font-style: normal; font-weight: inherit; font-size: 1em; letter-spacing: inherit; color: var(--data);
+}
+.eyebrow, .kicker { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.12em; }
+.lede { font-weight: 500; }
+
+/* the wordmark: LOWPOINT in Anton, POINT in ember (same size as LOW) */
+.wm-low, .wm-pt { font-family: var(--font-display); font-style: normal; font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
+.wm-pt { color: var(--accent); }
+.brand .wm, .home-wm .wm { font-size: 24px; }
+.bar.dark .wm-pt { color: var(--accent); }
+
+/* buttons: pills. Primary is ember with ink words; Pro is violet; the rest are ink outlines */
+.btn { font: 600 15px/1.1 var(--font-ui); letter-spacing: -0.005em; }
+.btn::before { border-radius: 999px; border-width: 1.5px; }
+.btn.primary { --b-bg: var(--accent); --b-fg: var(--ink); }
+.btn.primary:hover { --b-bg: #E64900; }
+.btn.gold { --b-bg: var(--data); --b-fg: #FFFFFF; }
+.btn.gold::before { box-shadow: none; }
+.btn.gold:hover { --b-bg: var(--violet-2); }
+.btn:not(.primary):not(.gold):not(.ghost):not(.danger):not(.on-dark-btn) { --b-bg: transparent; --b-line: var(--ink); }
+.btn.large { min-height: 56px; padding: 14px 28px; font-size: 16px; }
+.seg { border-radius: 999px; background: var(--fill-2); }
+.seg button, .seg .pill { border-radius: 999px; }
+.seg button { font: 600 14px/1.1 var(--font-ui); }
+.chip, .tier-chip { border-radius: 999px; }
+.card { background: var(--surface); border: 0; border-radius: var(--radius); }
+.pill { border-radius: 999px; font: 600 13.5px/1 var(--font-ui); }
+.pill.plans { background: var(--ink); color: var(--on-primary); }
+.pill.tier.pro { background: var(--data); color: #FFFFFF; box-shadow: none; }
+.avatar { font: 400 18px/1 var(--font-display); font-style: normal; background: var(--ink); color: var(--on-primary); }
+.lvl-ring { background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--hair) 0); }
+.lvl-ring b { background: var(--surface); box-shadow: none; font: 400 13px/1 var(--font-display); }
+
+/* the halftone: white dots that thin out across a violet (or any) surface. Put .halftone on a box */
+.halftone { position: relative; isolation: isolate; overflow: hidden; }
+.halftone::after, .home-go-putt::after, .plan.is-gold::after, .scene-cobalt::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.42) 1.15px, transparent 1.55px);
+  background-size: 7px 7px;
+  -webkit-mask-image: linear-gradient(110deg, transparent 30%, #000 100%); mask-image: linear-gradient(110deg, transparent 30%, #000 100%);
+}
+
+/* ---------- home ---------- */
+.home-date { font: 500 11.5px/1 var(--font-mono); letter-spacing: 0.14em; color: var(--ink-2); }
+.greet { font-size: clamp(56px, 17vw, 120px); line-height: 0.88; letter-spacing: 0.004em; }
+#app[data-screen="home"] .greet { line-height: 0.88; }
+/* your name on an ember block that wipes in with the greeting */
+.greet mark.hl {
+  color: var(--ink); padding: 0 0.06em; margin: 0 -0.02em;
+  background: linear-gradient(var(--accent), var(--accent)) 0 50% / calc(var(--hl, 1) * 100%) 100% no-repeat;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.greet mark.hl em { color: inherit; }
+.home-sub { font-weight: 500; color: var(--ink-2); }
+.home-sub b { color: var(--ink); font-weight: 700; }
+.live-dot { background: var(--accent); }
+
+/* the three choices: an ember card, a violet halftone card and a sulfur card, each a big round slab */
+.home-go, .home-lib { border: 0; border-radius: var(--radius); padding: 0 12px 0 16px; gap: 12px; }
+.home-go-swing { background: var(--accent); color: var(--ink); }
+.home-go-putt { position: relative; isolation: isolate; overflow: hidden; background: var(--data); color: var(--on-primary); }
+.home-lib { background: var(--sulfur); color: var(--ink); }
+.hg-word, .home-lib .hl-word { font: 400 clamp(28px, 4.4dvh, 36px)/0.9 var(--font-display); letter-spacing: 0.012em; text-transform: uppercase; }
+.hg-kick { font: 500 10.5px/1.25 var(--font-mono); letter-spacing: 0.12em; opacity: 0.86; }
+.home-go-swing .hg-kick { color: var(--ink); opacity: 0.78; }
+/* the round arrows stay black and white (Simon) */
+.home-go-swing .hg-arrow, .home-lib .hg-arrow { background: var(--ink); color: var(--on-primary); border: 0; }
+.home-go-putt .hg-arrow { background: var(--on-primary); color: var(--ink); }
+.home-lib .hg-arrow { width: 50px; height: 50px; }
+@media (max-width: 899px) and (max-height: 720px) { .home-lib .hg-arrow { width: 42px; height: 42px; } }
+/* the drawings on their new grounds */
+.home-go-swing .hgi-arc { stroke: var(--ink); opacity: 0.7; }
+.home-go-swing .hgi-golfer { opacity: 0.3; }
+.home-go-swing .hgi-clubhead, .home-go-swing .hgi-trail { stroke: var(--on-primary); }
+.home-go-swing .hgi-hands { fill: var(--ink); }
+.home-go-swing .hgi-shaft { stroke: var(--ink); }
+.home-go-swing .hgi-ball { fill: var(--on-primary); opacity: 1; }
+.home-go-putt .hgi-ring { opacity: 0.22; }
+.home-go-putt .hgi-aim { opacity: 0.55; }
+.home-go-putt .hgi-hole { fill: var(--ink); }
+.home-go-putt .hgi-pball { fill: var(--on-primary); stroke: var(--ink); }
+.home-go-putt .hgi-blade { fill: #24262A; }
+.home-go-putt .hgi-pshaft { stroke: #C9CDD1; }
+.home-lib .hgi-handle { fill: var(--sulfur); }
+.home-lib .hgi-pnib { fill: var(--data); }
+.home-lib .hgi-frame { opacity: 0.55; }
+
+/* the score: a violet Anton number over an ember line */
+.ht-hd { font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.12em; }
+.ht-num { font: 400 clamp(64px, 11dvh, 104px)/0.82 var(--font-display); letter-spacing: 0.005em; color: var(--data); }
+.ht-none { font-size: clamp(36px, 6dvh, 54px); line-height: 0.9; color: var(--ink-3); }
+.ht-line { stroke: var(--accent); stroke-width: 3; }
+.ht-ghost { stroke: var(--data); opacity: 0.45; stroke-width: 2.2; }
+.ht-dot { fill: var(--surface); stroke: var(--ink); }
+.ht-dot.last { fill: var(--accent); stroke: var(--ink); stroke-width: 2; }
+.ht-pro { border: 0; background: var(--ink); color: var(--on-primary); font: 600 13px/1 var(--font-ui); padding: 9px 14px; }
+.rchip { border: 0; background: var(--surface); }
+.rchip-sc { background: var(--data); color: #FFFFFF; font: 400 20px/1 var(--font-display); }
+
+/* ---------- the tab bar: an ink pill floating over the canvas; the plus is ember ---------- */
+.tabbar { background: linear-gradient(to top, var(--bg) 45%, color-mix(in srgb, var(--bg) 0%, transparent)); border-top: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); pointer-events: none; }
+.tabbar-in { max-width: 420px; padding: 5px 6px; border-radius: 999px; background: var(--ink); pointer-events: auto; }
+.tab { min-height: 48px; color: rgba(247, 246, 242, 0.55); }
+.tab[aria-current="page"], .tab.hover { color: var(--on-primary); }
+.tab-ind { bottom: 7px; height: 3px; border-radius: 2px; background: var(--accent); }
+.tab-plus .tab-ic { width: 44px; height: 44px; background: var(--accent); color: var(--ink); }
+.tab-plus.hover .tab-ic { background: var(--on-primary); }
+@media (hover: hover) { .tab:not([aria-current="page"]):hover { color: var(--on-primary); } }
+
+/* ---------- top bar ---------- */
+.bar { background: color-mix(in srgb, var(--bg) 84%, transparent); border-bottom: 0; }
+
+/* ---------- sheets ---------- */
+.sheet { background: var(--bg); border-radius: 36px; box-shadow: 0 40px 90px -24px rgba(0, 0, 0, 0.45); }
+.sheet-x { background: var(--ink); color: var(--on-primary); }
+.sheet-title { font-size: clamp(40px, 10vw, 56px); line-height: 0.92; letter-spacing: 0.006em; }
+
+/* ---------- plans ---------- */
+.plan { border: 0; border-radius: var(--radius); background: var(--surface); padding: 24px; }
+.plan h4 { font: 500 11px/1.3 var(--font-mono); letter-spacing: 0.12em; }
+.plan-price { font: 400 56px/0.9 var(--font-display); letter-spacing: 0.005em; }
+.plan.is-primary { box-shadow: inset 0 0 0 2px var(--ink); }
+.plan.is-gold { position: relative; isolation: isolate; overflow: hidden; background: var(--data); color: #FFFFFF; box-shadow: none; }
+.plan.is-gold h4, .plan.is-gold .note, .plan.is-gold .muted, .plan.is-gold li { color: rgba(255, 255, 255, 0.86); }
+
+/* ---------- the opening and the intro: every scene its own colour ---------- */
+.wm-xl .wm-pt { color: var(--accent); }
+.sp-tag { text-transform: none; font-family: var(--font-ui); font-weight: 600; letter-spacing: -0.01em; }
+.shout { font-size: clamp(60px, 18vw, 160px); line-height: 0.88; letter-spacing: 0.004em; }
+.scene .voice { font-size: clamp(28px, 8vw, 54px); line-height: 0.95; }
+.scene .kicker { font-family: var(--font-mono); }
+.scene-cobalt { position: absolute; isolation: isolate; background: var(--data); color: #FFFFFF; }
+.scene-cobalt .voice em, .scene-cobalt .shout em { color: var(--sulfur); }
+.scene-paper { background: var(--surface); color: var(--ink); }
+.scene-sulfur { background: var(--sulfur); color: var(--ink); }
+.scene-sulfur .mega { color: var(--data); }
+.scene-sulfur .cm-target, .scene-sulfur .cm-lbl { stroke: var(--ink-2); }
+.scene-ink { background: var(--ink); color: var(--on-primary); }
+.scene-ink .voice em { color: var(--accent); }
+.scene-gold { background: var(--accent); color: var(--ink); }
+.scene-gold .voice em { color: var(--ink); text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.08em; }
+.scene-tracer { background: var(--accent); color: var(--ink); }
+.scene-tracer .voice em { color: var(--ink); }
+.mega { font-weight: 400; letter-spacing: 0.005em; }
+.story-wipe { box-shadow: none; }
+/* Anton is tall for its line height: the rising words get more room above so nothing clips */
+.greet .w, .shout .w, .sheet-title .w, h1 .w { padding-top: 0.34em; margin-top: -0.34em; }
+.greet mark.hl { background-size: calc(var(--hl, 1) * 100%) 0.9em; background-position: 0 62%; }
+.home-lib .hl-word { white-space: nowrap; }
+.home-lib .hg-kick { letter-spacing: 0.06em; line-height: 1.15; }
+/* plans: on the violet Pro card the ticks go sulfur, the tag is a sulfur pill and its button ember */
+.plan.is-gold .feat .ic { color: var(--sulfur); }
+.plan-tag { background: var(--sulfur); color: var(--ink); border: 0; font: 500 10.5px/1.4 var(--font-mono); letter-spacing: 0.08em; }
+.plan.is-gold .btn.gold, .plan.is-gold .btn.primary { --b-bg: var(--accent); --b-fg: var(--ink); }
+.plan.is-gold .btn.gold:hover { --b-bg: #E64900; }
+.feat .ic { color: var(--data); }
+.seg .save { color: var(--data); font-weight: 500; }
+.seg button[aria-pressed="true"] .save { color: var(--sulfur); }
+/* the score when there is none yet: outlined, like a stencil */
+.ht-none { color: transparent; -webkit-text-stroke: 1.6px var(--ink-3); }
+/* Anton has no italic: what used the serif italic stands upright now; sentences go to DM Sans */
+.p-name, .pencil-note, .name-in, .side-word, .reveal-word, .sd-aa, .avatar, .wm-pt { font-style: normal; }
+.p-name { font-size: 20px; line-height: 1; text-transform: uppercase; }
+.pencil-note { font-family: var(--font-display); font-size: 24px; text-transform: uppercase; color: var(--accent-ink); }
+.name-in { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.01em; }
+.name-in::placeholder { text-transform: uppercase; }
+.fix-drill .feel { font: 600 17px/1.35 var(--font-ui); font-style: normal; }
+.coach-quote p { font: 600 20px/1.3 var(--font-ui); font-style: normal; letter-spacing: -0.01em; }
+.tee-btn { background: var(--accent); color: var(--ink); font: 400 26px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.01em; }
+.hand-btn { font: 600 15px/1 var(--font-ui); border-width: 1.5px; }
+.sp-tag { text-wrap: balance; max-width: 22ch; margin-left: auto; margin-right: auto; }
+
+/* ---------- surfaces: every box is a limestone slab with big corners and no hairline ---------- */
+.card, .drop, .drop.filled, .strip, .today, .today-card, .planday, .pd, .locked, .badge-tile, .coachnote, .testcard,
+.tip-card, .lesson-bar, .drill-card, .me-group, .fix-card, .fix-drill, .later, .next-card, .fix-rows, .tip,
+.imp-you .check, .imp-you .locked-row, .imp-you details.disclose, .v3d, .lib-media, .home-stage, .ticket {
+  border: 0; box-shadow: none;
+}
+.card, .drop, .drop.filled, .today, .next-card, .fix-card, .fix-rows, .lesson-bar, .strip, .me-group, .testcard,
+.planday, .pd, .badge-tile { background: var(--surface); border-radius: var(--radius); }
+/* a box inside a slab sits a step darker, on the canvas grey */
+.today .today-card, .fix-card .fix-drill, .card .drill-card, .card .tip-card, .drop .check, .imp-you .check,
+.imp-you .locked-row, .imp-you details.disclose { background: var(--surface-2); border-radius: 20px; }
+.imp-you .check, .imp-you .locked-row, .imp-you details.disclose { background: var(--surface); }
+.drop { transition: background 0.2s, transform 0.35s var(--spring); }
+.drop.over { background: var(--sulfur); }
+@media (hover: hover) { .drop:not(.locked-drop):hover { background: var(--sulfur); } }
+.drop.filled { background: var(--surface); }
+.locked-drop { background: var(--surface-2); }
+.me-row + .me-row, .me-link + .me-link, .fix-row + .fix-row, .planitem + .planitem { border-top-color: var(--hair); }
+/* tips and the coach's note are sulfur: the voice that is not a measurement */
+.coachnote, .tip-card { background: var(--sulfur); border-radius: var(--radius); color: var(--ink); }
+.coachnote .note, .tip-card .note, .tip-card .muted { color: var(--ink-2); }
+/* what Pro opens is a violet halftone slab */
+.locked { position: relative; isolation: isolate; overflow: hidden; background: var(--data); color: #FFFFFF; border-radius: var(--radius); padding: 24px; }
+.locked::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.42) 1.15px, transparent 1.55px); background-size: 7px 7px;
+  -webkit-mask-image: linear-gradient(110deg, transparent 35%, #000 100%); mask-image: linear-gradient(110deg, transparent 35%, #000 100%);
+}
+.locked > .ic { color: var(--sulfur); }
+.locked p { color: #FFFFFF; font-weight: 600; font-size: 16px; line-height: 1.4; max-width: 32ch; }
+.locked .btn.primary { --b-bg: var(--accent); --b-fg: var(--ink); }
+/* the later card: an ink slab, the one dark thing on a page */
+.later { background: var(--ink); color: var(--on-primary); border-radius: var(--radius); }
+.later .muted, .later .note, .later p { color: rgba(247, 246, 242, 0.78); }
+.later h3 { color: var(--on-primary); }
+/* the 3D stage and the library thumbnails: night slabs, round */
+.v3d, .lib-media { border-radius: var(--radius); }
+/* small pills: filled, never outlined */
+.prail button, .toggle, .rchip { border: 0; background: var(--fill-2); }
+.prail button[aria-pressed="true"], .prail button.on, .toggle.on, .toggle[aria-pressed="true"] { background: var(--ink); color: var(--on-primary); }
+.lessons-tab .ladder li { border: 0; background: var(--fill-2); color: var(--ink-2); }
+.lessons-tab .ladder li.past { background: var(--sulfur); color: var(--ink); }
+.lessons-tab .ladder li.now { background: var(--ink); color: var(--on-primary); }
+.ladder li.now { background: var(--ink); }
+/* meters: an ember fill on the grey rail */
+.meter > i, .lessons-tab .meter.big > i { background: var(--accent); }
+.lessons-tab .meter.big { height: 14px; }
+/* the test purchase receipt: a plain slab */
+.testcard { padding: 18px 20px; }
+/* Pro tags are violet, like everything Pro; the free lesson note is sulfur */
+.pro-tag, .drop .opt.pro-tag { background: var(--data); color: #FFFFFF; }
+.freebar { background: var(--sulfur); color: var(--ink); border: 0; border-radius: 20px; }
+/* folds: a limestone slab you open, not a ruled line */
+details.disclose { border-top: 0; border-radius: 22px; background: var(--surface); padding: 16px 18px; }
+details.disclose[open] { padding-bottom: 18px; }
+details.disclose summary { min-height: 24px; }
+details.disclose.mark-more { background: var(--surface-2); }
+/* a word set apart in any poster title is violet and upright (Anton has no italic) */
+:is(h1, h2, .greet, .shout, .focus-title, .fix-title, .lp-say, .mega, .side-word, .reveal-word, .sheet-title, .voice, .later h3, .next-steps h3, .lvl-name) em {
+  font-style: normal; font-family: inherit; font-weight: inherit; color: var(--data);
+}
+.lp-fig .lp-say { text-transform: uppercase; letter-spacing: 0.006em; line-height: 0.98; font-size: clamp(30px, 8.4vw, 40px); }
+/* the big numbers are Anton, like a scoreboard */
+.ring-num, .plan-price, .streak-big b, .later-n, .dial-num, .strip .v, .reveal-cmp p b {
+  font-family: var(--font-display); font-weight: 400; letter-spacing: 0.004em;
+}
+.ring-mid .ring-num { font-size: calc(var(--rs, 1) * 72px); line-height: 0.9; }
+.reveal .ring-mid .ring-num { font-size: 116px; }
+.ring-txt .ring-num { font-size: clamp(62px, 17vw, 104px); line-height: 0.9; }
+.lesson-bar .ring-num { font-size: 34px; }
+.ring-num { color: var(--data); }
+.later-n { color: var(--accent); }
+/* the empty library: a sulfur slab with a poster line */
+.lib-empty { padding: 26px 24px 24px; margin-top: 8px; border-radius: var(--radius); background: var(--sulfur); color: var(--ink); gap: 10px; }
+.lib-empty p { margin: 0 0 6px; color: var(--ink-2); font-size: 15px; }
+.lib-empty-hd { font: 400 44px/0.92 var(--font-display); text-transform: uppercase; letter-spacing: 0.006em; }
+.lessons-tab .empty { text-align: left; padding: 22px 24px; margin-top: 12px; border-radius: var(--radius); background: var(--surface); }
+.lessons-tab .lesson-list:has(> .empty) { border-top: 0; }
+.toast-xp { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.004em; }

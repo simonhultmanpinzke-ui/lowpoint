@@ -18,7 +18,7 @@ const markSeen = () => { try { localStorage.setItem(KEY, '1'); } catch { /* igno
 // ------------------------------------------------------------------------------------------------
 // small kit
 
-/** the wordmark: Low in Inter, point in the serif italic voice */
+/** the wordmark: LOWPOINT in Anton, POINT in ember */
 export function wordmark(cls = '') {
   return h('span', { class: 'wm ' + cls, role: 'img', 'aria-label': 'Lowpoint' },
     h('span', { class: 'wm-low', 'aria-hidden': 'true' }, 'Low'),
@@ -555,7 +555,7 @@ export function splash(root, { onDone }) {
   };
 
   const rrect = (x, y, w, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, hh, r); else ctx.rect(x, y, w, hh); };
-  const MONO = '"Plex Mono", ui-monospace, Menlo, monospace', SHOUT = 'Inter, system-ui, -apple-system, sans-serif';
+  const MONO = '"DM Mono", ui-monospace, Menlo, monospace', SHOUT = 'Anton, "Arial Narrow", Impact, sans-serif';
   const spaced = (v) => { if ('letterSpacing' in ctx) ctx.letterSpacing = v; };
 
   const trailPts = [];
@@ -716,7 +716,7 @@ export function splash(root, { onDone }) {
           ctx.font = `600 ${small ? 8.5 : 10}px ${MONO}`; ctx.fillStyle = 'rgba(242, 243, 246,0.62)'; spaced('1.2px');
           ctx.fillText(c.label, x + 10, yy + (small ? 14 : 17)); spaced('0px');
           const v = mTop[c.key] * c.n, txt = c.fmt ? c.fmt(v) : String(Math.round(v));
-          ctx.font = `600 ${small ? 19 : 24}px ${SHOUT}`; ctx.fillStyle = '#F2F3F6';
+          ctx.font = `400 ${small ? 19 : 24}px ${SHOUT}`; ctx.fillStyle = '#F2F3F6';
           ctx.fillText(txt, x + 10, yy + ch - (small ? 9 : 11));
           const tw = ctx.measureText(txt).width;
           ctx.font = `600 ${small ? 10 : 12}px ${MONO}`; ctx.fillStyle = '#FF5A2E';
@@ -736,7 +736,7 @@ export function splash(root, { onDone }) {
       ctx.font = `600 ${small ? 9 : 11}px ${MONO}`; ctx.fillStyle = 'rgba(242, 243, 246,0.62)'; spaced('2px');
       ctx.fillText('CLUB SPEED', W / 2, y - (small ? 44 : 60)); spaced('0px');
       const txt = String(Math.round(mph));
-      ctx.font = `600 ${small ? 46 : 64}px ${SHOUT}`; ctx.fillStyle = '#F2F3F6'; spaced(small ? '-2px' : '-3px');
+      ctx.font = `400 ${small ? 46 : 64}px ${SHOUT}`; ctx.fillStyle = '#F2F3F6'; spaced('0px');
       ctx.fillText(txt, W / 2 - (small ? 14 : 20), y);
       const tw = ctx.measureText(txt).width; spaced('0px');
       ctx.font = `600 ${small ? 11 : 13}px ${MONO}`; ctx.fillStyle = '#FF5A2E'; ctx.textAlign = 'left';
@@ -955,7 +955,7 @@ function sceneFilm() {
   const [p2, l2] = phone(18, 150, 90, 'DOWN THE LINE', 10, 182, 'start');
   map.append(sight1, sight2, p1, l1, p2, l2);
   const c = copyBlock({ kicker: '1  ·  FILM IT', shout: 'Shoot slow-mo.', voice: ['Face on and ', em('down the line'), '.'], detail: '240 fps keeps the club sharp through impact. Every iPhone since the iPhone 6 films it.' });
-  const el = frame('paper', h('div', { class: 'art-film' }, h('div', { class: 'mega-wrap' }, num, unit), map), c.nodes);
+  const el = frame('sulfur', h('div', { class: 'art-film' }, h('div', { class: 'mega-wrap' }, num, unit), map), c.nodes);
   return {
     el, theme: 'light',
     enter(tl) {

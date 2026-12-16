@@ -727,7 +727,7 @@ export function libraryScreen({ topBar, go }) {
     if (gone) return;
     clear(grid);
     if (!clips.length) {
-      grid.append(h('div', { class: 'lib-empty' }, h('p', {}, 'Nothing here yet. Analyse a swing or a putt and its video lands here.'),
+      grid.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Analyse a swing or a putt and its video lands here.'),
         h('button', { class: 'btn primary', onclick: () => go('home') }, 'Analyse a swing')));
       return;
     }
