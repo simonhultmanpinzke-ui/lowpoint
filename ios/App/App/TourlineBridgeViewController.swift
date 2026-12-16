@@ -5,5 +5,6 @@ import Capacitor
 class TourlineBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(TourlineStorePlugin())
+        bridge?.registerPluginInstance(LidarCapturePlugin())
     }
 }

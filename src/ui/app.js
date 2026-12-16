@@ -16,6 +16,7 @@ import { diagnose } from '../engine/diagnose.js';
 import { levelFor } from '../store/rewards.js';
 import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, clearHistory } from '../store/wallet.js';
 import { startStore, isTestMode } from '../store/purchases.js';
+import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
 
 const root = () => document.getElementById('app');
 
@@ -87,6 +88,9 @@ function openMe() {
   sound.addEventListener('click', () => { setSound(!soundOn()); sound.setAttribute('aria-checked', String(soundOn())); if (soundOn()) play('tap'); });
   const row = (label, ctl, note) => h('div', { class: 'me-row' }, h('div', { class: 'me-l' }, h('span', {}, label), note ? h('span', { class: 'note' }, note) : null), ctl);
   const link = (label, onclick, cls = '') => h('button', { class: 'me-link ' + cls, onclick }, h('span', {}, label), h('span', { class: 'me-chev', 'aria-hidden': 'true' }, '›'));
+  // LiDAR test recorder: only in the iPhone app on a phone with LiDAR, so it stays hidden everywhere else.
+  const lidarRow = h('div', { class: 'me-group', hidden: true }, link('LiDAR test recorder', () => { sh.close(); openLidar(); }));
+  lidarAvailable().then((ok) => { lidarRow.hidden = !ok; });
   sh.body.append(
     h('div', { class: 'me-hero' },
       h('span', { class: 'me-lvl num' }, `LEVEL ${L.i + 1} · ${L.xp} XP`),
@@ -102,6 +106,7 @@ function openMe() {
       link('Terms of Use', () => { sh.close(); go('terms'); }),
       link('Privacy Policy', () => { sh.close(); go('privacy'); }),
       link('Credits', () => { sh.close(); openCredits(); })),
+    lidarRow,
     lessons().length ? h('div', { class: 'me-group' }, link('Delete lesson history', async () => {
       sh.close();
       const c = openSheet({ title: 'Delete lesson history?' });
@@ -112,6 +117,38 @@ function openMe() {
     isTestMode() ? h('p', { class: 'note me-foot' }, 'Purchases on this page are in test mode.') : '');
   const was = state.name;
   sh.done.then(() => { if (root().dataset.screen === 'home' && state.name !== was) go('home'); });
+}
+
+const lidarNotice = (msg) => { const n = openSheet({ title: 'LiDAR test' }); n.body.append(h('p', {}, msg)); };
+
+/** LiDAR test: film a swing with depth, then share the files or analyse the video as usual. */
+async function openLidar() {
+  let take;
+  try { take = await recordLidar(); } catch (e) { lidarNotice(e.message || 'The LiDAR recorder could not open.'); return; }
+  if (!take || take.cancelled || !take.video) return;
+  const c = openSheet({ title: 'LiDAR take saved', label: 'LiDAR take saved' });
+  const secs = Number(take.seconds || 0).toFixed(1);
+  const analyse = (v) => async () => {
+    c.close();
+    try {
+      const f = await lidarVideoFile(take);
+      pick('swing');
+      state.capture = 'real';
+      state.files[v] = f;
+      go('import');
+    } catch (e) { lidarNotice(e.message || 'Could not open the LiDAR video.'); }
+  };
+  const share = h('button', { class: 'btn primary', onclick: async () => {
+    share.disabled = true;
+    try { await shareLidar(take); } catch (e) { lidarNotice(e.message || 'Could not share the files.'); }
+    share.disabled = false;
+  } }, 'Share test files');
+  c.body.append(
+    h('p', {}, `${secs} s at ${take.fps || 60} fps, with depth on ${take.depthFrames} of ${take.frames} frames. Send the test files, or analyse this swing as usual.`),
+    h('div', { class: 'sheet-actions' }, share),
+    h('div', { class: 'sheet-actions' },
+      h('button', { class: 'btn', onclick: analyse('fo') }, 'Analyse face on'),
+      h('button', { class: 'btn', onclick: analyse('dtl') }, 'Analyse down the line')));
 }
 
 /** where the demo swing and the open-source parts come from */

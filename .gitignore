@@ -53,3 +53,7 @@ scratchpad/r22/top/
 scratchpad/e2e/r23*/
 scratchpad/r24/*.png
 scratchpad/r24/*.json
+
+# LiDAR test takes (someone's swing and body depth): never commit
+*.lpd
+scratchpad/lidar/
