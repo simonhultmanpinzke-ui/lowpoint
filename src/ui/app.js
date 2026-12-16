@@ -159,7 +159,7 @@ export function go(screen, arg) {
   if (screen === 'library') { const ls = libraryScreen({ topBar, go }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'draw') {
     if (!arg || !arg.blob) return go('library');
-    const ds = drawScreen({ topBar, go, blob: arg.blob, title: arg.title }); screenDispose = ds.dispose;
+    const ds = drawScreen({ go, blob: arg.blob, title: arg.title, from: arg.from }); screenDispose = ds.dispose;
     return r.append(...ds.els);
   }
   if (screen === 'progress') return r.append(...progressScreen({ topBar, go }), tabs('lessons'));
