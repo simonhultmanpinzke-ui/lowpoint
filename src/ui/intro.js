@@ -442,22 +442,45 @@ export function splash(root, { onDone }) {
       blob(mid2(pr[w1], pr[i1]), 0.046, side === 'lead' ? ['#ffffff', '#cfcfca'] : (f ? C3.skinFar : C3.skin));
     };
     legs(far, 1); arm(far, 1);
-    // the torso: a shirt shape through the shoulders and hips, a little wider than the joints
-    const grow2 = (q, c, k) => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k];
-    const tc = mid2(sh, hp);
-    const T = [grow2(pr[11], tc, 1.12), grow2(pr[12], tc, 1.12), grow2(pr[24], tc, 1.08), grow2(pr[23], tc, 1.08)];
+    // the torso: a solid from the shoulders down to the belt, built from rings round the body in 3D (wide
+    // across, shallower front to back) and filled as its outline on screen, so it keeps its shape from every
+    // side, also at the top, where the shoulders have turned side on to the camera
+    const L3 = fr.lm, sh3 = mid2(L3[11], L3[12]), hp3 = mid2(L3[23], L3[24]);
+    const upT = norm3(sub3(sh3, hp3));
+    const flat = (v) => sub3(v, mul3(upT, dot3(v, upT)));
+    const xS = norm3(flat(sub3(L3[11], L3[12]))), xH = norm3(flat(sub3(L3[23], L3[24])));
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const wS = dist3(L3[11], L3[12]) / 2, wH = dist3(L3[23], L3[24]) / 2;
+    // u: 0 at the shoulders, 1 at the hips; w: half width, d: half depth (metres)
+    const RINGS = [
+      { u: -0.03, w: wS * 0.82, d: 0.075 }, { u: 0.05, w: wS * 1.04, d: 0.1 }, { u: 0.3, w: wS * 0.98, d: 0.125 },
+      { u: 0.62, w: Math.max(wH * 1.5, wS * 0.78), d: 0.115 }, { u: 0.95, w: Math.max(wH * 1.7, wS * 0.82), d: 0.11 },
+    ];
+    const tPts = [];
+    let chestN = null, chest3 = null;
+    for (const R of RINGS) {
+      const c = lerp3(sh3, hp3, R.u), x = norm3(lerp3(xS, xH, Math.max(0, Math.min(1, R.u)))), f = norm3(cross(upT, x));
+      if (R.u === 0.3) { chest3 = c; chestN = f; }
+      for (let i = 0; i < 18; i++) { const a = (i / 18) * 2 * Math.PI; tPts.push(V.p(add3(c, add3(mul3(x, R.w * Math.cos(a)), mul3(f, R.d * Math.sin(a)))))); }
+    }
+    // which way the chest faces: towards the nose
+    if (dot3(chestN, sub3(L3[0], ear3)) < 0) chestN = mul3(chestN, -1);
+    const chestSeen = dot3(chestN, sub3(V.eye, chest3)) > 0;
     {
-      const g = ctx.createLinearGradient(Math.min(T[0][0], T[1][0]), 0, Math.max(T[0][0], T[1][0]), 0);
+      const T = hull2(tPts);
+      let x0 = Infinity, x1 = -Infinity;
+      for (const q of T) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); }
+      const g = ctx.createLinearGradient(x0, 0, x1, 0);
       g.addColorStop(0, C3.shirt[0]); g.addColorStop(0.6, C3.shirt[0]); g.addColorStop(1, C3.shirt[1]);
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(T[0][0], T[0][1]);
-      ctx.quadraticCurveTo(sh[0], sh[1] - 0.02 * px(sh[2]), T[1][0], T[1][1]);
-      ctx.lineTo(T[2][0], T[2][1]); ctx.lineTo(T[3][0], T[3][1]); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = g; ctx.beginPath(); T.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill();
       // shoulders rounded off
       blob(pr[11], 0.07, far === 'lead' ? C3.shirtFar : C3.shirt); blob(pr[12], 0.07, far === 'trail' ? C3.shirtFar : C3.shirt);
-      // the placket and collar
-      const nk = lerp3(sh, hd, 0.18), pl = lerp3(sh, hp, 0.22);
-      ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = Math.max(0.8, 0.008 * px(sh[2]));
-      ctx.beginPath(); ctx.moveTo(nk[0], nk[1]); ctx.lineTo(pl[0], pl[1]); ctx.stroke();
+      // the placket and collar, when the chest is toward the camera
+      if (chestSeen) {
+        const nk = lerp3(sh, hd, 0.18), pl = lerp3(sh, hp, 0.22);
+        ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = Math.max(0.8, 0.008 * px(sh[2]));
+        ctx.beginPath(); ctx.moveTo(nk[0], nk[1]); ctx.lineTo(pl[0], pl[1]); ctx.stroke();
+      }
     }
     // trousers at the hips and a belt
     limb(pr[23], pr[24], 0.2, 0.2, C3.pants);

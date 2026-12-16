@@ -1763,14 +1763,16 @@ h1:not(.greet) { line-height: 1; }
 .hgi-neck { stroke-width: 2.6; }
 .hgi-bhead { fill: currentColor; stroke: none; }
 .home-go-swing .hgi-arc { stroke-dasharray: 2 3; stroke-width: 1.2; }
-/* putt, from above on the mat: rings round the hole, the start line, a cobalt blade, the ball with its line */
+/* putt, from above on the mat: rings round the hole, the start line, a steel blade, the ball with its line */
 .hgi-ring { stroke-width: 1; opacity: 0.14; }
 .hgi-aim { stroke-width: 1; stroke-dasharray: 1.5 3; opacity: 0.35; }
 .hgi-hole { fill: currentColor; stroke: none; }
 .hgi-pball { fill: var(--bg); stroke: var(--ink); stroke-width: 1.3; }
 .hgi-line { stroke: var(--accent); stroke-width: 1.5; }
-.hgi-blade { fill: var(--data); stroke: none; }
-.hgi-hosel { stroke-width: 1.4; opacity: 0.8; }
+.hgi-blade { fill: #3a3d42; stroke: none; }
+.hgi-face { stroke: #b4b9be; stroke-width: 0.8; }
+.hgi-hosel { fill: #3a3d42; stroke: none; }
+.hgi-pshaft { stroke: #8f959b; stroke-width: 1.3; }
 /* the putt drawing is moved by home.js (puttIcon) */
 .home-go-swing .hgi-pball { fill: var(--primary); }
 @media (max-width: 899px) and (max-height: 720px) { .home-go { min-height: 72px; } .hg-ic { width: 54px; height: 48px; } }
@@ -1786,10 +1788,15 @@ h1:not(.greet) { line-height: 1; }
 .home-lib .hl-word { font: 600 23px/1 var(--font-display); letter-spacing: -0.02em; }
 .home-lib .hg-arrow { background: transparent; border: 1px solid var(--ink); width: 44px; height: 44px; }
 .hg-ic-lib { width: 54px; height: 48px; }
-.hgi-perf { stroke-dasharray: 3 3; stroke-width: 1.4; opacity: 0.55; }
-.hgi-play { fill: var(--accent); stroke: none; }
-@media (prefers-reduced-motion: no-preference) { .hgi-play { transform-box: fill-box; transform-origin: center; animation: hg-playpulse 2.8s ease-in-out infinite; } }
-@keyframes hg-playpulse { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.25); } }
+/* self analysis (moved by home.js): a faint still of a golfer inside a camera's corner marks, and a pen drawing
+   an orange line with a handle at each end, as on the self analysis screen */
+.hg-ic-draw .hgi-frame { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.45; }
+.hgi-dshaft { stroke: currentColor; stroke-width: 1.3; opacity: 0.32; }
+.hgi-dball { fill: currentColor; stroke: none; opacity: 0.35; }
+.hgi-dline { stroke: var(--accent); stroke-width: 1.9; }
+.hgi-handle { fill: var(--bg); stroke: var(--accent); stroke-width: 1.4; }
+.hgi-pbody { fill: var(--ink); stroke: none; }
+.hgi-pnib { fill: var(--data); stroke: none; }
 @media (min-width: 900px) {
   .home { display: flex; max-width: 620px; }
   .home-top { padding-top: 40px; }
@@ -1875,10 +1882,8 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 /* swing: the club path in signal orange, the clubhead gold as it is in the replay */
 .home-go-swing .hgi-arc { stroke: var(--accent); opacity: 0.95; }
 .home-go-swing .hg-kick { color: color-mix(in srgb, var(--on-primary) 72%, var(--accent)); opacity: 0.85; }
-/* putt: a cobalt blade; the ball keeps its orange line. The arrows stay black and white (Simon) */
-.home-go-putt .hgi-blade { fill: var(--data); }
-/* library: cobalt sprocket holes; the play mark stays orange */
-.home-lib .hgi-perf { stroke: var(--data); opacity: 0.9; }
+/* putt: a plain steel blade (Simon, round 26); the ball keeps its orange line. The arrows stay black and white (Simon) */
+/* self analysis: the orange line it draws, a cobalt pen nib */
 
 /* ---------- home: the swing score, drawn on the page itself (no box) ---------- */
 .home-trend { position: relative; flex: 1 1 0; min-height: 0; margin: clamp(10px, 2dvh, 22px) -20px 0; color: var(--ink); }
@@ -1930,9 +1935,6 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 .tab-plus.hover .tab-ic { background: var(--accent); }
 .new-list { display: grid; gap: 10px; }
 .new-list .btn { justify-content: center; text-align: center; cursor: pointer; }
-.home-lib .hgi-arc { stroke: var(--data); stroke-width: 1.6; fill: none; }
-.hg-ic-lib path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.hg-ic-lib .hgi-play { fill: var(--accent); stroke: none; }
 
 /* no double-tap zoom anywhere; two-finger areas set touch-action: none themselves */
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
