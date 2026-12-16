@@ -2348,14 +2348,23 @@ details.disclose.mark-more { background: var(--surface-2); }
 .hgp-line { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
 .hgp-hole { stroke: rgba(255, 255, 255, 0.22); }
 .hgp-ferrule { fill: #0A090D; stroke: #D9D8E0; stroke-width: 1.6; opacity: 0.9; }
-/* the blade from above: a satin flange and weights, a darker polished top line, the cavity in shadow, a white
-   sight line, a steel plumber's neck and shaft */
-.hgp-head { fill: #A7ADB4; stroke: #2A2D31; stroke-width: 1; }
-.hgp-topline { fill: #3A3E44; }
-.hgp-cavity { fill: #575C63; }
-.hgp-sight { stroke: #FFFFFF; stroke-width: 1.4; stroke-linecap: round; }
-.hgp-neck { fill: none; stroke: #8E949B; stroke-linejoin: round; stroke-linecap: round; }
-.hgp-shaft { stroke: #D3D7DB; stroke-width: 2.2; stroke-linecap: round; }
+/* the blade from above, in satin steel: bright top surfaces (top line, heel and toe weights), the flange a step
+   down and a shade darker, the walls down to it, a white sight line, a polished leading edge, the plumber's neck
+   and the shaft */
+.hgp-pshadow { fill: var(--ink); opacity: 0.32; }
+.hgp-body { fill: url(#hgp-steel); }
+.hgp-floor { fill: url(#hgp-floor); }
+.hgp-wall { fill: #D3D7DC; }
+.hgp-rim { fill: #A3AAB1; }
+.hgp-wall.dark { fill: #50565D; }
+.hgp-wall.back { fill: #A9AFB6; }
+.hgp-topline { fill: url(#hgp-top); }
+.hgp-edge { stroke: #FFFFFF; stroke-width: 0.8; stroke-linecap: round; opacity: 0.85; }
+.hgp-sight { stroke: #FFFFFF; stroke-width: 1.2; stroke-linecap: round; }
+.hgp-outline { fill: none; stroke: #25282C; stroke-width: 1; stroke-linejoin: round; }
+.hgp-neck-u { fill: none; stroke: #2B2E33; stroke-linejoin: round; stroke-linecap: round; }
+.hgp-neck { fill: none; stroke: url(#hgp-neckg); stroke-linejoin: round; stroke-linecap: round; }
+.hgp-shaft { fill: #D6DADE; stroke: #3A3E44; stroke-width: 0.6; stroke-linejoin: round; }
 /* self analysis: the whole button is the camera's frame (corner marks on its corners), the words, the still
    with the pen drawing on it, the arrow */
 .home-lib { position: relative; padding: 0 14px 0 30px; gap: 10px;

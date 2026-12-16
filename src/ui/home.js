@@ -356,8 +356,9 @@ function swingIcon() {
 }
 
 // The putt button's scene, seen from above as on the putting lab's mat, laid out across the button in its own
-// pixels (re-measured when the button changes size): a classic blade putter on the left (heel and toe weights
-// round a cavity, a plumber's neck at the heel, a sight line), a ball with a line drawn on it, the start line,
+// pixels (re-measured when the button changes size): a classic heel-toe blade on the left as you see it at
+// address (a thin top line, heel and toe weights either side of a low flange, a sight line on the flange, a
+// plumber's neck at the heel, all in satin steel), a ball with a line drawn on it, the start line,
 // and the hole on the right, the size of the arrow it replaced. Putt after putt goes in and the cup fills:
 // the first seats in the flagstick's socket in the middle, each next one rolls into the lowest open gap, then the
 // cup is full and the last balls run up onto the pile, knock off and stop round the rim. Fade, and again.
@@ -372,43 +373,77 @@ function puttScene() {
   // the flagstick's socket in the middle of the cup: a white plastic ring round a dark hole
   const ferrule = s('circle', { class: 'hgp-ferrule' });
   const pulse = s('circle', { class: 'hgp-pulse' });
-  const shaft = s('line', { class: 'hgp-shaft' }), neck = s('path', { class: 'hgp-neck' });
-  const head = s('path', { class: 'hgp-head' }), cavity = s('rect', { class: 'hgp-cavity' });
-  const topline = s('rect', { class: 'hgp-topline' }), sight = s('line', { class: 'hgp-sight' });
-  const putter = s('g', { class: 'hgp-putter' }, head, cavity, topline, sight, neck, shaft);
+  // satin steel, lit from the upper left: the top surfaces bright, the flange a step down and a shade darker
+  const grad = (id, stops, x2 = 1, y2 = 1) => s('linearGradient', { id, x1: 0, y1: 0, x2, y2 },
+    ...stops.map(([o, c]) => s('stop', { offset: o, 'stop-color': c })));
+  const steel = [grad('hgp-steel', [[0, '#E3E6E9'], [0.6, '#C8CDD2'], [1, '#AEB4BB']]),
+    grad('hgp-floor', [[0, '#8A9199'], [1, '#6C737B']]),
+    grad('hgp-top', [[0, '#B4BAC1'], [0.45, '#D3D7DC'], [1, '#E3E6E9']], 1, 0),
+    grad('hgp-neckg', [[0, '#EEF0F2'], [1, '#9AA1A9']], 1, 0)];
+  const pShadow = s('path', { class: 'hgp-pshadow' }), body = s('path', { class: 'hgp-body' });
+  const floor = s('path', { class: 'hgp-floor' }), rim = s('path', { class: 'hgp-rim' }), wallH = s('path', { class: 'hgp-wall dark' }), wallT = s('path', { class: 'hgp-wall' });
+  const wallB = s('path', { class: 'hgp-wall back' }), topline = s('path', { class: 'hgp-topline' }), edge = s('line', { class: 'hgp-edge' });
+  const sight = s('line', { class: 'hgp-sight' }), outline = s('path', { class: 'hgp-outline' });
+  const shaft = s('path', { class: 'hgp-shaft' }), neckUnder = s('path', { class: 'hgp-neck-u' }), neck = s('path', { class: 'hgp-neck' });
+  const putter = s('g', { class: 'hgp-putter' }, pShadow, body, floor, rim, wallB, wallH, wallT, topline, edge, sight, outline, shaft, neckUnder, neck);
   const NB = 9, IN_CUP = 7;
   const balls = Array.from({ length: NB }, () => {
     const shadow = s('ellipse', { class: 'hgp-shadow' }), ball = s('circle', { class: 'hgp-ball' }), line = s('line', { class: 'hgp-line' });
     return { g: s('g', { class: 'hgp-b' }, shadow, ball, line), shadow, ball, line };
   });
   // back to front: the cup, the balls in the order they arrive (later ones lie higher), the putter last
-  svg.append(s('defs', {}, cupGrad), aim, hole, ferrule, pulse, ...balls.map((b) => b.g), putter);
+  svg.append(s('defs', {}, cupGrad, ...steel), aim, hole, ferrule, pulse, ...balls.map((b) => b.g), putter);
   let G = null;
   const layout = () => {
     const W = svg.clientWidth, H = svg.clientHeight;
     if (!W || !H) return;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const R = Math.max(19, Math.min(25, H * 0.29)), r = R * 0.41, cy = H / 2, hx = W - R;
-    // the head: about 2.7 balls long heel to toe, a little over half a ball front to back
-    const L = Math.min(H - 10, r * 5.2), D = r * 1.3, bx = 7, F = bx + D, top = cy - L / 2, bot = cy + L / 2;
+    // the head: a little over two balls long heel to toe, two thirds of a ball front to back (a 4-inch blade)
+    const L = Math.min(H - 12, r * 4.7), D = r * 1.36, bx = 7, F = bx + D, top = cy - L / 2, bot = cy + L / 2;
     const x0 = F + 1.5 + r;
     G = { W, H, R, r, cy, hx, x0 };
     aim.setAttribute('x1', x0 + r + 4); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', cy); aim.setAttribute('y2', cy);
     for (const el of [hole, pulse]) { el.setAttribute('cx', hx); el.setAttribute('cy', cy); el.setAttribute('r', R); }
     ferrule.setAttribute('cx', hx); ferrule.setAttribute('cy', cy); ferrule.setAttribute('r', R * 0.3);
-    // outline: softer corners at the back (the weights), crisp at the face
-    const rb = r * 0.5, rf = r * 0.16;
-    head.setAttribute('d', `M${F - rf} ${top}H${bx + rb}Q${bx} ${top} ${bx} ${top + rb}V${bot - rb}Q${bx} ${bot} ${bx + rb} ${bot}H${F - rf}Q${F} ${bot} ${F} ${bot - rf}V${top + rf}Q${F} ${top} ${F - rf} ${top}Z`);
-    const tl = r * 0.34;
-    topline.setAttribute('x', F - tl); topline.setAttribute('y', top + 0.5); topline.setAttribute('width', tl); topline.setAttribute('height', L - 1); topline.setAttribute('rx', r * 0.12);
-    cavity.setAttribute('x', bx + r * 0.42); cavity.setAttribute('y', top + r * 1.05); cavity.setAttribute('width', F - tl - bx - r * 0.42); cavity.setAttribute('height', L - r * 2.1); cavity.setAttribute('rx', r * 0.18);
-    sight.setAttribute('x1', bx + r * 0.06); sight.setAttribute('x2', bx + r * 0.36); sight.setAttribute('y1', cy); sight.setAttribute('y2', cy);
-    // a plumber's neck at the heel (the top, as a right-hander stands above the line): up from the top line,
-    // a crank back, then the shaft, leaning a touch towards the hole
-    const nx0 = F - tl / 2, ny0 = top + r * 0.3, ny1 = top - r * 0.55, nx1 = nx0 - r * 0.55, ny2 = ny1 - r * 0.3;
-    neck.setAttribute('d', `M${nx0} ${ny0}V${ny1}H${nx1}V${ny2}`);
-    neck.style.strokeWidth = (r * 0.3).toFixed(2);
-    shaft.setAttribute('x1', nx1); shaft.setAttribute('y1', ny2); shaft.setAttribute('x2', nx1 + 7); shaft.setAttribute('y2', -8);
+    // The blade as you see it at address, face to the right, heel at the top (a right-hander stands above the
+    // line), toe at the bottom. Its outline: a straight face with crisp corners, ends that curve gently, round
+    // corners at the back.
+    const f = (v) => v.toFixed(2);
+    const rf = r * 0.12, rb = r * 0.42, bow = r * 0.07;
+    const shape = (dx = 0, dy = 0) => {
+      const X = (x) => f(x + dx), Y = (y) => f(y + dy), mx = (F + bx) / 2;
+      return `M${X(F - rf)} ${Y(top)}Q${X(F)} ${Y(top)} ${X(F)} ${Y(top + rf)}V${Y(bot - rf)}Q${X(F)} ${Y(bot)} ${X(F - rf)} ${Y(bot)}`
+        + `Q${X(mx)} ${Y(bot + bow)} ${X(bx + rb)} ${Y(bot)}Q${X(bx)} ${Y(bot)} ${X(bx)} ${Y(bot - rb)}V${Y(top + rb)}`
+        + `Q${X(bx)} ${Y(top)} ${X(bx + rb)} ${Y(top)}Q${X(mx)} ${Y(top - bow)} ${X(F - rf)} ${Y(top)}Z`;
+    };
+    pShadow.setAttribute('d', shape(r * 0.16, r * 0.3));
+    body.setAttribute('d', shape());
+    outline.setAttribute('d', shape());
+    // the top line along the face, the heel and toe weights back to the flange's edge, the flange between them
+    const tl = r * 0.3, bw = r * 1.05, wall = r * 0.13, xb = F - tl;
+    const fy0 = top + bw, fy1 = bot - bw, fx0 = bx + 0.5;
+    topline.setAttribute('d', `M${f(xb)} ${f(top + rf * 0.6)}H${f(F - 0.6)}V${f(bot - rf * 0.6)}H${f(xb)}Z`);
+    floor.setAttribute('d', `M${f(fx0)} ${f(fy0)}H${f(xb)}V${f(fy1)}H${f(fx0)}Z`);
+    // the flange's back edge, chamfered, catching the light
+    rim.setAttribute('d', `M${f(bx + 0.5)} ${f(fy0)}H${f(fx0 + r * 0.12)}V${f(fy1)}H${f(bx + 0.5)}Z`);
+    // the walls down to the flange: the heel weight's in shadow, the toe weight's catching the light, the top
+    // line's back wall in between
+    wallH.setAttribute('d', `M${f(fx0)} ${f(fy0)}H${f(xb)}L${f(xb - wall)} ${f(fy0 + wall)}H${f(fx0)}Z`);
+    wallT.setAttribute('d', `M${f(fx0)} ${f(fy1)}H${f(xb)}L${f(xb - wall)} ${f(fy1 - wall)}H${f(fx0)}Z`);
+    wallB.setAttribute('d', `M${f(xb)} ${f(fy0)}V${f(fy1)}L${f(xb - wall)} ${f(fy1 - wall)}V${f(fy0 + wall)}Z`);
+    edge.setAttribute('x1', f(F - 0.7)); edge.setAttribute('x2', f(F - 0.7)); edge.setAttribute('y1', f(top + rf)); edge.setAttribute('y2', f(bot - rf));
+    // a single sight line on the flange, square to the face
+    sight.setAttribute('x1', f(bx + r * 0.3)); sight.setAttribute('x2', f(xb - wall - r * 0.18)); sight.setAttribute('y1', f(cy)); sight.setAttribute('y2', f(cy));
+    // the plumber's neck from above: up from the top line at the heel, a jog forward so the shaft sits a touch
+    // ahead of the face, the bend up into the shaft; then the shaft, leaning a little towards the hole
+    const px = F - tl * 0.5, py = top + r * 0.62, kx = F + r * 0.12, ky = top - r * 0.14;
+    const neckD = `M${f(px)} ${f(py)}V${f(top + r * 0.32)}L${f(kx)} ${f(top + r * 0.1)}V${f(ky)}`;
+    for (const el of [neckUnder, neck]) el.setAttribute('d', neckD);
+    neckUnder.style.strokeWidth = f(r * 0.36); neck.style.strokeWidth = f(r * 0.36 - 1.6);
+    const sx = kx + 6, sy = -8, nl = Math.hypot(sx - kx, sy - ky), ux = (sx - kx) / nl, uy = (sy - ky) / nl;
+    const w0 = 1.3, w1 = 1.7; // the shaft thickens up towards the grip
+    shaft.setAttribute('d', `M${f(kx - uy * w0)} ${f(ky + ux * w0)}L${f(sx - uy * w1)} ${f(sy + ux * w1)}L${f(sx + uy * w1)} ${f(sy - ux * w1)}L${f(kx + uy * w0)} ${f(ky - ux * w0)}Z`);
   };
   // one ball: centre, scale k, the line drawn round it (its direction phi on the green, and how far it has
   // turned over, theta), depth 0 (on the green) to 2 (the bottom of the cup), opacity
