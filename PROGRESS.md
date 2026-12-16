@@ -1094,3 +1094,8 @@ Moved from the old session to a project thread; the code now lives in GitHub.
 
 ## Round 30 (2026-12-16): the putt button, more real
 - Simon: make the putt animation more realistic, balls that bobble as in real life, a slower stroke and roll. `puttScene` now runs a small physics model: rolling resistance and a faint grass wobble on the green, a slower stroke (0.9 s back), balls that drop in only over the cup and below a speed, rattle off the cup wall and each other, bounce on the bottom (shown as a size bobble) and settle; three on the bottom, one on top, then the next balls run up the pile, knock off and bump each other to rest round the rim. Fade and repeat.
+
+## Round 31 (2026-12-16): the putt button, polished
+- Simon: the putter should be a real blade (a classic one), the cup deeper so more balls fit, the lines on the balls jumbled once in the cup, better bounces; then: the first ball drops into the flagstick's socket and the rest stack on it unevenly.
+- Putter drawn from above as a classic heel-toe blade: satin flange and weights, polished top line, the cavity, a white sight line, a plumber's neck at the heel. No brand marks.
+- Cup: a white-lined rim, a ferrule (the flagstick socket) in the middle. Seven balls fit: the first seats in the socket, three lie round it on the bottom at uneven angles, two lean in over the middle, one on top; positions are reseeded each loop. Each ball tumbles as it drops, rattles and bounces (size bobble), knocking the ones below, so the lines end up at random angles and lengths. Two more run up the full pile and roll back to the rim.

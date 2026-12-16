@@ -2346,9 +2346,15 @@ details.disclose.mark-more { background: var(--surface-2); }
 .hgp-ball { stroke: var(--ink); stroke-width: 1.6; }
 .hgp-shadow { fill: var(--ink); }
 .hgp-line { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
-.hgp-blade { fill: #24262A; }
-.hgp-face { stroke: #B9BEC4; stroke-width: 1.2; }
-.hgp-hosel { fill: #24262A; }
+.hgp-hole { stroke: rgba(255, 255, 255, 0.22); }
+.hgp-ferrule { fill: #0A090D; stroke: #D9D8E0; stroke-width: 1.6; opacity: 0.9; }
+/* the blade from above: a satin flange and weights, a darker polished top line, the cavity in shadow, a white
+   sight line, a steel plumber's neck and shaft */
+.hgp-head { fill: #A7ADB4; stroke: #2A2D31; stroke-width: 1; }
+.hgp-topline { fill: #3A3E44; }
+.hgp-cavity { fill: #575C63; }
+.hgp-sight { stroke: #FFFFFF; stroke-width: 1.4; stroke-linecap: round; }
+.hgp-neck { fill: none; stroke: #8E949B; stroke-linejoin: round; stroke-linecap: round; }
 .hgp-shaft { stroke: #D3D7DB; stroke-width: 2.2; stroke-linecap: round; }
 /* self analysis: the whole button is the camera's frame (corner marks on its corners), the words, the still
    with the pen drawing on it, the arrow */
