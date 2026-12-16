@@ -17,8 +17,10 @@ mkdirSync(`${out}/demo`, { recursive: true });
 copyFileSync('assets/demo-swing.json', `${out}/demo/swing.json`);
 for (const f of readdirSync('vendor/mediapipe/wasm')) copyFileSync(`vendor/mediapipe/wasm/${f}`, `${out}/mp/wasm/${f}`);
 copyFileSync('models/pose_landmarker_heavy.task', `${out}/models/pose_heavy.wasm`);
-// type (all SIL Open Font License): Anton for display and numbers, DM Sans for text, DM Mono for labels
-copyFileSync('node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2', `${out}/fonts/anton.woff2`);
-copyFileSync('node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2', `${out}/fonts/dmsans.woff2`);
-copyFileSync('node_modules/@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2', `${out}/fonts/dmmono-400.woff2`);
-copyFileSync('node_modules/@fontsource/dm-mono/files/dm-mono-latin-500-normal.woff2', `${out}/fonts/dmmono-500.woff2`);
+// type (all SIL Open Font License): Bricolage Grotesque for titles and numbers, Fraunces italic for the voice, Instrument Sans for text, Martian Mono for labels
+const fv = (pkg, f, to) => copyFileSync(`node_modules/@fontsource-variable/${pkg}/files/${f}`, `${out}/fonts/${to}`);
+fv('bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', 'bricolage.woff2');
+fv('fraunces', 'fraunces-latin-full-italic.woff2', 'fraunces-italic.woff2');
+fv('fraunces', 'fraunces-latin-full-normal.woff2', 'fraunces.woff2');
+fv('instrument-sans', 'instrument-sans-latin-standard-normal.woff2', 'instrumentsans.woff2');
+fv('martian-mono', 'martian-mono-latin-standard-normal.woff2', 'martianmono.woff2');

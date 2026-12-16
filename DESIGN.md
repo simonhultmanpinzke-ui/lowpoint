@@ -1,4 +1,10 @@
-# Lowpoint design: "Forge"
+# Lowpoint design: "Forge", softened (round 29)
+
+**Round 29.** Simon found Forge too loud and the fonts generic. Same slabs and layouts, toned down: warmer, lighter
+colours (ember `#EF6B3E`, violet `#6460D8`, butter `#F3EBB2`, canvas `#ECEAE4`), sentence case, and four faces:
+Bricolage Grotesque (titles, big numbers, a touch narrow), Fraunces italic with its soft and wonky axes (the
+word set apart, the wordmark's "point", No score yet, coach quotes), Instrument Sans (words), Martian Mono
+(labels, narrowed). Where the text below says Anton, upper case or DM fonts, these win.
 
 **Thesis.** Bold, colourful and flat, like a sports poster. A warm grey canvas with limestone slabs on it;
 three loud colours used as whole surfaces, not as trim; one heavy condensed face for every title, name and

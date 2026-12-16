@@ -2371,3 +2371,91 @@ details.disclose.mark-more { background: var(--surface-2); }
 .home-lib .hg-ic-draw .hgi-frame { display: none; }
 .home-lib .hgi-golfer { opacity: 0.5; }
 
+
+/* ==========================================================================
+   Round 29: softer, with more voices (Simon: "a bit too out there"; "play around with fonts").
+   Same slabs and layouts as Forge, toned down: warmer, lighter colours, sentence case, and four faces:
+   Bricolage Grotesque (titles and big numbers, a touch narrow), Fraunces italic, soft and a little wonky
+   (the word set apart, the wordmark's "point", quiet asides), Instrument Sans (the words), Martian Mono
+   (small labels, narrowed). All SIL Open Font License.
+   ========================================================================== */
+:root {
+  --bg: #ECEAE4; --bg-2: #E2E0D9; --surface: #FAF9F6; --surface-2: #F2F0EB;
+  --ink: #1A1917; --ink-2: #57544E; --ink-3: #8F8B83;
+  --accent: #EF6B3E; --accent-ink: #A9441F; --accent-soft: #FBDCCD; --tracer: #EF6B3E; --tracer-ink: #A9441F;
+  --data: #6460D8; --data-soft: #E3E2F8; --violet-2: #4F4BC4; --focus: #6460D8;
+  --sulfur: #F3EBB2;
+  --radius: 24px;
+  --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-shout: var(--font-display);
+  --font-mono: "Martian Mono", ui-monospace, Menlo, monospace;
+}
+html, body { font: 450 15px/1.5 var(--font); letter-spacing: 0; }
+/* titles: Bricolage, bold, slightly narrow, sentence case */
+h1, h2, .greet, .shout, .focus-title, .fix-title, .lvl-name, .lb-name, .ticket b, .hg-word, .hl-word, .me-lvlname,
+.later h3, .next-steps h3, .drop .name, .lr-main b, .mega, .p-big, .side-word, .reveal-word, .p-name, .sheet-title,
+.scene .voice, .ht-none, .plan-hd h3, .lp-fig .lp-say, .lib-empty-hd, .pencil-note, .name-in, .tee-btn {
+  font-family: var(--font-display); font-weight: 720; font-stretch: 88%; text-transform: none; letter-spacing: -0.025em;
+}
+.name-in::placeholder { text-transform: none; }
+h1:not(.greet) { font-size: clamp(36px, 9.6vw, 54px); line-height: 0.98; }
+h2 { font-size: 26px; line-height: 1.02; }
+.greet { font-size: clamp(46px, 13.6vw, 96px); line-height: 0.94; letter-spacing: -0.035em; }
+.shout { font-size: clamp(48px, 14vw, 128px); line-height: 0.94; letter-spacing: -0.035em; }
+.sheet-title { font-size: clamp(34px, 8.6vw, 48px); line-height: 0.98; }
+.scene .voice { line-height: 1; }
+/* the word set apart: Fraunces italic, soft, in violet (on ember and sulfur grounds, in ink) */
+:is(h1, h2, .greet, .shout, .focus-title, .fix-title, .lp-say, .mega, .side-word, .reveal-word, .sheet-title, .voice, .later h3, .next-steps h3, .lvl-name, .you-q) em,
+h1 em, h2 em, .greet em, .voice em, .shout em, .sheet-title em {
+  font-family: var(--font-serif); font-style: italic; font-weight: 420; font-stretch: 100%; letter-spacing: -0.02em;
+  font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 72; color: var(--data);
+}
+.greet mark.hl em { color: inherit; }
+/* the name on a soft butter block, not a hard ember one */
+.greet mark.hl { background-image: linear-gradient(var(--sulfur), var(--sulfur)); background-size: calc(var(--hl, 1) * 100%) 0.62em; background-position: 0 78%; }
+/* labels: Martian Mono, small and narrowed */
+.eyebrow, .kicker, .home-date, .ht-hd, .hg-kick, .plan h4, .plan-tag, .pro-tag, .ring-mid span, .ring-lbl, .lp-fig .lp-cap, .mk-n, .scene .kicker {
+  font-family: var(--font-mono); font-weight: 400; font-stretch: 87.5%; letter-spacing: 0.05em;
+}
+.hg-kick { font-size: 10px; text-transform: none; letter-spacing: 0.02em; opacity: 0.8; }
+.home-go-swing .hg-kick { letter-spacing: 0.02em; }
+/* buttons and pills */
+.btn, .seg button, .pill { font-family: var(--font-ui); font-weight: 600; letter-spacing: -0.005em; }
+.btn.primary { --b-fg: #FFFFFF; }
+.tab-plus .tab-ic { color: #FFFFFF; }
+/* the wordmark: Low in Bricolage, point in Fraunces italic, ember */
+.wm-low { font-family: var(--font-display); font-weight: 800; font-stretch: 88%; text-transform: none; letter-spacing: -0.03em; }
+.wm-pt { font-family: var(--font-serif); font-style: italic; font-weight: 500; text-transform: none; letter-spacing: -0.02em; font-variation-settings: "SOFT" 100, "WONK" 1; color: var(--accent); }
+.brand .wm, .home-wm .wm { font-size: 25px; }
+/* big numbers: Bricolage, heavy and narrow */
+.ring-num, .plan-price, .streak-big b, .later-n, .dial-num, .strip .v, .reveal-cmp p b, .ht-num, .toast-xp, .rchip-sc, .mega {
+  font-family: var(--font-display); font-weight: 780; font-stretch: 75%; letter-spacing: -0.03em;
+}
+/* no score yet: a quiet Fraunces italic line, not a stencil */
+.ht-none { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-stretch: 100%; font-variation-settings: "SOFT" 100, "WONK" 1;
+  color: var(--ink-3); -webkit-text-stroke: 0; font-size: clamp(32px, 5.2dvh, 44px); letter-spacing: -0.02em; }
+/* home buttons: sentence-case words, softer grounds, lighter dots */
+.hg-word, .home-lib .hl-word { font-family: var(--font-display); font-weight: 720; font-stretch: 88%; letter-spacing: -0.025em; font-size: clamp(27px, 4dvh, 33px); line-height: 0.95; text-transform: none; }
+.home-go-swing .hg-kick, .home-lib .hg-kick { color: var(--ink); }
+.halftone::after, .home-go-putt::after, .plan.is-gold::after, .scene-cobalt::after, .locked::after {
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.24) 1px, transparent 1.4px);
+}
+.home-lib { --cm: rgba(26, 25, 23, 0.55); --cw: 1.5px; }
+.home-go-swing .hgi-golfer { opacity: 0.85; }
+/* the lesson's low point line and empty states follow */
+.lp-fig .lp-say { font-size: clamp(26px, 7vw, 34px); line-height: 1.02; }
+.lib-empty-hd { font-size: 36px; line-height: 1; }
+.pencil-note { font-family: var(--font-serif); font-style: italic; font-weight: 500; font-stretch: 100%; font-size: 26px; font-variation-settings: "SOFT" 100, "WONK" 1; }
+.tee-btn { font-size: 22px; }
+/* the coach's quote and the feel of a drill speak in Fraunces */
+.coach-quote p, .fix-drill .feel { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -0.01em; }
+.coach-quote p { font-size: 22px; line-height: 1.25; }
+.fix-drill .feel { font-size: 18px; }
+.sp-tag { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -0.01em; }
+.p-name { font-size: 22px; }
+/* the bar: a softer ink */
+.tabbar-in { background: #24231F; }
+.home-go-swing .hgi-clubhead, .home-go-swing .hgi-trail, .home-go-swing .hgi-hands, .home-go-swing .hgi-ball { stroke: #FFFFFF; }
