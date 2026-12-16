@@ -115,12 +115,13 @@ export function findWindow(samples, view, src) {
   if (s - addr > 3) addr = s - 1;
   // the downswing in file frames, for the playback speed: from the hands' highest point before the
   // fastest motion to the hands back down at their address height (about impact)
-  let downFrames = null;
+  let downFrames = null, topAt = null;
   if (view !== 'oh' && isNum(lift[addr])) {
     const l0 = lift[addr];
     let kTop = -1, top = Infinity;
     for (let k = s; k <= pk; k++) if (isNum(lift[k]) && lift[k] < top) { top = lift[k]; kTop = k; }
     if (kTop > s && top < l0 - 0.5) {
+      topAt = samples[kTop].i;
       for (let k = kTop + 1; k <= e; k++) {
         if (isNum(lift[k]) && lift[k] >= l0 - 0.1 * (l0 - top)) { downFrames = samples[k].i - samples[kTop].i; break; }
       }
@@ -133,6 +134,7 @@ export function findWindow(samples, view, src) {
     end: samples[Math.min(n - 1, e + 4)].i,
     motionPeak: samples[pk].i,
     downFrames,
+    top: topAt, // the frame the hands are highest before the downswing: where the club is marked at the top
   };
 }
 
@@ -328,11 +330,19 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
   grays.clear();
   ring.length = 0;
   if (shaft) delete shaft.geo;
+  // the club marked at the top of the swing (optional): its frame in the track and its line in analysis pixels
+  let pin = null;
+  if (shaft && seed.top && seed.top.grip && seed.top.head && Number.isFinite(seed.top.frame)) {
+    const k = idx.findIndex((i) => i >= seed.top.frame);
+    const grip = seed.top.grip.map((v) => v * s), head = seed.top.head.map((v) => v * s);
+    const L = Math.hypot(head[0] - grip[0], head[1] - grip[1]);
+    if (k >= 0 && L > 2) pin = { k, grip, head, theta: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, len: L / shaft.L0 };
+  }
   return {
     view, W: w, H: h, scale: s, idx,
     fileTimes: idx.map((i) => src.times[i]),
     lm, world, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft,
-    seedK, seedKind: seed?.kind || null,
+    seedK, seedKind: seed?.kind || null, pin,
   };
 }
 
@@ -352,7 +362,7 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
       prof: tr.prof.map((p) => p && { hands: p.hands, sc: Array.from(p.sc, (v) => Math.round(v * 1e4) / 1e4), off: Array.from(p.off, (v) => Math.round(v * 10) / 10), ext: Array.from(p.ext, (v) => Math.round(v * 10) / 10) }) });
   }
   const sol = solveShaft(tr.prof, {
-    theta0: tr.shaft.theta0, seedK: tr.seedK, kImp, impTol, fs, view: tr.view,
+    theta0: tr.shaft.theta0, seedK: tr.seedK, kImp, impTol, fs, view: tr.view, pin: mode === 'swing' ? tr.pin : null,
     arms: (k) => (lm[k] ? {
       leadFore: [xy(lm[k], S.leadEl), xy(lm[k], S.leadWr)],
       trailFore: [xy(lm[k], S.trailEl), xy(lm[k], S.trailWr)],
@@ -367,7 +377,7 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
   const hs = handsAt(tr.seedK) || tr.prof[tr.seedK]?.hands || grip;
   const u0 = [Math.cos((theta0 * Math.PI) / 180), Math.sin((theta0 * Math.PI) / 180)];
   const sH = Math.max(0, Math.min(0.35 * L0, (hs[0] - grip[0]) * u0[0] + (hs[1] - grip[1]) * u0[1]));
-  tr.club = buildClub(tr.prof, sol, { L0, sH, fs, mode, hands: handsAt, view: tr.view, seedK: tr.seedK, theta0, kImp });
+  tr.club = buildClub(tr.prof, sol, { L0, sH, fs, mode, hands: handsAt, view: tr.view, seedK: tr.seedK, theta0, kImp, pin: mode === 'swing' ? tr.pin : null });
   tr.clubL0 = L0;
   tr.wristsFixed = wristsToGrip(tr.lm, tr.club, S, L0, fs);
   // face on, the top of the grip is read off the hand dots (the drawn wrists), see gripToHands

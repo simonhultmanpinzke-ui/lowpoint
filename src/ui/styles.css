@@ -2053,3 +2053,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .sd-ink[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ink); }
 .sd-more-acts { margin-top: 18px; }
 @media (max-height: 640px) { .sd-side-b { width: 44px; height: 44px; } .sd-side { gap: 8px; } .sd-tool, .sd-swatch, .sd-fold { height: 40px; } }
+
+/* marking the club at the top of the swing as well as at address */
+.mark-at { margin: 0 0 14px; }
+.mark-top-note { margin: 10px 0 0; }
+.mark-hd .btn.ghost.sm { margin-top: 6px; padding-left: 0; }
+.stage .handle[hidden] { display: none; }

@@ -255,6 +255,7 @@ const angDiff = (a, b) => { let d = (a - b) % 360; if (d > 180) d -= 360; if (d 
 export function solveShaft(prof, o) {
   const n = prof.length;
   const { theta0, seedK, fs } = o;
+  const pin = o.pin && o.pin.k >= 0 && o.pin.k < n && isNum(o.pin.theta) ? o.pin : null, pinW = Math.max(1, Math.round(0.06 * fs));
   // evidence, normalised by how clearly the shaft showed where it was marked
   const med = prof.map((p) => (p ? median(p.sc) : NaN));
   const b0 = wrapBin(Math.round(theta0 / BIN));
@@ -436,6 +437,12 @@ export function solveShaft(prof, o) {
       if (k === seedK) u += 6 * Math.min(1, (da / 6) ** 2);
       if (Math.abs(da) > holdTol[k]) u += Math.min(6, 3 * ((Math.abs(da) - holdTol[k]) / 8) ** 2);
       if (o._force) { const f = o._force(k); if (isNum(f) && Math.abs(angDiff(i * BIN, f)) > 6) u += 50; }
+      // the club marked at the top: that frame is held to the mark, the frames either side drawn toward it
+      // by less the further they are (the club moves slowest at the top, so the mark speaks for its neighbours)
+      if (pin) {
+        const dk = Math.abs(k - pin.k), dp = Math.abs(angDiff(i * BIN, pin.theta));
+        if (dk === 0) { if (dp > 6) u += 50; } else if (dk <= pinW) { const tol = 8 + (dk / pinW) * 40; u += 2 * Math.min(1, (dp / tol) ** 2); }
+      }
       if (k === o.kImp) u += 1.2 * Math.min(1, (da / (o.impTol || 40)) ** 2);
       U[i] = u;
     }
@@ -537,7 +544,7 @@ export function solveShaft(prof, o) {
     // line stands out (end on, every direction is faint), never against a clear shaft
     const hideAt = (k) => (q[k] ? -Math.min(0.4, 0.85 * Math.max(0.18, ...q[k])) : -0.18);
     const cIn = 0.5, cOut = 0.5, impHold = Math.max(1, Math.round(0.01 * fs));
-    const noHide = (k) => Math.abs(k - k0) <= 2 || (o.kImp >= 0 && Math.abs(k - o.kImp) <= impHold) || (o._force && isNum(o._force(k)));
+    const noHide = (k) => Math.abs(k - k0) <= 2 || (o.kImp >= 0 && Math.abs(k - o.kImp) <= impHold) || (o._force && isNum(o._force(k))) || (pin && k === pin.k);
     let Dh = new Float32Array(NH).fill(Infinity);
     const backH = new Array(n);
     const backJ = new Array(n), Tc = new Float32Array(2 * NJ - 1);
@@ -643,6 +650,7 @@ export function solveShaft(prof, o) {
     const m = Math.round((theta0 - theta[k0]) / 360);
     for (let k = 0; k < n; k++) theta[k] += 360 * m;
     for (let k = 0; k < n; k++) qq[k] = hidden[k] ? 0 : rescued[k] ? Math.min(1, q0[k][bin[k]]) : q[k] ? q[k][bin[k]] - armPen(k)[bin[k]] * (1 - eoAt(k)[bin[k]]) : 0;
+    if (pin) { theta[pin.k] = theta[pin.k] + angDiff(pin.theta, theta[pin.k]); qq[pin.k] = 1; }
     return { theta, q: qq, bin, ref, hidden };
   }
   let D = unary(0);
@@ -676,6 +684,7 @@ export function solveShaft(prof, o) {
   for (let k = k0 + 1; k < n; k++) theta[k] = theta[k - 1] + angDiff(refine(k), theta[k - 1]);
   for (let k = k0 - 1; k >= 0; k--) theta[k] = theta[k + 1] + angDiff(refine(k), theta[k + 1]);
   for (let k = 0; k < n; k++) qq[k] = q[k] ? q[k][bin[k]] - armPen(k)[bin[k]] * (1 - eoAt(k)[bin[k]]) : 0;
+  if (pin) { theta[pin.k] = theta[pin.k] + angDiff(pin.theta, theta[pin.k]); qq[pin.k] = 1; }
   return { theta, q: qq, bin, ref };
 }
 
@@ -700,7 +709,8 @@ export function faceOnLength(th, tilt = 37) {
 export function buildClub(prof, sol, o) {
   const n = prof.length;
   const { L0, sH, fs, mode } = o;
-  const keep = (k) => prof[k] && sol.q[k] >= 0.22;
+  const pin = o.pin && o.pin.k >= 0 && o.pin.k < n && isNum(o.pin.theta) ? o.pin : null;
+  const keep = (k) => (prof[k] && sol.q[k] >= 0.22) || (pin && k === pin.k);
   const th = Array.from(sol.theta, (t, k) => (keep(k) ? t : NaN));
   if (th.every((v) => !isNum(v))) th[0] = sol.theta[0];
   const fcA = mode === 'putt' ? 8 : 28;
@@ -714,6 +724,13 @@ export function buildClub(prof, sol, o) {
     bS.push((O[0] - h[0]) * nn[0] + (O[1] - h[1]) * nn[1]);
     const e = p.ext[sol.bin[k]];
     lnS.push(isNum(e) && sol.q[k] >= 0.3 ? (e + sH) / L0 : NaN);
+  }
+  if (pin) {
+    // the marked frame: the angle and the length on screen are the mark's
+    const k = pin.k;
+    th[k] = sol.theta[k];
+    if (!isNum(bS[k])) bS[k] = 0;
+    lnS[k] = pin.len;
   }
   if (bS.every((v) => !isNum(v))) bS[0] = 0;
   if (lnS.every((v) => !isNum(v))) lnS[0] = 1;
@@ -826,6 +843,18 @@ export function buildClub(prof, sol, o) {
   else if (o.view === 'fo') {
     const ref = faceOnLength(isNum(o.theta0) ? o.theta0 : thS[sk]);
     for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k]) / ref));
+  }
+  if (pin && mode !== 'putt') {
+    // at the marked top the club is as long and as angled as marked; the frames around it ease from
+    // their own reading to the mark (the club moves slowest there, so a twentieth of a second either side)
+    const W = Math.max(1, Math.round(0.06 * fs));
+    for (let k = Math.max(0, pin.k - W); k <= Math.min(n - 1, pin.k + W); k++) {
+      const x = 1 - Math.abs(k - pin.k) / (W + 1), wgt = x * x * (3 - 2 * x);
+      if (!isNum(lF[k])) lF[k] = pin.len;
+      lF[k] += (pin.len - lF[k]) * wgt;
+      if (isNum(thS[k])) thS[k] += angDiff(pin.theta, thS[k]) * wgt;
+    }
+    qOut[pin.k] = 1;
   }
   for (const [a, b] of flips) {
     const va = [Math.cos(thS[a] * D2R) * lF[a], Math.sin(thS[a] * D2R) * lF[a]];

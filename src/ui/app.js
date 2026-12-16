@@ -397,6 +397,12 @@ async function markScreen(r, idx) {
     seed.aim = [seed.ball[0] + (d[0] / L) * r, seed.ball[1] + (d[1] / L) * r];
   }
 
+  // The club is marked at address, and (full swing, optional) at the top of the backswing too: the top is
+  // where the shaft is hardest to see, down the line most of all, and a mark there holds the tracking to it
+  const canTop = !isOH && state.kind === 'swing';
+  let at = 'address';
+  const target = () => (at === 'top' ? seed.top : seed);
+  const topDone = () => !!(seed.top && seed.top.grip && seed.top.head);
   const { w, hgt } = (() => { const a = analysisSize(vs.src.width, vs.src.height, 1280); return { w: a.w, hgt: a.h }; })();
   const cv = h('canvas', { width: w, height: hgt });
   const ctx = cv.getContext('2d');
@@ -407,8 +413,10 @@ async function markScreen(r, idx) {
   const handles = {};
   const sx = () => cv.clientWidth / vs.src.width, sy = () => cv.clientHeight / vs.src.height;
   const place = () => {
+    const T = target();
     for (const [k] of points) {
-      const p = seed[k];
+      const p = T[k];
+      if (handles[k]) handles[k].hidden = !p;
       if (!p || !handles[k]) continue;
       handles[k].style.left = p[0] * sx() + 'px';
       handles[k].style.top = p[1] * sy() + 'px';
@@ -423,8 +431,9 @@ async function markScreen(r, idx) {
     const o = overlay.getContext('2d');
     o.scale(devicePixelRatio, devicePixelRatio);
     o.lineWidth = 2; o.strokeStyle = 'rgba(255,255,255,0.9)'; o.setLineDash([]);
-    const P = (k) => [seed[k][0] * sx(), seed[k][1] * sy()];
-    if (!isOH && seed.grip && seed.head) { o.beginPath(); o.moveTo(...P('grip')); o.lineTo(...P('head')); o.stroke(); }
+    const T = target();
+    const P = (k) => [T[k][0] * sx(), T[k][1] * sy()];
+    if (!isOH && T.grip && T.head) { o.beginPath(); o.moveTo(...P('grip')); o.lineTo(...P('head')); o.stroke(); }
     if (isOH && seed.heel && seed.toe) { o.beginPath(); o.moveTo(...P('heel')); o.lineTo(...P('toe')); o.stroke(); }
     if (isOH && seed.ball && seed.aim) { o.setLineDash([6, 5]); o.strokeStyle = 'rgba(152,135,239,0.95)'; o.beginPath(); o.moveTo(...P('ball')); o.lineTo(...P('aim')); o.stroke(); }
   };
@@ -440,9 +449,9 @@ async function markScreen(r, idx) {
     const move = (e) => {
       const rect = cv.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left)), y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-      seed[k] = [x / sx(), y / sy()];
-      seed.auto = false;
-      place();
+      target()[k] = [x / sx(), y / sy()];
+      if (at === 'address') seed.auto = false;
+      place(); syncAt();
       // loupe
       loupe.style.display = 'block';
       loupe.style.left = Math.min(rect.width - 140, x + 24) + 'px';
@@ -466,8 +475,9 @@ async function markScreen(r, idx) {
       const m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
       if (!m) return;
       e.preventDefault();
-      seed[k] = [Math.max(0, Math.min(vs.src.width, seed[k][0] + m[0] / sx())), Math.max(0, Math.min(vs.src.height, seed[k][1] + m[1] / sy()))];
-      seed.auto = false;
+      const T = target();
+      T[k] = [Math.max(0, Math.min(vs.src.width, T[k][0] + m[0] / sx())), Math.max(0, Math.min(vs.src.height, T[k][1] + m[1] / sy()))];
+      if (at === 'address') seed.auto = false;
       place();
     });
   }
@@ -476,11 +486,12 @@ async function markScreen(r, idx) {
     if (e.target.closest('.handle')) return;
     const rect = cv.getBoundingClientRect();
     const x = (e.clientX - rect.left) / sx(), y = (e.clientY - rect.top) / sy();
+    const T = target();
     let best = null, bd = Infinity;
-    for (const [k] of points) { const p = seed[k]; if (!p) { best = k; break; } const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = k; } }
-    seed[best] = [x, y];
-    seed.auto = false;
-    place();
+    for (const [k] of points) { const p = T[k]; if (!p) { best = k; break; } const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = k; } }
+    T[best] = [x, y];
+    if (at === 'address') seed.auto = false;
+    place(); syncAt();
   });
   // fit the frame inside the column and the window height, keeping its shape
   const fit = () => {
@@ -504,14 +515,22 @@ async function markScreen(r, idx) {
   const range = h('input', { type: 'range', min: 0, max: vs.src.frameCount - 1, value: vs.addressFrame, 'aria-label': 'Address frame' });
   const fLabel = h('span', { class: 'small muted num' });
   const setLabel = () => { fLabel.textContent = `Frame ${range.value}`; };
+  const scrubL = h('span', { class: 'small muted scrub-l' }, 'Address');
   const lead = Math.max(0, vs.addressFrame - win.start); // frames tracked before address
   let pend = null;
   range.addEventListener('input', () => {
     setLabel();
     const i = +range.value;
-    vs.addressFrame = i; seed.frame = i;
-    win.start = Math.min(win.start, Math.max(0, i - lead));
-    if (i >= win.end) win.end = Math.min(vs.src.frameCount - 1, i + Math.max(lead, 1));
+    if (at === 'top') {
+      seed.top.frame = i;
+      // the top must be inside the stretch that is tracked
+      if (i >= win.end) win.end = Math.min(vs.src.frameCount - 1, i + Math.max(lead, 1));
+      if (i < win.start) win.start = i;
+    } else {
+      vs.addressFrame = i; seed.frame = i;
+      win.start = Math.min(win.start, Math.max(0, i - lead));
+      if (i >= win.end) win.end = Math.min(vs.src.frameCount - 1, i + Math.max(lead, 1));
+    }
     if (pend) return;
     pend = drawFrame(i).finally(() => { pend = null; if (+range.value !== i) range.dispatchEvent(new Event('input')); });
   });
@@ -549,11 +568,48 @@ async function markScreen(r, idx) {
     : [[null, 'Slide to the frame where you are set up over the ball.'],
       ['#ffffff', 'Drag the white dot to the top of the grip.'],
       ['#f2a600', state.kind === 'swing' ? 'Drag the orange dot to where the shaft enters the clubhead (the hosel).' : 'Drag the orange dot to the centre of the putter head.']];
+  const todoTop = [[null, 'Slide to the top of your backswing, where the club stops before it comes down.'],
+    ['#ffffff', 'Tap the top of the grip.'],
+    ['#f2a600', 'Tap where the shaft enters the clubhead. If the clubhead is hidden, tap as far along the shaft as you can see.']];
+  const todoList = h('ol', { class: 'mark-todo' });
+  const drawTodo = () => todoList.replaceChildren(...(at === 'top' ? todoTop : todo).map(([c, t], i) => h('li', {}, c ? dot(c) : h('span', { class: 'mk-n' }, String(i + 1)), h('span', {}, t))));
+  const autoNote = seed.auto ? h('p', { class: 'note' }, 'We placed the dots for you. Check both ends before you go on.') : null;
+  // address, or the top: a switch above the steps
+  const atAddr = h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => setAt('address') }, 'Address');
+  const atTop = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => setAt('top') }, 'Top of swing');
+  const atSeg = canTop ? h('div', { class: 'seg mark-at', role: 'group', 'aria-label': 'Which club position to mark' }, atAddr, atTop) : null;
+  const clearTop = h('button', { class: 'btn ghost sm', type: 'button', hidden: true, onclick: () => { seed.top = null; setAt('address'); } }, 'Remove the top mark');
+  const topNote = canTop ? h('p', { class: 'note mark-top-note' }) : null;
+  function syncAt() {
+    if (!canTop) return;
+    atAddr.setAttribute('aria-pressed', String(at === 'address'));
+    atTop.setAttribute('aria-pressed', String(at === 'top'));
+    atTop.textContent = topDone() ? 'Top of swing ✓' : 'Top of swing';
+    clearTop.hidden = !(seed.top && (seed.top.grip || seed.top.head));
+    topNote.textContent = at === 'top'
+      ? (topDone() ? 'Marked. The tracking holds the club to this line at the top.' : 'Optional. Marking the club at the top makes the tracking there much better, down the line most of all.')
+      : (topDone() ? 'The club is marked at the top too.' : 'Optional: also mark the club at the top of the swing for better tracking there.');
+    if (autoNote) autoNote.hidden = at === 'top';
+  }
+  async function setAt(which) {
+    at = which;
+    if (at === 'top' && !seed.top) {
+      // start at the top the scan found: the hands' highest point before the downswing
+      const f = Number.isFinite(vs.scan?.top) ? vs.scan.top : Math.min(vs.src.frameCount - 1, vs.addressFrame + Math.round(0.9 * vs.src.fileFps * (vs.timeScale ? 1 / vs.timeScale : 1)));
+      seed.top = { frame: f, grip: null, head: null };
+    }
+    range.value = String(target().frame);
+    scrubL.textContent = at === 'top' ? 'Top' : 'Address';
+    range.setAttribute('aria-label', at === 'top' ? 'Top of swing frame' : 'Address frame');
+    setLabel(); drawTodo(); syncAt();
+    range.dispatchEvent(new Event('input'));
+  }
+  drawTodo();
   const head = h('header', { class: 'mark-hd' },
     h('span', { class: 'eyebrow' }, stepLine),
     h('h1', {}, 'Mark ', h('em', {}, isOH ? 'the putter and the line' : state.kind === 'swing' ? 'the club' : 'the putter')),
-    h('ol', { class: 'mark-todo' }, todo.map(([c, t], i) => h('li', {}, c ? dot(c) : h('span', { class: 'mk-n' }, String(i + 1)), h('span', {}, t)))),
-    seed.auto ? h('p', { class: 'note' }, 'We placed the dots for you. Check both ends before you go on.') : null);
+    atSeg, todoList, autoNote, topNote, canTop ? clearTop : null);
+  syncAt();
   const next = h('button', { class: 'btn primary large', onclick: () => { vs.seed = seed; if (idx + 1 < views.length) go('mark', idx + 1); else go('process'); } }, idx + 1 < views.length ? `Next: ${VIEW_NAMES[views[idx + 1]].toLowerCase()}` : 'Analyse');
   const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => go('import') }, 'Back');
   const speedNow = () => (timeSel.value === 'auto' ? vs.timeReason : timeSel.selectedOptions[0]?.textContent || '');
@@ -568,7 +624,7 @@ async function markScreen(r, idx) {
       h('p', { class: 'note' }, `File: ${Math.round(vs.src.fileFps)} fps, ${vs.src.width}×${vs.src.height}, ${vs.src.frameCount} frames. Motion found in frames ${win.start}–${win.end}.`)));
   main.append(h('div', { class: 'prep mark' },
     head,
-    h('div', { class: 'mark-stage' }, stage, h('div', { class: 'scrub' }, h('span', { class: 'small muted scrub-l' }, 'Address'), prevF, range, nextF, fLabel)),
+    h('div', { class: 'mark-stage' }, stage, h('div', { class: 'scrub' }, scrubL, prevF, range, nextF, fLabel)),
     h('div', { class: 'row mark-go' }, back, next),
     details));
   fit();

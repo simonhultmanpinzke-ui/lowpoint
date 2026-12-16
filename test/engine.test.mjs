@@ -386,6 +386,44 @@ console.log('\nAddress in the clip');
 }
 
 {
+  console.log('\nclub marked at the top');
+  // down the line the shaft at the top shows nothing at all for a tenth of a second, and a crisp longer
+  // line (a cap brim) sits beside the still hands. Marked at the top, the club follows the mark there
+  const n = 96, fs = 240, L0 = 100, NBn = 360 / BIN, hands = [200, 200];
+  const lerp = (a, b, u) => a + (b - a) * Math.max(0, Math.min(1, u));
+  const armA = (k) => (k < 10 ? 100 : k < 30 ? lerp(100, 224, (k - 10) / 20) : k < 66 ? 224 : lerp(224, 100, (k - 66) / 20));
+  const truth = (k) => (k < 10 ? 44 : k < 30 ? lerp(44, 250, (k - 10) / 20) : k < 42 ? lerp(250, 388, (k - 30) / 12)
+    : k < 54 ? 388 : k < 66 ? lerp(388, 250, (k - 54) / 12) : lerp(250, 44, (k - 66) / 20));
+  let sd = 11;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const binOf = (t) => Math.round((((t % 360) + 360) % 360) / BIN) % NBn;
+  const blind = (k) => k >= 38 && k <= 58;
+  const prof = Array.from({ length: n }, (_, k) => {
+    const sc = Float32Array.from({ length: NBn }, () => 1 + 2 * rnd()), ext = new Float32Array(NBn).fill(NaN), off = new Float32Array(NBn);
+    if (!blind(k)) { const b = binOf(truth(k)); for (const d of [-1, 0, 1]) sc[(b + d + NBn) % NBn] = d ? 12 : 20; }
+    if (k >= 36 && k <= 60) { const c = binOf(0); sc[c] = 16; off[c] = 4; ext[c] = 45; }
+    return { hands, sc, ext, off };
+  });
+  const at = (a, r) => [hands[0] + r * Math.cos((a * Math.PI) / 180), hands[1] + r * Math.sin((a * Math.PI) / 180)];
+  const arms = (k) => ({
+    swing: [at(armA(k) + 180, 60), hands], leadFore: [at(armA(k) - 174, 25), hands], trailFore: [at(armA(k) - 170, 25), hands],
+    leadArm: [at(armA(k) + 188, 50), hands],
+  });
+  const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+  const base = { theta0: 44, seedK: 5, kImp: 86, impTol: 35, fs, view: 'dtl', L0, arms };
+  const worstAt = (sol) => { let w = 0; for (let k = 44; k <= 52; k++) w = Math.max(w, Math.abs(wrap(sol.theta[k] - 388))); return w; };
+  const solNo = solveShaft(prof, base);
+  const pin = { k: 48, theta: 28, len: 0.3 };
+  const sol = solveShaft(prof, { ...base, pin });
+  ok(worstAt(sol) < 10 && worstAt(sol) <= worstAt(solNo), `with the mark the club follows it at the top (worst ${worstAt(sol).toFixed(1)}° off; ${worstAt(solNo).toFixed(1)}° without)`);
+  near(wrap(sol.theta[48] - 28), 0, 0.5, 'the marked frame is the mark');
+  near(wrap(sol.theta[86] - 44), 0, 6, 'impact is still back at the address angle');
+  const club = buildClub(prof, sol, { L0, sH: 4, fs, mode: 'swing', hands: () => hands, view: 'dtl', seedK: 5, theta0: 44, kImp: 86, pin });
+  near(club[48].len, 0.3, 0.02, 'the club at the marked top is as long as marked');
+  ok(Math.abs(club[47].len - 0.3) < 0.1 && Math.abs(club[49].len - 0.3) < 0.1, `and its neighbours ease to it (${club[47].len.toFixed(2)}, ${club[49].len.toFixed(2)})`);
+}
+
+{
   console.log('\nshaft side on after impact, down the line');
   // in the follow-through the shaft lies side on against the sky: a line far crisper than the faint one at
   // address, so its evidence is at the cap for a few degrees either side of it, while the arms turn on past
