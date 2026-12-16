@@ -6,8 +6,11 @@
 import { h, s } from './dom.js';
 import { openSheet } from './sheet.js';
 import { loadPose, detectPose, resetTracking } from '../engine/pose.js';
+import { readVideoTiming } from '../engine/mp4.js';
 
-const INKS = [['Orange', '#FF5A1F'], ['Paper', '#F2EDE3'], ['Cobalt', '#5B7BFF'], ['Gold', '#FFD23F']];
+const INKS = [['Orange', '#FF5A1F'], ['Gold', '#FFD23F'], ['Green', '#3DDC84'], ['Teal', '#2EC4C9'], ['Cobalt', '#5B7BFF'], ['Paper', '#F2EDE3']];
+// each tool keeps its own ink, so the rail shows which colour a tool draws in
+const TOOL_INK = { arrow: '#FF5A1F', line: '#FFD23F', angle: '#FFD23F', pen: '#3DDC84', penArrow: '#3DDC84', circle: '#2EC4C9', rect: '#5B7BFF', timer: '#F2EDE3', text: '#F2EDE3' };
 const WIDTHS = [['Thin', 2], ['Medium', 3.5], ['Thick', 6]];
 const TOOLS = [
   ['arrow', 'Arrow', 'M18 6L6 18M6 18h8M6 18v-8'],
@@ -27,7 +30,7 @@ const HINTS = {
 };
 const SPEEDS = [1, 0.5, 0.25, 0.125];
 const SPEED_LABEL = { 1: '1x', 0.5: '½x', 0.25: '¼x', 0.125: '⅛x' };
-const STEP = 1 / 30;
+const STEP = 1 / 30; // a frame, until the file's own frame times are read
 const TICK_PX = 12; // the frame wheel moves one frame per this many pixels
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [27, 29], [28, 30]];
 
@@ -70,9 +73,10 @@ const fmtClock = (t) => { const v = Math.max(0, t || 0); return `${String(Math.f
 const svgIcon = (d, cls = '') => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: cls }, s('path', { d }));
 
 export function drawScreen({ go, blob, title, from }) {
-  let tool = null, ink = INKS[0][1], width = WIDTHS[1][1], speed = 1, loop = true, bodyOn = false, gone = false, raf = 0;
+  let tool = null, width = WIDTHS[1][1], speed = 1, loop = true, bodyOn = false, gone = false, raf = 0;
   const history = [];
   const panes = [];
+  const inkOf = { ...TOOL_INK };
   let active = null;
 
   const stage = h('div', { class: 'sd-stage' });
@@ -88,7 +92,7 @@ export function drawScreen({ go, blob, title, from }) {
     const canvas = h('canvas', { class: 'sd-canvas', 'aria-label': 'Drawing area over the video' });
     const note = h('p', { class: 'sd-note', hidden: true }, 'This video could not be opened here. Try another one, or one filmed with this phone.');
     const el = h('div', { class: 'sd-pane' }, video, canvas, note);
-    const P = { src, video, canvas, el, shapes: [], sel: null, cur: null, z: 1, ox: 0, oy: 0, pose: null, poseT: -1, posing: false, bb: new WeakMap() };
+    const P = { src, video, canvas, el, times: null, want: null, shapes: [], sel: null, cur: null, z: 1, ox: 0, oy: 0, pose: null, poseT: -1, posing: false, bb: new WeakMap() };
     // a phone shows no picture until the video has played: start it and stop at once, so the first frame is there
     video.addEventListener('loadedmetadata', () => {
       layout(P);
@@ -99,6 +103,9 @@ export function drawScreen({ go, blob, title, from }) {
     video.addEventListener('error', () => { note.hidden = false; });
     video.addEventListener('play', syncPlay); video.addEventListener('pause', syncPlay);
     video.addEventListener('seeked', () => { if (bodyOn) poseFor(P); });
+    // seeks land one at a time: while one is under way the newest wish waits, so a fast wheel never queues up
+    video.addEventListener('seeked', () => { if (P.want != null) { const t = P.want; P.want = null; video.currentTime = t; } });
+    readVideoTiming(file).then((tm) => { if (tm && tm.times?.length > 2) P.times = tm.times; }).catch(() => {});
     video.load();
     wirePointers(P);
     return P;
@@ -251,9 +258,11 @@ export function drawScreen({ go, blob, title, from }) {
 
   const remember = (P) => { history.push({ P, shapes: clone(P.shapes) }); if (history.length > 60) history.shift(); syncEdit(); };
 
-  function select(P, sh) {
+  function select(P, sh, withColours = false) {
     for (const Q of panes) if (Q !== P) Q.sel = null;
     P.sel = sh;
+    // a drawing picked by a tap shows its colours beside the rail, ready to change
+    if (sh && withColours) openColours(); else closeColours();
     syncEdit();
   }
 
@@ -305,7 +314,7 @@ export function drawScreen({ go, blob, title, from }) {
       const hit = hitTest(P, q);
       if (hit) {
         tappedSel = P.sel === hit.sh;
-        select(P, hit.sh);
+        select(P, hit.sh, true);
         remember(P);
         drag = { sh: hit.sh, i: hit.i, last: p };
         mode = 'drag';
@@ -316,7 +325,7 @@ export function drawScreen({ go, blob, title, from }) {
       if (tool && tool !== 'timer' && tool !== 'text') {
         P.video.pause();
         mode = 'draw';
-        P.cur = { tool, color: ink, w: width, pts: tool === 'pen' || tool === 'penArrow' ? [p] : [p, p.slice()] };
+        P.cur = { tool, color: inkOf[tool], w: width, pts: tool === 'pen' || tool === 'penArrow' ? [p] : [p, p.slice()] };
         return;
       }
       mode = tool ? 'place' : 'pan';
@@ -374,7 +383,7 @@ export function drawScreen({ go, blob, title, from }) {
       } else if (mode === 'place' && !moved && tool) {
         const p = toN(P, e);
         remember(P);
-        const sh = { tool, color: ink, w: width, pts: [p], t0: P.video.currentTime, text: '' };
+        const sh = { tool, color: inkOf[tool], w: width, pts: [p], t0: P.video.currentTime, text: '' };
         P.shapes.push(sh);
         select(P, sh);
         if (tool === 'text') editText(P, sh, true);
@@ -560,43 +569,121 @@ export function drawScreen({ go, blob, title, from }) {
     trashBtn.title = trashBtn.getAttribute('aria-label');
   }
 
-  // the tool rail
-  const swatch = btn('sd-swatch', 'Ink colour', h('span', { class: 'sd-swatch-dot' }), () => openMore());
-  const syncInk = () => swatch.style.setProperty('--c', ink);
-  const toolBtns = TOOLS.map(([id, name, d]) => btn('sd-tool', name, d ? svgIcon(d) : h('span', { class: 'sd-aa' }, 'Aa'), () => {
-    tool = tool === id ? null : id;
-    toolBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(TOOLS[i][0] === tool)));
-    say(tool ? HINTS[tool] : 'Tap a drawing to move it or its ends');
-  }));
-  toolBtns.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  // the tool rail: X puts the pen down (then a tap picks a drawing); each tool shows its own ink
+  const none = btn('sd-tool sd-none', 'No tool: pick and move drawings', svgIcon('M6 6l12 12M18 6L6 18'), () => useTool(null));
+  const toolBtns = TOOLS.map(([id, name, d]) => {
+    const b = btn('sd-tool', name, d ? svgIcon(d) : h('span', { class: 'sd-aa' }, 'Aa'), () => {
+      // a second tap on the tool in hand opens its colours
+      if (tool === id) { colours.classList.contains('open') ? closeColours() : openColours(); return; }
+      useTool(id);
+    });
+    b.dataset.tool = id;
+    return b;
+  });
+  function useTool(id) {
+    tool = id;
+    closeColours();
+    for (const Q of panes) Q.sel = null;
+    syncTools(); syncEdit();
+    say(tool ? HINTS[tool] + '. Tap it again for colours' : 'Tap a drawing to move it, its ends or its colour');
+  }
+  function syncTools() {
+    none.setAttribute('aria-pressed', String(!tool));
+    toolBtns.forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.tool === tool)); b.style.setProperty('--c', inkOf[b.dataset.tool]); });
+  }
+  // the colours open beside the rail: for the tool in hand, or for the drawing picked
+  const colourBtns = INKS.map(([name, c]) => h('button', { class: 'sd-colour', type: 'button', style: { '--c': c }, 'aria-label': name, title: name, onclick: () => pickColour(c) }));
+  const colours = h('div', { class: 'sd-colours', role: 'group', 'aria-label': 'Colour' }, colourBtns);
+  const pickedShape = () => (active && active.sel && active.shapes.includes(active.sel) ? active.sel : null);
+  function syncColours() {
+    const sh = pickedShape(), c = sh ? sh.color : tool ? inkOf[tool] : null;
+    colourBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(INKS[i][1] === c)));
+  }
+  function openColours() { syncColours(); colours.classList.add('open'); }
+  function closeColours() { colours.classList.remove('open'); }
+  function pickColour(c) {
+    const sh = pickedShape();
+    if (sh) { remember(active); sh.color = c; inkOf[sh.tool] = c; }
+    else if (tool) { inkOf[tool] = c; closeColours(); }
+    syncTools(); syncColours();
+  }
   const fold = btn('sd-fold', 'Hide the tools', svgIcon('M6 15l6-6 6 6'), () => {
     const hidden = rail.classList.toggle('folded');
+    if (hidden) closeColours();
     fold.setAttribute('aria-label', hidden ? 'Show the tools' : 'Hide the tools'); fold.title = fold.getAttribute('aria-label');
   });
-  const rail = h('div', { class: 'sd-rail', role: 'toolbar', 'aria-label': 'Drawing tools', 'aria-orientation': 'vertical' }, swatch, h('div', { class: 'sd-tools' }, toolBtns), fold);
+  const rail = h('div', { class: 'sd-rail', role: 'toolbar', 'aria-label': 'Drawing tools', 'aria-orientation': 'vertical' }, none, h('div', { class: 'sd-tools' }, toolBtns), fold);
 
   // time, scrubber and the frame wheel, over the bottom of the picture
   const clock = h('span', { class: 'sd-clock num' }, '00.00');
   const seek = h('input', { class: 'sd-seek', type: 'range', min: 0, max: 1000, value: 0, step: 1, 'aria-label': 'Position in the video' });
-  seek.addEventListener('input', () => { const v = active.video; v.pause(); if (v.duration) v.currentTime = (seek.value / 1000) * v.duration; });
-  const wheel = h('div', { class: 'sd-wheel', role: 'slider', tabindex: '0', 'aria-label': 'Frame wheel: drag to move frame by frame' });
-  let wheel0 = null;
-  wheel.addEventListener('pointerdown', (e) => { e.preventDefault(); wheel.setPointerCapture?.(e.pointerId); active.video.pause(); wheel0 = { x: e.clientX, t: active.video.currentTime, n: 0 }; });
-  wheel.addEventListener('pointermove', (e) => {
-    if (!wheel0) return;
-    const n = Math.round((wheel0.x - e.clientX) / TICK_PX);
-    if (n === wheel0.n) return;
-    wheel0.n = n;
-    const v = active.video, d = v.duration || 0;
-    v.currentTime = Math.max(0, Math.min(d ? d - 0.001 : 0, wheel0.t + n * STEP));
+  seek.addEventListener('input', () => { stopSpin(); const v = active.video; v.pause(); if (v.duration) { const t = (seek.value / 1000) * v.duration; if (v.seeking) active.want = t; else v.currentTime = t; } });
+  const wheel = h('div', { class: 'sd-wheel', role: 'slider', tabindex: '0', 'aria-label': 'Frame wheel: drag or flick to move frame by frame' });
+  // the wheel follows the finger, and a flick keeps it rolling and slowing down, one frame per notch
+  let wh = null, spin = 0, wheelPx = null;
+  const stopSpin = () => { cancelAnimationFrame(spin); spin = 0; };
+  wheel.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); stopSpin();
+    wheel.setPointerCapture?.(e.pointerId);
+    for (const P of panes) P.video.pause();
+    const now = performance.now();
+    wh = { x: e.clientX, i0: frameOf(active), dx: 0, v: 0, lastX: e.clientX, lastT: now };
+    wheelPx = wh.i0 * TICK_PX;
   });
-  const wheelUp = () => { wheel0 = null; };
+  wheel.addEventListener('pointermove', (e) => {
+    if (!wh) return;
+    const now = performance.now(), dt = Math.max(1, now - wh.lastT);
+    const inst = (wh.lastX - e.clientX) / dt;
+    wh.v = 0.75 * inst + 0.25 * wh.v;
+    wh.lastX = e.clientX; wh.lastT = now;
+    wh.dx = wh.x - e.clientX;
+    roll(wh.i0, wh.dx);
+  });
+  const roll = (i0, dx) => { wheelPx = i0 * TICK_PX + dx; toFrame(active, i0 + Math.round(dx / TICK_PX)); };
+  const wheelUp = () => {
+    if (!wh) return;
+    const { i0 } = wh;
+    let { v, dx } = wh;
+    const fresh = performance.now() - wh.lastT < 80;
+    wh = null;
+    if (!fresh || Math.abs(v) < 0.15) { wheelPx = null; return; }
+    // a flick: keep rolling, slowing down as a wheel does
+    let last = performance.now();
+    const n = frameCount(active);
+    const go = (now) => {
+      const dt = Math.min(40, now - last); last = now;
+      dx += v * dt; v *= Math.exp(-dt / 380);
+      roll(i0, dx);
+      const i = i0 + Math.round(dx / TICK_PX);
+      if (Math.abs(v) < 0.02 || i <= 0 || i >= n - 1) { spin = 0; wheelPx = null; return; }
+      spin = requestAnimationFrame(go);
+    };
+    spin = requestAnimationFrame(go);
+  };
   wheel.addEventListener('pointerup', wheelUp); wheel.addEventListener('pointercancel', wheelUp);
   wheel.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') stepBy(1); if (e.key === 'ArrowLeft') stepBy(-1); });
+
+  // frames: the file's own frame times when they could be read, else 30 a second
+  const frameCount = (P) => (P.times ? P.times.length : Math.max(1, Math.floor((P.video.duration || 0) / STEP)));
+  function frameOf(P) {
+    const t = P.want != null ? P.want : P.video.currentTime;
+    if (!P.times) return Math.round(t / STEP);
+    let lo = 0, hi = P.times.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (P.times[m] <= t + 1e-4) lo = m; else hi = m - 1; }
+    return lo;
+  }
+  function toFrame(P, i) {
+    const n = frameCount(P);
+    i = Math.max(0, Math.min(n - 1, i));
+    // land in the middle of the frame, so rounding never shows the one before
+    const t = P.times ? P.times[i] + ((P.times[i + 1] ?? P.times[i] + STEP) - P.times[i]) / 2 : i * STEP + STEP / 2;
+    const d = P.video.duration || 0, tt = Math.max(0, Math.min(d ? d - 0.001 : 0, t));
+    if (P.video.seeking) P.want = tt; else { P.want = null; P.video.currentTime = tt; }
+  }
   const scrub = h('div', { class: 'sd-scrub' }, clock, seek, wheel);
 
   // transport
-  const stepBy = (dir) => { for (const P of panes) P.video.pause(); const v = active.video, d = v.duration || 0; v.currentTime = Math.max(0, Math.min(d ? d - 0.001 : 0, v.currentTime + dir * STEP)); };
+  const stepBy = (dir) => { stopSpin(); for (const P of panes) P.video.pause(); toFrame(active, frameOf(active) + dir); };
   const loopBtn = btn('sd-tr', 'Loop', svgIcon('M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4'), () => {
     loop = !loop; for (const P of panes) P.video.loop = loop; loopBtn.setAttribute('aria-pressed', String(loop));
   });
@@ -621,16 +708,6 @@ export function drawScreen({ go, blob, title, from }) {
 
   function openMore() {
     const sh = openSheet({ title: 'Drawing' });
-    const inkRow = h('div', { class: 'sd-more-row', role: 'group', 'aria-label': 'Ink colour' }, INKS.map(([name, c]) => h('button', {
-      class: 'sd-ink', type: 'button', style: { '--c': c }, 'aria-label': name, title: name, 'aria-pressed': String(c === ink),
-      onclick: (e) => {
-        ink = c; syncInk();
-        // a picked drawing takes the new colour too
-        const P = active;
-        if (P.sel && P.shapes.includes(P.sel)) { remember(P); P.sel.color = c; }
-        inkRow.querySelectorAll('.sd-ink').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
-      },
-    })));
     const wRow = h('div', { class: 'sd-more-row', role: 'group', 'aria-label': 'Line weight' }, WIDTHS.map(([name, w]) => h('button', {
       class: 'btn sm', type: 'button', 'aria-pressed': String(w === width),
       onclick: (e) => {
@@ -641,12 +718,11 @@ export function drawScreen({ go, blob, title, from }) {
       },
     }, name)));
     sh.body.append(
-      h('p', { class: 'sd-more-lbl' }, 'Ink'), inkRow,
       h('p', { class: 'sd-more-lbl' }, 'Line'), wRow,
       h('div', { class: 'new-list sd-more-acts' },
         h('button', { class: 'btn', type: 'button', onclick: () => { sh.close(); toggleCompare(); } }, panes.length > 1 ? 'Close the second video' : 'Compare with another video'),
         h('button', { class: 'btn', type: 'button', disabled: !panes.some((P) => P.shapes.length), onclick: () => { for (const P of panes) if (P.shapes.length) { remember(P); P.shapes = []; P.sel = null; } syncEdit(); sh.close(); } }, 'Clear all drawings')),
-      h('p', { class: 'note' }, 'Tap a drawing to pick it: drag its round ends to change it, or drag the line itself to move it. Two fingers zoom.'));
+      h('p', { class: 'note' }, 'Tap a drawing to pick it: drag its round ends to change it, drag the line itself to move it, and pick its colour beside the tools. Tap a tool twice for its colours. Two fingers zoom.'));
   }
 
   // ---------------------------------------------------------------- the loop that keeps it all drawn
@@ -656,7 +732,9 @@ export function drawScreen({ go, blob, title, from }) {
     const v = active.video;
     if (v.duration && document.activeElement !== seek) seek.value = String(Math.round((v.currentTime / v.duration) * 1000));
     clock.textContent = fmtClock(v.currentTime);
-    wheel.style.setProperty('--off', `${(-(v.currentTime / STEP) * TICK_PX) % (TICK_PX * 10)}px`);
+    const px = wheelPx != null ? wheelPx : frameOf(active) * TICK_PX;
+    wheel.style.setProperty('--off', `${-px % (TICK_PX * 10)}px`);
+    if (v.duration) seek.style.setProperty('--p', `${(100 * v.currentTime) / v.duration}%`);
     raf = requestAnimationFrame(tick);
   };
   const onKey = (e) => {
@@ -674,8 +752,8 @@ export function drawScreen({ go, blob, title, from }) {
   panes.push(first); stage.append(first.el); active = first;
   const ro = new ResizeObserver(() => { for (const P of panes) clampPan(P); }); ro.observe(stage);
   const main = h('main', { class: 'selfdraw', 'aria-label': title || 'Self analysis' },
-    top, h('div', { class: 'sd-view' }, stage, side, rail, hint, scrub), transport);
-  syncPlay(); syncEdit(); syncInk(); syncBody(); syncCompare(); syncRec();
+    top, h('div', { class: 'sd-view' }, stage, side, colours, rail, hint, scrub), transport);
+  syncPlay(); syncEdit(); syncTools(); syncBody(); syncCompare(); syncRec();
   raf = requestAnimationFrame(tick);
   main._sd = { panes }; // read by the test driver (scratchpad/r24/draw.cjs)
   document.documentElement.dataset.sd = '1';
