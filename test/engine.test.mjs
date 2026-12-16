@@ -7,7 +7,7 @@ import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putti
 import { detectSwingEvents, _ballLeavesSpot } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { smoothTrack, findWindow, gripToHands, wristsToGrip } from '../src/engine/track.js';
-import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
+import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN, NB } from '../src/engine/clubsolve.js';
 import { guessTimeScale } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
 import { LM } from '../src/engine/landmarks.js';
@@ -111,6 +111,35 @@ console.log('Synthetic swing: fusion and rotation');
   const bend3 = (f, a, b, c) => { const u = [0, 1, 2].map((i) => f[a][i] - f[b][i]), v = [0, 1, 2].map((i) => f[c][i] - f[b][i]); return 180 - Math.acos((u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / Math.hypot(...u) / Math.hypot(...v)) * DEG; };
   near(m2.leadElbow.values.P4.v, bend3(frames[70], LM.lsh, LM.lel, LM.lwr), 0.01, 'lead elbow bend is the same however well the wrist was seen');
   near(m2.leadKnee.values.P1.v, bend3(frames[0], LM.lhip, LM.lknee, LM.lank), 0.01, 'lead knee flex is the same however well the knee was seen');
+}
+
+console.log('The low point face on: read off the clubhead arc, and sure enough to show in slow motion');
+{
+  // a still body; the clubhead on a circle of 1.5 m radius through the bottom of the swing at 40 m/s,
+  // bottoming out 3 in ahead of the ball (the head at address), seen well in every frame
+  const lowAt = (fs, conf = 0.9) => {
+    const n = Math.round(1.2 * fs), k7 = Math.round(fs);
+    const T = Array.from({ length: n }, (_, k) => k / fs);
+    const frames = T.map(() => body({ pelvis: 0, thorax: 0, shift: 0 }));
+    const { fo, dtl } = views(frames);
+    fo.t = T; dtl.t = T;
+    const fused = fuse3D(fo, dtl, 0, { dFo: 1e6, dDtl: 1e6, camH: 1 });
+    const R = 1.5, xb = 0.1, lp = 3 * 0.0254, v = 40, phi0 = Math.asin(-lp / R);
+    const club = T.map((_, k) => {
+      const phi = Math.max(-1.4, Math.min(1.4, phi0 + (((k - k7) / fs) * v) / R));
+      const head = k < k7 - Math.round(0.5 * fs) ? [xb, 0.01 + R - R * Math.cos(phi0)] : [xb + lp + R * Math.sin(phi), 0.01 + R - R * Math.cos(phi)];
+      return { grip: [head[0] - 0.3, head[1] + 0.9], head, conf };
+    });
+    const at = { P1: 0, P2: 0.3, P3: 0.45, P4: 0.7, P5: 0.8, P6: 0.9 };
+    const P = Object.fromEntries(Object.entries(at).map(([id, s]) => [id, { k: Math.round(s * fs), t: T[Math.round(s * fs)] }]));
+    for (const [id, k] of [['P7', k7], ['P8', k7 + Math.round(0.04 * fs)], ['P9', k7 + Math.round(0.08 * fs)], ['P10', n - 1]]) P[id] = { k, t: T[k] };
+    const ctx = { t: T, frames: fused.frames, mode: fused.mode, P, takeaway: { k: 1, t: T[1] }, fo: { ...fo, club }, dtl: { ...dtl, club: null }, club3: null, hand: 'right', club: 'driver' };
+    return computeSwingMetrics(ctx).metrics.lowPoint?.values?.P7;
+  };
+  const slow = lowAt(240), real = lowAt(30);
+  ok(slow && Math.abs(slow.v - 3) < 0.5, `240 fps: low point ${slow?.v.toFixed(2)} in ahead of the ball (3 in)`);
+  ok(slow && slow.conf >= SCORE_MIN_CONF, `240 fps, head seen well: sure enough to draw and score (${slow?.conf.toFixed(2)})`);
+  ok(real && real.conf < SCORE_MIN_CONF, `30 fps: shown as an estimate only, the head is a smear there (${real?.conf.toFixed(2)})`);
 }
 
 // ---------- 2. putting: shoulder plane (tilt back, turn through) ----------
@@ -900,7 +929,7 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(dd.focus.length >= 1 && dd.focus.length <= 3 && dd.focus.every((x) => x.score > 0), `four faults at once: a focus of ${dd.focus.length} (${dd.focus.map((x) => x.id).join(', ')}), the rest later`);
 }
 
-console.log('\nclubhead followed where the shaft is not seen (down the line, slow motion)');
+console.log('\nclubhead followed where the shaft is not seen (slow motion; face on only through impact)');
 {
   // a dark head on a thin shaft swinging round still hands over a lightly textured scene; the solver saw
   // the shaft in the first and last ten frames and nothing in the twenty between. The drawn head is where
@@ -960,8 +989,85 @@ console.log('\nclubhead followed where the shaft is not seen (down the line, slo
   const e20 = Math.hypot(thru.club[20].head[0] - thru.club[0].head[0], thru.club[20].head[1] - thru.club[0].head[1]);
   ok(tf === 20 && e20 < 10, `through impact the hidden head is bridged by way of the ball (${tf} of 20 filled, ${e20.toFixed(1)} px from it at impact)`);
   ok(tmax <= 0.35, `and drawn faint there, as a guess between frames that had something (highest confidence ${tmax.toFixed(2)})`);
+  // face on the shaft is seen side on and the solver's line holds better than a followed head, except
+  // through impact, where the shaft is a blur
   const fo = await run(2, { view: 'fo' });
-  ok(fo.filled === 0, 'face on, nothing is filled (the shaft is seen side on there)');
+  ok(fo.filled === 0, 'face on, away from impact, nothing is filled (the shaft is seen side on there)');
+  const foImp = await run(9, { view: 'fo', imp: true });
+  ok(foImp.filled === 20 && foImp.worst < 6, `face on through impact, a fast head the solver lost is followed (${foImp.filled} filled, worst ${foImp.worst.toFixed(1)} px)`);
+  ok(foImp.minConf >= 0.5, `and drawn solid, as it was seen (lowest confidence ${foImp.minConf.toFixed(2)})`);
+}
+
+console.log('\nimpact is not found at the top when a wrist is lost there');
+{
+  // face on: hands on an arc round the shoulders (address, a 0.9 s backswing, a short stop, a 0.3 s
+  // downswing, the finish). Near the top the body model loses the lead wrist for 60 ms and it flickers to a
+  // spot 0.7 m away, as it can on a phone: that jump is faster than the downswing
+  const fs = 240, tTake = 0.4, tTop = tTake + 0.9, tTop2 = tTop + 0.08, tImp = tTop2 + 0.3, tFin = tImp + 0.5, n = Math.round((tFin + 0.6) * fs);
+  const t = Array.from({ length: n }, (_, k) => k / fs);
+  const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
+  const phi = (x) => (x < tTake ? 0 : x < tTop ? 160 * ease((x - tTake) / 0.9) : x < tTop2 ? 160 : x < tImp ? 160 * (1 - ((x - tTop2) / 0.3) ** 2) : x < tFin ? -170 * Math.sin((Math.PI / 2) * ((x - tImp) / 0.5)) : -170);
+  const series = (glitch) => ({ t, club: () => null, p: (k, j) => {
+    const a = (phi(t[k]) * Math.PI) / 180;
+    let x = -0.6 * Math.sin(a), z = 1.4 - 0.6 * Math.cos(a);
+    if (j === LM.lwr || j === LM.rwr) {
+      if (glitch && j === LM.lwr && t[k] > tTop2 + 0.01 && t[k] < tTop2 + 0.07 && k % 3) { x += 0.7; z -= 0.5; }
+      return [x, NaN, z, 1];
+    }
+    if (j === LM.lsh || j === LM.rsh) return [j === LM.lsh ? 0.2 : -0.2, NaN, 1.45, 1];
+    if (j === LM.lhip || j === LM.rhip) return [j === LM.lhip ? 0.15 : -0.15, NaN, 0.95, 1];
+    if (j === LM.lel || j === LM.rel) return [x / 2, NaN, (z + 1.45) / 2, 1];
+    return [0, NaN, 0.5, 1];
+  } });
+  const clean = detectSwingEvents(series(false), 'right', 5), lost = detectSwingEvents(series(true), 'right', 5);
+  const ms = (ev) => Math.round((ev.P.P7.t - tImp) * 1000);
+  ok(Math.abs(ms(clean)) <= 15, `a clean swing: impact ${ms(clean)} ms from the real one`);
+  ok(Math.abs(ms(lost)) <= 15, `a wrist lost near the top: impact still ${ms(lost)} ms from the real one, not at the top`);
+  const order = ['P4', 'P5', 'P6', 'P7'].map((P) => lost.P[P].t);
+  ok(order[3] - order[0] > 0.2, `and the top is ${Math.round((order[3] - order[0]) * 1000)} ms before it (the downswing is not squeezed into the top)`);
+  // a clip that stops just after impact (the window can end there), with the lead wrist flickering at
+  // address: that flicker is low and fast, but it comes before the hands ever went up
+  const nCut = Math.round(tImp * fs) + 3;
+  const s0 = series(false), cut = { t: t.slice(0, nCut), club: s0.club, p: (k, j) => {
+    const q = s0.p(k, j);
+    if (j === LM.lwr && t[k] > 0.1 && t[k] < 0.16 && k % 3) return [q[0] + 0.7, q[1], q[2] - 0.3, 1];
+    return q;
+  } };
+  const cutEv = detectSwingEvents(cut, 'right', 5);
+  ok(cutEv.P.P4.t > tTop - 0.15 && Math.abs(ms(cutEv)) <= 25, `a clip that ends at impact, a wrist lost at address: the top at ${Math.round(cutEv.P.P4.t * 1000)} ms (real ${Math.round(tTop * 1000)}), impact ${ms(cutEv)} ms from the real one`);
+}
+
+console.log('\nThe end of the shaft, to the pixel (down the line the head sat well down the shaft at P3)');
+{
+  // a shaft against the sky at an angle half way between two direction bins, ending in a head: the bin's
+  // line drifts off the shaft before its end, so the run judged in pieces stops short of the head
+  const scene = (W, H, hands, len, thDeg) => {
+    const g = new Float32Array(W * H).fill(228);
+    const th = (thDeg * Math.PI) / 180, u = [Math.cos(th), Math.sin(th)], nn = [-u[1], u[0]];
+    const hx = hands[0] + u[0] * (len + 16), hy = hands[1] + u[1] * (len + 16);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const dx = x - hands[0], dy = y - hands[1], a = dx * u[0] + dy * u[1], s = Math.abs(dx * nn[0] + dy * nn[1]);
+      if (a >= 0 && a <= len && s <= 1.6) g[y * W + x] = 45;
+      if (Math.hypot(x - hx, y - hy) <= 17) g[y * W + x] = 35;
+    }
+    return g;
+  };
+  const best = (p) => { let bi = 0; for (let i = 0; i < NB; i++) if (p.sc[i] > p.sc[bi]) bi = i; return bi; };
+  const W = 520, H = 520, L0 = 300, len = 330, thDeg = 309, u = [Math.cos((thDeg * Math.PI) / 180), Math.sin((thDeg * Math.PI) / 180)];
+  {
+    const hands = [110, 430], p = shaftProfile(scene(W, H, hands, len, thDeg), W, H, hands, shaftGeometry(L0), [], []), bi = best(p);
+    ok(Math.abs(bi * BIN - thDeg) <= 1, `the line is found at ${bi * BIN}° (the shaft is at ${thDeg}°)`);
+    ok(p.ext[bi] < len - 10, `judged in pieces, its run stops short of the head (${p.ext[bi].toFixed(0)} px of ${len})`);
+    ok(Math.abs(p.extF[bi] - len) <= 4, `read to the pixel, it ends where the shaft meets the head (${p.extF[bi].toFixed(0)} px)`);
+  }
+  {
+    const hands = [W - 10 - u[0] * len, H - 20], p = shaftProfile(scene(W, H, hands, len, thDeg), W, H, hands, shaftGeometry(L0), [], []), bi = best(p);
+    ok(Math.abs(p.extF[bi] - len) <= 4, `with the head at the edge of the frame it still ends there (${p.extF[bi].toFixed(0)} px)`);
+  }
+  {
+    const hands = [W + 40 - u[0] * len, H - 20], p = shaftProfile(scene(W, H, hands, len, thDeg), W, H, hands, shaftGeometry(L0), [], []), bi = best(p);
+    ok(Number.isNaN(p.extF[bi]), 'a shaft still seen where the frame ends has no end in the picture');
+  }
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

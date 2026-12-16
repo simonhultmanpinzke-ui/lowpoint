@@ -45,7 +45,7 @@ function winEndOf(n, vmaxK, kTop, fs) {
  * At impact it jumps (the clubhead arrives) and it never settles back (the ball is gone). Returns the
  * first frame with that jump and that lasting shift, or -1 when the clip does not show it clearly.
  */
-function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
+function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs, kDown = 0) {
   if (!s.spot) return -1;
   const n = s.t.length;
   const refK = [];
@@ -74,7 +74,7 @@ function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
     return v;
   };
   const med = (a) => { const b = a.filter(isNum).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
-  const from = kTop + Math.max(1, Math.round(0.4 * (vmaxK - kTop)));
+  const from = Math.max(kTop + Math.max(1, Math.round(0.4 * (vmaxK - kTop))), kDown);
   const to = Math.min(n - 5, winEnd + Math.round(0.15 * fs));
 
   // First the ball itself: the few bright samples in the still patch. Watching only those, the first
@@ -143,7 +143,21 @@ export function detectSwingEvents(s, hand, addrK = 0) {
 
   // address: stillest point near the hint, before the motion
   let kA = Math.max(0, Math.min(n - 1, addrK));
-  const vmaxK = spS.indexOf(Math.max(...spS));
+  // the hands' fastest in the downswing, which is with them low, near their height at address (just before
+  // impact). A wrist the body model loses for a frame near the top can jump faster than that; the top,
+  // impact and the positions between are all looked for before this frame, so that jump would squeeze
+  // them together at the top
+  // (only once the hands have gone up: a wrist flickering at address is low and fast too, and a clip can
+  // end just after impact, so the downswing's own peak is not always the fastest low frame)
+  let vmaxK = -1;
+  {
+    const z0 = hz[kA], zHi = Math.max(...hz), lim = z0 + 0.4 * (zHi - z0);
+    let kUp = 0;
+    while (kUp < n - 1 && !(hz[kUp] > z0 + 0.7 * (zHi - z0))) kUp++;
+    let best = -Infinity;
+    for (let k = kUp + 1; k < n; k++) if (hz[k] <= lim && spS[k] > best) { best = spS[k]; vmaxK = k; }
+    if (!(vmaxK > 0) || !(zHi - z0 > 0)) vmaxK = spS.indexOf(Math.max(...spS));
+  }
   if (kA >= vmaxK) kA = 0;
   // takeaway: hands leave the address position by 1.5 cm and keep going
   let kTA = kA;
@@ -213,13 +227,17 @@ export function detectSwingEvents(s, hand, addrK = 0) {
   // impact
   let imp = null, impMethod = 'hands';
   const winEnd = winEndOf(n, vmaxK, kTop, fs);
+  // not before the hands are on their way back down: at impact they are near their height at address, and
+  // halfway down from the top is well before it (anything sooner is the transition, not the ball)
+  let kDown = kTop + 1;
+  while (kDown < winEnd && hz[kDown] > zA + 0.5 * (zMax - zA)) kDown++;
   // first choice: the ball leaving its spot, seen directly in the pixels
-  const kBall = ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs);
+  const kBall = ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs, kDown);
   if (kBall > 0) { imp = { k: kBall, t: s.t[kBall] }; impMethod = 'ball'; }
   if (!imp && hasClub) {
     const h0 = club(kA).head;
     let bk = -1, bd = Infinity;
-    for (let k = kTop + 1; k <= winEnd; k++) {
+    for (let k = kDown; k <= winEnd; k++) {
       const c = club(k); if (!c) continue;
       const d = d3(c.head, h0);
       if (d < bd) { bd = d; bk = k; }
@@ -230,11 +248,11 @@ export function detectSwingEvents(s, hand, addrK = 0) {
     // without the club: the hands bottom out at about impact; face on, they also pass their address line
     const hA = H[kA];
     let kLow = -1, zLow = Infinity;
-    for (let k = kTop + 1; k <= winEnd; k++) if (hz[k] < zLow) { zLow = hz[k]; kLow = k; }
+    for (let k = kDown; k <= winEnd; k++) if (hz[k] < zLow) { zLow = hz[k]; kLow = k; }
     const cands = [];
     if (kLow > 0) cands.push(kLow);
     if (isNum(hA[0])) {
-      const c = crossing(s, (k) => H[k][0] - (hA[0] + 0.05), kTop, winEnd, +1);
+      const c = crossing(s, (k) => H[k][0] - (hA[0] + 0.05), kDown - 1, winEnd, +1);
       if (c) cands.push(c.k);
     }
     if (cands.length) {

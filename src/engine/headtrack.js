@@ -364,8 +364,8 @@ function motionPath(o) {
 /**
  * Fill the club where the shaft was not seen, from the clubhead followed by its look (see above).
  * Works on tr.club as built by buildClub (grip, head, hands, theta, len, conf, flip) and rewrites the
- * frames of each stretch it fills. Only down the line, full swings, slow motion (the head must move a
- * few pixels a frame for a patch to follow it).
+ * frames of each stretch it fills. Full swings in slow motion (the head must move a few pixels a frame for
+ * a patch to follow it); face on, only the stretches round impact (see below).
  * @param tr { club, clubL0, W, H, view }
  * @param getGray async (k) => grey frame k at analysis size
  * @param o { fs: frames per real second, plate: scene plate (W*H) or null }
@@ -373,11 +373,12 @@ function motionPath(o) {
  */
 export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 100, bridgeS = 0.02, kImp = -1, addrK = -1, dbg = null } = {}) {
   const club = tr.club, L0 = tr.clubL0, W = tr.W, H = tr.H;
-  if (!club || !L0 || tr.view === 'fo' || !(fs >= minFs)) return 0;
+  if (!club || !L0 || !(fs >= minFs)) return 0;
   const n = club.length;
   const conf = club.map((c) => (c ? c.conf : 0));
-  // where the shaft was plain to see and long enough on screen for its end to be found
-  const anchor = (k) => club[k] && !club[k].flip && conf[k] >= 0.85 && club[k].len >= 0.35;
+  // where the shaft was plain to see and long enough on screen for its end to be found (its end is read to
+  // the pixel, see runEnd in clubsolve.js: a third of the club is plenty)
+  const anchor = (k) => club[k] && !club[k].flip && conf[k] >= 0.85 && club[k].len >= 0.3;
   const gaps = [];
   // up to most of a second: the top of a slow backswing, with a pause, is easily half a second between
   // the last frame the shaft is seen going back and the first coming down
@@ -390,6 +391,14 @@ export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 10
       if (weak) gaps.push([a, k]);
     }
     a = k;
+  }
+  // face on the shaft lies across the picture and is seen all the way round, faint against trees at worst,
+  // and the solver's line holds better than a followed head there (it carries on turning where the head is
+  // lost in the leaves). It goes from sight only through impact, where it is a blur: face on, only the
+  // stretches round impact are followed
+  if (tr.view === 'fo') {
+    const lo = kImp - Math.round(0.06 * fs), hi = kImp + Math.round(0.1 * fs);
+    for (let i = gaps.length - 1; i >= 0; i--) if (!(kImp > 0 && gaps[i][1] >= lo && gaps[i][0] <= hi)) gaps.splice(i, 1);
   }
   if (!gaps.length) return 0;
   // at impact the head is back at the ball, where it sat at address (down the line within a tenth or so of
@@ -408,12 +417,18 @@ export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 10
   const rB = Math.max(2, Math.round((0.045 * L0) / sc));
   const sV = Math.max(0.03, Math.min(0.2, 0.04 * (480 / fs))) * L0;
   const hands = (k) => club[k].hands;
+  // how far from the hands the head can be on screen, in lengths of the club as seen at address. Face on,
+  // the club at address leans toward the camera and is seen shortened; after impact it lies across the
+  // frame and reads up to about a quarter longer
+  const faceOnView = tr.view === 'fo';
+  const reach = faceOnView ? 1.4 : 1.2;
   let filled = 0;
   for (const [a, b] of gaps) {
     // the area the head can be in: the hands through the stretch, a club's length round
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
     for (let k = a; k <= b; k++) { const p = hands(k); bx0 = Math.min(bx0, p[0]); by0 = Math.min(by0, p[1]); bx1 = Math.max(bx1, p[0]); by1 = Math.max(by1, p[1]); }
-    const box = [Math.max(0, Math.floor(bx0 - 1.1 * L0)), Math.max(0, Math.floor(by0 - 1.1 * L0)), Math.min(W, Math.ceil(bx1 + 1.1 * L0)), Math.min(H, Math.ceil(by1 + 1.1 * L0))];
+    const bR = (reach - 0.1) * L0;
+    const box = [Math.max(0, Math.floor(bx0 - bR)), Math.max(0, Math.floor(by0 - bR)), Math.min(W, Math.ceil(bx1 + bR)), Math.min(H, Math.ceil(by1 + bR))];
     box[2] = box[0] + Math.floor((box[2] - box[0]) / sc) * sc; box[3] = box[1] + Math.floor((box[3] - box[1]) / sc) * sc;
     if (box[2] - box[0] < 4 * rT * sc || box[3] - box[1] < 4 * rT * sc) continue;
     // the frames of the stretch, and a few either side for what moves (see motionPath)
@@ -462,7 +477,9 @@ export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 10
     const m = Math.min(6, a, n - 1 - b);
     const k0 = a - m, k1 = b + m, N = k1 - k0 + 1;
     const vx = new Float64Array(N), vy = new Float64Array(N), wt = new Float64Array(N);
-    const solid = (k) => conf[k] >= 0.5;
+    // (face on, after impact, the shaft is a blur and the solver can settle on another line in the picture
+    // at middling confidence, tens of degrees off: there only a clearly seen shaft holds the curve)
+    const solid = (k) => conf[k] >= (faceOnView ? 0.85 : 0.5);
     for (let j = 0; j < N; j++) {
       const k = k0 + j, h = hands(k);
       if (k === a && pa) { vx[j] = pa[0] - h[0]; vy[j] = pa[1] - h[1]; wt[j] = 1e4; continue; }
@@ -472,7 +489,22 @@ export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 10
       if (o) { vx[j] = o[0] - h[0]; vy[j] = o[1] - h[1]; wt[j] = 2 + 18 * Math.max(0, Math.min(1, (q[k - a - 1] - 0.75) / 0.2)); }
       else if (pinImp && k === kImp) { vx[j] = impHead[0] - h[0]; vy[j] = impHead[1] - h[1]; wt[j] = 10; }
     }
-    const sx = whittaker(vx, wt, lam), sy = whittaker(vy, wt, lam);
+    let sx, sy;
+    if (faceOnView) {
+      // face on the club turns in the hands across the picture: the curve is drawn as a turn and a length
+      // about them, not as a straight line between its ends, which would cut inside the arc and stand
+      // nearly still half way along it
+      const an = new Float64Array(N), rr = new Float64Array(N);
+      let prev = null;
+      for (let j = 0; j < N; j++) {
+        if (!(wt[j] > 0)) continue;
+        let t = Math.atan2(vy[j], vx[j]);
+        if (prev !== null) t += 2 * Math.PI * Math.round((prev - t) / (2 * Math.PI));
+        an[j] = t; rr[j] = Math.hypot(vx[j], vy[j]); prev = t;
+      }
+      const sa = whittaker(an, wt, lam), sr = whittaker(rr, wt, lam);
+      sx = Array.from(sa, (t, j) => sr[j] * Math.cos(t)); sy = Array.from(sa, (t, j) => sr[j] * Math.sin(t));
+    } else { sx = whittaker(vx, wt, lam); sy = whittaker(vy, wt, lam); }
     // the head through the stretch from what moves, held to the followed head where there is one, to the
     // line the solver saw, and near the smooth curve above
     const fr = frames[0], hR = (k) => [(hands(k)[0] - fr.x0) / sc, (hands(k)[1] - fr.y0) / sc];
@@ -489,7 +521,7 @@ export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 10
       F: (k) => (red.has(k) ? red.get(k).g : null), w: fr.w, h: fr.h, a, b, d: dOf, wm: wOf, hands: hR,
       prior: (k) => [sx[k - k0] / sc, sy[k - k0] / sc],
       pa: [(pa[0] - hands(a)[0]) / sc, (pa[1] - hands(a)[1]) / sc], pb: [(pb[0] - hands(b)[0]) / sc, (pb[1] - hands(b)[1]) / sc],
-      rho: rB, rMin: (0.06 * L0) / sc, rMax: (1.2 * L0) / sc, rNear: (0.25 * L0) / sc, sigV: sV / sc, sigP: (0.4 * L0) / sc,
+      rho: rB, rMin: (0.06 * L0) / sc, rMax: (reach * L0) / sc, rNear: (0.25 * L0) / sc, sigV: sV / sc, sigP: (0.4 * L0) / sc,
       caps: tr.lm ? (k) => [...armCapsules(tr.lm[k]), ...legCapsules(tr.lm[k])].map(([ax, ay, bx2, by2, r]) => [(ax - fr.x0) / sc, (ay - fr.y0) / sc, (bx2 - fr.x0) / sc, (by2 - fr.y0) / sc, r / sc]) : null,
       obs: (k) => {
         const o = k > a && k < b ? obs[k - a - 1] : null;
@@ -499,7 +531,7 @@ export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 10
       pin: (k) => (pinImp && k === kImp ? { p: [(impHead[0] - hands(k)[0]) / sc, (impHead[1] - hands(k)[1]) / sc], w: 0.6, s: 3 * rB } : null),
       ray: (k) => {
         const c = club[k];
-        if (k <= a || k >= b || !c || c.flip || !(conf[k] >= 0.3) || !isFinite(c.theta)) return null;
+        if (k <= a || k >= b || !c || c.flip || !(conf[k] >= (faceOnView ? 0.85 : 0.3)) || !isFinite(c.theta)) return null;
         return { u: [Math.cos(c.theta * D2R), Math.sin(c.theta * D2R)], w: Math.min(1, conf[k]) };
       },
     });

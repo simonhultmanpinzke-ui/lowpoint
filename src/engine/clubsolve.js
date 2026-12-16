@@ -94,7 +94,8 @@ export function shaftProfile(gray, W, H, hands, geo, refs = [], caps = []) {
   const fStep = cStep / 3;
   const r0 = R0 * L0, dr = ((R1 - R0) * L0) / (NS - 1);
   const minSeg = Math.ceil(0.45 * NSEG);
-  const sc = new Float32Array(NB), ext = new Float32Array(NB), off = new Float32Array(NB);
+  const sc = new Float32Array(NB), ext = new Float32Array(NB), extF = new Float32Array(NB), off = new Float32Array(NB);
+  const lastG = new Int16Array(NB), tauG = new Float32Array(NB);
   const wid = new Float32Array(NB), raw = new Float32Array(NB), sub = new Float32Array(NB);
   const cs = new Float32Array(NSEG), csBest = new Float32Array(NSEG), okBest = new Int8Array(NSEG);
   const ok = new Int8Array(NSEG);
@@ -139,8 +140,74 @@ export function shaftProfile(gray, W, H, hands, geo, refs = [], caps = []) {
       if (okBest[g] === 1 && csBest[g] >= thr) { last = g; gap = 0; } else if (last >= 0) { gap++; if (gap > 2) break; }
     }
     ext[i] = last < 0 || edge ? NaN : r0 + ((last + 1) * SEG - 1) * dr;
+    extF[i] = ext[i];
+    // (a line that runs off the frame is looked at too: the run can still end inside it, at the head)
+    lastG[i] = last;
+    if (lastG[i] >= 0) {
+      const good = [];
+      for (let g = 0; g <= last; g++) if (okBest[g] === 1 && csBest[g] >= thr) good.push(csBest[g]);
+      good.sort((x, y) => x - y);
+      tauG[i] = good.length ? 0.45 * good[good.length >> 1] : NaN;
+    }
   }
-  return { hands: [hands[0], hands[1]], sc, ext, off, wid, raw, sub };
+  // the end of the run to the pixel, for the directions that could win (see runEnd)
+  let scMax = 0;
+  for (let i = 0; i < NB; i++) scMax = Math.max(scMax, sc[i]);
+  const top = [];
+  for (let i = 0; i < NB; i++) if (lastG[i] >= 0 && tauG[i] > 0 && sc[i] >= 0.4 * scMax) top.push(i);
+  top.sort((a, b) => sc[b] - sc[a]);
+  for (const i of top.slice(0, 10)) extF[i] = runEnd(S, hands, i * BIN, off[i], wid[i], caps, lastG[i], tauG[i], G, ext[i], L0);
+  return { hands: [hands[0], hands[1]], sc, ext, extF, off, wid, raw, sub };
+}
+
+/**
+ * Where the run of a line ends, to the pixel. The run is judged in pieces a few centimetres long (a
+ * tenth of the club or so) along a direction bin two degrees wide: at a club's length that is several
+ * shaft widths, so the bin's line can drift off the shaft before its end, and the piece where the shaft
+ * meets the head is part shaft, part head or sky. Either way the end stopped short of the head. Down the
+ * line, with the head coming toward the camera (P3, the downswing), the drawn head sat well down the
+ * shaft. From the piece before the last good one (on the shaft) the line is tried a little round either
+ * way about that point and a little to either side, pixel by pixel out to past a club's length, and the
+ * one that follows the shaft furthest gives the end: where its contrast stops (the best stretch of
+ * contrast above a share of the shaft's own). The solver keeps the pieces; this is for the length drawn.
+ */
+function runEnd(S, hands, thDeg, b0, ww, caps, last, tau, G, ext0, L0) {
+  const { r0, dr } = G;
+  const rs = r0 + Math.max(0, last - 1) * SEG * dr, re = Math.max(r0 + (last + 2.5) * SEG * dr, 1.3 * L0);
+  // the lines are turned about the middle of the run seen so far, where the bin's line is surely on the shaft
+  const rp = r0 + 0.5 * (last + 1) * SEG * dr;
+  const t0 = thDeg * D2R, c0 = Math.cos(t0), s0 = Math.sin(t0);
+  const px = hands[0] - s0 * b0 + c0 * rp, py = hands[1] + c0 * b0 + s0 * rp;
+  const n = Math.ceil(re - rs) + 1, v = new Float32Array(n);
+  const quit = Math.max(12, Math.round(0.07 * L0));
+  let best = 0, end = -1, atEdge = false;
+  for (let da = -1.5; da <= 1.51; da += 0.25) {
+    const t = t0 + da * D2R, c = Math.cos(t), s = Math.sin(t), nx = -s, ny = c;
+    for (let ob = -0.3; ob <= 0.31; ob += 0.3) {
+      const ox = px + nx * ob * ww + c * (rs - rp), oy = py + ny * ob * ww + s * (rs - rp);
+      let acc = 0, lastUp = 0, m = 0, bestHere = -1, accHere = 0;
+      for (; m < n; m++) {
+        const x = ox + c * m, y = oy + s * m;
+        const vm = S(x, y), vl = S(x + nx * ww, y + ny * ww), vp = S(x - nx * ww, y - ny * ww);
+        if (vm !== vm || vl !== vl || vp !== vp) break;
+        // a body part over the line says nothing either way
+        v[m] = caps.length && inCaps(caps, x, y) ? tau : Math.max(0, Math.abs(vm - (vl + vp) / 2) - 0.6 * Math.abs(vl - vp));
+        if (m < 2) continue;
+        const sm = (v[m - 2] + v[m - 1] + v[m]) / 3;
+        acc += sm - tau;
+        if (sm >= tau) lastUp = m;
+        if (acc > accHere) { accHere = acc; bestHere = m - 1; }
+        // well past the last of the shaft: this line has left it
+        if (m - lastUp > quit) { m = n + 1; break; }
+      }
+      if (accHere > best) {
+        best = accHere; end = bestHere;
+        // still on the shaft where the frame ends: the run's end is not in the picture
+        atEdge = m < n && bestHere >= m - 4;
+      }
+    }
+  }
+  return end < 0 ? ext0 : atEdge ? NaN : rs + end;
 }
 
 // mean contrast of a line's pieces: each piece compares its centre with its two sides, averaged over
@@ -677,7 +744,8 @@ export function buildClub(prof, sol, o) {
     const ob = p.off[sol.bin[k]];
     const O = [p.hands[0] + nn[0] * ob, p.hands[1] + nn[1] * ob];
     bS.push((O[0] - h[0]) * nn[0] + (O[1] - h[1]) * nn[1]);
-    const e = p.ext[sol.bin[k]];
+    // the run's end to the pixel where it was measured (see runEnd)
+    const e = p.extF ? p.extF[sol.bin[k]] : p.ext[sol.bin[k]];
     lnS.push(isNum(e) && sol.q[k] >= 0.3 ? (e + sH) / L0 : NaN);
   }
   if (bS.every((v) => !isNum(v))) bS[0] = 0;

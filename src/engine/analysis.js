@@ -209,9 +209,9 @@ export async function processSession(session, { onStage = () => {}, onProgress =
         // wrists the body model lost and the shaft put back on the grip: measure from the corrected ones
         if (tr.wristsFixed) v.canon = canonSeries(tr, cal);
         // down the line the shaft points at the camera going back, near the top and coming down, and is a
-        // smear through impact: in a slow-motion clip the clubhead is followed through those frames
-        // (only the frames of those stretches are read again)
-        if (kind === 'swing' && tr.club && key !== 'fo') {
+        // smear through impact; face on it is a smear through impact. In a slow-motion clip the clubhead is
+        // followed through those frames (only the frames of those stretches are read again)
+        if (kind === 'swing' && tr.club) {
           const c = document.createElement('canvas'); c.width = tr.W; c.height = tr.H;
           const ctx = c.getContext('2d', { willReadFrequently: true });
           try {
