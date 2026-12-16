@@ -402,9 +402,10 @@ function puttScene() {
   const put = (b, x, y, k, dist, depth, op) => {
     const rr = G.r * k;
     b.ball.setAttribute('cx', x); b.ball.setAttribute('cy', y); b.ball.setAttribute('r', rr);
-    b.ball.style.fill = DEPTH[depth];
+    const dd = Math.max(0, Math.min(2, depth)), d0 = Math.floor(Math.min(1.999, dd)), f = dd - d0;
+    b.ball.style.fill = mixHex(DEPTH[d0], DEPTH[d0 + 1], f);
     b.shadow.setAttribute('cx', x + rr * 0.18); b.shadow.setAttribute('cy', y + rr * 0.32); b.shadow.setAttribute('rx', rr * 1.02); b.shadow.setAttribute('ry', rr * 0.9);
-    b.shadow.style.opacity = depth === 2 ? 0 : 0.42;
+    b.shadow.style.opacity = (0.42 * Math.max(0, 1 - Math.max(0, dd - 1))).toFixed(3);
     // the line drawn round the ball: half a ring, over the top at address; seen from above only its upper
     // half shows, along the start line
     const th = dist / G.r;
@@ -414,7 +415,7 @@ function puttScene() {
       if (Math.cos(q) > 0.02) { const px = Math.sin(q); lo = Math.min(lo, px); hi = Math.max(hi, px); }
     }
     const lr = rr * 0.84;
-    if (hi > lo + 0.05) { b.line.setAttribute('x1', x + lo * lr); b.line.setAttribute('x2', x + hi * lr); b.line.setAttribute('y1', y); b.line.setAttribute('y2', y); b.line.style.opacity = depth === 2 ? 0.55 : 1; }
+    if (hi > lo + 0.05) { b.line.setAttribute('x1', x + lo * lr); b.line.setAttribute('x2', x + hi * lr); b.line.setAttribute('y1', y); b.line.setAttribute('y2', y); b.line.style.opacity = dd > 1.5 ? 0.55 : 1; }
     else b.line.style.opacity = 0;
     b.g.style.opacity = op;
   };
@@ -426,61 +427,168 @@ function puttScene() {
     requestAnimationFrame(still);
     return svg;
   }
-  // one putt every STEP seconds: the ball appears, back, through (it leaves at HIT), rolls, drops or stops
-  const STEP = 1.55, APPEAR = 0.22, BACK0 = 0.25, TOP = 0.55, HIT = 0.69, ROLL = 0.78, N = PUTT_SLOTS.length;
-  const HOLD = 0.7, FADE = 0.55, GAP = 0.35, L = N * STEP + HOLD + FADE + GAP;
-  const io = (u) => 0.5 - Math.cos(Math.PI * u) / 2, cl = (u) => Math.max(0, Math.min(1, u));
-  let t0 = null, seen = false;
+  // A small physics model, seen from above. On the green a ball rolls with a steady rolling resistance and a
+  // faint wobble (the grass), skidding a little off the face first. Over the hole, while the cup has room, it
+  // drops: it shrinks into the cup, rattles off the cup wall and the balls already there, bounces a little on
+  // the bottom (the scale bobbles) and settles. Three fit on the bottom and a fourth sits up on them; after that
+  // the cup is full and the next balls run up onto the pile, knock off it and come to rest on the rim and in
+  // front of the hole. All of them fade together and it starts again.
+  const N = PUTT_SLOTS.length, SUB = 4;
+  const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+  let S = null;
+  const reset = () => {
+    S = { t: 0, n: 0, next: 0.6, phase: 'wait', tp: 0, fade: 1, done: -1,
+      B: balls.map(() => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, roll: 0, mode: 'green', k: 1, z: 0, vz: 0, depth: 0, age: 0, snd: 0 })) };
+  };
+  // the putter: address, back slowly, through, a held follow-through, home again (seconds from the start)
+  const BACK = 0.9, THRU = 0.42, FOLLOW = 0.5, HOMEAGAIN = 0.8;
+  const io = (u) => 0.5 - Math.cos(Math.PI * Math.max(0, Math.min(1, u))) / 2;
+  const putterAt = (tp) => {
+    const back = -G.r * 1.7, thru = G.r * 1.0;
+    if (tp < BACK) return back * io(tp / BACK);
+    if (tp < BACK + THRU) { const u = (tp - BACK) / THRU; return back + (thru - back) * (u * u * (3 - 2 * u)); }
+    if (tp < BACK + THRU + FOLLOW) return thru;
+    return thru * (1 - io((tp - BACK - THRU - FOLLOW) / HOMEAGAIN));
+  };
+  // the ball leaves when the face reaches it
+  const HIT = BACK + THRU * 0.62;
+  const inCup = () => S.B.filter((b) => b.on && b.mode !== 'green').length;
+  const step = (dt) => {
+    const { R, r, hx, cy } = G, rc = r * 0.86, GREEN = 30, CUPF = 130, wall = R - rc - 0.5;
+    for (const b of S.B) {
+      if (!b.on) continue;
+      b.age += dt;
+      if (b.mode === 'green') {
+        const v = Math.hypot(b.vx, b.vy);
+        if (v > 0) {
+          const dv = Math.min(v, GREEN * dt);
+          b.vx -= (b.vx / v) * dv; b.vy -= (b.vy / v) * dv;
+          // the grass: a faint sideways wobble while it rolls, more at speed, none once it stops
+          b.vy += Math.sin(b.roll * 0.21 + b.age * 3) * 2.2 * dt * Math.min(1, v / 40);
+        }
+        b.x += b.vx * dt; b.y += b.vy * dt; b.roll += Math.hypot(b.vx, b.vy) * dt;
+        // the edge of the button is a soft bank: a ball knocked off the pile stays on the green
+        const top = r + 2, bot = G.H - r - 2;
+        if (b.y < top) { b.y = top; b.vy = Math.abs(b.vy) * 0.3; }
+        if (b.y > bot) { b.y = bot; b.vy = -Math.abs(b.vy) * 0.3; }
+        if (b.x > G.W - r) { b.x = G.W - r; b.vx = -Math.abs(b.vx) * 0.3; }
+        // over the hole: in it goes while there is room (the centre must be well over the cup, and not too fast)
+        const d = Math.hypot(b.x - hx, b.y - cy);
+        const n = inCup();
+        if (n < 4 && d < R - r * 0.35 && Math.hypot(b.vx, b.vy) < 140) {
+          b.mode = n < 3 ? 'cup' : 'top'; b.vz = -3; b.z = 0; b.vx *= 0.55; b.vy *= 0.55;
+        } else if (n >= 4 && d < R + r * 0.2) {
+          // the cup is full: the pile is a dome over the hole; a ball on it is pushed off, outwards
+          const push = (R + r * 0.2 - d) * 26, ux = (b.x - hx) / (d || 1), uy = (b.y - cy) / (d || 1);
+          b.vx += ux * push * dt; b.vy += uy * push * dt;
+        }
+      } else {
+        // in the cup: rolls on the bottom (or on the balls below, for the fourth), off the wall, then still
+        const v = Math.hypot(b.vx, b.vy);
+        if (v > 0) { const dv = Math.min(v, CUPF * dt); b.vx -= (b.vx / v) * dv; b.vy -= (b.vy / v) * dv; }
+        b.x += b.vx * dt; b.y += b.vy * dt; b.roll += v * dt * 0.6;
+        const lim = b.mode === 'top' ? R * 0.18 : wall, dx = b.x - hx, dy = b.y - cy, d = Math.hypot(dx, dy);
+        if (b.mode === 'top') { b.vx -= dx * 30 * dt; b.vy -= dy * 30 * dt; }
+        if (d > lim) {
+          const ux = dx / d, uy = dy / d, vn = b.vx * ux + b.vy * uy;
+          b.x = hx + ux * lim; b.y = cy + uy * lim;
+          if (vn > 0) { b.vx -= 1.55 * vn * ux; b.vy -= 1.55 * vn * uy; }
+        }
+        // the drop and the bounces on the bottom: z falls, bounces lower each time (shown as the ball's size)
+        const floor = b.mode === 'top' ? -0.35 : -1;
+        if (b.vz !== 0 || b.z > floor) {
+          b.vz -= 60 * dt; b.z += b.vz * dt;
+          if (b.z < floor) { b.z = floor; b.vz = Math.abs(b.vz) * 0.35; if (b.vz < 0.6) b.vz = 0; }
+        }
+        const target = b.mode === 'top' ? 0.97 : 0.84;
+        b.k = 1 + (target - 1) * Math.min(1, -b.z / -floor);
+        b.depth = b.mode === 'top' ? Math.min(1, -b.z / 0.35) : Math.min(2, -b.z * 2);
+      }
+    }
+    // ball against ball: on the green with each other and with the pile; in the cup with each other
+    const on = S.B.filter((b) => b.on);
+    for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+      const a = on[i], c = on[j];
+      const aCup = a.mode === 'cup', cCup = c.mode === 'cup';
+      // a ball on the green only meets the balls in the cup that stick up (the top one) or other green balls
+      if ((a.mode === 'green' && cCup) || (c.mode === 'green' && aCup)) continue;
+      const ra = G.r * a.k, rb = G.r * c.k, dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy), min = ra + rb;
+      if (d >= min || d === 0) continue;
+      const ux = dx / d, uy = dy / d, over = min - d;
+      // the top ball is held by the pile: it gives a little; balls in the cup are heavy against green ones
+      const wa = a.mode === 'top' && c.mode === 'green' ? 0.15 : 0.5, wc = 1 - wa;
+      a.x -= ux * over * wa; a.y -= uy * over * wa; c.x += ux * over * wc; c.y += uy * over * wc;
+      const rv = (c.vx - a.vx) * ux + (c.vy - a.vy) * uy;
+      if (rv < 0) {
+        const e = a.mode === 'green' && c.mode === 'green' ? 0.85 : 0.45, J = -(1 + e) * rv;
+        a.vx -= J * ux * wa * 2 * 0.5; a.vy -= J * uy * wa * 2 * 0.5; c.vx += J * ux * wc * 2 * 0.5; c.vy += J * uy * wc * 2 * 0.5;
+        if (Math.abs(rv) > 25) S.ring = Math.max(S.ring || 0, Math.min(0.5, Math.abs(rv) / 120));
+      }
+    }
+  };
+  const startPutt = () => {
+    const b = S.B[S.n];
+    Object.assign(b, { on: true, x: G.x0, y: G.cy, vx: 0, vy: 0, roll: 0, mode: 'green', k: 1, z: 0, vz: 0, depth: 0, age: 0 });
+    S.phase = 'stroke'; S.tp = 0; S.hit = false;
+  };
+  const strike = () => {
+    const b = S.B[S.n], D = G.hx - G.x0;
+    // speed for a ball that would still be rolling at the hole: firmer once the cup is filling up
+    const vEnd = S.n < 4 ? 22 + rnd(S.n, 1) * 10 : 34 + rnd(S.n, 1) * 16;
+    const v0 = Math.sqrt(vEnd * vEnd + 2 * 30 * D);
+    const aim = (rnd(S.n, 2) - 0.5) * (S.n < 4 ? 0.03 : 0.09);
+    b.vx = v0 * Math.cos(aim); b.vy = v0 * Math.sin(aim);
+    S.hit = true;
+  };
+  let t0 = null, last = null, seen = false;
   const tick = (now) => {
     if (!svg.isConnected) { if (seen) return; requestAnimationFrame(tick); return; }
     seen = true;
     if (!G) { layout(); if (!G) { requestAnimationFrame(tick); return; } }
-    t0 ??= now;
-    const t = ((now - t0) / 1000) % L, end = N * STEP;
-    const fade = t < end + HOLD ? 1 : 1 - cl((t - end - HOLD) / FADE);
-    const cur = Math.min(N - 1, Math.floor(t / STEP)), tc = t - cur * STEP;
-    // the blade: back, through the ball and a little past it, then home for the next one
-    let px = 0;
-    if (t < end) {
-      if (tc < BACK0) px = 0;
-      else if (tc < TOP) px = -G.r * 1.5 * io((tc - BACK0) / (TOP - BACK0));
-      else if (tc < HIT) px = -G.r * 1.5 + G.r * 1.5 * cl((tc - TOP) / (HIT - TOP)) ** 2;
-      else if (tc < HIT + 0.2) px = G.r * 0.8 * Math.sin((Math.PI / 2) * cl((tc - HIT) / 0.2));
-      else px = G.r * 0.8 * (1 - io(cl((tc - HIT - 0.2) / 0.5)));
-    }
-    putter.setAttribute('transform', `translate(${px.toFixed(2)} 0)`);
-    putter.style.opacity = t < end ? 1 : fade;
-    let ring = 0;
-    balls.forEach((b, i) => {
-      if (i > cur || t >= end + HOLD + FADE) { b.g.style.opacity = 0; return; }
-      if (i < cur || t >= end) { rest(b, i, fade); return; }
-      // the ball being putted now
-      if (tc < HIT) { put(b, G.x0, G.cy, 1, 0, 0, tc < APPEAR ? io(tc / APPEAR) : 1); return; }
-      const q = slot(i), u = cl((tc - HIT) / ROLL);
-      // off the face fast, slowing all the way: in the cup it is still moving at the lip, then drops
-      const inCup = q.d > 0, lip = G.hx - G.R * 0.7;
-      if (inCup) {
-        const D = lip - G.x0, DROP = 0.17, uR = cl((tc - HIT) / (ROLL - DROP));
-        if (uR < 1) { const e = 0.82 * (2 * uR - uR * uR) + 0.18 * uR; put(b, G.x0 + D * e, G.cy, 1, D * e, 0, 1); }
-        else {
-          const v = io(cl((tc - HIT - (ROLL - DROP)) / DROP));
-          put(b, lip + (q.x - lip) * v, G.cy + (q.y - G.cy) * v, 1 + (q.k - 1) * v, D + (q.x - lip) * v, v < 0.5 ? 0 : q.d, 1);
-          ring = Math.max(ring, Math.sin(Math.PI * v));
-        }
-      } else {
-        // the cup is full: it bumps the pile and comes to rest on the rim or in front of the hole
-        const e = 1 - (1 - u) ** 2.2, x = G.x0 + (q.x - G.x0) * e, y = G.cy + (q.y - G.cy) * e ** 3;
-        put(b, x, y, 1 + (q.k - 1) * e, x - G.x0, 0, 1);
-        if (u > 0.85) ring = Math.max(ring, 0.5 * Math.sin(Math.PI * (u - 0.85) / 0.15));
+    if (!S) reset();
+    t0 ??= now; last ??= now;
+    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    S.t += dt; S.ring = (S.ring || 0) * Math.pow(0.02, dt);
+    // the putter's stroke and when the next putt starts
+    if (S.phase === 'wait' && S.n < N && S.t >= S.next) startPutt();
+    if (S.phase === 'stroke') {
+      S.tp += dt;
+      if (!S.hit && S.tp >= HIT) strike();
+      if (S.tp >= BACK + THRU + FOLLOW + HOMEAGAIN) {
+        S.phase = 'rolling';
       }
+    }
+    if (S.phase === 'rolling') {
+      const b = S.B[S.n], v = Math.hypot(b.vx, b.vy);
+      if (v < 2 && (b.mode === 'green' || b.vz === 0)) { S.n += 1; S.phase = 'wait'; S.next = S.t + 0.5; if (S.n >= N) S.done = S.t; }
+    }
+    for (let i = 0; i < SUB; i++) step(dt / SUB);
+    // the end: hold, fade together, then a clean green and again
+    let fade = 1;
+    if (S.done >= 0) { const u = (S.t - S.done - 1.4) / 0.7; fade = 1 - Math.max(0, Math.min(1, u)); if (u > 1.5) { reset(); fade = 1; } }
+    const px = S.phase === 'stroke' ? putterAt(S.tp) : 0;
+    putter.setAttribute('transform', `translate(${px.toFixed(2)} 0)`);
+    putter.style.opacity = S.done >= 0 ? fade : 1;
+    S.B.forEach((b, i) => {
+      if (!b.on) { balls[i].g.style.opacity = 0; return; }
+      const appear = S.n === i && S.phase === 'stroke' ? Math.min(1, S.tp / 0.3) : 1;
+      put(balls[i], b.x, b.y, b.k, b.roll, b.depth, appear * fade);
     });
-    pulse.style.opacity = (ring * 0.55).toFixed(3);
-    pulse.setAttribute('r', (G.R + 5 * ring).toFixed(2));
+    // a drop into the cup: the rim rings white
+    const drop = S.B.find((b) => b.on && b.mode !== 'green' && b.age < 9 && b.z > -1 && b.vz !== 0);
+    const ring = Math.max(S.ring, drop ? 0.5 : 0);
+    pulse.style.opacity = (ring * 0.6).toFixed(3);
+    pulse.setAttribute('r', (G.R + 4 * ring).toFixed(2));
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
   return svg;
 }
+const mixHex = (a, b, f) => {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * f).toString(16).padStart(2, '0')).join('');
+};
 const em2 = (t) => h('em', {}, t);
 
 export function homeHeader({ name, openMe, go }) {

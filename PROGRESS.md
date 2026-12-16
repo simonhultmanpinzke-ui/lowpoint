@@ -1091,3 +1091,6 @@ Moved from the old session to a project thread; the code now lives in GitHub.
 
 ## Round 29 (2026-12-16): softer, with more voices
 - Simon: soften it, it is a bit too out there; play with fonts, several at once. Colours lightened and warmed, titles in sentence case, flatter dots, softer corners and bar. Fonts (all OFL, npm `@fontsource-variable/*`): Bricolage Grotesque, Fraunces (italic, SOFT and WONK axes), Instrument Sans, Martian Mono; Anton and DM Sans/Mono removed, also from canvas drawings and Credits.
+
+## Round 30 (2026-12-16): the putt button, more real
+- Simon: make the putt animation more realistic, balls that bobble as in real life, a slower stroke and roll. `puttScene` now runs a small physics model: rolling resistance and a faint grass wobble on the green, a slower stroke (0.9 s back), balls that drop in only over the cup and below a speed, rattle off the cup wall and each other, bounce on the bottom (shown as a size bobble) and settle; three on the bottom, one on top, then the next balls run up the pile, knock off and bump each other to rest round the rim. Fade and repeat.
