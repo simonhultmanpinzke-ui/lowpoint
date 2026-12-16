@@ -6,7 +6,7 @@ import { computeSwingMetrics } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
-import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps } from '../src/engine/track.js';
+import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -923,6 +923,26 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(worst(b) < 1e-9, 'single flickering frames are put back');
   const c = clone();
   ok(repairPairSwaps(c, c.map(() => null)) === 0, 'a clean swing is left alone');
+}
+
+// ---------- frames where the body model scatters the arms are rebuilt from the frames either side ----------
+{
+  console.log('\nscattered arm frames are rebuilt');
+  const n = 90, truth = [];
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1), f = Array.from({ length: 33 }, () => [200, 300, 0, 0.9]);
+    f[11] = [230, 200 + 4 * t, 0, 1]; f[12] = [180 + 10 * t, 205, 0, 1];
+    f[13] = [215 - 40 * t, 240 - 60 * t, 0, 0.9]; f[14] = [170 - 30 * t, 250 - 50 * t, 0, 0.9];
+    f[15] = [190 - 70 * t, 270 - 150 * t, 0, 0.9]; f[16] = [184 - 70 * t, 274 - 150 * t, 0, 0.9];
+    truth.push(f);
+  }
+  const lm = truth.map((f) => f.map((p) => p.slice()));
+  for (let k = 40; k < 47; k++) { lm[k][15] = [lm[k][13][0] + 6, lm[k][13][1] + 5, 0, 0.05]; lm[k][16] = [lm[k][12][0] + 30, lm[k][12][1] + 60, 0, 0.3]; lm[k][12] = [lm[k][11][0] - 8, lm[k][11][1] + 2, 0, 1]; }
+  const fixed = repairArms(lm, lm.map(() => null), 30);
+  const err = (j) => Math.max(...lm.map((f, k) => Math.hypot(f[j][0] - truth[k][j][0], f[j][1] - truth[k][j][1])));
+  ok(fixed.length >= 7 && fixed.length <= 11 && err(15) < 4 && err(16) < 4 && err(12) < 2, `seven scattered frames rebuilt (${fixed.length} frames; wrists within ${Math.max(err(15), err(16)).toFixed(1)} px, shoulder ${err(12).toFixed(1)} px)`);
+  const clean = truth.map((f) => f.map((p) => p.slice()));
+  ok(repairArms(clean, clean.map(() => null), 30).length === 0, 'a clean swing is left alone');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

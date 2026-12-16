@@ -582,6 +582,74 @@ export function repairPairSwaps(lm, world, pair = [11, 12]) {
 }
 
 /**
+ * Frames where the body model loses the arms. From the top of the backswing into the downswing the arms
+ * cross the chest, blur, and hide each other, and for a few frames the model scatters the upper body: a
+ * forearm a quarter of its length, the wrists a forearm apart though both hands hold the club, the two
+ * shoulders snapped together and apart again. Those frames cannot be smoothed into sense, so they are
+ * found by what no arm can do and the shoulders, elbows, wrists and hands are rebuilt across them from
+ * the good frames either side (the wrists are then set on the grip by wristsToGrip where the shaft shows).
+ * A stretch longer than 0.4 s is left alone: that is not a slip, and there is nothing sound to join.
+ * Returns the frames rebuilt.
+ */
+export function repairArms(lm, world, fs = 30) {
+  const n = lm.length;
+  if (n < 8) return [];
+  const d = (f, a, b) => Math.hypot(f[a][0] - f[b][0], f[a][1] - f[b][1]);
+  const q = (v, p) => { const a = v.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : NaN; };
+  const BONES = [[11, 13], [12, 14], [13, 15], [14, 16]];
+  const ref = BONES.map(([a, b]) => q(lm.map((f) => d(f, a, b)), 0.75));
+  const sep = lm.map((f) => d(f, 15, 16)), sepMed = q(sep, 0.5), fore = Math.max(ref[2], ref[3]);
+  const sw = lm.map((f) => d(f, 11, 12)), D = Math.max(2, Math.round(0.2 * fs));
+  const bad = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    const f = lm[k];
+    // both hands are on the grip
+    if (sep[k] > Math.max(2.5 * sepMed, 0.6 * fore)) bad[k] = 1;
+    // the shoulder line cannot halve and come back within a fifth of a second
+    let a = 0, b = 0;
+    for (let j = 1; j <= D; j++) { if (k - j >= 0) a = Math.max(a, sw[k - j]); if (k + j < n) b = Math.max(b, sw[k + j]); }
+    if (sw[k] < 0.5 * Math.min(a, b)) bad[k] = 1;
+  }
+  // a bone under 0.4 of its usual length on screen: pointing at the lens it can get there, but only by
+  // degrees, so a short stretch counts only where it snaps to or from a sound frame
+  const bad0 = Uint8Array.from(bad);
+  for (let i = 0; i < BONES.length; i++) {
+    const len = lm.map((f) => d(f, BONES[i][0], BONES[i][1])), short = (k) => len[k] < 0.4 * ref[i];
+    const snap = (k, j) => j >= 0 && j < n && !bad0[j] && !short(j) && len[j] - len[k] > 0.3 * ref[i];
+    for (let a = 0; a < n; a++) {
+      if (!short(a)) continue;
+      let b = a;
+      while (b + 1 < n && short(b + 1)) b++;
+      if (b - a < D * 2 && (snap(a, a - 1) || snap(b, b + 1))) for (let k = a; k <= b; k++) bad[k] = 1;
+      a = b;
+    }
+  }
+  // one sound-looking frame inside a bad stretch is part of it, and so is the frame either side
+  for (let k = 1; k < n - 1; k++) if (!bad[k] && bad[k - 1] && bad[k + 1]) bad[k] = 2;
+  const grown = Uint8Array.from(bad);
+  for (let k = 0; k < n; k++) if (bad[k]) { if (k > 0) grown[k - 1] = 1; if (k < n - 1) grown[k + 1] = 1; }
+  const JOINTS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], maxRun = Math.max(2, Math.round(0.4 * fs)), fixed = [];
+  for (let a = 1; a < n - 1; a++) {
+    if (!grown[a]) continue;
+    let b = a;
+    while (b + 1 < n && grown[b + 1]) b++;
+    if (b < n - 1 && b - a + 1 <= maxRun) {
+      const A = lm[a - 1], B = lm[b + 1], wA = world[a - 1], wB = world[b + 1];
+      for (let k = a; k <= b; k++) {
+        const t = (k - a + 1) / (b - a + 2), e = t * t * (3 - 2 * t);
+        for (const j of JOINTS) {
+          lm[k][j] = [A[j][0] + (B[j][0] - A[j][0]) * e, A[j][1] + (B[j][1] - A[j][1]) * e, A[j][2] + (B[j][2] - A[j][2]) * e, Math.min(0.3, lm[k][j][3])];
+          if (world[k] && wA && wB) world[k][j] = [0, 1, 2].map((c) => wA[j][c] + (wB[j][c] - wA[j][c]) * e);
+        }
+        fixed.push(k);
+      }
+    }
+    a = b;
+  }
+  return fixed;
+}
+
+/**
  * Smooth the body series (and the overhead putter). fs = real-time sample rate (Hz).
  * Body landmarks 9 Hz, hands/arms 14 Hz (full swing); putting uses lower cut-offs. The shaft is solved
  * afterwards from the smoothed hands: solveClubTrack.
@@ -601,6 +669,7 @@ export function smoothTrack(tr, fs, mode = 'swing') {
     for (let k = 0; k < lmF.length; k++) { lmF[k] = lmF[k].slice(); if (wF[k]) wF[k] = wF[k].slice(); }
     tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12]);
     tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24]);
+    tr.armsRebuilt = repairArms(lmF, wF, fs).length;
     const fast = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     const fcBody = mode === 'putt' ? 5 : 9, fcFast = mode === 'putt' ? 7 : 14;
     const out = Array.from({ length: n }, () => new Array(J));
