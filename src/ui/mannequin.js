@@ -26,11 +26,14 @@ const RINGS = [
   { t: 0.4, a: () => 0.142, b: 0.1 },
   { t: 0.6, a: () => 0.158, b: 0.112 },
   { t: 0.78, a: (hw, sw) => sw * 0.86, b: 0.124 },
-  { t: 0.92, a: (hw, sw) => sw * 0.9, b: 0.112 },
-  { t: 1.02, a: (hw, sw) => sw * 0.72, b: 0.09 },
-  { t: 1.07, a: () => 0.076, b: 0.07, c: 'collar' },
-  { t: 1.13, a: () => 0.066, b: 0.061, c: 'collar' },
-  { t: 1.15, a: () => 0.06, b: 0.056, c: 'skin' },
+  { t: 0.9, a: (hw, sw) => sw * 0.95, b: 0.118 },
+  // over the shoulder joints and up the slope of the trapezius to the collar, so the shoulders and the
+  // upper back are part of the body rather than the arms standing up out of it
+  { t: 1.0, a: (hw, sw) => sw + 0.012, b: 0.104 },
+  { t: 1.06, a: (hw, sw) => sw * 0.8, b: 0.09 },
+  { t: 1.1, a: () => 0.084, b: 0.073, c: 'collar' },
+  { t: 1.14, a: () => 0.066, b: 0.061, c: 'collar' },
+  { t: 1.16, a: () => 0.06, b: 0.056, c: 'skin' },
 ];
 const SEG = 28;
 
@@ -78,9 +81,11 @@ export class Mannequin {
     if (fit) {
       const col = new Float32Array(nV * 3), C = { shirt: fit.shirt, collar: fit.shirt, belt: fit.belt || '#2a2522', pants: fit.pants, skin: fit.skin };
       const cc = new THREE.Color();
-      RINGS.forEach((R, r) => { cc.set(C[R.c || 'shirt']).convertSRGBToLinear(); for (let i = 0; i < SEG; i++) col.set([cc.r, cc.g, cc.b], (r * SEG + i) * 3); });
-      cc.set(fit.pants).convertSRGBToLinear(); col.set([cc.r, cc.g, cc.b], bot * 3);
-      cc.set(fit.skin).convertSRGBToLinear(); col.set([cc.r, cc.g, cc.b], top * 3);
+      // Color.set already brings the sRGB hex into three's linear working space (converting it a second time
+      // made the trousers on the seat darker than the legs)
+      RINGS.forEach((R, r) => { cc.set(C[R.c || 'shirt']); for (let i = 0; i < SEG; i++) col.set([cc.r, cc.g, cc.b], (r * SEG + i) * 3); });
+      cc.set(fit.pants); col.set([cc.r, cc.g, cc.b], bot * 3);
+      cc.set(fit.skin); col.set([cc.r, cc.g, cc.b], top * 3);
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     }
     this.torso = this.mesh(geo, M.torso);
@@ -100,7 +105,7 @@ export class Mannequin {
     this.sphere = new THREE.SphereGeometry(1, 24, 16);
     const ball = (j, r, m) => ({ j, r: r * this.k, m: this.mesh(this.sphere, m) });
     this.balls = [
-      ball(S.leadSh, 0.056, M.shirt), ball(S.trailSh, 0.056, M.shirt), ball(S.leadEl, 0.039, M.skin), ball(S.trailEl, 0.039, M.skin),
+      ball(S.leadSh, fit ? 0.064 : 0.056, M.shirt), ball(S.trailSh, fit ? 0.064 : 0.056, M.shirt), ball(S.leadEl, 0.039, M.skin), ball(S.trailEl, 0.039, M.skin),
       ball(S.leadWr, 0.028, M.skin), ball(S.trailWr, 0.028, M.skin), ball(S.leadKnee, fit ? 0.061 : 0.055, M.pants), ball(S.trailKnee, fit ? 0.061 : 0.055, M.pants),
       ball(S.leadAnk, fit ? 0.045 : 0.034, M.pants), ball(S.trailAnk, fit ? 0.045 : 0.034, M.pants),
     ];
@@ -165,7 +170,16 @@ export class Mannequin {
     const pos = this.torso.geometry.attributes.position;
     const L = V(), F = V(), c = V(), p = V();
     // which way is front for this mapping (it can mirror): the side the face is on, fixed once
-    if (this.front === undefined) this.front = V().crossVectors(u, hipAx).dot(noseDir) >= 0 ? 1 : -1;
+    if (this.front === undefined) {
+      this.front = V().crossVectors(u, hipAx).dot(noseDir) >= 0 ? 1 : -1;
+      // The rings run from L towards F, so with F on this side the triangles were built facing inwards:
+      // turn them round, or the near half of the body is culled and the far half shows its inside.
+      if (this.front === 1) {
+        const ix = this.torso.geometry.index;
+        for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, t); }
+        ix.needsUpdate = true;
+      }
+    }
     RINGS.forEach((R, r) => {
       const s = Math.min(1, Math.max(0, (R.t - 0.05) / 0.85));
       const w = s * s * (3 - 2 * s);
@@ -215,7 +229,7 @@ export class Mannequin {
       l.m.quaternion.setFromUnitVectors(up, d.normalize());
     }
     // ---- neck and head
-    const neckBase = V().copy(hc).addScaledVector(u, 1.06 * Ls);
+    const neckBase = V().copy(hc).addScaledVector(u, 1.08 * Ls);
     const headC = V().copy(ears).multiplyScalar(0.8).addScaledVector(g(LM.nose), 0.2);
     const top = V().copy(headC).addScaledVector(u, 0.0);
     d.subVectors(top, neckBase);

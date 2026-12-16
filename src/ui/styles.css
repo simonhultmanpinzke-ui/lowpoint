@@ -1749,49 +1749,29 @@ h1:not(.greet) { line-height: 1; }
 .hg-ic { flex: none; width: 64px; height: 56px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .hgi-arc { stroke-dasharray: 2 4; opacity: 0.4; stroke-width: 1.4; }
 .hgi-hands { fill: currentColor; stroke: none; }
-.hgi-head, .hgi-blade { fill: currentColor; stroke: none; }
 .hgi-ball { fill: currentColor; stroke: none; opacity: 0.85; }
-.hgi-green { stroke-width: 1.2; opacity: 0.35; }
-.hgi-pball { fill: var(--bg); stroke: var(--ink); stroke-width: 1.4; }
-.hgi-line { stroke: var(--accent); stroke-width: 1.6; }
-.hgi-club { transform-origin: 32px 22px; }
-.hgi-putter { transform-origin: 18px 6px; transform: rotate(16deg); }
-@media (prefers-reduced-motion: no-preference) {
-  .hgi-club { animation: hg-swing 3.6s cubic-bezier(.45, 0, .2, 1) infinite; }
-  .hgi-ball { animation: hg-ball 3.6s linear infinite; }
-  .hgi-putter { animation: hg-putt 3.2s ease-in-out infinite; }
-  .hgi-roll { animation: hg-roll 3.2s infinite; }
-  .hgi-spin { transform-box: fill-box; transform-origin: center; animation: hg-spin 3.2s infinite; }
-}
-/* back slowly to the top, hold, through fast to the finish, hold, settle back to address */
-@keyframes hg-swing {
-  0% { transform: rotate(0deg); }
-  30% { transform: rotate(-125deg); animation-timing-function: ease-in; }
-  36% { transform: rotate(-125deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
-  46% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.1, .5, .3, 1); }
-  56% { transform: rotate(150deg); }
-  78% { transform: rotate(150deg); }
-  100% { transform: rotate(0deg); }
-}
-@keyframes hg-ball { 0%, 45% { opacity: 0.85; transform: none; } 47% { opacity: 0.85; transform: translate(16px, -14px); } 49%, 92% { opacity: 0; transform: translate(30px, -26px); } 100% { opacity: 0.85; transform: none; } }
-/* the putter waits at the top of the stroke, swings through, the ball rolls away end over end */
-@keyframes hg-putt {
-  0%, 28% { transform: rotate(16deg); }
-  40% { transform: rotate(-12deg); }
-  55% { transform: rotate(-12deg); }
-  85%, 100% { transform: rotate(16deg); }
-}
-@keyframes hg-roll {
-  0%, 33% { transform: translateX(0); opacity: 1; }
-  34% { animation-timing-function: cubic-bezier(.15, .6, .3, 1); }
-  80% { transform: translateX(26px); opacity: 1; }
-  92% { transform: translateX(26px); opacity: 0; }
-  93%, 100% { transform: translateX(0); opacity: 0; }
-}
-@keyframes hg-spin {
-  0%, 34% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.15, .6, .3, 1); }
-  80%, 100% { transform: rotate(325deg); }
-}
+/* swing, down the line (moved by home.js): the golfer as a faint pictogram, the shaft, a gold clubhead and a
+   short gold trail behind it. The golfer is one group so its overlapping strokes fade as one shape */
+.hgi-shaft { stroke-width: 1.7; }
+.hgi-clubhead { stroke: var(--data-gold); stroke-width: 3.2; }
+.hgi-trail { fill: none; stroke: var(--data-gold); stroke-width: 1.3; opacity: 0.45; stroke-linejoin: round; }
+.hgi-golfer { opacity: 0.3; }
+.hgi-b { fill: none; stroke-linejoin: round; }
+.hgi-arm { stroke-width: 2.1; }
+.hgi-leg { stroke-width: 3.2; }
+.hgi-torso { stroke-width: 5.2; }
+.hgi-neck { stroke-width: 2.6; }
+.hgi-bhead { fill: currentColor; stroke: none; }
+.home-go-swing .hgi-arc { stroke-dasharray: 2 3; stroke-width: 1.2; }
+/* putt, from above on the mat: rings round the hole, the start line, a cobalt blade, the ball with its line */
+.hgi-ring { stroke-width: 1; opacity: 0.14; }
+.hgi-aim { stroke-width: 1; stroke-dasharray: 1.5 3; opacity: 0.35; }
+.hgi-hole { fill: currentColor; stroke: none; }
+.hgi-pball { fill: var(--bg); stroke: var(--ink); stroke-width: 1.3; }
+.hgi-line { stroke: var(--accent); stroke-width: 1.5; }
+.hgi-blade { fill: var(--data); stroke: none; }
+.hgi-hosel { stroke-width: 1.4; opacity: 0.8; }
+/* the putt drawing is moved by home.js (puttIcon) */
 .home-go-swing .hgi-pball { fill: var(--primary); }
 @media (max-width: 899px) and (max-height: 720px) { .home-go { min-height: 72px; } .hg-ic { width: 54px; height: 48px; } }
 @media (min-width: 900px) { .home-stage { height: auto; aspect-ratio: 4 / 3; overflow: hidden; } }
@@ -1894,7 +1874,6 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 /* ---------- home buttons: a couple of colours each ---------- */
 /* swing: the club path in signal orange, the clubhead gold as it is in the replay */
 .home-go-swing .hgi-arc { stroke: var(--accent); opacity: 0.95; }
-.home-go-swing .hgi-head { fill: var(--data-gold); }
 .home-go-swing .hg-kick { color: color-mix(in srgb, var(--on-primary) 72%, var(--accent)); opacity: 0.85; }
 /* putt: a cobalt blade; the ball keeps its orange line. The arrows stay black and white (Simon) */
 .home-go-putt .hgi-blade { fill: var(--data); }

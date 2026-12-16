@@ -57,3 +57,7 @@ scratchpad/r24/*.json
 # LiDAR test takes (someone's swing and body depth): never commit
 *.lpd
 scratchpad/lidar/
+scratchpad/r26/*.json
+scratchpad/r26/*.txt
+scratchpad/r27/*.json
+scratchpad/r27/*.txt
