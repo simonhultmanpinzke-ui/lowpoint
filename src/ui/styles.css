@@ -2315,3 +2315,59 @@ details.disclose.mark-more { background: var(--surface-2); }
 .lessons-tab .empty { text-align: left; padding: 22px 24px; margin-top: 12px; border-radius: var(--radius); background: var(--surface); }
 .lessons-tab .lesson-list:has(> .empty) { border-top: 0; }
 .toast-xp { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.004em; }
+
+/* ---------- home buttons, each its own layout (round 28) ---------- */
+/* swing: arrow, words, then the golfer big on the right, feet on the bottom edge, the club out of the top */
+.home-go-swing { position: relative; padding: 0 10px 0 14px; gap: 14px; overflow: visible; }
+.home-go { --hg-h: 84px; }
+#app[data-screen="home"] .home-go { --hg-h: clamp(58px, 10.4dvh, 92px); min-height: var(--hg-h); }
+.home-lib { --hl-h: 72px; }
+#app[data-screen="home"] .home-lib { --hl-h: clamp(54px, 8.6dvh, 76px); min-height: var(--hl-h); }
+.home-go-swing .hg-ic-swing { align-self: flex-end; height: calc(var(--hg-h) * 1.62); width: calc(var(--hg-h) * 1.62 * 32 / 54); margin: calc(var(--hg-h) * -0.62) 6px 0 0; }
+.home-go-swing .hgi-golfer { opacity: 0.92; color: var(--ink); }
+.home-go-swing .hgi-arm { stroke-width: 1.9; }
+.home-go-swing .hgi-leg { stroke-width: 2.8; }
+.home-go-swing .hgi-torso { stroke-width: 4.6; }
+.home-go-swing .hgi-shaft { stroke: var(--ink); stroke-width: 1.2; }
+.home-go-swing .hgi-clubhead { stroke: var(--on-primary); stroke-width: 2.6; }
+.home-go-swing .hgi-trail { stroke: var(--on-primary); stroke-width: 1.1; opacity: 0.7; }
+.home-go-swing .hgi-hands { fill: var(--on-primary); r: 1.7; }
+.home-go-swing .hgi-arc { stroke: var(--ink); stroke-width: 0.9; stroke-dasharray: 1.6 2.4; opacity: 0.55; }
+.home-go-swing .hgi-ball { fill: var(--on-primary); }
+.home-go-swing .hg-t { flex: 1; }
+.home-go-swing .hg-kick { letter-spacing: 0.06em; white-space: nowrap; }
+/* putt: words on the left, the green across the rest, the hole where the arrow was */
+.home-go-putt { padding: 0 12px 0 18px; gap: 10px; }
+.home-go-putt .hg-t { flex: none; }
+.hg-scene { flex: 1 1 0; min-width: 120px; max-width: 340px; margin-left: auto; height: var(--hg-h); align-self: center; overflow: visible; }
+.hgp-aim { stroke: #FFFFFF; stroke-width: 1.4; stroke-dasharray: 2 5; stroke-linecap: round; opacity: 0.5; }
+.hgp-hole { fill: var(--ink); stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.5; }
+.hgp-pulse { fill: none; stroke: #FFFFFF; stroke-width: 2; opacity: 0; }
+.hgp-ball { stroke: var(--ink); stroke-width: 1.6; }
+.hgp-shadow { fill: var(--ink); }
+.hgp-line { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
+.hgp-blade { fill: #24262A; }
+.hgp-face { stroke: #B9BEC4; stroke-width: 1.2; }
+.hgp-hosel { fill: #24262A; }
+.hgp-shaft { stroke: #D3D7DB; stroke-width: 2.2; stroke-linecap: round; }
+/* self analysis: the whole button is the camera's frame (corner marks on its corners), the words, the still
+   with the pen drawing on it, the arrow */
+.home-lib { position: relative; padding: 0 14px 0 30px; gap: 10px;
+  --cm: var(--ink); --cl: 13px; --cw: 2px; --ci: 8px;
+  background:
+    linear-gradient(var(--cm), var(--cm)) var(--ci) var(--ci) / var(--cl) var(--cw),
+    linear-gradient(var(--cm), var(--cm)) var(--ci) var(--ci) / var(--cw) var(--cl),
+    linear-gradient(var(--cm), var(--cm)) calc(100% - var(--ci)) var(--ci) / var(--cl) var(--cw),
+    linear-gradient(var(--cm), var(--cm)) calc(100% - var(--ci)) var(--ci) / var(--cw) var(--cl),
+    linear-gradient(var(--cm), var(--cm)) var(--ci) calc(100% - var(--ci)) / var(--cl) var(--cw),
+    linear-gradient(var(--cm), var(--cm)) var(--ci) calc(100% - var(--ci)) / var(--cw) var(--cl),
+    linear-gradient(var(--cm), var(--cm)) calc(100% - var(--ci)) calc(100% - var(--ci)) / var(--cl) var(--cw),
+    linear-gradient(var(--cm), var(--cm)) calc(100% - var(--ci)) calc(100% - var(--ci)) / var(--cw) var(--cl),
+    var(--sulfur);
+  background-repeat: no-repeat;
+}
+.home-lib .hg-t { flex: 1; }
+.home-lib .hg-ic-draw { height: calc(var(--hl-h) - 8px); width: calc((var(--hl-h) - 8px) * 40 / 48); align-self: center; }
+.home-lib .hg-ic-draw .hgi-frame { display: none; }
+.home-lib .hgi-golfer { opacity: 0.5; }
+

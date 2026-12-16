@@ -63,24 +63,28 @@ export function homeScreen({ pick, go, name, openMe }) {
 
   // the two choices, each with a small moving drawing of its own, then the library of your own swings
   const arrow = () => h('span', { class: 'hg-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
-  const choice = (kind, word, kick, label) => h('button', { class: 'home-go home-go-' + kind, 'aria-label': label, onclick: (e) => {
-      const d = e.currentTarget;
-      if (d.classList.contains('launch')) return;
-      if (reduced()) return pick(kind);
-      d.classList.add('launch');
-      setTimeout(() => pick(kind), 170);
-    } },
-    kind === 'swing' ? swingIcon() : puttIcon(),
-    h('span', { class: 'hg-t' }, h('b', { class: 'hg-word' }, word), h('span', { class: 'hg-kick' }, kick)),
-    arrow());
-  const goRow = h('div', { class: 'home-go-row' },
-    choice('swing', 'Swing', 'Face on + down the line', 'Analyse a swing'),
-    choice('putt', 'Putt', 'Stroke, face, path', 'Analyse a putt'));
+  const launch = (kind) => (e) => {
+    const d = e.currentTarget;
+    if (d.classList.contains('launch')) return;
+    if (reduced()) return pick(kind);
+    d.classList.add('launch');
+    setTimeout(() => pick(kind), 170);
+  };
+  const words = (word, kick, cls = 'hg-word') => h('span', { class: 'hg-t' }, h('b', { class: cls }, word), h('span', { class: 'hg-kick' }, kick));
+  // each button its own layout. Swing: the arrow first, the words, and the golfer big on the right, standing on
+  // the button's bottom edge with the club swinging up out of the top of it
+  const swingBtn = h('button', { class: 'home-go home-go-swing', 'aria-label': 'Analyse a swing', onclick: launch('swing') },
+    arrow(), words('Swing', 'Face on + down the line'), swingIcon());
+  // Putt: the words on the left, then the green: the ball rolls into the hole where the arrow would be
+  const puttBtn = h('button', { class: 'home-go home-go-putt', 'aria-label': 'Analyse a putt', onclick: launch('putt') },
+    words('Putt', 'Stroke, face, path'), puttScene());
+  const goRow = h('div', { class: 'home-go-row' }, swingBtn, puttBtn);
 
-  // draw on a video yourself: picks a video and opens the drawing screen (the library lives in the bar below)
+  // draw on a video yourself: picks a video and opens the drawing screen (the library lives in the bar below).
+  // The whole button is the camera's frame: corner marks on its corners, the words, the still and the pen
   const pickVideo = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f) go('draw', { blob: f }); } });
   const lib = h('label', { class: 'home-lib', role: 'button', tabindex: '0', 'aria-label': 'Self analysis: draw on a video', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickVideo.click(); } } },
-    drawIcon(), h('span', { class: 'hg-t' }, h('b', { class: 'hl-word' }, 'Self analysis'), h('span', { class: 'hg-kick' }, 'Draw lines and angles yourself')), arrow(), pickVideo);
+    words('Self analysis', 'Draw lines and angles', 'hl-word'), drawIcon(), arrow(), pickVideo);
   goRow.append(lib);
 
   // the swing score, drawn straight onto the page: the number in orange, its line over the last lessons behind it
@@ -235,7 +239,7 @@ function drawIcon() {
     s('path', { class: 'hgi-pbody', d: `M${P(3.6, -1.75)}L${P(14, -1.75)}L${P(14, 1.75)}L${P(3.6, 1.75)}Z` }),
     s('path', { class: 'hgi-pnib', d: `M0 0L${P(3.6, -1.75)}L${P(3.6, 1.75)}Z` }));
   const corners = s('path', { class: 'hgi-frame', d: 'M6 13V6h7M51 6h7v7M58 43v7h-7M13 50H6v-7' });
-  const svg = s('svg', { class: 'hg-ic hg-ic-lib hg-ic-draw', viewBox: '0 0 64 56', 'aria-hidden': 'true' }, corners, still, line, h0, h1, pen);
+  const svg = s('svg', { class: 'hg-ic hg-ic-lib hg-ic-draw', viewBox: '10 4 40 48', 'aria-hidden': 'true' }, corners, still, line, h0, h1, pen);
   const at = (u, op = 1) => {
     line.setAttribute('stroke-dashoffset', (LEN * (1 - u)).toFixed(2));
     const px = x0 + (x1 - x0) * u, py = y0 + (y1 - y0) * u;
@@ -306,7 +310,7 @@ function swingIcon() {
   const hands = s('circle', { class: 'hgi-hands', r: 2.6 });
   const golfer = pictogram();
   const club = s('g', { class: 'hgi-club' }, golfer.el, trail, shaft, head, hands);
-  const svg = s('svg', { class: 'hg-ic hg-ic-swing', viewBox: '0 0 64 56', 'aria-hidden': 'true' }, plane, ball, club);
+  const svg = s('svg', { class: 'hg-ic hg-ic-swing', viewBox: '15 1 32 54', 'aria-hidden': 'true' }, plane, ball, club);
   const pose = (x) => {
     const k = Math.max(0, Math.min(n - 1, Math.floor(x))), k1 = Math.min(n - 1, k + 1), u = x - k;
     const v = (i) => at(k, i) + (at(k1, i) - at(k, i)) * u;
@@ -351,70 +355,127 @@ function swingIcon() {
   return svg;
 }
 
-// The putt button's drawing, seen from above as on the putting lab's mat: a ball with a line drawn on it, set
-// pointing at the hole. A right-handed blade goes back and through, the ball rolls end over end down the start line (the
-// line on it turns over the top, under, and round again, always pointing at the hole), slows, and drops in.
-const PUTT = { y: 28, ball: 16.6, r: 3.4, hole: 47, cup: 4.6 };
-function puttIcon() {
-  const { y, r, cup } = PUTT, x0 = PUTT.ball, D = PUTT.hole - x0;
-  const ringIn = s('circle', { class: 'hgi-ring hgi-ring-in', cx: PUTT.hole, cy: y, r: 8.5 });
-  const pball = s('circle', { class: 'hgi-pball', cx: x0, cy: y, r });
-  const line = s('line', { class: 'hgi-line', y1: y, y2: y });
-  const roll = s('g', { class: 'hgi-roll' }, pball, line);
-  // a plain steel blade, as a right-handed golfer holds it with the hole to the right: they stand above the
-  // line, so the heel and the shaft are at the top, the shaft leaning a touch towards the hole (hands ahead)
-  const putter = s('g', { class: 'hgi-putter' },
-    s('line', { class: 'hgi-pshaft', x1: 11.4, y1: y - 5.2, x2: 13.4, y2: y - 20 }),
-    s('rect', { class: 'hgi-blade', x: 9.4, y: y - 6.5, width: 3.4, height: 13, rx: 0.9 }),
-    s('line', { class: 'hgi-face', x1: 12.5, y1: y - 5.6, x2: 12.5, y2: y + 5.6 }),
-    s('circle', { class: 'hgi-hosel', cx: 11.4, cy: y - 5.2, r: 1.05 }));
-  const svg = s('svg', { class: 'hg-ic hg-ic-putt', viewBox: '0 0 64 56', 'aria-hidden': 'true' },
-    s('circle', { class: 'hgi-ring', cx: PUTT.hole, cy: y, r: 13 }), ringIn,
-    s('line', { class: 'hgi-aim', x1: x0 + r + 1.5, y1: y, x2: PUTT.hole - cup - 1, y2: y }),
-    s('circle', { class: 'hgi-hole', cx: PUTT.hole, cy: y, r: cup }),
-    roll, putter);
-  // the ball at x, turned by its roll: the line is half a ring round the ball, over the top at address. Seen
-  // from above, the part on the upper half shows, along the start line; on the under half it is hidden.
-  const place = (x, scale = 1, op = 1) => {
-    pball.setAttribute('cx', x); pball.setAttribute('r', r * scale);
-    const th = (x - x0) / r, rr = r * scale * 0.86;
+// The putt button's scene, seen from above as on the putting lab's mat, laid out across the button in its own
+// pixels (re-measured when the button changes size). A steel blade on the left, a big ball with a line drawn on
+// it, the start line, and the hole on the right where an arrow would be, the size of the arrow. Putt after putt
+// drops in: three sink to the bottom (darker, in the cup's shadow), one sits up on top of them, then the hole is
+// full and the next balls stop on the rim and in front of it. They fade together and it starts again.
+// Slots are in hole radii from the hole's centre: x, y, scale, depth (2 bottom of the cup, 1 on top, 0 outside).
+const PUTT_SLOTS = [[-0.4, 0.2, 0.84, 2], [0.37, 0.27, 0.84, 2], [0.01, -0.4, 0.84, 2], [-0.02, 0.03, 0.97, 1],
+  [-0.98, -0.45, 1.04, 0], [-0.94, 0.52, 1.04, 0], [-1.76, 0.03, 1.04, 0]];
+function puttScene() {
+  const svg = s('svg', { class: 'hg-scene hg-scene-putt', 'aria-hidden': 'true' });
+  const aim = s('line', { class: 'hgp-aim' });
+  const hole = s('circle', { class: 'hgp-hole' });
+  const pulse = s('circle', { class: 'hgp-pulse' });
+  const shaft = s('line', { class: 'hgp-shaft' }), blade = s('rect', { class: 'hgp-blade', rx: 2.2 });
+  const face = s('line', { class: 'hgp-face' }), hosel = s('circle', { class: 'hgp-hosel' });
+  const putter = s('g', { class: 'hgp-putter' }, shaft, blade, face, hosel);
+  const balls = PUTT_SLOTS.map(() => {
+    const shadow = s('ellipse', { class: 'hgp-shadow' }), ball = s('circle', { class: 'hgp-ball' }), line = s('line', { class: 'hgp-line' });
+    const g = s('g', { class: 'hgp-b' }, shadow, ball, line);
+    return { g, shadow, ball, line };
+  });
+  // back to front: the cup, then the balls in the order they arrive (later ones sit on top), the putter last
+  svg.append(aim, hole, pulse, ...balls.map((b) => b.g), putter);
+  let G = null;
+  const layout = () => {
+    const W = svg.clientWidth, H = svg.clientHeight;
+    if (!W || !H) return;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const R = Math.max(19, Math.min(25, H * 0.29)), r = R * 0.41, cy = H / 2, hx = W - R, bladeX = 4;
+    const x0 = bladeX + r * 0.7 + 3 + r;
+    G = { W, H, R, r, cy, hx, x0, bladeX };
+    aim.setAttribute('x1', x0 + r + 4); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', cy); aim.setAttribute('y2', cy);
+    hole.setAttribute('cx', hx); hole.setAttribute('cy', cy); hole.setAttribute('r', R);
+    pulse.setAttribute('cx', hx); pulse.setAttribute('cy', cy); pulse.setAttribute('r', R);
+    const bw = r * 0.7, bh = r * 3.1;
+    blade.setAttribute('x', bladeX); blade.setAttribute('y', cy - bh / 2); blade.setAttribute('width', bw); blade.setAttribute('height', bh);
+    face.setAttribute('x1', bladeX + bw - 0.6); face.setAttribute('x2', bladeX + bw - 0.6); face.setAttribute('y1', cy - bh / 2 + 2); face.setAttribute('y2', cy + bh / 2 - 2);
+    // a right-hander above the line: the heel and the shaft at the top, leaning a touch towards the hole
+    const hy = cy - bh / 2 + 1.5, hxl = bladeX + bw / 2;
+    hosel.setAttribute('cx', hxl); hosel.setAttribute('cy', hy); hosel.setAttribute('r', 2.2);
+    shaft.setAttribute('x1', hxl); shaft.setAttribute('y1', hy); shaft.setAttribute('x2', hxl + 7); shaft.setAttribute('y2', -6);
+  };
+  // one ball at (x, y), scale k, its line turned by how far it has rolled (dist), depth 0 to 2, opacity op
+  const DEPTH = ['#FFFFFF', '#D9D7E4', '#9A97B4'];
+  const put = (b, x, y, k, dist, depth, op) => {
+    const rr = G.r * k;
+    b.ball.setAttribute('cx', x); b.ball.setAttribute('cy', y); b.ball.setAttribute('r', rr);
+    b.ball.style.fill = DEPTH[depth];
+    b.shadow.setAttribute('cx', x + rr * 0.18); b.shadow.setAttribute('cy', y + rr * 0.32); b.shadow.setAttribute('rx', rr * 1.02); b.shadow.setAttribute('ry', rr * 0.9);
+    b.shadow.style.opacity = depth === 2 ? 0 : 0.42;
+    // the line drawn round the ball: half a ring, over the top at address; seen from above only its upper
+    // half shows, along the start line
+    const th = dist / G.r;
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i <= 24; i++) {
       const q = -Math.PI / 2 + (Math.PI * i) / 24 + th;
       if (Math.cos(q) > 0.02) { const px = Math.sin(q); lo = Math.min(lo, px); hi = Math.max(hi, px); }
     }
-    if (hi > lo + 0.05) { line.setAttribute('x1', x + lo * rr); line.setAttribute('x2', x + hi * rr); line.style.opacity = 1; } else line.style.opacity = 0;
-    roll.style.opacity = op;
+    const lr = rr * 0.84;
+    if (hi > lo + 0.05) { b.line.setAttribute('x1', x + lo * lr); b.line.setAttribute('x2', x + hi * lr); b.line.setAttribute('y1', y); b.line.setAttribute('y2', y); b.line.style.opacity = depth === 2 ? 0.55 : 1; }
+    else b.line.style.opacity = 0;
+    b.g.style.opacity = op;
   };
-  place(x0);
-  if (reduced()) return svg;
-  // times in seconds: address, back, through (the ball goes at IMPACT), the roll, the drop, then set up again
-  const BACK = 0.5, TOP = 1.15, IMPACT = 1.45, IN = 2.85, DROP = 0.16, HOME = 3.0, L = 3.7;
+  const slot = (i) => { const [u, v, k, d] = PUTT_SLOTS[i]; return { x: G.hx + u * G.R, y: G.cy + v * G.R, k, d }; };
+  const rest = (b, i, op = 1) => { const q = slot(i); put(b, q.x, q.y, q.k, q.x - G.x0, q.d, op); };
+  new ResizeObserver(layout).observe(svg);
+  if (reduced()) {
+    const still = () => { layout(); if (!G) return requestAnimationFrame(still); balls.forEach((b, i) => (i < 4 ? rest(b, i) : put(b, G.x0, G.cy, 1, 0, 0, i === 4 ? 1 : 0))); putter.removeAttribute('transform'); };
+    requestAnimationFrame(still);
+    return svg;
+  }
+  // one putt every STEP seconds: the ball appears, back, through (it leaves at HIT), rolls, drops or stops
+  const STEP = 1.55, APPEAR = 0.22, BACK0 = 0.25, TOP = 0.55, HIT = 0.69, ROLL = 0.78, N = PUTT_SLOTS.length;
+  const HOLD = 0.7, FADE = 0.55, GAP = 0.35, L = N * STEP + HOLD + FADE + GAP;
   const io = (u) => 0.5 - Math.cos(Math.PI * u) / 2, cl = (u) => Math.max(0, Math.min(1, u));
   let t0 = null, seen = false;
   const tick = (now) => {
     if (!svg.isConnected) { if (seen) return; requestAnimationFrame(tick); return; }
     seen = true;
+    if (!G) { layout(); if (!G) { requestAnimationFrame(tick); return; } }
     t0 ??= now;
-    const t = ((now - t0) / 1000) % L;
-    // the blade: back 7, through to the ball quicker, on 5 past it, held, then back to address
-    let bx = 0;
-    if (t < BACK) bx = 0;
-    else if (t < TOP) bx = -7 * io((t - BACK) / (TOP - BACK));
-    else if (t < IMPACT) bx = -7 + 7 * cl((t - TOP) / (IMPACT - TOP)) ** 2;
-    else if (t < IMPACT + 0.3) bx = 5 * Math.sin((Math.PI / 2) * cl((t - IMPACT) / 0.3));
-    else if (t < HOME) bx = 5;
-    else bx = 5 - 5 * io(cl((t - HOME) / 0.4));
-    putter.setAttribute('transform', `translate(${bx.toFixed(2)} 0)`);
-    // the ball: off the face fast, slowing all the way, still rolling as it reaches the hole, then gone
-    if (t < IMPACT) place(x0);
-    else if (t < IN) { const u = (t - IMPACT) / (IN - IMPACT); place(x0 + D * (0.85 * (2 * u - u * u) + 0.15 * u)); }
-    else if (t < IN + DROP) { const u = (t - IN) / DROP; place(PUTT.hole, 1 - 0.55 * u, 1 - u); }
-    else if (t < HOME + 0.3) place(x0, 1, 0);
-    else place(x0, 1, cl((t - HOME - 0.3) / 0.4));
-    // the inner ring answers the drop
-    const k = t - IN, ring = k > 0 && k < 0.5 ? Math.sin((Math.PI * k) / 0.5) : 0;
-    ringIn.setAttribute('r', (8.5 + 3 * ring).toFixed(2)); ringIn.style.opacity = (0.14 + 0.3 * ring).toFixed(3);
+    const t = ((now - t0) / 1000) % L, end = N * STEP;
+    const fade = t < end + HOLD ? 1 : 1 - cl((t - end - HOLD) / FADE);
+    const cur = Math.min(N - 1, Math.floor(t / STEP)), tc = t - cur * STEP;
+    // the blade: back, through the ball and a little past it, then home for the next one
+    let px = 0;
+    if (t < end) {
+      if (tc < BACK0) px = 0;
+      else if (tc < TOP) px = -G.r * 1.5 * io((tc - BACK0) / (TOP - BACK0));
+      else if (tc < HIT) px = -G.r * 1.5 + G.r * 1.5 * cl((tc - TOP) / (HIT - TOP)) ** 2;
+      else if (tc < HIT + 0.2) px = G.r * 0.8 * Math.sin((Math.PI / 2) * cl((tc - HIT) / 0.2));
+      else px = G.r * 0.8 * (1 - io(cl((tc - HIT - 0.2) / 0.5)));
+    }
+    putter.setAttribute('transform', `translate(${px.toFixed(2)} 0)`);
+    putter.style.opacity = t < end ? 1 : fade;
+    let ring = 0;
+    balls.forEach((b, i) => {
+      if (i > cur || t >= end + HOLD + FADE) { b.g.style.opacity = 0; return; }
+      if (i < cur || t >= end) { rest(b, i, fade); return; }
+      // the ball being putted now
+      if (tc < HIT) { put(b, G.x0, G.cy, 1, 0, 0, tc < APPEAR ? io(tc / APPEAR) : 1); return; }
+      const q = slot(i), u = cl((tc - HIT) / ROLL);
+      // off the face fast, slowing all the way: in the cup it is still moving at the lip, then drops
+      const inCup = q.d > 0, lip = G.hx - G.R * 0.7;
+      if (inCup) {
+        const D = lip - G.x0, DROP = 0.17, uR = cl((tc - HIT) / (ROLL - DROP));
+        if (uR < 1) { const e = 0.82 * (2 * uR - uR * uR) + 0.18 * uR; put(b, G.x0 + D * e, G.cy, 1, D * e, 0, 1); }
+        else {
+          const v = io(cl((tc - HIT - (ROLL - DROP)) / DROP));
+          put(b, lip + (q.x - lip) * v, G.cy + (q.y - G.cy) * v, 1 + (q.k - 1) * v, D + (q.x - lip) * v, v < 0.5 ? 0 : q.d, 1);
+          ring = Math.max(ring, Math.sin(Math.PI * v));
+        }
+      } else {
+        // the cup is full: it bumps the pile and comes to rest on the rim or in front of the hole
+        const e = 1 - (1 - u) ** 2.2, x = G.x0 + (q.x - G.x0) * e, y = G.cy + (q.y - G.cy) * e ** 3;
+        put(b, x, y, 1 + (q.k - 1) * e, x - G.x0, 0, 1);
+        if (u > 0.85) ring = Math.max(ring, 0.5 * Math.sin(Math.PI * (u - 0.85) / 0.15));
+      }
+    });
+    pulse.style.opacity = (ring * 0.55).toFixed(3);
+    pulse.setAttribute('r', (G.R + 5 * ring).toFixed(2));
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
