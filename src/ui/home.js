@@ -74,10 +74,10 @@ export function homeScreen({ pick, go, name, openMe }) {
   // each button its own layout. Swing: the arrow first, the words, and the golfer big on the right, standing on
   // the button's bottom edge with the club swinging up out of the top of it
   const swingBtn = h('button', { class: 'home-go home-go-swing', 'aria-label': 'Analyse a swing', onclick: launch('swing') },
-    arrow(), words('Swing', 'Face on + down the line'), swingIcon());
+    arrow(), words('Swing', 'AI swing analysis'), swingIcon());
   // Putt: the words on the left, then the green: the ball rolls into the hole where the arrow would be
   const puttBtn = h('button', { class: 'home-go home-go-putt', 'aria-label': 'Analyse a putt', onclick: launch('putt') },
-    words('Putt', 'Stroke, face, path'), puttScene());
+    words('Putt', 'AI putting analysis'), puttScene());
   const goRow = h('div', { class: 'home-go-row' }, swingBtn, puttBtn);
 
   // draw on a video yourself: picks a video and opens the drawing screen (the library lives in the bar below).
