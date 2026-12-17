@@ -34,5 +34,16 @@ check(!clubSeenPath(faint, null, { view: 'dtl' })[2]?.seen, 'down the line it do
 const fill = [0.9, 0.9, 0.3, 0.3, 0.9, 0.9].map((c, k) => ({ grip: [0, 0], head: [10 * k, 0], conf: c, ...(c === 0.3 ? { followed: true, bridged: true } : {}) }));
 check([2, 3].every((k) => clubSeenPath(fill, null, { view: 'fo' })[k]?.seen === false), 'face on too, a gap the head follower bridged with nothing found is not seen');
 
+// at impact the head is at the ball: through an untracked impact the path runs down to it and up again
+{
+  const cf = [0.9, 0.9, 0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9], hd = (k) => [10 * k, 0];
+  const cl = cf.map((c, k) => ({ grip: [0, 0], head: hd(k), conf: c }));
+  const ballAt = [40, 200], sp2 = clubSeenPath(cl, null, { impact: { k: 4, head: ballAt } });
+  check(near(sp2[4].head, ballAt), 'an untracked impact frame puts the head at the ball');
+  check(near(sp2[3].head, [(20 + 40) / 2, 100]) && near(sp2[6].head, [40 + (80 - 40) / 2, 100]), 'the path runs straight down to the ball and straight up from it');
+  const seenImp = cl.map((c, k) => (k === 4 ? { ...c, conf: 0.9 } : k === 5 ? { ...c, conf: 0.9 } : c));
+  check(near(clubSeenPath(seenImp, null, { impact: { k: 4, head: ballAt } })[4].head, hd(4)), 'a tracked impact frame keeps its own reading');
+}
+
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
