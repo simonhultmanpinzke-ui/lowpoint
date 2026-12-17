@@ -948,6 +948,7 @@ export function buildClub(prof, sol, o) {
       grip, head: [grip[0] + u[0] * L, grip[1] + u[1] * L], hands: O,
       theta: thS[k], len: lF[k], conf: Math.max(0, Math.min(1, qOut[k])),
       ...(flip[k] ? { flip: true } : {}),
+      ...(pin && k === pin.k && mode !== 'putt' ? { pinned: true } : {}),
     };
   }
   return out;

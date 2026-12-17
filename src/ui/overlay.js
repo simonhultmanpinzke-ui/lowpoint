@@ -2,6 +2,16 @@
 // Shared by the lesson's player and the stills on each fix card.
 import { LM } from '../engine/landmarks.js';
 import { nearestIndex, isNum } from '../util/math.js';
+import { clubSeenPath } from '../engine/smooth.js';
+
+// the clubhead where the shaft was seen, straight lines across the rest (engine/smooth.js), worked out once a track
+const seenCache = new WeakMap();
+const seenPath = (tr) => {
+  if (!tr.club) return null;
+  let p = seenCache.get(tr);
+  if (!p) { p = clubSeenPath(tr.club, tr.clubDisp); seenCache.set(tr, p); }
+  return p;
+};
 
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
@@ -85,7 +95,10 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   // not the tracker's frame-to-frame jitter; older saved results fall back to the raw track
   const cd = tr.clubDisp, hd = tr.handDisp;
   const gripAt = (j) => (cd && cd[j] ? cd[j].grip : club && club[j] ? club[j].grip : hd && hd[j] ? hd[j] : hands(lm[j]));
-  const headAt = (j) => (cd && cd[j] ? cd[j].head : club && club[j] ? club[j].head : null);
+  // the clubhead only where the club was tracked; across a stretch it was not, a straight line between the
+  // frames either side where it was; none before the first or after the last such frame
+  const sp = club ? seenPath(tr) : null;
+  const headAt = (j) => sp?.[j]?.head || null;
   if (L.hands) {
     const pts = [];
     for (let j = k0; j <= k; j++) { const p = gripAt(j); if (p) pts.push(p); }
@@ -93,13 +106,21 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     smooth(pts, col.hand, lw * 1.2);
   }
   if (L.clubPath && club) {
-    // one curved piece per frame, each as solid as the shaft was clear in its two frames
-    const pts = [], cf = [];
-    for (let j = k0; j <= k; j++) { const p = headAt(j); if (p) { pts.push(p); cf.push(seen(club[j])); } }
+    // through the frames it was seen in, one curved piece per frame, each as solid as the shaft was clear in its
+    // two frames; across a stretch it was not seen, a straight line between the seen frames either side
+    const pts = [], cf = [], fl = [], js = [];
+    for (let j = k0; j <= k; j++) { const q = sp?.[j]; if (q) { pts.push(q.head); cf.push(seen(club[j])); fl.push(q.seen); js.push(j); } }
+    const inRun = (i, h) => h >= 0 && h < pts.length && fl[h] && Math.abs(js[h] - js[i]) === 1;
     ctx.strokeStyle = col.tracer; ctx.lineWidth = lw * 1.5;
     for (let i = 1; i < pts.length; i++) {
-      ctx.globalAlpha = 0.9 * Math.max(0.5, Math.min(cf[i - 1], cf[i]));
-      ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); curveTo(pts, i); ctx.stroke();
+      const curved = fl[i - 1] && fl[i] && js[i] - js[i - 1] === 1;
+      ctx.globalAlpha = 0.9 * (curved ? Math.max(0.5, Math.min(cf[i - 1], cf[i])) : 0.6);
+      ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]);
+      if (curved) {
+        const [c1, c2] = ctrl(pts[inRun(i - 1, i - 2) ? i - 2 : i - 1], pts[i - 1], pts[i], pts[inRun(i, i + 1) ? i + 1 : i]);
+        ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], pts[i][0], pts[i][1]);
+      } else ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
@@ -136,11 +157,10 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
       }
     }
   }
-  if (L.club && club && club[k]) {
-    const c = { grip: gripAt(k), head: headAt(k) || club[k].head };
-    // the club itself stays plainly visible where the shaft was faint (end on at the top, blurred coming down):
-    // it is still the best reading of where it is, and a club that fades out reads as tracking that stopped
-    ctx.globalAlpha = Math.max(0.75, seen(club[k]));
+  if (L.club && club && club[k] && sp?.[k]) {
+    const c = { grip: gripAt(k), head: sp[k].head };
+    // seen, the club is drawn plainly; where it was not, from the hands to the straight-line head, fainter
+    ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : 0.55;
     line(c.grip, c.head, 'rgba(0,0,0,0.45)', lw * 3.2);
     line(c.grip, c.head, col.white, lw * 1.7);
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 3.1, 0, Math.PI * 2); ctx.fill();
