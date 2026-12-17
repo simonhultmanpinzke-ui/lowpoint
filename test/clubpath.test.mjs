@@ -30,5 +30,9 @@ const faint = [0.9, 0.9, 0.35, 0.32, 0.9].map((c, k) => ({ grip: [0, 0], head: [
 check(clubSeenPath(faint, null, { view: 'fo' })[2]?.seen && clubSeenPath(faint, null, { view: 'fo' })[3]?.seen, 'face on, a faint shaft (0.3 and up) next to others counts as seen');
 check(!clubSeenPath(faint, null, { view: 'dtl' })[2]?.seen, 'down the line it does not');
 
+// face on the follower's evidence-free fill near impact gets 0.3, which the face-on bar would let through
+const fill = [0.9, 0.9, 0.3, 0.3, 0.9, 0.9].map((c, k) => ({ grip: [0, 0], head: [10 * k, 0], conf: c, ...(c === 0.3 ? { followed: true, bridged: true } : {}) }));
+check([2, 3].every((k) => clubSeenPath(fill, null, { view: 'fo' })[k]?.seen === false), 'face on too, a gap the head follower bridged with nothing found is not seen');
+
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
