@@ -909,8 +909,9 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(!find([['pelvisRot', 'P4', 44]], 'hip-turn'), 'a 44° hip turn is not flagged');
   f = find([['pelvisTurnFO', 'P4', 20, 0.6]], 'hip-turn', 'face-on only');
   ok(complete(f) && /face-on video alone/.test(f.what), 'from one camera the hip turn is found from the face-on picture, and says it is a guide');
-  f = find([['thoraxTurnFO', 'P4', 55, 0.55]], 'restricted-turn', 'face-on only');
+  f = find([['thoraxTurnFO', 'P4', 42, 0.55]], 'restricted-turn', 'face-on only');
   ok(complete(f) && f.confidence >= 0.45 && /face-on video alone/.test(f.what), `a short chest turn is found from the face-on picture alone (${f?.evidence[0].id})`);
+  ok(!find([['thoraxTurnFO', 'P4', 62, 0.55]], 'restricted-turn', 'face-on only'), 'face on alone, 62° is not called short (the body model reads full turns that low)');
   f = find([['thoraxRot', 'P7', -48]], 'chest-impact');
   ok(complete(f) && /too early/.test(f.title), `chest 48° open at impact: "${f?.title}"`);
   f = find([['thoraxRot', 'P7', 12]], 'chest-impact');

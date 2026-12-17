@@ -191,8 +191,11 @@ const SWING_RULES = [
       // from one camera the turn comes from how narrow the shoulders look face on (a guide); with both, the 3D turn
       const id = R.two ? 'thoraxRot' : (g('thoraxTurnFO', 'P4') ? 'thoraxTurnFO' : 'thoraxRot');
       const t4 = g(id, 'P4');
-      if (!t4 || t4.v >= 78) return null;
-      return { score: Math.min(2.5, (78 - t4.v) / 8 + 0.8) * (id === 'thoraxTurnFO' ? 0.85 : 1), ev: [[id, 'P4'], ...(R.two ? [['pelvisRot', 'P4']] : [['pelvisTurnFO', 'P4'], ['pelvisRot', 'P4']]), ['xFactor', 'P4']], extra: { id, v: t4.v, pelvis: g(R.two ? 'pelvisRot' : 'pelvisTurnFO', 'P4')?.v ?? g('pelvisRot', 'P4')?.v } };
+      // face on alone, the body model holds the shoulder line too wide at the top: a full turn can read as
+      // 55-60° (motion capture and drawn test swings, 2026-12-17). Only a line that barely narrowed counts.
+      const limit = id === 'thoraxTurnFO' ? 55 : 78;
+      if (!t4 || t4.v >= limit) return null;
+      return { score: Math.min(2.5, (limit - t4.v) / 8 + 0.8) * (id === 'thoraxTurnFO' ? 0.85 : 1), ev: [[id, 'P4'], ...(R.two ? [['pelvisRot', 'P4']] : [['pelvisTurnFO', 'P4'], ['pelvisRot', 'P4']]), ['xFactor', 'P4']], extra: { id, v: t4.v, pelvis: g(R.two ? 'pelvisRot' : 'pelvisTurnFO', 'P4')?.v ?? g('pelvisRot', 'P4')?.v } };
     },
     what: (g, x) => `Your chest turns ${fmt(x.v, 0)}° at the top${isNum(x.pelvis) ? ` (pelvis ${fmt(x.pelvis, 0)}°)` : ''}. Tour players average about 92°, the most powerful turners well over 100°.${x.id === 'thoraxTurnFO' ? ' Measured from the face-on video alone, so it is a guide: a down-the-line video gives the exact turn.' : ''}`,
     why: 'A short turn leaves the arms to make up the length of the swing, which pulls them out of sync with the body and reduces speed.',
