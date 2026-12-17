@@ -85,6 +85,7 @@ function run(extra, wide, o = {}) {
     errThrough: err((k) => [shown[k][11], shown[k][12]], P.P7, P.P9),
     errThroughBefore: err((k) => before[k], P.P7, P.P9),
     errFinish: err((k) => [lm[k][11], lm[k][12]], P.P9, P.P10), errFinishBefore: err((k) => before[k], P.P9, P.P10),
+    errFinishShown: err((k) => [shown[k][11], shown[k][12]], P.P9, P.P10),
     changedBack: Array.from({ length: P.P7 - P.P2 + 1 }, (_, i) => P.P2 + i).filter((k) => lm[k][11][0] !== before[k][0][0]).length,
     topTrue: turn3(truth[k4]) - t0, topBefore: turnFO(before[k4][0], before[k4][1]), topAfter: turnFO(lm[k4][11], lm[k4][12]),
   };
@@ -108,6 +109,9 @@ for (const [extra, wide, name, o] of CASES) {
   check(r.errAfter <= r.errBefore + 0.02, `${name}: dots from P3 to P6 no further off than before`);
   check(r.errThrough <= r.errThroughBefore + 0.05, `${name}: dots from P7 to P9 no further off than before`);
   check(r.errFinish <= r.errFinishBefore + 0.02, `${name}: dots in the finish no further off than before`);
+  // as drawn, tilted for the picture where the model reads the line level: nearer still, never further
+  check(r.errFinishShown <= r.errFinish + 0.01, `${name}: dots in the finish as drawn no further off (${r.errFinish.toFixed(2)} → ${r.errFinishShown.toFixed(2)})`);
+  if (o?.flat && extra >= 0) check(r.errFinishShown < r.errFinish - 0.05, `${name}: the line read level is drawn tilted in the finish`);
   // the finish (about 120° as captured) crosses whatever the arms say: the line narrows after impact and opens again
   if (o?.arms && extra >= 0) check(r.errFinish < 0.35, `${name}: dots on the right sides in the finish (${r.errFinish.toFixed(2)} shoulder widths off)`);
   if (extra < 0) {

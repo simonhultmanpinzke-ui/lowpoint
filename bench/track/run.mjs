@@ -68,6 +68,8 @@ export function runScenario(sc) {
     out.body[g] = mean(e); all.push(...e);
   }
   out.body.all = mean(all); out.body.p90 = p90(all);
+  // the shoulders as drawn: face on the line is tilted for the picture where the model reads it level (tr.shDisp)
+  { const e = []; for (const k of ks) for (const j of [11, 12]) e.push(d(tr.shDisp?.[k]?.[j] || tr.lm[k][j], frames[k].lm[j])); out.body.shouldersShown = mean(e); }
   const down = []; for (let k = P.P5; k <= P.P8; k++) for (const j of [15, 16]) down.push(d(tr.lm[k][j], frames[k].lm[j]));
   out.body.wristsDown = mean(down);
   const headErr = (lo, hi) => { const e = []; for (let k = lo; k <= hi; k++) if (inFrame(frames[k].head) && disp[k]) e.push(d(disp[k].head, frames[k].head)); return mean(e); };
@@ -82,7 +84,7 @@ export function runScenario(sc) {
   return out;
 }
 
-const KEYS = [['body', 'all'], ['body', 'p90'], ['body', 'wrists'], ['body', 'wristsDown'], ['body', 'shoulders'], ['body', 'elbows'], ['body', 'hips'],
+const KEYS = [['body', 'all'], ['body', 'p90'], ['body', 'wrists'], ['body', 'wristsDown'], ['body', 'shoulders'], ['body', 'shouldersShown'], ['body', 'elbows'], ['body', 'hips'],
   ['club', 'head'], ['club', 'headDown'], ['club', 'grip'], ['club', 'path'], ['club', 'pathP90'], ['club', 'seen']];
 
 export function summarise(results) {

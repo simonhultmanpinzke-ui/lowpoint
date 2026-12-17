@@ -180,5 +180,19 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
     const nd = drop + wt * (want - drop), my = (L[1] + T[1]) / 2;
     tr.shDisp[k] = { [S.leadSh]: [L[0], my + nd / 2, L[2], L[3]], [S.trailSh]: [T[0], my - nd / 2, T[2], T[3]] };
   }
+  // After impact it is the other way round: the trail shoulder works down and under through the ball and stays
+  // the lower one into the finish, less so as the golfer stands up (on the motion capture 0.9 shoulder widths
+  // just past the cross, a quarter at the finish). Once the labels are crossed again there the model reads the
+  // line level too (the scoreboard's face-on swings, 2026-12-17). The same cautious tilt, in full to the trail
+  // arm parallel (P9) and easing to half by the finish. Square at impact the line is full width and wants none.
+  for (let k = k7 + 1; k <= kLast; k++) {
+    const wt = k <= k9 ? 1 : k < k10 ? 1 - (0.5 * (k - k9)) / Math.max(1, k10 - k9) : 0.5;
+    const f = lm[k], L = f?.[S.leadSh], T = f?.[S.trailSh];
+    if (!ok(L) || !ok(T)) continue;
+    const c = Math.min(1, Math.abs(L[0] - T[0]) / w0), want = TILT * w0 * Math.sqrt(1 - c * c), drop = T[1] - L[1];
+    if (drop >= want) continue;
+    const nd = drop + wt * (want - drop), my = (L[1] + T[1]) / 2;
+    tr.shDisp[k] = { [S.leadSh]: [L[0], my - nd / 2, L[2], L[3]], [S.trailSh]: [T[0], my + nd / 2, T[2], T[3]] };
+  }
   return swapped;
 }

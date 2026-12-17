@@ -66,7 +66,8 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   }
 
   const lm = tr.lm, fA = lm[k0];
-  // face on, the shoulders as drawn around the top (src/engine/shoulders.js): the line tilted as the turn tilts it
+  // face on, the shoulders as drawn around the top and through the finish (src/engine/shoulders.js): the line
+  // tilted as the turn tilts it
   const sd = tr.shDisp?.[k];
   const f = sd && lm[k] ? Object.assign(lm[k].slice(), sd) : lm[k];
   const club = tr.club;
