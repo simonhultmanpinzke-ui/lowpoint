@@ -1,7 +1,9 @@
 # Tracking improvement loop
 
 Simon (2026-12-17): "create a loop where you prompt yourself and keep improving the body and club tracking."
-A scheduled task wakes the Lowpoint thread every two hours. Each wake is one round.
+Rounds run back to back (Simon, 2026-12-17: "Don't have breaks between rounds"). At the end of each round,
+schedule the next one a minute later with send_later, so Simon's messages can still come in between rounds.
+A scheduled task every two hours is the fallback that restarts the chain if it ever breaks.
 
 ## One round
 
