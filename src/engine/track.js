@@ -610,15 +610,20 @@ export function repairArms(lm, world, fs = 30) {
   const ref = BONES.map(([a, b]) => q(lm.map((f) => d(f, a, b)), 0.75));
   const sep = lm.map((f) => d(f, 15, 16)), sepMed = q(sep, 0.5), fore = Math.max(ref[2], ref[3]);
   const sw = lm.map((f) => d(f, 11, 12)), D = Math.max(2, Math.round(0.2 * fs));
+  // the shoulder line at its widest in this view (square to the camera), standing in for its real width
+  const swMax = q(sw, 0.9);
   const bad = new Uint8Array(n);
   for (let k = 0; k < n; k++) {
-    const f = lm[k];
     // both hands are on the grip
     if (sep[k] > Math.max(2.5 * sepMed, 0.6 * fore)) bad[k] = 1;
-    // the shoulder line cannot halve and come back within a fifth of a second
+    // the shoulder line snapping together and apart again. The turn does narrow it, and fast: down the line
+    // it is a sliver at address and again at impact, face on at the top. But turning, it narrows by degrees;
+    // a reading that drops more than half the line's full width below the frames a step or two either side
+    // and comes straight back is no turn (2026-12-17 scoreboard: the old test, half of the widest within a
+    // fifth of a second, rebuilt the arms through every down-the-line impact)
     let a = 0, b = 0;
-    for (let j = 1; j <= D; j++) { if (k - j >= 0) a = Math.max(a, sw[k - j]); if (k + j < n) b = Math.max(b, sw[k + j]); }
-    if (sw[k] < 0.5 * Math.min(a, b)) bad[k] = 1;
+    for (let j = 1; j <= 2; j++) { if (k - j >= 0) a = Math.max(a, sw[k - j]); if (k + j < n) b = Math.max(b, sw[k + j]); }
+    if (k > 0 && k < n - 1 && sw[k] < 0.5 * Math.min(a, b) && Math.min(a, b) - sw[k] > 0.5 * swMax) bad[k] = 1;
   }
   // a bone under 0.4 of its usual length on screen: pointing at the lens it can get there, but only by
   // degrees, so a short stretch counts only where it snaps to or from a sound frame

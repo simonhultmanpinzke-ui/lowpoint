@@ -58,3 +58,4 @@ changed overall and what is still weak. Simon can stop it at any time.
 | Round | Date | Target | Change | Before → after | Kept |
 |---|---|---|---|---|---|
 | 0 | 2026-12-17 | | Scoreboard built; baseline saved | | |
+| 1 | 2026-12-17 | `body.wristsDown` | `repairArms`: a shoulder-line snap must drop more than half the line's full width below the frames either side; the old test (half the widest within 0.2 s) took every down-the-line impact for a glitch and rebuilt the arms straight through the downswing | wrists in the downswing 28.4 → 18.6 cm, body 3.34 → 3.02, clubhead 38.5 → 36.1, path 40.5 → 37.5; GolfDB real clip: wrists and head through impact visibly nearer the real hands and head | yes |
