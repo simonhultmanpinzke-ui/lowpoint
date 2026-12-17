@@ -53,7 +53,7 @@ export function runScenario(sc) {
   if (sc.view === 'fo') placeShouldersFO(tr, 'right', P.P1, ev, sc.fs);
   const disp = smoothClub2D(tr.club, sc.fs, { anchors: [P.P1, P.P7] });
   const seen = clubSeenPath(tr.club, disp);
-  if (sc.keep) Object.assign(sc.keep, { lm: tr.lm, club: tr.club, disp, seen, prof, L0, solve: tr.clubSolve });
+  if (sc.keep) Object.assign(sc.keep, { shDisp: tr.shDisp, relab: tr.shouldersRelabelled, lm: tr.lm, club: tr.club, disp, seen, prof, L0, solve: tr.clubSolve });
 
   // ---- scores (cm), address to finish ----
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * cmPerPx;

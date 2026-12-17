@@ -92,6 +92,8 @@ const CASES = [
   [0, 0, 'as captured, arms on the labels, line level', { arms: 1, flat: 1 }],
   [0.2, 0, 'turned further, arms on the labels, line level', { arms: 1, flat: 1 }],
   [0.35, 0, 'turned much further, arms on the labels, line level', { arms: 1, flat: 1 }],
+  // a short turn: about 58° at the top and 80° at the finish, so the shoulders never cross
+  [-0.33, 0, 'turned short, arms on the labels, line level', { arms: 1, flat: 1 }],
 ];
 for (const [extra, wide, name, o] of CASES) {
   const r = run(extra, wide, o);
@@ -100,7 +102,11 @@ for (const [extra, wide, name, o] of CASES) {
   check(r.errAfter <= r.errBefore + 0.02, `${name}: dots from P3 to P6 no further off than before`);
   check(r.errThrough <= r.errThroughBefore + 0.05, `${name}: dots from P7 to P9 no further off than before`);
   check(r.errFinish <= r.errFinishBefore + 0.02, `${name}: dots in the finish no further off than before`);
-  if (!extra) {
+  // the finish (about 120° as captured) crosses whatever the arms say: the line narrows after impact and opens again
+  if (o?.arms && extra >= 0) check(r.errFinish < 0.35, `${name}: dots on the right sides in the finish (${r.errFinish.toFixed(2)} shoulder widths off)`);
+  if (extra < 0) {
+    check(r.changed === 0, `${name}: a turn that never passes 90° is left alone`);
+  } else if (!extra) {
     check(r.changedBack === 0, `${name}: a backswing that stops short of crossing is left alone (P2-P7)`);
     check(Math.abs(r.topAfter - r.topTrue) < 10, `${name}: face-on turn at the top within 10°`);
   } else if (!wide) {

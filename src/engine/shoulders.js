@@ -69,10 +69,31 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
     // narrow at both ends, and clearly wider again in between
     if (ka > k2 && kb < k7 && ka < kb && va < 0.35 && vb < 0.35 && top - Math.max(va, vb) > 0.09) { crossA = ka; crossB = kb; }
   }
+  // The same after impact. Turning on to the finish the chest comes round to face the target and past it, so the
+  // line narrows to almost nothing a little after impact and opens again on the same side; from there the labels
+  // kept by side are crossed (the scoreboard's face-on swings, 2026-12-17: the dots a shoulder width apart all
+  // through the finish). The golfer turns one way only from impact to the finish, so the line opening again before
+  // the finish can only be the chest passing 90°; a line that opens again after the finish is the golfer
+  // unwinding, which turns them back across: that is where the labels cross back. A line that goes through to the
+  // other side is a model that crossed the labels itself and is left alone.
+  let crossC = -1, crossD = n;
+  {
+    const [kc, vc] = argmin(k7 + 1, k10);
+    const top = Math.max(...Array.from({ length: Math.max(0, k10 - kc) }, (_, i) => wm(kc + 1 + i)).filter(Number.isFinite), -Infinity);
+    if (kc > k7 && kc < k10 && vc < 0.35 && vc > -0.15 && top - vc > 0.12) {
+      crossC = kc;
+      if (k10 < n - 1) {
+        const [kd, vd] = argmin(k10 + 1, n - 1);
+        const after = Math.max(...Array.from({ length: Math.max(0, n - 1 - kd) }, (_, i) => wm(kd + 1 + i)).filter(Number.isFinite), -Infinity);
+        if (kd > k10 && vd < 0.35 && after - vd > 0.12) crossD = kd;
+      }
+    }
+  }
+  const kLast = crossC >= 0 ? n - 1 : k10;
 
-  // evidence for "keep" (0) and "swap" (1) in each frame from k2 to k10, in shoulder widths
+  // evidence for "keep" (0) and "swap" (1) in each frame from k2 to the finish, in shoulder widths
   const ks = [], cost = [];
-  for (let k = k2; k <= k10; k++) {
+  for (let k = k2; k <= kLast; k++) {
     const f = lm[k];
     const A = f?.[S.leadSh], B = f?.[S.trailSh];
     if (!ok(A) || !ok(B)) { ks.push(k); cost.push([0, 0]); continue; }
@@ -96,6 +117,8 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
     }
     // between the two narrowest points the labels kept by side are crossed: this outweighs a bent or misread arm
     if (crossA >= 0 && k > crossA && k < crossB) c[0] += 3;
+    // and from the narrowest point after impact on through the finish, until the golfer unwinds back across
+    if (crossC >= 0 && k > crossC) c[k < crossD ? 0 : 1] += 3;
     ks.push(k); cost.push(c);
   }
   // best labels over time (two states), held to the model's own at the start and at impact
