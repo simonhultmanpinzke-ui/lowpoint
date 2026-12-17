@@ -65,3 +65,4 @@ scratchpad/r27/*.txt
 # camera test clips made from video
 *.y4m
 scratchpad/**/energy-*.json
+scratchpad/r36/*.json
