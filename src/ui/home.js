@@ -389,7 +389,8 @@ function puttScene() {
   const edge = s('line', { class: 'hgp-edge' }), sight = s('line', { class: 'hgp-sight' });
   const shaft = P('hgp-shaft'), elbow = s('circle', { class: 'hgp-elbow' });
   const neckUnder = P('hgp-neck-u'), neck = P('hgp-neck'), block = s('rect', { class: 'hgp-nblock' });
-  const putter = s('g', { class: 'hgp-putter' }, pShadow, body, flange, bumps, walls, topline, lip, lines, sight, edge, outline,
+  // the sight line goes over the outline and the face's highlight, so it reaches the face
+  const putter = s('g', { class: 'hgp-putter' }, pShadow, body, flange, bumps, walls, topline, lip, lines, edge, outline, sight,
     neckUnder, neck, block, shaft, elbow);
   const NB = 9, IN_CUP = 7;
   const balls = Array.from({ length: NB }, () => {
@@ -437,11 +438,11 @@ function puttScene() {
     // fine lines where the surfaces meet: the top line's back edge, the weights' ends
     lines.setAttribute('d', `M${f(xb)} ${f(top + rf)}V${f(bot - rf)}M${f(xf)} ${f(top + hb)}H${f(xb)}M${f(xf)} ${f(bot - tb)}H${f(xb)}`);
     edge.setAttribute('x1', f(F - 0.5)); edge.setAttribute('x2', f(F - 0.5)); edge.setAttribute('y1', f(top + rf)); edge.setAttribute('y2', f(bot - rf));
-    // one short black sight line across the top line, at the middle of the face
-    sight.setAttribute('x1', f(xb + 0.4)); sight.setAttribute('x2', f(F - 0.4)); sight.setAttribute('y1', f(cy)); sight.setAttribute('y2', f(cy));
+    // one black sight line across the whole top line, from its back edge to the face, at the middle of the face
+    sight.setAttribute('x1', f(xb - 0.2)); sight.setAttribute('x2', f(F + 0.1)); sight.setAttribute('y1', f(cy)); sight.setAttribute('y2', f(cy));
     sight.style.strokeWidth = f(Math.max(1, L * 0.011));
     // the plumber's neck: a block on the top line by the heel weight, an arm from it towards the heel that reaches
-    // past the face, the bend up into the shaft; the chrome shaft leans a little towards the hole
+    // past the face, the bend up into the shaft; the chrome shaft runs straight up from there, parallel to the face
     const bw = tl * 1.12, bh = L * 0.15, bcx = F - tl * 0.5, bcy = top + L * 0.18;
     block.setAttribute('x', f(bcx - bw / 2)); block.setAttribute('y', f(bcy - bh / 2)); block.setAttribute('width', f(bw)); block.setAttribute('height', f(bh));
     block.setAttribute('rx', f(D * 0.06));
@@ -449,9 +450,9 @@ function puttScene() {
     const neckD = `M${f(bcx)} ${f(bcy - bh * 0.25)}L${f(kx)} ${f(ky)}`;
     for (const el of [neckUnder, neck]) el.setAttribute('d', neckD);
     neckUnder.style.strokeWidth = f(sw + 1.1); neck.style.strokeWidth = f(sw);
-    elbow.setAttribute('cx', f(kx)); elbow.setAttribute('cy', f(ky)); elbow.setAttribute('r', f(sw * 0.62));
-    const sx = kx + 7, sy = -8, nl = Math.hypot(sx - kx, sy - ky), ux = (sx - kx) / nl, uy = (sy - ky) / nl;
-    const w0 = sw * 0.5, w1 = sw * 0.62; // the shaft thickens up towards the grip
+    elbow.setAttribute('cx', f(kx)); elbow.setAttribute('cy', f(ky)); elbow.setAttribute('r', f(sw * 0.78));
+    const sx = kx, sy = -8, nl = Math.hypot(sx - kx, sy - ky), ux = (sx - kx) / nl, uy = (sy - ky) / nl;
+    const w0 = sw * 0.66, w1 = sw * 0.8; // the shaft thickens up towards the grip
     shaft.setAttribute('d', `M${f(kx - uy * w0)} ${f(ky + ux * w0)}L${f(sx - uy * w1)} ${f(sy + ux * w1)}L${f(sx + uy * w1)} ${f(sy - ux * w1)}L${f(kx + uy * w0)} ${f(ky - ux * w0)}Z`);
   };
   // one ball: centre, scale k, the line drawn round it (its direction phi on the green, and how far it has
