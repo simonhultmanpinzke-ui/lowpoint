@@ -693,9 +693,13 @@ export function solveShaft(prof, o) {
  * swings on a plane tilted away from a face-on camera, so a shaft pointing along the target line shows
  * its full length and one pointing up or down the plane shows cos(tilt) of it.
  */
-export function faceOnLength(th, tilt = 37) {
+export function faceOnLength(th, tilt = 37, near = 0) {
   const c = Math.cos(tilt * D2R), t = th * D2R;
-  return 1 / Math.sqrt(Math.cos(t) ** 2 + (Math.sin(t) / c) ** 2);
+  const l = 1 / Math.sqrt(Math.cos(t) ** 2 + (Math.sin(t) / c) ** 2);
+  // `near`: how much nearer the lens the shaft's middle comes, as a share of the hands' distance, when the club
+  // points straight down the plane at the ball (and that much farther pointing straight up it). Up the plane
+  // in the picture is up on the screen (y down), so the club's reach up the plane is -l·sin(th)/c
+  return near ? l / (1 - near * l * Math.sin(t) / c) : l;
 }
 
 /**
@@ -852,20 +856,25 @@ export function buildClub(prof, sol, o) {
     const pts = [];
     for (let k = 0; k < n; k++) {
       if (!(sol.q[k] >= 0.6) || !isNum(lnS[k]) || !isNum(thS[k])) continue;
-      if (Math.abs(faceOnLength(thS[k]) / faceOnLength(th0) - 1) > 0.06) pts.push([thS[k], lnS[k]]);
+      if (Math.abs(angDiff(thS[k], th0)) > 25) pts.push([thS[k], lnS[k]]);
     }
-    let tilt = 37;
+    // The camera's distance matters a second way (2026-12-17 scoreboard): the clubhead's end of the shaft is
+    // nearer the lens pointing down the plane and farther pointing up it, so the same plane shows the club
+    // shorter straight up in the backswing than at address. That is fitted with the tilt (`near`, a share of the
+    // hands' distance; about a tenth with a phone 3-4 m off), by the 65th percentile of the misfits: the loss
+    // that, like the single tilt before, lets most of the run fall short of the model and little run past it.
+    let tilt = 37, near = 0;
     if (pts.length >= 8) {
       let best = Infinity;
-      for (let t = 0; t <= 50; t++) {
-        const ref = faceOnLength(th0, t);
-        const res = pts.map(([a, m]) => m - faceOnLength(a, t) / ref).sort((x, y) => x - y);
-        const v = Math.abs(res[Math.floor(0.65 * (res.length - 1))]);
-        if (v < best) { best = v; tilt = t; }
+      for (let t = 0; t <= 50; t++) for (let e = 0; e <= 0.2001; e += 0.01) {
+        const ref = faceOnLength(th0, t, e);
+        let v = 0;
+        for (const [a, m] of pts) { const r = m - faceOnLength(a, t, e) / ref; v += r >= 0 ? 0.65 * r : -0.35 * r; }
+        if (v < best - 1e-9) { best = v; tilt = t; near = e; }
       }
     }
-    const ref = faceOnLength(th0, tilt);
-    for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k], tilt) / ref));
+    const ref = faceOnLength(th0, tilt, near);
+    for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k], tilt, near) / ref));
   }
   if (pin && mode !== 'putt') {
     // at the marked top the club is as long and as angled as marked; the frames around it ease from
