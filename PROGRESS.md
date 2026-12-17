@@ -1256,3 +1256,21 @@ way just after impact; the low point empty; down the line, the club dot short of
   pixels differently, and the top is the stillest moment in a pause where the hands do not move for 60 to
   100 ms (the new tops sit inside or at the end of it, the old at its start). The two clips with no swing
   in them as above.
+
+## Round 36 (2026-12-17): face-on shoulders, second pass
+Simon's second clip still showed the dots uncrossed at the top: the pink (trail) dot under the chin, the blue (lead)
+dot behind the head, and the line level where it should drop steeply to the lead side. The first fix read the
+lead shoulder from where the straight lead arm points, but on that clip the body model hangs each arm on the
+shoulder that carries its label, so the arm pointed at the wrong dot too.
+- `src/engine/shoulders.js`: a second sign of the cross that the arms cannot spoil. With the labels kept by side
+  the line, seen face on, narrows to almost nothing past 90° and opens again on the same side; between that point
+  on the way back and the narrowest point on the way down the labels are taken as crossed.
+- Around the top the line is drawn tilted, lead shoulder low, by 0.6 of the width the turn has taken out of it
+  (the motion capture drops it about 0.75 shoulder widths at the top). Display only (`tr.shDisp`, read by
+  `src/ui/overlay.js`); the measurements keep the model's heights.
+- `test/shoulders.test.mjs`: three more cases with the arms hung on the labels and the line level, at 86°, 104° and
+  117° of turn. Dots now within 0.06-0.07 shoulder widths of the real shoulders from P3 to P6 (were 0.33-0.37), and
+  the 104° and 117° turns read 98° and 107° (were 81° and 73°).
+- Not covered: a model that holds the line wide through the cross (no narrowing) is still not caught by this sign.
+  Simon's screen recording could not be re-run (the drawn overlay spoils the body model), so the check is on the
+  motion capture made to fail the way his frames show.
