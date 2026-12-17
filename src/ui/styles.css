@@ -2348,23 +2348,25 @@ details.disclose.mark-more { background: var(--surface-2); }
 .hgp-line { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
 .hgp-hole { stroke: rgba(255, 255, 255, 0.22); }
 .hgp-ferrule { fill: #0A090D; stroke: #D9D8E0; stroke-width: 1.6; opacity: 0.9; }
-/* the blade from above, in satin steel: bright top surfaces (top line, heel and toe weights), the flange a step
-   down and a shade darker, the walls down to it, a white sight line, a polished leading edge, the plumber's neck
-   and the shaft */
-.hgp-pshadow { fill: var(--ink); opacity: 0.32; }
+/* the blade from above, in satin steel: the top line, the heel and toe weights and the cavity floor bright, the
+   rear flange sloping away a shade darker, fine lines where surfaces meet, a black sight line across the top line,
+   a plumber's neck and a black steel shaft */
+.hgp-pshadow { fill: var(--ink); opacity: 0.22; }
 .hgp-body { fill: url(#hgp-steel); }
-.hgp-floor { fill: url(#hgp-floor); }
-.hgp-wall { fill: #D3D7DC; }
-.hgp-rim { fill: #A3AAB1; }
-.hgp-wall.dark { fill: #50565D; }
-.hgp-wall.back { fill: #A9AFB6; }
+.hgp-flange { fill: url(#hgp-flange); }
+.hgp-bump { fill: url(#hgp-bumpg); }
+.hgp-walls { fill: #979DA3; }
 .hgp-topline { fill: url(#hgp-top); }
-.hgp-edge { stroke: #FFFFFF; stroke-width: 0.8; stroke-linecap: round; opacity: 0.85; }
-.hgp-sight { stroke: #FFFFFF; stroke-width: 1.2; stroke-linecap: round; }
-.hgp-outline { fill: none; stroke: #25282C; stroke-width: 1; stroke-linejoin: round; }
-.hgp-neck-u { fill: none; stroke: #2B2E33; stroke-linejoin: round; stroke-linecap: round; }
-.hgp-neck { fill: none; stroke: url(#hgp-neckg); stroke-linejoin: round; stroke-linecap: round; }
-.hgp-shaft { fill: #D6DADE; stroke: #3A3E44; stroke-width: 0.6; stroke-linejoin: round; }
+.hgp-lip { fill: #EEF0F1; }
+.hgp-lines { fill: none; stroke: #8A9096; stroke-width: 0.45; }
+.hgp-edge { stroke: #FFFFFF; stroke-width: 0.6; stroke-linecap: round; opacity: 0.7; }
+.hgp-sight { stroke: #141518; stroke-linecap: butt; }
+.hgp-outline { fill: none; stroke: #5A6066; stroke-width: 0.6; stroke-linejoin: round; }
+.hgp-neck-u { fill: none; stroke: #5A6066; stroke-linecap: round; }
+.hgp-neck { fill: none; stroke: url(#hgp-neckg); stroke-linecap: round; }
+.hgp-nblock { fill: #E1E3E5; stroke: #5A6066; stroke-width: 0.6; }
+.hgp-shaft { fill: url(#hgp-chrome); stroke: #4A4F55; stroke-width: 0.4; stroke-linejoin: round; }
+.hgp-elbow { fill: #D9DCDF; stroke: #5A6066; stroke-width: 0.6; }
 /* self analysis: the whole button is the camera's frame (corner marks on its corners), the words, the still
    with the pen drawing on it, the arrow */
 .home-lib { position: relative; padding: 0 14px 0 30px; gap: 10px;
