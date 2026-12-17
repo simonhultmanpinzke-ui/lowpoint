@@ -69,7 +69,17 @@ export async function connectCloud() {
 // subscription and credits
 
 const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-export const activeSub = () => (state.sub && (!state.sub.expires || state.sub.expires > Date.now()) ? state.sub : null);
+// A test-mode plan renews as an App Store one would: the yearly plan's 7-day trial turns into the paid year and each
+// period renews, until the plan is cancelled (endTestSub). Only a real plan lapses on its date. (In the preview Simon's
+// test Pro ran out with its trial on 2026-12-17, and Home's score chart turned into the dashed Pro outline.)
+function renewTest() {
+  const s = state.sub;
+  if (!s || !s.test || !s.expires || s.expires > Date.now()) return;
+  const ms = s.period === 'year' ? 365 * 864e5 : 31 * 864e5;
+  while (s.expires <= Date.now()) s.expires += ms;
+  s.trial = false;
+}
+export const activeSub = () => { renewTest(); return state.sub && (!state.sub.expires || state.sub.expires > Date.now()) ? state.sub : null; };
 export const isPro = () => activeSub()?.tier === 'pro';
 export const isMember = () => !!activeSub();
 export function allowanceLeft() {
