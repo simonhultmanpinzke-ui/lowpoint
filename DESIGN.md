@@ -1,10 +1,12 @@
-# Lowpoint design: "Forge", softened (round 29)
+# Lowpoint design: "Forge", softened (round 29), one typeface (round 30)
 
-**Round 29.** Simon found Forge too loud and the fonts generic. Same slabs and layouts, toned down: warmer, lighter
-colours (ember `#EF6B3E`, violet `#6460D8`, butter `#F3EBB2`, canvas `#ECEAE4`), sentence case, and four faces:
-Bricolage Grotesque (titles, big numbers, a touch narrow), Fraunces italic with its soft and wonky axes (the
-word set apart, the wordmark's "point", No score yet, coach quotes), Instrument Sans (words), Martian Mono
-(labels, narrowed). Where the text below says Anton, upper case or DM fonts, these win.
+**Round 30.** Simon: "These fonts aren't good. Change them." The four faces of round 29 (Bricolage Grotesque,
+Fraunces italic, Instrument Sans, Martian Mono) are gone, and with them every serif and every italic. The app is
+set in one family, **Archivo**, stretched three ways: wide and heavy for what is read at a glance, normal width
+for what is read, narrow for labels. See Type below; it wins over any older line that names a face.
+
+**Round 29.** Simon found Forge too loud and the fonts generic. Same slabs and layouts, toned down: warmer,
+lighter colours (ember `#EF6B3E`, violet `#6460D8`, butter `#F3EBB2`, canvas `#ECEAE4`) and sentence case.
 
 **Thesis.** Bold, colourful and flat, like a sports poster. A warm grey canvas with limestone slabs on it;
 three loud colours used as whole surfaces, not as trim; one heavy condensed face for every title, name and
@@ -36,13 +38,23 @@ colour from edge to edge. The black-and-white round arrows on the home buttons s
 - Data colours unchanged and kept apart from the UI: lead `#257de0`, trail `#ee7fac`, plane `#6a4ce2`, hand
   `#0aac23`, clubhead `--data-gold #FFD23F` (video and 3D).
 
-## Type (all SIL Open Font License, bundled in `dist/fonts/`)
-- **Anton** (one weight, 400): titles, names, big numbers, the wordmark. Always upper case, tracking
-  +0.006em, line-height 0.88–0.98. A word set apart in a title is violet, never italic (Anton has no italic).
-- **DM Sans** (variable): sentences at 500, buttons and chips at 600, small headings (h3) at 700.
-- **DM Mono** (400, 500): small labels and eyebrows, upper case with 0.12em tracking ("CAMERA 1", "SWING
-  SCORE", "LEVEL 1 OF 7"), the timer on the drawing screen.
-- Wordmark: LOW in ink and POINT in ember, both Anton, same size.
+## Type (round 30): Archivo, one variable file
+Archivo by Omnibus-Type (SIL Open Font License), weight 100-900 and width 62-125%, latin, one 90 KB file
+(`dist/fonts/archivo.woff2`, from `@fontsource-variable/archivo`). Tokens in `styles.css`: `--w-wide 110%`,
+`--w-text 100%`, `--w-narrow 78%`; `--font`, `--font-display` and `--font-mono` all name Archivo.
+- **Titles, names, home-button words** (h1, h2, the greeting, sheet titles, intro voices): weight 760 (the
+  greeting 800), width 110%, tracking -0.022em, sentence case. The word set apart in a title is the same
+  face in violet (`--data`); on ember and butter grounds, ink. Never italic, never a second face.
+- **Big numbers** (score ring, prices, streaks, strip values): weight 800, width 115%, tabular figures: a
+  scoreboard's numbers.
+- **Wordmark**: Low in ink, point in ember, both weight 820 at width 110%, one word.
+- **Text**: weight 440 at normal width, bold 650; buttons, pills and chips 620. The coach's note and the
+  feel of a drill are plain text at 520, a step larger, not a voice face.
+- **Labels and eyebrows** ("SWING SCORE", "LEVEL 1 OF 7", camera tags): weight 640 at width 78%, tracking
+  0.06em, tabular figures, upper case where they were before: a broadcast caption.
+- **No score yet**: weight 520 in ink-3, a quiet line in the same face.
+- Canvas text (opening replay, draw-on-video angles) uses Archivo too; the draw-on-video timer uses the
+  system monospace, because canvas cannot switch on Archivo's tabular figures and its digits must not jump.
 
 ## Graphic devices
 - **Pills**: buttons, switches, chips, tags, the tab bar. A button's shape is `::before` (a variant sets

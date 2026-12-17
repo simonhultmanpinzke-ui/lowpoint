@@ -19,10 +19,6 @@ mkdirSync(`${out}/demo`, { recursive: true });
 copyFileSync('assets/demo-swing.json', `${out}/demo/swing.json`);
 for (const f of readdirSync('vendor/mediapipe/wasm')) copyFileSync(`vendor/mediapipe/wasm/${f}`, `${out}/mp/wasm/${f}`);
 copyFileSync('models/pose_landmarker_heavy.task', `${out}/models/pose_heavy.wasm`);
-// type (all SIL Open Font License): Bricolage Grotesque for titles and numbers, Fraunces italic for the voice, Instrument Sans for text, Martian Mono for labels
+// type: Archivo, variable in weight and width (SIL Open Font License), one file for every face in the app
 const fv = (pkg, f, to) => copyFileSync(`node_modules/@fontsource-variable/${pkg}/files/${f}`, `${out}/fonts/${to}`);
-fv('bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', 'bricolage.woff2');
-fv('fraunces', 'fraunces-latin-full-italic.woff2', 'fraunces-italic.woff2');
-fv('fraunces', 'fraunces-latin-full-normal.woff2', 'fraunces.woff2');
-fv('instrument-sans', 'instrument-sans-latin-standard-normal.woff2', 'instrumentsans.woff2');
-fv('martian-mono', 'martian-mono-latin-standard-normal.woff2', 'martianmono.woff2');
+fv('archivo', 'archivo-latin-wdth-normal.woff2', 'archivo.woff2');
