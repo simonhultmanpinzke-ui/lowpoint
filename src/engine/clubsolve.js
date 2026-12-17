@@ -841,8 +841,31 @@ export function buildClub(prof, sol, o) {
   }
   if (mode === 'putt') lF.fill(1);
   else if (o.view === 'fo') {
-    const ref = faceOnLength(isNum(o.theta0) ? o.theta0 : thS[sk]);
-    for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k]) / ref));
+    // How the shaft's length on screen changes with its angle depends on the plane's tilt away from the lens,
+    // and also on how far off the camera stands: close up, the clubhead at address is much nearer the lens than
+    // the hands and looks long, so a club level at the top looks no longer than at address, not a quarter
+    // longer as the plane alone says (2026-12-17 scoreboard: the face-on club drawn 1.2 times too long at the
+    // top). So the tilt is fitted to this clip: to the shaft's own measured run in the frames it was seen
+    // clearly, where the angle makes a difference. The run tends to stop short of the clubhead, never long,
+    // so the fit goes by the upper part of the misfits. Too few such frames: the plane's usual 37 degrees.
+    const th0 = isNum(o.theta0) ? o.theta0 : thS[sk];
+    const pts = [];
+    for (let k = 0; k < n; k++) {
+      if (!(sol.q[k] >= 0.6) || !isNum(lnS[k]) || !isNum(thS[k])) continue;
+      if (Math.abs(faceOnLength(thS[k]) / faceOnLength(th0) - 1) > 0.06) pts.push([thS[k], lnS[k]]);
+    }
+    let tilt = 37;
+    if (pts.length >= 8) {
+      let best = Infinity;
+      for (let t = 0; t <= 50; t++) {
+        const ref = faceOnLength(th0, t);
+        const res = pts.map(([a, m]) => m - faceOnLength(a, t) / ref).sort((x, y) => x - y);
+        const v = Math.abs(res[Math.floor(0.65 * (res.length - 1))]);
+        if (v < best) { best = v; tilt = t; }
+      }
+    }
+    const ref = faceOnLength(th0, tilt);
+    for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k], tilt) / ref));
   }
   if (pin && mode !== 'putt') {
     // at the marked top the club is as long and as angled as marked; the frames around it ease from
