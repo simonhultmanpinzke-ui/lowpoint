@@ -863,7 +863,11 @@ export function buildClub(prof, sol, o) {
     // shorter straight up in the backswing than at address. That is fitted with the tilt (`near`, a share of the
     // hands' distance; about a tenth with a phone 3-4 m off), by the 65th percentile of the misfits: the loss
     // that, like the single tilt before, lets most of the run fall short of the model and little run past it.
-    let tilt = 37, near = 0;
+    // Too few such frames to fit: a tilt of 10° and a twenty-fifth for the distance. That fits two different
+    // cameras to within 3.5% of the club's length on average (the scoreboard's, 4 m off, and the intro figure's
+    // face-on clip, farther), where the plane alone (37°, no distance) was 11-17% off and drew the club a fifth
+    // too long at the top (2026-12-17)
+    let tilt = 10, near = 0.04;
     if (pts.length >= 8) {
       let best = Infinity;
       for (let t = 0; t <= 50; t++) for (let e = 0; e <= 0.2001; e += 0.01) {
