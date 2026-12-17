@@ -67,3 +67,4 @@ scratchpad/r27/*.txt
 scratchpad/**/energy-*.json
 scratchpad/r36/*.json
 scratchpad/r37/
+bench/track/last.json

@@ -1,0 +1,60 @@
+# Tracking improvement loop
+
+Simon (2026-12-17): "create a loop where you prompt yourself and keep improving the body and club tracking."
+A scheduled task wakes the Lowpoint thread every two hours. Each wake is one round.
+
+## One round
+
+1. `git pull` on `claude/yardage-book-build`, then `node bench/track/run.mjs`. The table is the starting point.
+   Compare it with the last line of `history.jsonl`.
+2. Pick one target: the worst number that matters to a golfer looking at the screen. That means the club path
+   (`club.path`, `club.pathP90`), the clubhead (`club.head`, `club.headDown`), the wrists (`body.wristsDown`),
+   then the rest. Look at it before changing anything:
+   `node bench/track/peek.mjs <scenario> scratchpad/bench/peek.png P3,P4,P5,P6` draws the truth (green, white
+   dots) against the tracking (orange club, pink dots, yellow path).
+3. Make one change in `src/engine` that fixes a cause you can name and that would hold on a real clip.
+   Never tune to the scoreboard's own constants (its backdrop, its camera, its seeds, the CMU swing).
+4. Keep the change only if all of these hold:
+   - the target improves by at least 5%;
+   - no total in the table gets worse by more than 3% (0.3 cm for numbers under 10 cm), and `club.seen`
+     does not drop by more than 0.02;
+   - `node test/engine.test.mjs`, `test/shoulders.test.mjs`, `test/clubpath.test.mjs` and
+     `test/swingdetect.test.mjs` pass;
+   - every few rounds, and always when the club solver changed: build, then
+     `scratchpad/r20/sweep.cjs` (the app screens) and a real clip through the app
+     (`scratchpad/r37/dtl_club.cjs ../testdata/golfdb_test.mp4 out.json`) without errors and without a
+     visibly worse path.
+   Otherwise revert it and note what was tried in the round log below, so it is not tried again.
+5. Kept: commit (one commit per round), `node bench/track/run.mjs --save --label "round N: what"`, commit the
+   history line, push, sync iOS. Add a line to the log below.
+6. Tell Simon in the thread only when a change was kept: one or two lines, the number before and after in
+   plain words. Rounds with nothing kept update the checklist only.
+
+## Stop
+
+After 12 rounds, or after 3 rounds in a row with nothing kept, pause the scheduled task and tell Simon what
+changed overall and what is still weak. Simon can stop it at any time.
+
+## Scoreboard limits (say so when reporting)
+
+- One motion-capture swing, drawn as simple shapes on a plain backdrop. It catches the tracker's logic
+  errors and the body model's known mistakes, not every real-world look.
+- The body model's mistakes are played in by `bodysim.mjs`, from what real clips showed; MediaPipe itself is
+  not run (that needs the browser and real video).
+- Real clips are the check that matters: ask Simon for raw face-on and down-the-line clips (without the
+  overlay). Hand-label the GolfDB clip's clubhead at its key frames as a real-footage target (backlog).
+
+## Backlog (ideas, not promises)
+
+- Face on, the tracker locks onto a long straight scene line near the top (the net edge in the scoreboard).
+- Down the line, the top: the shaft points at the camera and the solver draws it long and upright.
+- The follow-through (`headThrough`): after impact the path wanders.
+- Wrists in the downswing lag the hands (body model smoothing); the shaft could pull them forward.
+- Arm swaps down the line around impact are not all caught.
+- Hand-label GolfDB clubhead positions at P1-P10 as real ground truth.
+
+## Round log
+
+| Round | Date | Target | Change | Before → after | Kept |
+|---|---|---|---|---|---|
+| 0 | 2026-12-17 | | Scoreboard built; baseline saved | | |
