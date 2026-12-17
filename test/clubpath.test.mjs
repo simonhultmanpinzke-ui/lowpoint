@@ -18,6 +18,7 @@ const A = head(3), B = head(8);
 check([4, 5, 6, 7].every((k) => { const s = (k - 3) / 5; return near(sp[k].head, [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s]); }), 'across it the head runs straight from the last tracked frame to the next, evenly');
 check([10, 11, 12].every((k) => sp[k] === null), 'a lone clear frame is not trusted, and nothing is drawn after the last tracked frame');
 check(clubSeenPath([{ grip: [0, 0], head: [1, 1], conf: 0.9, flip: true }, { grip: [0, 0], head: [1, 1], conf: 0.9, flip: true }], null).every((q) => q === null), 'a down-the-line flip (built through the hands) is not counted as seen');
+check(clubSeenPath(conf.map((c, k) => ({ grip: [0, 0], head: head(k), conf: k === 2 ? 0.5 : c, ...(k === 2 ? { followed: true, bridged: true } : {}) })), null)[2]?.seen === false, 'a short gap the head follower bridged with nothing found counts as not seen');
 const pinned = conf.map((c, k) => ({ grip: [0, 0], head: head(k), conf: k === 11 ? 1 : c, ...(k === 11 ? { pinned: true } : {}) }));
 check(clubSeenPath(pinned, null)[11]?.seen === true, 'the top marked by hand counts on its own');
 const disp = club.map((c, k) => ({ grip: [0, 0], head: [head(k)[0] + 1, head(k)[1]] }));

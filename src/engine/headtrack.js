@@ -591,6 +591,8 @@ export async function followClubHead(tr, getGray, { fs, plate = null, minFs = 10
       club[k] = {
         grip: [h[0] - u[0] * gp, h[1] - u[1] * gp], head: [h[0] + v[0], h[1] + v[1]], hands: h.slice(),
         theta: th, len: lF, conf: m ? cf : Math.max(c.conf, cf), followed: true,
+        // filled over a short gap with nothing found in the picture: the club path does not count it as seen
+        ...((m ? m.s < 0.35 : !o) ? { bridged: true } : {}),
         // a club seen nearly end on: kept as built by the display smoothing, which would otherwise swing it
         // round at the length of the frames either side (see smoothClub2D)
         ...(L < 0.35 * L0 ? { flip: true } : {}),
