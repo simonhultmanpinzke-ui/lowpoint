@@ -11,6 +11,8 @@ await build({
   entryPoints: ['src/main.js'], bundle: true, format: 'esm', target: 'es2022', minify: true,
   outfile: `${out}/app.js`, legalComments: 'none', logLevel: 'info',
 });
+// the phone a computer or tablet shows the app in (index.html loads it instead of app.js there)
+await build({ entryPoints: ['src/shell.js'], bundle: true, format: 'iife', target: 'es2020', minify: true, outfile: `${out}/shell.js`, logLevel: 'info' });
 await build({ entryPoints: ['src/ui/styles.css'], bundle: true, minify: true, outfile: `${out}/app.css`, logLevel: 'info' });
 copyFileSync('index.html', `${out}/index.html`);
 mkdirSync(`${out}/demo`, { recursive: true });

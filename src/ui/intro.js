@@ -7,6 +7,7 @@ import { poseSVG, playSwing, POSE_IDS, POSE_INFO } from './poses.js';
 import { mountDemoSwing, loadDemoSwing } from './demo3d.js';
 import { reshapeSwing, measure } from './reshape.js';
 import { reduced } from './sheet.js';
+import { phoneSim } from '../util/device.js';
 import { haptic } from './sound.js';
 import { SWING_REF } from '../data/reference.js';
 import { LEVELS } from '../store/rewards.js';
@@ -1116,7 +1117,7 @@ function sceneYou({ name, hand, onFinish }) {
       tl.from(form.querySelectorAll('.kicker, .you-q'), { yPercent: 60, opacity: 0, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0)
         .from(input, { scaleX: 0.3, opacity: 0, transformOrigin: '0% 50%', duration: 0.7, ease: 'expo.out' }, 0.2)
         .from([form.querySelector('.hand-seg'), go, form.querySelector('.you-free')], { y: 20, opacity: 0, duration: 0.6, ease: 'power3.out', stagger: 0.08 }, 0.35)
-        .add(() => { if (window.matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true }); }, 0.6);
+        .add(() => { if (!phoneSim && window.matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true }); }, 0.6);
     },
     stop: () => stop(),
   };
