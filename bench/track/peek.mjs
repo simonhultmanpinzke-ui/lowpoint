@@ -18,7 +18,7 @@ const put = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y 
 const seg = (ox, oy, a, b, c, w = 1) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) / S; for (let t = 0; t <= L; t += 0.5) { const x = ox + (a[0] + (b[0] - a[0]) * t / (L || 1)) / S, y = oy + (a[1] + (b[1] - a[1]) * t / (L || 1)) / S; for (let dx = -w + 1; dx < w; dx++) for (let dy = -w + 1; dy < w; dy++) put(x + dx, y + dy, c); } };
 const dot = (ox, oy, p, c, r = 2) => { for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (dx * dx + dy * dy <= r * r) put(ox + p[0] / S + dx, oy + p[1] / S + dy, c); };
 Ps.forEach((P, i) => {
-  const k = film.P[P], ox = (i % cols) * TW, oy = Math.floor(i / cols) * TH;
+  const k = /^\d+$/.test(P) ? +P : film.P[P], ox = (i % cols) * TW, oy = Math.floor(i / cols) * TH;
   const g = render(film, k, plate, sc.seed);
   for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const v = g[(y * S) * W + x * S]; put(ox + x, oy + y, [v, v, v]); }
   const f = film.frames[k];

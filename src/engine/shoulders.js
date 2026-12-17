@@ -60,7 +60,11 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
     const f = lm[k], A = f?.[S.leadSh], B = f?.[S.trailSh];
     wx.push(ok(A) && ok(B) ? sgn * (A[0] - B[0]) / w0 : NaN);
   }
-  const wm = (k) => med(wx.slice(Math.max(0, k - 2), k + 3));
+  // a median over five frames, three below 45 fps: at 30 fps the chest passes 90° after impact in two frames, and
+  // five frames' median hid the narrowing altogether (2026-12-17 scoreboard). Not wider in slow motion: at 120 fps
+  // nine frames blunt the narrowing at the top as much
+  const hw = fs > 0 && fs < 45 ? 1 : 2;
+  const wm = (k) => med(wx.slice(Math.max(0, k - hw), k + hw + 1));
   const argmin = (a, b) => { let kb = -1, v = Infinity; for (let k = a; k <= b; k++) { const x = wm(k); if (x < v) { v = x; kb = k; } } return [kb, v]; };
   let crossA = -1, crossB = -1;
   {
