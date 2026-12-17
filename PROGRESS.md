@@ -1160,3 +1160,15 @@ read, filled by angle about the moving hands) and a guessed follow-through loop.
 - `test/clubpath.test.mjs` (new). Down the line on the GolfDB clip the top (conf 0.1-0.4, shaft end on) now
   closes with a straight line; the synthetic face-on clip loses its path after halfway back (its drawn club is
   barely read).
+
+## Round 38 (2026-12-17): the club path through the ball at impact
+Simon chose (decision card, 18:50 UTC) to have the drawn path pass through the ball at impact when the club is not
+tracked there, instead of a straight line from the top to the finish over the golfer's head.
+- `src/engine/smooth.js` `clubSeenPath(..., { impact: { k, head } })`: if the impact frame was not seen, it becomes a
+  known point at the clubhead's address spot (the ball), and the straight lines run down to it and up again. A seen
+  impact frame keeps its own reading. `analysis.js` keeps `tr.kImp`; `overlay.js` passes the marked head.
+- Scoreboard: path 25.8 → 24.3 cm, face-on path 28.3 → 25.3; but path p90 60 → 66 (at 30 fps the head moves about
+  300 px a frame through impact and impact is known to the nearest frame), and drawn by shape the straight line from
+  the top down to the ball cuts inside the real arc (`scratchpad/bench/shape.mjs`: drawn-to-truth 3.9 → 6.8 cm,
+  face on only). Down the line unchanged (impact is seen there). Kept because Simon asked for it.
+- `test/clubpath.test.mjs`: untracked impact goes to the ball; a tracked impact keeps its reading.

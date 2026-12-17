@@ -206,6 +206,8 @@ export async function processSession(session, { onStage = () => {}, onProgress =
           } catch { kImp = -1; }
         }
         solveClubTrack(tr, { fs, mode: kind === 'putt' ? 'putt' : 'swing', kImp, impTol, hand });
+        // (the drawn club path passes through the ball there: engine/smooth.js clubSeenPath)
+        tr.kImp = kImp;
         // wrists the body model lost and the shaft put back on the grip: measure from the corrected ones
         if (tr.wristsFixed) v.canon = canonSeries(tr, cal);
       }

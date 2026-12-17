@@ -52,7 +52,7 @@ export function runScenario(sc) {
   solveClubTrack(tr, { fs: sc.fs, mode: 'swing', kImp: P.P7, impTol: 35, hand: 'right' });
   if (sc.view === 'fo') placeShouldersFO(tr, 'right', P.P1, ev, sc.fs);
   const disp = smoothClub2D(tr.club, sc.fs, { anchors: [P.P1, P.P7] });
-  const seen = clubSeenPath(tr.club, disp, { view: sc.view });
+  const seen = clubSeenPath(tr.club, disp, { view: sc.view, impact: { k: P.P7, head: shaft.head } });
   if (sc.keep) Object.assign(sc.keep, { shDisp: tr.shDisp, relab: tr.shouldersRelabelled, lm: tr.lm, club: tr.club, disp, seen, prof, L0, solve: tr.clubSolve });
 
   // ---- scores (cm), address to finish ----

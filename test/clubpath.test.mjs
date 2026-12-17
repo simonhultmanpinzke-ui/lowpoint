@@ -29,5 +29,16 @@ const faint = [0.9, 0.9, 0.35, 0.32, 0.9].map((c, k) => ({ grip: [0, 0], head: [
 check(clubSeenPath(faint, null, { view: 'fo' })[2]?.seen && clubSeenPath(faint, null, { view: 'fo' })[3]?.seen, 'face on, a faint shaft (0.3 and up) next to others counts as seen');
 check(!clubSeenPath(faint, null, { view: 'dtl' })[2]?.seen, 'down the line it does not');
 
+// at impact the head is at the ball: through an untracked impact the path runs down to it and up again
+{
+  const cf = [0.9, 0.9, 0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9], hd = (k) => [10 * k, 0];
+  const cl = cf.map((c, k) => ({ grip: [0, 0], head: hd(k), conf: c }));
+  const ballAt = [40, 200], sp2 = clubSeenPath(cl, null, { impact: { k: 4, head: ballAt } });
+  check(near(sp2[4].head, ballAt), 'an untracked impact frame puts the head at the ball');
+  check(near(sp2[3].head, [(20 + 40) / 2, 100]) && near(sp2[6].head, [40 + (80 - 40) / 2, 100]), 'the path runs straight down to the ball and straight up from it');
+  const seenImp = cl.map((c, k) => (k === 4 ? { ...c, conf: 0.9 } : k === 5 ? { ...c, conf: 0.9 } : c));
+  check(near(clubSeenPath(seenImp, null, { impact: { k: 4, head: ballAt } })[4].head, hd(4)), 'a tracked impact frame keeps its own reading');
+}
+
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
