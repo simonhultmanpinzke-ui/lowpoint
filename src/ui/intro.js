@@ -19,7 +19,7 @@ const markSeen = () => { try { localStorage.setItem(KEY, '1'); } catch { /* igno
 // ------------------------------------------------------------------------------------------------
 // small kit
 
-/** the wordmark: Low in ink, point in ember, both Archivo wide and heavy */
+/** the wordmark: Low in Bricolage Grotesque, point in Fraunces italic */
 export function wordmark(cls = '') {
   return h('span', { class: 'wm ' + cls, role: 'img', 'aria-label': 'Lowpoint' },
     h('span', { class: 'wm-low', 'aria-hidden': 'true' }, 'Low'),
@@ -556,7 +556,7 @@ export function splash(root, { onDone }) {
   };
 
   const rrect = (x, y, w, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, hh, r); else ctx.rect(x, y, w, hh); };
-  const MONO = '"Archivo", system-ui, sans-serif', SHOUT = '"Archivo", system-ui, sans-serif';
+  const MONO = '"Martian Mono", ui-monospace, Menlo, monospace', SHOUT = '"Bricolage Grotesque", "Arial Narrow", sans-serif';
   const spaced = (v) => { if ('letterSpacing' in ctx) ctx.letterSpacing = v; };
 
   const trailPts = [];
