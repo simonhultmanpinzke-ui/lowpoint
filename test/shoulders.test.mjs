@@ -35,7 +35,7 @@ function turned(f, extra) {
 const CAM = { y: 3.5 + 0.6, z: 1.0, f: 1400 };
 const px = (p) => { const depth = CAM.y - p[1]; return [640 + CAM.f * p[0] / depth, 360 - CAM.f * (p[2] - CAM.z) / depth, 0, 0.95]; };
 
-function run(extra, wide) {
+function run(extra, wide, o = {}) {
   const truth = frames.map((f) => turned(f, extra));
   const img = truth.map((f) => f.map(px));
   // the body model: labels kept on their address sides; the line held at least `wide` of its address width
@@ -48,11 +48,21 @@ function run(extra, wide) {
     const k = hw / Math.max(1e-6, Math.abs(A[0] - B[0]) / 2);
     g[11] = [m[0] + (A[0] - m[0]) * Math.min(k, 6), m[1] + (A[1] - m[1]) * Math.min(k, 6), 0, 0.9];
     g[12] = [m[0] + (B[0] - m[0]) * Math.min(k, 6), m[1] + (B[1] - m[1]) * Math.min(k, 6), 0, 0.9];
+    // the line read level, both shoulders at the height of its middle (Simon's second clip)
+    if (o.flat) g[11][1] = g[12][1] = m[1];
+    // each arm hung on the shoulder that carries its label, so the arm line points at the wrong one too
+    if (o.arms) for (const [sh, el, wr] of [[11, 13, 15], [12, 14, 16]]) {
+      const W = g[wr], S = g[sh];
+      g[el] = [W[0] + (S[0] - W[0]) / 2.3, W[1] + (S[1] - W[1]) / 2.3, 0, 0.9];
+    }
     return g;
   });
   const before = lm.map((f) => [f[11].slice(), f[12].slice()]);
   const ev = { P: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { k: v }])) };
-  const changed = placeShouldersFO({ lm }, 'right', P.P1, ev, fs);
+  const tr = { lm };
+  const changed = placeShouldersFO(tr, 'right', P.P1, ev, fs);
+  // what the screen shows: the shoulders as tilted for the picture, where they are (tr.shDisp)
+  const shown = lm.map((f, k) => (tr.shDisp?.[k] ? Object.assign(f.slice(), tr.shDisp[k]) : f));
   const err = (get, a, b) => {
     let s = 0, c = 0;
     for (let k = a; k <= b; k++) { const [L, T] = get(k); s += Math.hypot(L[0] - img[k][11][0], L[1] - img[k][11][1]) + Math.hypot(T[0] - img[k][12][0], T[1] - img[k][12][1]); c += 2; }
@@ -60,16 +70,16 @@ function run(extra, wide) {
   };
   const turnFO = (L, T) => Math.acos(Math.max(-1, Math.min(1, (L[0] - T[0]) / w0))) * DEG;
   const k4 = P.P4;
-  if (process.env.DUMP && extra && !wide) {
+  if (process.env.DUMP && o.arms && extra === 0.2) {
     const pick = (f) => [11, 12, 13, 14, 15, 16, 23, 24, 0].map((j) => f[j].slice(0, 2));
     const ks = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P9', 'P10'].map((p) => P[p]);
-    writeFileSync(process.env.DUMP, JSON.stringify(ks.map((k) => ({ k, truth: pick(img[k]), before: [before[k][0].slice(0, 2), before[k][1].slice(0, 2)], after: [lm[k][11].slice(0, 2), lm[k][12].slice(0, 2)] }))));
+    writeFileSync(process.env.DUMP, JSON.stringify(ks.map((k) => ({ k, truth: pick(img[k]), before: [before[k][0].slice(0, 2), before[k][1].slice(0, 2)], after: [shown[k][11].slice(0, 2), shown[k][12].slice(0, 2)] }))));
   }
   return {
     changed, w0,
-    errBefore: err((k) => before[k], P.P3, P.P6), errAfter: err((k) => [lm[k][11], lm[k][12]], P.P3, P.P6),
-    errAddr: err((k) => [lm[k][11], lm[k][12]], P.P1 - 5, P.P1 + 5),
-    errThrough: err((k) => [lm[k][11], lm[k][12]], P.P7, P.P9),
+    errBefore: err((k) => before[k], P.P3, P.P6), errAfter: err((k) => [shown[k][11], shown[k][12]], P.P3, P.P6),
+    errAddr: Math.abs(err((k) => [lm[k][11], lm[k][12]], P.P1 - 5, P.P1 + 5) - err((k) => before[k], P.P1 - 5, P.P1 + 5)),
+    errThrough: err((k) => [shown[k][11], shown[k][12]], P.P7, P.P9),
     errThroughBefore: err((k) => before[k], P.P7, P.P9),
     errFinish: err((k) => [lm[k][11], lm[k][12]], P.P9, P.P10), errFinishBefore: err((k) => before[k], P.P9, P.P10),
     changedBack: Array.from({ length: P.P7 - P.P2 + 1 }, (_, i) => P.P2 + i).filter((k) => lm[k][11][0] !== before[k][0][0]).length,
@@ -77,8 +87,14 @@ function run(extra, wide) {
   };
 }
 
-for (const [extra, wide, name] of [[0, 0, 'as captured'], [0.2, 0, 'turned further, labels by side'], [0.2, 0.55, 'turned further, labels by side, line held wide']]) {
-  const r = run(extra, wide);
+const CASES = [
+  [0, 0, 'as captured'], [0.2, 0, 'turned further, labels by side'], [0.2, 0.55, 'turned further, labels by side, line held wide'],
+  [0, 0, 'as captured, arms on the labels, line level', { arms: 1, flat: 1 }],
+  [0.2, 0, 'turned further, arms on the labels, line level', { arms: 1, flat: 1 }],
+  [0.35, 0, 'turned much further, arms on the labels, line level', { arms: 1, flat: 1 }],
+];
+for (const [extra, wide, name, o] of CASES) {
+  const r = run(extra, wide, o);
   console.log(`-- ${name}: top turn ${r.topTrue.toFixed(0)}°, read ${r.topBefore.toFixed(0)}° before, ${r.topAfter.toFixed(0)}° after; dots off by ${r.errBefore.toFixed(2)} → ${r.errAfter.toFixed(2)} shoulder widths (P3-P6), ${r.errThroughBefore.toFixed(2)} → ${r.errThrough.toFixed(2)} (P7-P9), ${r.errFinishBefore.toFixed(2)} → ${r.errFinish.toFixed(2)} (P9-P10); ${r.changed} frames relabelled`);
   check(r.errAddr < 0.02, `${name}: address untouched`);
   check(r.errAfter <= r.errBefore + 0.02, `${name}: dots from P3 to P6 no further off than before`);

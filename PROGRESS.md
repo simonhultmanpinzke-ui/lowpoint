@@ -1127,3 +1127,21 @@ Moved from the old session to a project thread; the code now lives in GitHub.
 - Fix (`src/engine/shoulders.js`, called for face-on swings in `analysis.js` after the positions are found): which of the two points is the lead shoulder is decided again per frame by a two-state best path: the straight arm's line (wrist through elbow, one upper arm on) points nearer its own shoulder (lead arm P2-P7, trail arm P7-P9); from P3 to P5 the lead shoulder is the lower one, from P8 on the trail one; labels held at P2 and impact; a change of labels costs 0.9 shoulder widths of evidence. Where they change, the dots slide through each other over ~0.05 s. Positions stay the model's own (the arm line alone puts the shoulder up to half a shoulder width off when the arm bends). World landmarks swapped to match.
 - Check: `test/shoulders.test.mjs` on the motion-capture swing seen face on with labels kept by side: as captured (86° turn) the backswing is left alone; turned to 104° the top reads 99° (was 81°) and the dots are 0.07 shoulder widths off (was 0.30); the finish 0.59 → 0.05. With the line also held too wide (as on Simon's clip) the top reads 123° (was 57°, truth 104°). Lessons analysed before need analysing again.
 - In a full face-on analysis of the drawn test golfer (`scratchpad/r36/fo_run.cjs`, 86° turn, no crossing) the fix relabels only the finish, and the top still reads 56°: the model also holds the shoulder line too wide. So from face on alone, "Short shoulder turn" now needs under 55° (was 78°); two cameras unchanged. Needs real face-on clips to calibrate.
+
+## Round 36 (2026-12-17): face-on shoulders, second pass
+Simon's second clip still showed the dots uncrossed at the top: the pink (trail) dot under the chin, the blue (lead)
+dot behind the head, and the line level where it should drop steeply to the lead side. The first fix read the
+lead shoulder from where the straight lead arm points, but on that clip the body model hangs each arm on the
+shoulder that carries its label, so the arm pointed at the wrong dot too.
+- `src/engine/shoulders.js`: a second sign of the cross that the arms cannot spoil. With the labels kept by side
+  the line, seen face on, narrows to almost nothing past 90° and opens again on the same side; between that point
+  on the way back and the narrowest point on the way down the labels are taken as crossed.
+- Around the top the line is drawn tilted, lead shoulder low, by 0.6 of the width the turn has taken out of it
+  (the motion capture drops it about 0.75 shoulder widths at the top). Display only (`tr.shDisp`, read by
+  `src/ui/overlay.js`); the measurements keep the model's heights.
+- `test/shoulders.test.mjs`: three more cases with the arms hung on the labels and the line level, at 86°, 104° and
+  117° of turn. Dots now within 0.06-0.07 shoulder widths of the real shoulders from P3 to P6 (were 0.33-0.37), and
+  the 104° and 117° turns read 98° and 107° (were 81° and 73°).
+- Not covered: a model that holds the line wide through the cross (no narrowing) is still not caught by this sign.
+  Simon's screen recording could not be re-run (the drawn overlay spoils the body model), so the check is on the
+  motion capture made to fail the way his frames show.

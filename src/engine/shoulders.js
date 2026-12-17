@@ -48,6 +48,28 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
   };
   const rho = { lead: ratio(S.leadSh, S.leadEl, S.leadWr), trail: ratio(S.trailSh, S.trailEl, S.trailWr) };
 
+  // How wide the line looks, signed as at address (lead side positive). With the labels kept by side it never
+  // goes below zero: past 90° it narrows to almost nothing and then opens again on the same side. That second
+  // opening, on the way to the top, is the crossing, and the narrowest point on the way down crosses it back.
+  // It is the one sign that holds when the model hangs each arm on the shoulder that carries its label, so the
+  // arm line points at the wrong point too (Simon's second clip, 2026-12-17).
+  const x0 = med(around.map((f) => f[S.leadSh][0] - f[S.trailSh][0]));
+  const sgn = x0 < 0 ? -1 : 1;
+  const wx = [];
+  for (let k = 0; k < n; k++) {
+    const f = lm[k], A = f?.[S.leadSh], B = f?.[S.trailSh];
+    wx.push(ok(A) && ok(B) ? sgn * (A[0] - B[0]) / w0 : NaN);
+  }
+  const wm = (k) => med(wx.slice(Math.max(0, k - 2), k + 3));
+  const argmin = (a, b) => { let kb = -1, v = Infinity; for (let k = a; k <= b; k++) { const x = wm(k); if (x < v) { v = x; kb = k; } } return [kb, v]; };
+  let crossA = -1, crossB = -1;
+  {
+    const [ka, va] = argmin(k2, k4), [kb, vb] = argmin(k4, k7);
+    const top = Math.max(...Array.from({ length: Math.max(0, kb - ka + 1) }, (_, i) => wm(ka + i)).filter(Number.isFinite), -Infinity);
+    // narrow at both ends, and clearly wider again in between
+    if (ka > k2 && kb < k7 && ka < kb && va < 0.35 && vb < 0.35 && top - Math.max(va, vb) > 0.09) { crossA = ka; crossB = kb; }
+  }
+
   // evidence for "keep" (0) and "swap" (1) in each frame from k2 to k10, in shoulder widths
   const ks = [], cost = [];
   for (let k = k2; k <= k10; k++) {
@@ -72,6 +94,8 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
       const [L, T] = cand[st], lower = low === 0 ? L : T, upper = low === 0 ? T : L;
       c[st] += 1.5 * Math.max(0, upper[1] - lower[1]) / w0;
     }
+    // between the two narrowest points the labels kept by side are crossed: this outweighs a bent or misread arm
+    if (crossA >= 0 && k > crossA && k < crossB) c[0] += 3;
     ks.push(k); cost.push(c);
   }
   // best labels over time (two states), held to the model's own at the start and at impact
@@ -90,8 +114,6 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
   const state = new Array(m);
   state[m - 1] = acc[m - 1][1] < acc[m - 1][0] ? 1 : 0;
   for (let i = m - 1; i > 0; i--) state[i - 1] = back[i][state[i]];
-  if (!state.some(Boolean)) return 0;
-
   // swap, and let the dots pass through each other over a few frames where the labels change
   const r = Math.max(2, Math.round(0.05 * fs));
   const switches = [];
@@ -113,6 +135,23 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
     const nl = at(L), nt = at(T);
     f[S.leadSh] = [nl[0], nl[1], L[2], L[3]];
     f[S.trailSh] = [nt[0], nt[1], T[2], T[3]];
+  }
+  // Around the top the lead shoulder sits well below the trail one: turned about a spine bent over the ball it
+  // goes down and under the chin, the trail one up behind the head (on the motion-capture swing the drop is about
+  // 0.75 shoulder widths at the top). The model tends to read the line level there, so where it shows less drop
+  // than the turn implies, the line is tilted to a cautious 0.6 of the width the turn has taken out of it. The
+  // middle of the line and its width are kept. This is for the picture only (tr.shDisp, drawn by overlay.js):
+  // the measurements keep the model's own heights.
+  const TILT = 0.6;
+  tr.shDisp = {};
+  for (let k = k2; k <= k7; k++) {
+    const wt = k < k3 ? (k - k2) / Math.max(1, k3 - k2) : k <= k5 ? 1 : (k7 - k) / Math.max(1, k7 - k5);
+    const f = lm[k], L = f?.[S.leadSh], T = f?.[S.trailSh];
+    if (!(wt > 0) || !ok(L) || !ok(T)) continue;
+    const c = Math.min(1, Math.abs(L[0] - T[0]) / w0), want = TILT * w0 * Math.sqrt(1 - c * c), drop = L[1] - T[1];
+    if (drop >= want) continue;
+    const nd = drop + wt * (want - drop), my = (L[1] + T[1]) / 2;
+    tr.shDisp[k] = { [S.leadSh]: [L[0], my + nd / 2, L[2], L[3]], [S.trailSh]: [T[0], my - nd / 2, T[2], T[3]] };
   }
   return swapped;
 }

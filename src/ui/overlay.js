@@ -55,7 +55,10 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     return;
   }
 
-  const lm = tr.lm, f = lm[k], fA = lm[k0];
+  const lm = tr.lm, fA = lm[k0];
+  // face on, the shoulders as drawn around the top (src/engine/shoulders.js): the line tilted as the turn tilts it
+  const sd = tr.shDisp?.[k];
+  const f = sd && lm[k] ? Object.assign(lm[k].slice(), sd) : lm[k];
   const club = tr.club;
   const hands = (q) => (q ? [(q[S.leadWr][0] + q[S.trailWr][0]) / 2, (q[S.leadWr][1] + q[S.trailWr][1]) / 2] : null);
   // plane lines and guides
