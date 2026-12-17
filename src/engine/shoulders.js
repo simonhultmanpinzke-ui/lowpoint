@@ -1,0 +1,118 @@
+// Face on, the shoulders cross. A full turn takes the lead shoulder under the chin and the trail shoulder behind
+// the head, so past about 90° each shows on the other's side of the picture. The body model will not have it:
+// it reads the face, which still looks at the camera, and keeps the lead shoulder's label on the target side.
+// At the top it finds the two shoulders about where they are, but with their labels swapped (Simon's frames,
+// 2026-12-17). The dots then never cross, and the turn, read from how narrow the shoulder line looks, can never
+// pass 90°: a full turn reads as an under-turn.
+//
+// So, face on, which of the model's two shoulder points is the lead is decided again, frame by frame:
+//  - the straight arm points at its shoulder: from halfway back to impact the line from the lead wrist through
+//    the lead elbow runs on toward the lead shoulder, after impact the trail arm's toward the trail shoulder
+//    (a bent arm moves that point sideways, so it only says which of the two points, never where);
+//  - from the lead arm parallel back to the lead arm parallel down, the lead shoulder is the lower one (it turns
+//    down and toward the camera, the trail shoulder up and away); after impact the trail one is;
+//  - the labels hold from frame to frame unless the evidence says otherwise, and they are the model's own at
+//    halfway back and at impact, where the shoulders are square enough to be read right.
+// Where the labels change, the two dots slide through each other (the line narrows to nothing and opens again)
+// instead of jumping.
+import { sides } from './geometry.js';
+
+const UPPER_OVER_FORE = 1.3; // shoulder-to-elbow over elbow-to-wrist, about, for an adult arm
+const SWITCH = 0.9;          // what a change of labels costs, in shoulder widths of evidence
+
+const ok = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/**
+ * Face-on swing: put each shoulder's label on the right point (tr.lm, and tr.world to match).
+ * ev: the swing's positions (ev.P.P2.k …). Returns the number of frames whose labels were swapped.
+ */
+export function placeShouldersFO(tr, hand, addrK, ev, fs) {
+  const lm = tr.lm, n = lm?.length || 0;
+  const S = sides(hand);
+  const kOf = (p) => (Number.isInteger(ev?.P?.[p]?.k) ? ev.P[p].k : null);
+  const k2 = kOf('P2'), k4 = kOf('P4'), k7 = kOf('P7');
+  if (n < 10 || k2 == null || k4 == null || k7 == null || !(k2 < k4 && k4 < k7)) return 0;
+  const k3 = kOf('P3') ?? Math.round((k2 + k4) / 2), k5 = kOf('P5') ?? Math.round((2 * k4 + k7) / 3);
+  const k8 = kOf('P8') ?? Math.min(n - 1, k7 + Math.round(0.1 * fs)), k9 = kOf('P9') ?? Math.min(n - 1, k8 + Math.round(0.05 * fs));
+  const k10 = Math.min(n - 1, kOf('P10') ?? k9 + Math.round(0.5 * fs));
+
+  const around = [];
+  for (let k = Math.max(0, addrK - 3); k <= Math.min(n - 1, addrK + 3); k++) if (lm[k]) around.push(lm[k]);
+  const med = (a) => { const q = a.filter(Number.isFinite).sort((x, y) => x - y); return q.length ? q[q.length >> 1] : NaN; };
+  const w0 = med(around.map((f) => d2(f[S.leadSh], f[S.trailSh])));
+  if (!(w0 > 4)) return 0;
+  const ratio = (sh, el, wr) => {
+    const r = med(around.map((f) => d2(f[sh], f[el]) / Math.max(1e-6, d2(f[el], f[wr]))));
+    return Number.isFinite(r) ? 0.25 * UPPER_OVER_FORE + 0.75 * Math.min(1.6, Math.max(1.0, r)) : UPPER_OVER_FORE;
+  };
+  const rho = { lead: ratio(S.leadSh, S.leadEl, S.leadWr), trail: ratio(S.trailSh, S.trailEl, S.trailWr) };
+
+  // evidence for "keep" (0) and "swap" (1) in each frame from k2 to k10, in shoulder widths
+  const ks = [], cost = [];
+  for (let k = k2; k <= k10; k++) {
+    const f = lm[k];
+    const A = f?.[S.leadSh], B = f?.[S.trailSh];
+    if (!ok(A) || !ok(B)) { ks.push(k); cost.push([0, 0]); continue; }
+    const c = [0, 0];
+    const cand = [[A, B], [B, A]]; // [lead, trail] for keep and for swap
+    // the straight arm
+    const armName = k <= k7 ? 'lead' : k <= k9 ? 'trail' : null;
+    if (armName) {
+      const [el, wr] = armName === 'lead' ? [S.leadEl, S.leadWr] : [S.trailEl, S.trailWr];
+      const E = f[el], W = f[wr];
+      if (ok(E) && ok(W) && Math.min(E[3] ?? 1, W[3] ?? 1) > 0.3) {
+        const r = rho[armName], X = [E[0] + (E[0] - W[0]) * r, E[1] + (E[1] - W[1]) * r];
+        for (const st of [0, 1]) c[st] += d2(cand[st][armName === 'lead' ? 0 : 1], X) / w0;
+      }
+    }
+    // the lower shoulder: the lead one around the top, the trail one after impact
+    const low = k >= k3 && k <= k5 ? 0 : k >= k8 && k <= k10 ? 1 : -1;
+    if (low >= 0) for (const st of [0, 1]) {
+      const [L, T] = cand[st], lower = low === 0 ? L : T, upper = low === 0 ? T : L;
+      c[st] += 1.5 * Math.max(0, upper[1] - lower[1]) / w0;
+    }
+    ks.push(k); cost.push(c);
+  }
+  // best labels over time (two states), held to the model's own at the start and at impact
+  const m = ks.length, INF = 1e9, acc = [], back = [];
+  for (let i = 0; i < m; i++) {
+    const forced = ks[i] === k2 || ks[i] === k7 ? 0 : null;
+    acc.push([0, 0]); back.push([0, 0]);
+    for (const st of [0, 1]) {
+      if (forced != null && st !== forced) { acc[i][st] = INF; continue; }
+      if (i === 0) { acc[i][st] = cost[i][st]; continue; }
+      const stay = acc[i - 1][st], move = acc[i - 1][1 - st] + SWITCH;
+      acc[i][st] = Math.min(stay, move) + cost[i][st];
+      back[i][st] = stay <= move ? st : 1 - st;
+    }
+  }
+  const state = new Array(m);
+  state[m - 1] = acc[m - 1][1] < acc[m - 1][0] ? 1 : 0;
+  for (let i = m - 1; i > 0; i--) state[i - 1] = back[i][state[i]];
+  if (!state.some(Boolean)) return 0;
+
+  // swap, and let the dots pass through each other over a few frames where the labels change
+  const r = Math.max(2, Math.round(0.05 * fs));
+  const switches = [];
+  for (let i = 1; i < m; i++) if (state[i] !== state[i - 1]) switches.push(i - 0.5);
+  let swapped = 0;
+  for (let i = 0; i < m; i++) {
+    const k = ks[i], f = lm[k];
+    const A = f?.[S.leadSh], B = f?.[S.trailSh];
+    if (!ok(A) || !ok(B)) continue;
+    let L = A, T = B;
+    if (state[i]) {
+      L = B; T = A; swapped++;
+      if (tr.world?.[k]) { const w = tr.world[k]; [w[S.leadSh], w[S.trailSh]] = [w[S.trailSh], w[S.leadSh]]; }
+    }
+    const near = switches.reduce((a, s) => Math.min(a, Math.abs(i - s)), Infinity);
+    const g = Math.min(1, near / r);
+    const mid = [(L[0] + T[0]) / 2, (L[1] + T[1]) / 2];
+    const at = (p) => [mid[0] + (p[0] - mid[0]) * g, mid[1] + (p[1] - mid[1]) * g];
+    const nl = at(L), nt = at(T);
+    f[S.leadSh] = [nl[0], nl[1], L[2], L[3]];
+    f[S.trailSh] = [nt[0], nt[1], T[2], T[3]];
+  }
+  return swapped;
+}
