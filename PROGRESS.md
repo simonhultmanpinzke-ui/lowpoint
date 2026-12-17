@@ -1127,3 +1127,132 @@ Moved from the old session to a project thread; the code now lives in GitHub.
 - Fix (`src/engine/shoulders.js`, called for face-on swings in `analysis.js` after the positions are found): which of the two points is the lead shoulder is decided again per frame by a two-state best path: the straight arm's line (wrist through elbow, one upper arm on) points nearer its own shoulder (lead arm P2-P7, trail arm P7-P9); from P3 to P5 the lead shoulder is the lower one, from P8 on the trail one; labels held at P2 and impact; a change of labels costs 0.9 shoulder widths of evidence. Where they change, the dots slide through each other over ~0.05 s. Positions stay the model's own (the arm line alone puts the shoulder up to half a shoulder width off when the arm bends). World landmarks swapped to match.
 - Check: `test/shoulders.test.mjs` on the motion-capture swing seen face on with labels kept by side: as captured (86° turn) the backswing is left alone; turned to 104° the top reads 99° (was 81°) and the dots are 0.07 shoulder widths off (was 0.30); the finish 0.59 → 0.05. With the line also held too wide (as on Simon's clip) the top reads 123° (was 57°, truth 104°). Lessons analysed before need analysing again.
 - In a full face-on analysis of the drawn test golfer (`scratchpad/r36/fo_run.cjs`, 86° turn, no crossing) the fix relabels only the finish, and the top still reads 56°: the model also holds the shoulder line too wide. So from face on alone, "Short shoulder turn" now needs under 55° (was 78°); two cameras unchanged. Needs real face-on clips to calibrate.
+
+## Club tracking down the line: the clubhead through the hidden stretches
+
+Asked for: the down-the-line club is lost a little before the top and a couple of times through the swing.
+Dial it in; test on high-quality clips at 120 fps or more.
+
+- Test clips (none are in the repo or the app): the 480 fps down-the-line clip from the user (UA, 38 frames
+  marked by hand at the hosel), three iPhone slow-motion down-the-line swings at 120 fps (SP1–3, Apache-2.0),
+  and one MIT-licensed down-the-line clip (HR1). HR1 turned out to be mostly repeated frames (351 of 464
+  frame pairs are near-identical), so it was not used to tune anything.
+- Why the club was lost: down the line the shaft points almost at the camera going back, near the top and
+  coming down, and is a smear through impact. The line solver cannot see a line there, so it drew a guess.
+- New `src/engine/headtrack.js` (`followClubHead`): in a slow-motion clip (100 fps and up, not face on) it
+  follows the clubhead itself between frames where the shaft was seen. It looks for what moves (each frame
+  against the frames either side and against the scene without the golfer, `scenePlate`), ignores the
+  arms, head, legs and feet (they move too), and finds the best path for the head between the two seen
+  frames. Where the head is found the frame is drawn solid; over a short gap with nothing found the curve
+  bridges it; over a long one the solver's drawing is left as it was.
+- Through impact: the head is back at the ball at impact (within about a tenth of a club length of the
+  address head on all four clips), so the path is pulled through that spot. Between the last frame the shaft
+  is seen coming down and the first going on to the finish (about a tenth of a second) the curve is filled,
+  and drawn faint where nothing was found, so it reads as a guess.
+- The display smoothing keeps followed frames as built (as it does for flips), so it no longer swings the
+  club off the head the follower found.
+- Results, offline bench and the app's own pipeline (frames from address to finish, before → after):
+  - UA: head error against the hand marks median 14 px, worst 44 px (the club is about 410 px long), down
+    from a median of about 50 px. Frames drawn faint 188 → 22; frames left on the solver's lost guess
+    (confidence under 0.25) 73 → 0.
+  - SP1 / SP2 / SP3 (120 fps): the club is held through the takeaway, the top and the downswing. Frames
+    drawn faint 40 → 2, 62 → 8, 45 → 8; frames left on the lost guess 28 → 0, 58 → 0, 39 → 3. On SP2 the
+    downswing frames just before impact now sit on the visible blur and on the shaft to the ball.
+  - The frames after impact (P7 to P8) are the ones still drawn faint on every clip: at 120 fps the head
+    there is a long smear moving almost straight away from the camera.
+- Engine tests: a synthetic head on a thin shaft, hidden for twenty frames, is followed within 1 px slow
+  and fast; a head that cannot be seen is not made up over a long stretch; through impact it is bridged by
+  way of the ball and drawn faint; face on nothing is filled. All checks pass.
+- Still open: HR1-style clips with repeated frames; checking more 240 fps down-the-line swings.
+
+## Club tracking, round two: impact found at the top face on, and the dot short of the head down the line
+
+Asked for (screen recording of a two-camera lesson): face on, the club drawn faint and pointing the wrong
+way just after impact; the low point empty; down the line, the club dot short of the head around P3.
+
+- Face on, impact was found near the top of the backswing (P5, P6 and P7 within 50 ms of each other). The
+  hands' fastest frame was taken as the speed peak of the downswing, and everything after the top was
+  looked for before it; a wrist the body model loses for a frame near the top jumps faster than the real
+  peak. The club is pinned to the ball at impact, so with impact at the top it was pulled down toward the
+  ball while the hands were still up (the faint, wrong-way club), and the low point was fitted round the
+  top, where there is no arc to fit, so it was left out.
+  - `events.js`: the speed peak is the fastest frame with the hands low, near their height at address;
+    impact is not looked for before the hands are half way back down from the top.
+  - Engine test: a synthetic face-on swing whose lead wrist is lost for 60 ms after the top. Impact
+    was 272 ms early before the change, 7 ms late after it (the clean swing: 7 ms).
+  - 16 clips through the app's pipeline, old against new: 9 unchanged; P10 one frame later on the three
+    120 fps clips; impact 100 ms later on one 30 fps clip (D09), where it now matches the hands' low point;
+    one frame on two clips. Two clips with no swing in them (a bystander in front of a distant golfer; a
+    close-up of the ball with no golfer) came out differently, which means nothing for the swing. One of
+    them (D23) came out differently again when run on its own: that led to the tracker reset below.
+  - A clip can end just after impact (the window is cut where the motion stops), and a wrist can flicker
+    at address, low and fast: the speed peak is looked for only after the hands have gone up. Engine test:
+    such a clip had impact 1.55 s early (at address); now 7 ms from the real one.
+- The body tracker carried over from one clip to the next. `resetTracking` only jumped the clock, and
+  MediaPipe goes on following the person it last saw, where it last saw them; with two people in view
+  (D23: a bystander in front of the golfer) that decided whom it followed. The same clip came out with
+  its window ending at frame 94 after two other clips, and at 170 on its own. A lesson scans its second
+  camera right after the first, so the same could happen there. `pose.js`: a reset now also shows the
+  tracker a blank frame, which ends the track. D23 after the same two clips: window and positions now the
+  same as on its own.
+- Down the line, the drawn head stopped short of where the shaft meets the head when the head comes toward
+  the camera (P3, the downswing): 9 to 26 px short on the user's 480 fps clip, whose club is 410 px long.
+  The line solver measures how far a line runs in pieces about a tenth of the club long, along direction
+  bins two degrees wide; at a club's length two degrees is several shaft widths, so the bin's line left
+  the shaft before its end, and the piece holding the end failed.
+  - `clubsolve.js` `runEnd`: for the few directions that could win, the line is tried a little round
+    either way and to either side of the bin's line and read pixel by pixel out past a club's length; the
+    end is where the shaft's contrast stops. It also finds the end when the line runs off the frame past
+    the head. The solver still works from the pieces; this sets the length drawn.
+  - The follower now starts from frames whose shaft is at least 0.3 of the club long on screen (was 0.35).
+    The finish of the 480 fps clip had dipped under the old limit with the exact lengths.
+  - Results, user's 480 fps clip, against the hosel found automatically on the 50 frames where the head is
+    against the sky: error along the shaft, median 17 → 3 px for the solver's club and 21 → 6 px as drawn;
+    through P3 the drawn head is about 5 px short (was 20 to 26). Against the 38 hand marks: median 13.8
+    → 14.2 px (they hardly cover P3). The 120 fps clips: the head drawn closer to the real head through the
+    takeaway and downswing, frames drawn faint unchanged (2, 8, 8).
+  - Engine test: a shaft half way between two bins, ending in a head: the pieces stop 27 px short, the
+    pixel reading ends at the head; with the head at the frame's edge it still does; a shaft still seen
+    where the frame ends has no end.
+- Face on, even with impact in the right place, the club was faint and pointing the wrong way from about
+  25 to 60 ms after impact (the frames the recording showed): the shaft is a blur there, and the solver
+  settled on another line in the picture, about 40° off, at middling confidence. On the 480 fps clip the
+  drawn head was 107 to 139 px behind the real one (the club is 364 px long at address).
+  - The head follower (`headtrack.js`) now runs face on too, only on the stretches round impact (from
+    60 ms before to 100 ms after). Tried over the whole clip it was worse than the solver in the takeaway
+    and the finish, where the shaft is in the picture, only faint against the trees, and the solver's line
+    keeps turning where a followed head is lost in the leaves.
+  - Face on, three things differ from down the line. The curve the head is looked for near is drawn as a
+    turn and a length about the hands, not a straight line between its ends (that cut inside the arc and
+    stood still half way, and the moving head was too far from it to be taken). Only frames whose shaft
+    was clearly seen hold that curve (0.85, not 0.5: the solver's wrong line was 0.53). And the head can
+    be up to 1.4 club lengths from the hands (1.2): after impact the club lies across the picture and
+    reads longer than at address, where it leans toward the camera.
+  - User's 480 fps face-on clip: frames drawn faint within 60 ms before and 125 ms after impact 40 → 2;
+    after impact the drawn head 17 to 23 px from the middle of the blurred head (the hosel sits about that
+    far in from it), was 107 to 139. Only frames 455 to 531 change. Engine test: face on, a fast head the
+    solver lost through impact is followed (within 1 px); away from impact nothing is filled.
+- The low point was never drawn. The figure at the top of the results draws it only at confidence 0.45 or
+  more, and the face-on arc fit gave it half the mean confidence of the head, times 0.8: at most 0.40,
+  however well the head was seen. On the user's clips: +5.2 in at 0.24, so "not measured".
+  - `metrics.js`: the low point's confidence is the head's mean confidence through the stretch, times the
+    share of its frames the head was seen in, times 0.4 at 30 fps rising to 0.9 at 120 fps and up. At 30
+    fps the stretch is two smeared frames either side of impact and the curve's bottom drifts by an inch
+    or two (a synthetic arc: 1.5 in); at 480 fps it is within 0.2 in.
+  - Engine test: a well seen arc bottoming out 3 in ahead of the ball reads 3.1 in at 240 fps, sure enough
+    to draw and score (0.81); at 30 fps it is shown as an estimate (0.36).
+- The user's two cameras through the app's whole pipeline, with all of the above: impact face on at the
+  ball (P7 frame 479, as before on this computer; the phone's had it at the top). Low point +2.4 in at
+  0.80 confidence, drawn (was +5.2 in at 0.24, not drawn: the heads round impact are now the followed
+  ones, on a smooth arc bottoming out a frame after impact). Shaft lean and hands ahead at impact now
+  0.81 and 0.66 confident (0.38, 0.31). P8 face on 516 → 506: the club is level with the ground there in
+  the picture. Face-on frames drawn faint in the 125 ms after impact 15 → 1. Down the line unchanged by
+  this part: against the hosel marks (four marks on the tree line left out) median 6 px, mean 8.8, along
+  the shaft +2.4 px (before this round: 19 px, and short).
+- 16 clips through the app, old code against new: unchanged on 8; on a 30 fps down-the-line clip (D05)
+  P2 3 frames earlier and the top 1 later, from the club drawn a few pixels differently; P8 10 frames earlier on the 480 fps
+  face-on clip (above); impact 1 to 2 frames later on two 30 fps clips (D09, D22, where it now matches the
+  hands' low point); the top 4 to 10 frames different on the three 120 fps clips: the club is drawn a few
+  pixels differently, and the top is the stillest moment in a pause where the hands do not move for 60 to
+  100 ms (the new tops sit inside or at the end of it, the old at its start). The two clips with no swing
+  in them as above.

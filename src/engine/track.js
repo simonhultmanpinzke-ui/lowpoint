@@ -325,7 +325,9 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
       pg = g;
     }
   }
-  if (shaft && plate.length >= 7) sceneCorrect(prof, scenePlate(plate), w, h, shaft.geo, (k) => armCapsules(lm[k]));
+  // the scene without the golfer: kept for following the clubhead where the shaft is not seen (headtrack.js)
+  const scene = shaft && plate.length >= 7 ? scenePlate(plate) : null;
+  if (scene) sceneCorrect(prof, scene, w, h, shaft.geo, (k) => armCapsules(lm[k]));
   plate.length = 0;
   grays.clear();
   ring.length = 0;
@@ -341,7 +343,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
   return {
     view, W: w, H: h, scale: s, idx,
     fileTimes: idx.map((i) => src.times[i]),
-    lm, world, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft,
+    lm, world, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft, plate: scene,
     seedK, seedKind: seed?.kind || null, pin,
   };
 }

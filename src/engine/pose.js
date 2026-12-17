@@ -52,10 +52,25 @@ export async function loadPose(model = 'heavy', onStatus = () => {}) {
   return shared;
 }
 
+let blank = null;
+
 /** Start a fresh tracking sequence (call before each clip pass). */
 export function resetTracking() {
-  // VIDEO mode only needs strictly increasing timestamps; a jump of a few seconds makes it re-detect.
+  // VIDEO mode only needs strictly increasing timestamps
   tsCounter += 5000;
+  // but a jump in time does not make it look again: it goes on following the person it last saw, in the
+  // place it last saw them, into the first frames of the next clip. With two people in view that decides
+  // which one is followed, and a clip scanned after another (the second camera of a lesson) came out
+  // differently from the same clip scanned on its own. A frame with nobody in it ends the track.
+  if (!shared || typeof document === 'undefined') return;
+  if (!blank) {
+    blank = document.createElement('canvas');
+    blank.width = blank.height = 64;
+    const c = blank.getContext('2d');
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, 64, 64);
+  }
+  try { tsCounter += 1; shared.landmarker.detectForVideo(blank, tsCounter); } catch { /* a model that will not run shows up on the next frame */ }
 }
 
 /**

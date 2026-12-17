@@ -332,7 +332,8 @@ export function computeSwingMetrics(ctx) {
     const fsr = 1 / ((T[n - 1] - T[0]) / (n - 1));
     const w = Math.max(2, Math.round(0.025 * fsr));
     const pts = [];
-    for (let k = Math.max(0, kImp - w); k <= Math.min(n - 1, kImp + w); k++) { const c = vclub('fo', k); if (c && c.conf > 0.1) pts.push([c.head[0], c.head[1], c.conf]); }
+    let inWin = 0;
+    for (let k = Math.max(0, kImp - w); k <= Math.min(n - 1, kImp + w); k++) { inWin++; const c = vclub('fo', k); if (c && c.conf > 0.1) pts.push([c.head[0], c.head[1], c.conf]); }
     if (pts.length >= 5) {
       // quadratic z = a x^2 + b x + c
       const fit = quadFit(pts.map((q) => q[0]), pts.map((q) => q[1]));
@@ -340,7 +341,13 @@ export function computeSwingMetrics(ctx) {
       const slope = 2 * fit.a * xb + fit.b;
       const cf = mean(pts.map((q) => q[2])) * 0.5;
       put('attackAngle', 'P7', Math.atan(slope) * DEG, cf);
-      if (fit.a > 1e-4) put('lowPoint', 'P7', (-fit.b / (2 * fit.a) - xb) * M_TO_IN, cf * 0.8);
+      // the bottom of the arc: as sure as the head was seen through the stretch, how much of it was seen,
+      // and the frame rate. In slow motion the head is a sharp point over many frames either side of the
+      // ball and the curve's bottom lands within a fraction of an inch; at 30 frames a second the stretch is
+      // two smeared frames either side and the bottom drifts by an inch or two, so it is an estimate there
+      const qFs = Math.max(0, Math.min(1, (fsr - 30) / 90));
+      const lpConf = mean(pts.map((q) => q[2])) * Math.min(1, pts.length / inWin) * (0.4 + 0.5 * qFs);
+      if (fit.a > 1e-4) put('lowPoint', 'P7', (-fit.b / (2 * fit.a) - xb) * M_TO_IN, lpConf);
       // clubhead speed (FO plane only gives a lower bound unless both views)
       const ka = Math.max(0, kImp - w), kb = Math.min(n - 1, kImp);
       const ca = vclub('fo', ka), cb = vclub('fo', kb);
