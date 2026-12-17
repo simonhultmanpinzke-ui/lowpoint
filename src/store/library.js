@@ -1,6 +1,7 @@
 // The library: the golfer's own swing and putt videos, kept on this device only (IndexedDB), next to
 // the lesson each one made. Nothing here is uploaded or synced; deleting the app or a clip removes it.
 const DB = 'lowpoint-library', STORE = 'clips', KEEP = 30; // lessons' worth of clips kept, newest first
+const REC_KEEP = 40; // clips filmed in the app and not analysed yet, newest first
 
 let dbp = null;
 function open() {
@@ -42,6 +43,17 @@ export async function saveClips(lessonId, files, meta = {}) {
   } catch { return 0; }
 }
 
+/** A clip filmed in the app (src/ui/recorder.js), before any analysis. Returns its id. meta: { view, at, swingAt }. */
+export async function saveRecording(blob, meta = {}) {
+  const at = meta.at || new Date().toISOString();
+  const lessonId = `rec-${Date.parse(at) || Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const row = { id: `${lessonId}:${meta.view || 'dtl'}`, lessonId, view: meta.view || 'dtl', kind: meta.kind || 'swing', at, score: null,
+    type: blob.type || 'video/mp4', blob, recorded: true, swingAt: meta.swingAt || 0 };
+  await tx('readwrite', (st) => st.put(row));
+  await prune();
+  return row.id;
+}
+
 /** Every clip, newest first, without the video (open one with clipBlob). */
 export async function listClips() {
   try {
@@ -60,8 +72,10 @@ export async function deleteClip(id) {
 
 async function prune() {
   const all = await listClips();
-  const ids = [...new Set(all.map((c) => c.lessonId))];
-  const drop = new Set(ids.slice(KEEP));
+  // lessons and filmed clips are counted apart: a session of swings does not push out a lesson's videos
+  const ids = [...new Set(all.filter((c) => !c.recorded).map((c) => c.lessonId))];
+  const recs = [...new Set(all.filter((c) => c.recorded).map((c) => c.lessonId))];
+  const drop = new Set([...ids.slice(KEEP), ...recs.slice(REC_KEEP)]);
   if (!drop.size) return;
   await tx('readwrite', (st) => { for (const c of all) if (drop.has(c.lessonId)) st.delete(c.id); });
 }

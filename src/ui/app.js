@@ -5,6 +5,7 @@ import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
 import { drawScreen } from './selfdraw.js';
 import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
+import { recordScreen } from './recorder.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
@@ -193,7 +194,12 @@ export function go(screen, arg) {
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
   if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
-  if (screen === 'library') { const ls = libraryScreen({ topBar, go }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
+  if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
+  if (screen === 'record') {
+    const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
+    screenDispose = rs.dispose;
+    return r.append(...rs.els);
+  }
   if (screen === 'draw') {
     if (!arg || !arg.blob) return go('library');
     const ds = drawScreen({ go, blob: arg.blob, title: arg.title, from: arg.from }); screenDispose = ds.dispose;
@@ -216,18 +222,24 @@ document.addEventListener('pointerdown', (e) => {
   if (e.target.closest?.('.btn.primary, .btn.gold, .home-go, .price-btn, .fr-head, .fr-watch')) haptic('light');
 }, { passive: true });
 
-/** The plus in the bar: start something new from anywhere. */
+/** The plus in the bar: film swings with the camera (src/ui/recorder.js). */
 function openNew() {
-  const sh = openSheet({ title: 'New analysis' });
-  const file = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f) { sh.close(); go('draw', { blob: f }); } } });
-  sh.body.append(h('div', { class: 'new-list' },
-    h('button', { class: 'btn primary', onclick: () => { sh.close(); pick('swing'); } }, 'Analyse a swing'),
-    h('button', { class: 'btn', onclick: () => { sh.close(); pick('putt'); } }, 'Analyse a putt'),
-    h('label', { class: 'btn', role: 'button' }, 'Draw on a video yourself', file)));
+  play('tap');
+  go('record');
+}
+
+/** A clip filmed in the app goes on to an analysis: one angle, filmed at normal speed. */
+function analyseRecording(blob, view = 'dtl') {
+  const ext = /webm/.test(blob.type || '') ? 'webm' : 'mp4';
+  const f = blob instanceof File ? blob : new File([blob], `Lowpoint ${VIEW_NAMES[view] || 'swing'}.${ext}`, { type: blob.type || 'video/mp4' });
+  pick('swing');
+  state.capture = 'real';
+  state.files[view] = f;
+  go('import');
 }
 
 function pick(kind) {
-  state.kind = kind; state.files = {}; state.launch = {}; disposeViews();
+  state.kind = kind; state.files = {}; state.launch = {}; state.capture = 'auto'; disposeViews();
   state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null;
   play('tap');
   go('import');

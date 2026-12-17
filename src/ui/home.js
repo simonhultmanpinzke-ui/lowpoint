@@ -682,7 +682,7 @@ export function tabBar(active, { go, openMe, plus }) {
     b.addEventListener('click', () => { if (dragged) { dragged = false; return; } b.go(); });
     return b;
   };
-  const tabs = [tab('home', 'Home', () => go('home')), tab('library', 'Library', () => go('library')), tab('plus', 'New analysis', () => plus && plus()), tab('lessons', 'Lessons', () => go('progress')), tab('me', 'Me', openMe)];
+  const tabs = [tab('home', 'Home', () => go('home')), tab('library', 'Library', () => go('library')), tab('plus', 'Film a swing', () => plus && plus()), tab('lessons', 'Lessons', () => go('progress')), tab('me', 'Me', openMe)];
   const inner = h('div', { class: 'tabbar-in' }, ind, ...tabs);
   const nav = h('nav', { class: 'tabbar', 'aria-label': 'Main' }, inner);
   // hold and slide along the bar: the marker follows the finger tab by tab, with a tick at each, and
@@ -926,12 +926,12 @@ const PRIVACY = {
 // ---------------------------------------------------------------------------------------------
 // The library: your own swing and putt videos, newest first, kept on this phone with the lesson each made.
 const VIEW_NAME = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
-export function libraryScreen({ topBar, go }) {
+export function libraryScreen({ topBar, go, analyse }) {
   const urls = [];
   const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const grid = h('div', { class: 'lib-grid' });
   const head = h('div', { class: 'lib-hd' }, h('span', { class: 'eyebrow' }, 'Library'), h('h1', { class: 'shout' }, 'Your ', h('em', {}, 'swings')),
-    h('p', { class: 'note' }, 'Every video you analyse is kept here, on this phone only, with the lesson it made.'),
+    h('p', { class: 'note' }, 'Every swing you film or analyse is kept here, on this phone only, with the lesson it made.'),
     h('label', { class: 'btn lib-draw' }, 'Draw on any video',
       h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f && /^video\//.test(f.type || 'video/')) go('draw', { blob: f, title: 'Draw on your swing', from: 'library' }); } })));
   const main = h('main', { class: 'page library' }, head, grid);
@@ -941,17 +941,17 @@ export function libraryScreen({ topBar, go }) {
     if (gone) return;
     clear(grid);
     if (!clips.length) {
-      grid.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Analyse a swing or a putt and its video lands here.'),
+      grid.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Film a swing with the plus below, or analyse one, and its video lands here.'),
         h('button', { class: 'btn primary', onclick: () => go('home') }, 'Analyse a swing')));
       return;
     }
     for (const c of clips) {
       const thumb = h('video', { class: 'lib-thumb', muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true' });
       thumb.muted = true;
-      clipBlob(c.id).then((b) => { if (b && !gone) thumb.src = url(b) + '#t=0.1'; });
+      clipBlob(c.id).then((b) => { if (b && !gone) thumb.src = url(b) + `#t=${c.recorded ? (c.swingAt || 0) + 0.6 : 0.1}`; });
       const card = h('button', { class: 'lib-card', 'aria-label': `${c.kind === 'putt' ? 'Putt' : 'Swing'}, ${VIEW_NAME[c.view] || c.view}, ${fmtDate(c.at)}${c.score != null ? ', score ' + c.score : ''}`, onclick: () => openClip(c) },
         h('span', { class: 'lib-media' }, thumb, c.score != null ? h('span', { class: 'lib-sc num' }, String(c.score)) : null),
-        h('span', { class: 'lib-t' }, h('b', {}, fmtDate(c.at)), h('span', {}, `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${VIEW_NAME[c.view] || c.view}`)));
+        h('span', { class: 'lib-t' }, h('b', {}, fmtDate(c.at)), h('span', {}, `${c.recorded ? 'Filmed' : c.kind === 'putt' ? 'Putt' : 'Swing'} · ${VIEW_NAME[c.view] || c.view}`)));
       grid.append(card);
     }
   };
@@ -961,12 +961,14 @@ export function libraryScreen({ topBar, go }) {
     const sh = openSheet({ title: `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(c.at)}`, label: 'Your video' });
     const v = h('video', { class: 'lib-player', controls: true, playsinline: true, loop: true, autoplay: true, muted: true, src: url(b) });
     v.muted = true;
+    if (c.recorded) v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.max(0, (c.swingAt || 0) - 0.3); } catch { /* ignore */ } }, { once: true });
     const hasLesson = !!lessonById(c.lessonId);
     sh.body.append(v, h('p', { class: 'note' }, VIEW_NAME[c.view] || c.view),
       h('div', { class: 'sheet-actions' },
         h('button', { class: 'btn ghost', onclick: async () => { await deleteClip(c.id); sh.close(); draw(); } }, 'Delete video'),
         h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { blob: b, title: `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(c.at)}`, from: 'library' }); } }, 'Draw on it'),
-        hasLesson ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson') : null));
+        hasLesson ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson')
+          : c.recorded && analyse ? h('button', { class: 'btn primary', onclick: () => { sh.close(); analyse(b, c.view); } }, 'Analyse this swing') : null));
   };
   draw();
   return { els: [topBar('Library'), main], dispose: () => { gone = true; urls.forEach((u) => URL.revokeObjectURL(u)); } };
