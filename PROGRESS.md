@@ -1145,3 +1145,18 @@ shoulder that carries its label, so the arm pointed at the wrong dot too.
 - Not covered: a model that holds the line wide through the cross (no narrowing) is still not caught by this sign.
   Simon's screen recording could not be re-run (the drawn overlay spoils the body model), so the check is on the
   motion capture made to fail the way his frames show.
+
+## Round 37 (2026-12-17): the club path only where the club was seen
+Simon: where the club isn't tracked, don't make up what it did; connect the last points where it was. His face-on
+frame showed the clubhead path zigzagging across the picture through the downswing (frames the tracker could not
+read, filled by angle about the moving hands) and a guessed follow-through loop.
+- `src/engine/smooth.js` `clubSeenPath`: a frame counts as seen at conf >= 0.45 (`CLUB_SEEN`), not a down-the-line
+  flip, and not a lone clear frame among unclear ones (a hand-marked top counts on its own: `pinned` from
+  clubsolve). Across unseen frames the head runs straight, evenly in time, between the seen frames either side.
+  Nothing before the first or after the last seen frame.
+- `src/ui/overlay.js`: the tracer and the drawn club use it. Seen stretches curve as before; gaps are straight
+  lines; in a gap the club is drawn from the hands to the straight-line head, fainter. Display only: the
+  measurements still use the solved club.
+- `test/clubpath.test.mjs` (new). Down the line on the GolfDB clip the top (conf 0.1-0.4, shaft end on) now
+  closes with a straight line; the synthetic face-on clip loses its path after halfway back (its drawn club is
+  barely read).

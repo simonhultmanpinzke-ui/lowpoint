@@ -173,3 +173,37 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
   }
   return out;
 }
+
+// The clubhead only where the shaft was really seen. Simon (2026-12-17): where the club is not tracked, do not
+// make up what it did, just connect the last points where it was. So a frame counts as seen when the tracker
+// found the shaft clearly (conf at least CLUB_SEEN, and not a down-the-line flip, which is built through the
+// hands, not seen); a lone clear frame among unclear ones is a stray line and counts as unseen, unless it is
+// the top the golfer marked. Across a stretch
+// of unseen frames the head runs in a straight line, evenly in time, from the last seen frame to the next one.
+// Before the first seen frame and after the last there is no clubhead at all: no guessed follow-through.
+// Returns per frame null or { head, seen } (head from `disp`, the smoothed club, where it has the frame).
+export const CLUB_SEEN = 0.45;
+export function clubSeenPath(club, disp, { minConf = CLUB_SEEN } = {}) {
+  const n = club?.length || 0;
+  const fin2 = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const headOf = (k) => (fin2(disp?.[k]?.head) ? disp[k].head : club[k]?.head);
+  const clear = club ? club.map((c, k) => !!c && !c.flip && (c.conf ?? 0) >= minConf && fin2(headOf(k))) : [];
+  // (the top the golfer marked by hand counts even on its own)
+  const good = clear.map((g, k) => g && (clear[k - 1] || clear[k + 1] || !!club[k].pinned));
+  const out = new Array(n).fill(null);
+  let a = -1;
+  for (let k = 0; k < n; k++) {
+    if (!good[k]) continue;
+    const h = headOf(k);
+    out[k] = { head: [h[0], h[1]], seen: true };
+    if (a >= 0 && k - a > 1) {
+      const A = out[a].head;
+      for (let j = a + 1; j < k; j++) {
+        const s = (j - a) / (k - a);
+        out[j] = { head: [A[0] + (h[0] - A[0]) * s, A[1] + (h[1] - A[1]) * s], seen: false };
+      }
+    }
+    a = k;
+  }
+  return out;
+}
