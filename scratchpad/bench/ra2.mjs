@@ -1,0 +1,13 @@
+import { filmed } from '../../bench/track/scene.mjs';
+import { simulateBody } from '../../bench/track/bodysim.mjs';
+import { repairArms, repairJoints, repairSwaps, repairPairSwaps } from '../../src/engine/track.js';
+const [view, fs, seed] = process.argv.slice(2).map((x, i) => (i ? +x : x));
+const film = filmed(view, fs, { extra: view === 'fo' && seed === 2 ? 0.2 : 0 });
+const b = simulateBody(film, seed * 101 + (view === 'fo' ? 7 : 0) + fs);
+const lm = b.lm.map((f) => f.map((p) => p.slice())), w = b.world.map((f) => f.map((p) => p.slice()));
+repairSwaps(lm, w); repairJoints(lm, w, fs); repairPairSwaps(lm, w, [11, 12]);
+globalThis.__lpArmsDbg = [];
+const fx = repairArms(lm, w, fs);
+console.log(view, fs, seed, 'P', JSON.stringify(film.P), '\n  sep/snap flags', globalThis.__lpArmsDbg[0].bad0.join(' '), '\n  +short bones', globalThis.__lpArmsDbg[0].bad.join(' '), '\n  rebuilt', fx.join(' '));
+const d = (f, a, c) => Math.hypot(f[a][0] - f[c][0], f[a][1] - f[c][1]);
+const k0 = +(process.argv[5] ?? -1); if (k0 >= 0) for (let k = k0; k < k0 + 12; k++) console.log(k, 'fore L/R', d(lm[k], 13, 15).toFixed(0), d(lm[k], 14, 16).toFixed(0), 'upper', d(lm[k], 11, 13).toFixed(0), d(lm[k], 12, 14).toFixed(0), 'truth fore', d(film.frames[k].lm, 13, 15).toFixed(0), d(film.frames[k].lm, 14, 16).toFixed(0), 'truth up', d(film.frames[k].lm, 11, 13).toFixed(0), d(film.frames[k].lm, 12, 14).toFixed(0));
