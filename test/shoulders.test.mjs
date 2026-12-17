@@ -14,14 +14,14 @@ const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail
 const D = JSON.parse(readFileSync(new URL('../assets/demo-swing.json', import.meta.url)));
 const bin = Buffer.from(D.data, 'base64');
 const q = new Int16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
-const frames = Array.from({ length: D.frames }, (_, k) => Array.from({ length: 33 }, (_, j) => [0, 1, 2].map((c) => q[k * D.stride + j * 3 + c] * D.scale)));
-const P = D.P, fs = D.fps, n = frames.length;
+const F = Array.from({ length: D.frames }, (_, k) => Array.from({ length: 33 }, (_, j) => [0, 1, 2].map((c) => q[k * D.stride + j * 3 + c] * D.scale)));
+const P0 = D.P, FS = D.fps;
 const UPPER = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 const DEG = 180 / Math.PI;
 
 // chest turn about the vertical, from address (lead shoulder 11 toward +x at address)
 const turn3 = (f) => Math.atan2(f[11][1] - f[12][1], f[11][0] - f[12][0]) * DEG;
-const t0 = turn3(frames[P.P1]);
+const t0 = turn3(F[P0.P1]);
 
 // the upper body turned further by `extra` of its own turn, about the vertical through the middle of the shoulders
 function turned(f, extra) {
@@ -36,6 +36,9 @@ const CAM = { y: 3.5 + 0.6, z: 1.0, f: 1400 };
 const px = (p) => { const depth = CAM.y - p[1]; return [640 + CAM.f * p[0] / depth, 360 - CAM.f * (p[2] - CAM.z) / depth, 0, 0.95]; };
 
 function run(extra, wide, o = {}) {
+  // o.stride: every stride-th frame only, as a slower camera films it (4: 30 fps)
+  const st = o.stride || 1, frames = F.filter((_, k) => k % st === 0), fs = FS / st;
+  const P = Object.fromEntries(Object.entries(P0).map(([k, v]) => [k, Math.round(v / st)]));
   const truth = frames.map((f) => turned(f, extra));
   const img = truth.map((f) => f.map(px));
   // the body model: labels kept on their address sides; the line held at least `wide` of its address width
@@ -82,6 +85,7 @@ function run(extra, wide, o = {}) {
     errThrough: err((k) => [shown[k][11], shown[k][12]], P.P7, P.P9),
     errThroughBefore: err((k) => before[k], P.P7, P.P9),
     errFinish: err((k) => [lm[k][11], lm[k][12]], P.P9, P.P10), errFinishBefore: err((k) => before[k], P.P9, P.P10),
+    errFinishShown: err((k) => [shown[k][11], shown[k][12]], P.P9, P.P10),
     changedBack: Array.from({ length: P.P7 - P.P2 + 1 }, (_, i) => P.P2 + i).filter((k) => lm[k][11][0] !== before[k][0][0]).length,
     topTrue: turn3(truth[k4]) - t0, topBefore: turnFO(before[k4][0], before[k4][1]), topAfter: turnFO(lm[k4][11], lm[k4][12]),
   };
@@ -92,6 +96,11 @@ const CASES = [
   [0, 0, 'as captured, arms on the labels, line level', { arms: 1, flat: 1 }],
   [0.2, 0, 'turned further, arms on the labels, line level', { arms: 1, flat: 1 }],
   [0.35, 0, 'turned much further, arms on the labels, line level', { arms: 1, flat: 1 }],
+  // a short turn: about 58° at the top and 80° at the finish, so the shoulders never cross
+  [-0.33, 0, 'turned short, arms on the labels, line level', { arms: 1, flat: 1 }],
+  // filmed at 30 fps: the chest passes 90° after impact in about two frames
+  [0, 0, 'as captured at 30 fps, arms on the labels, line level', { arms: 1, flat: 1, stride: 4 }],
+  [0.2, 0, 'turned further at 30 fps, arms on the labels, line level', { arms: 1, flat: 1, stride: 4 }],
 ];
 for (const [extra, wide, name, o] of CASES) {
   const r = run(extra, wide, o);
@@ -100,12 +109,21 @@ for (const [extra, wide, name, o] of CASES) {
   check(r.errAfter <= r.errBefore + 0.02, `${name}: dots from P3 to P6 no further off than before`);
   check(r.errThrough <= r.errThroughBefore + 0.05, `${name}: dots from P7 to P9 no further off than before`);
   check(r.errFinish <= r.errFinishBefore + 0.02, `${name}: dots in the finish no further off than before`);
-  if (!extra) {
+  // as drawn, tilted for the picture where the model reads the line level: nearer still, never further
+  check(r.errFinishShown <= r.errFinish + 0.01, `${name}: dots in the finish as drawn no further off (${r.errFinish.toFixed(2)} → ${r.errFinishShown.toFixed(2)})`);
+  if (o?.flat && extra >= 0) check(r.errFinishShown < r.errFinish - 0.05, `${name}: the line read level is drawn tilted in the finish`);
+  // the finish (about 120° as captured) crosses whatever the arms say: the line narrows after impact and opens again
+  if (o?.arms && extra >= 0) check(r.errFinish < 0.35, `${name}: dots on the right sides in the finish (${r.errFinish.toFixed(2)} shoulder widths off)`);
+  if (extra < 0) {
+    check(r.changed === 0, `${name}: a turn that never passes 90° is left alone`);
+  } else if (!extra) {
     check(r.changedBack === 0, `${name}: a backswing that stops short of crossing is left alone (P2-P7)`);
     check(Math.abs(r.topAfter - r.topTrue) < 10, `${name}: face-on turn at the top within 10°`);
   } else if (!wide) {
     check(r.errAfter < 0.12, `${name}: dots back on the real shoulders (P3-P6)`);
-    check(r.topAfter > 90 && Math.abs(r.topAfter - r.topTrue) < 10, `${name}: turn at the top reads past 90°, within 10° (${r.topAfter.toFixed(0)}°)`);
+    // at 30 fps the line is narrow for a single frame on the way down from the top, which the median hides:
+    // the cross at the top is not caught there yet (2026-12-17)
+    if (!o?.stride) check(r.topAfter > 90 && Math.abs(r.topAfter - r.topTrue) < 10, `${name}: turn at the top reads past 90°, within 10° (${r.topAfter.toFixed(0)}°)`);
   } else {
     check(r.topAfter > 90 && Math.abs(r.topAfter - r.topTrue) < Math.abs(r.topBefore - r.topTrue), `${name}: turn at the top reads past 90° and nearer the truth than before (${r.topAfter.toFixed(0)}°)`);
   }

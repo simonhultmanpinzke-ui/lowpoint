@@ -9,7 +9,7 @@ const seenCache = new WeakMap();
 const seenPath = (tr) => {
   if (!tr.club) return null;
   let p = seenCache.get(tr);
-  if (!p) { p = clubSeenPath(tr.club, tr.clubDisp); seenCache.set(tr, p); }
+  if (!p) { p = clubSeenPath(tr.club, tr.clubDisp, { view: tr.view }); seenCache.set(tr, p); }
   return p;
 };
 
@@ -66,7 +66,8 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   }
 
   const lm = tr.lm, fA = lm[k0];
-  // face on, the shoulders as drawn around the top (src/engine/shoulders.js): the line tilted as the turn tilts it
+  // face on, the shoulders as drawn around the top and through the finish (src/engine/shoulders.js): the line
+  // tilted as the turn tilts it
   const sd = tr.shDisp?.[k];
   const f = sd && lm[k] ? Object.assign(lm[k].slice(), sd) : lm[k];
   const club = tr.club;

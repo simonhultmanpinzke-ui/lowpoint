@@ -760,9 +760,13 @@ export function solveShaft(prof, o) {
  * swings on a plane tilted away from a face-on camera, so a shaft pointing along the target line shows
  * its full length and one pointing up or down the plane shows cos(tilt) of it.
  */
-export function faceOnLength(th, tilt = 37) {
+export function faceOnLength(th, tilt = 37, near = 0) {
   const c = Math.cos(tilt * D2R), t = th * D2R;
-  return 1 / Math.sqrt(Math.cos(t) ** 2 + (Math.sin(t) / c) ** 2);
+  const l = 1 / Math.sqrt(Math.cos(t) ** 2 + (Math.sin(t) / c) ** 2);
+  // `near`: how much nearer the lens the shaft's middle comes, as a share of the hands' distance, when the club
+  // points straight down the plane at the ball (and that much farther pointing straight up it). Up the plane
+  // in the picture is up on the screen (y down), so the club's reach up the plane is -l·sin(th)/c
+  return near ? l / (1 - near * l * Math.sin(t) / c) : l;
 }
 
 /**
@@ -909,8 +913,40 @@ export function buildClub(prof, sol, o) {
   }
   if (mode === 'putt') lF.fill(1);
   else if (o.view === 'fo') {
-    const ref = faceOnLength(isNum(o.theta0) ? o.theta0 : thS[sk]);
-    for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k]) / ref));
+    // How the shaft's length on screen changes with its angle depends on the plane's tilt away from the lens,
+    // and also on how far off the camera stands: close up, the clubhead at address is much nearer the lens than
+    // the hands and looks long, so a club level at the top looks no longer than at address, not a quarter
+    // longer as the plane alone says (2026-12-17 scoreboard: the face-on club drawn 1.2 times too long at the
+    // top). So the tilt is fitted to this clip: to the shaft's own measured run in the frames it was seen
+    // clearly, where the angle makes a difference. The run tends to stop short of the clubhead, never long,
+    // so the fit goes by the upper part of the misfits. Too few such frames: the plane's usual 37 degrees.
+    const th0 = isNum(o.theta0) ? o.theta0 : thS[sk];
+    const pts = [];
+    for (let k = 0; k < n; k++) {
+      if (!(sol.q[k] >= 0.6) || !isNum(lnS[k]) || !isNum(thS[k])) continue;
+      if (Math.abs(angDiff(thS[k], th0)) > 25) pts.push([thS[k], lnS[k]]);
+    }
+    // The camera's distance matters a second way (2026-12-17 scoreboard): the clubhead's end of the shaft is
+    // nearer the lens pointing down the plane and farther pointing up it, so the same plane shows the club
+    // shorter straight up in the backswing than at address. That is fitted with the tilt (`near`, a share of the
+    // hands' distance; about a tenth with a phone 3-4 m off), by the 65th percentile of the misfits: the loss
+    // that, like the single tilt before, lets most of the run fall short of the model and little run past it.
+    // Too few such frames to fit: a tilt of 10° and a twenty-fifth for the distance. That fits two different
+    // cameras to within 3.5% of the club's length on average (the scoreboard's, 4 m off, and the intro figure's
+    // face-on clip, farther), where the plane alone (37°, no distance) was 11-17% off and drew the club a fifth
+    // too long at the top (2026-12-17)
+    let tilt = 10, near = 0.04;
+    if (pts.length >= 8) {
+      let best = Infinity;
+      for (let t = 0; t <= 50; t++) for (let e = 0; e <= 0.2001; e += 0.01) {
+        const ref = faceOnLength(th0, t, e);
+        let v = 0;
+        for (const [a, m] of pts) { const r = m - faceOnLength(a, t, e) / ref; v += r >= 0 ? 0.65 * r : -0.35 * r; }
+        if (v < best - 1e-9) { best = v; tilt = t; near = e; }
+      }
+    }
+    const ref = faceOnLength(th0, tilt, near);
+    for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k], tilt, near) / ref));
   }
   if (pin && mode !== 'putt') {
     // at the marked top the club is as long and as angled as marked; the frames around it ease from
