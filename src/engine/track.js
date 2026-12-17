@@ -626,11 +626,14 @@ export function repairArms(lm, world, fs = 30) {
     if (k > 0 && k < n - 1 && sw[k] < 0.5 * Math.min(a, b) && Math.min(a, b) - sw[k] > 0.5 * swMax) bad[k] = 1;
   }
   // a bone under 0.4 of its usual length on screen: pointing at the lens it can get there, but only by
-  // degrees, so a short stretch counts only where it snaps to or from a sound frame
-  const bad0 = Uint8Array.from(bad);
+  // degrees, so a short stretch counts only where it snaps to or from a sound frame. How far a real arm's
+  // length on screen can change between frames grows with the time between them: down the line at 30 fps
+  // the lead arm swinging through the line of sight goes from a stub to most of its length in a frame or two
+  // (2026-12-17 scoreboard), so the snap is measured against 0.3 of the bone at 60 fps and more at fewer frames
+  const bad0 = Uint8Array.from(bad), snapT = 0.3 * Math.min(2.3, Math.max(1, 60 / fs));
   for (let i = 0; i < BONES.length; i++) {
     const len = lm.map((f) => d(f, BONES[i][0], BONES[i][1])), short = (k) => len[k] < 0.4 * ref[i];
-    const snap = (k, j) => j >= 0 && j < n && !bad0[j] && !short(j) && len[j] - len[k] > 0.3 * ref[i];
+    const snap = (k, j) => j >= 0 && j < n && !bad0[j] && !short(j) && len[j] - len[k] > snapT * ref[i];
     for (let a = 0; a < n; a++) {
       if (!short(a)) continue;
       let b = a;
