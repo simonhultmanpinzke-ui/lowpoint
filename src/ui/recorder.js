@@ -42,7 +42,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   let det = new SwingDetector({ sensitivity: P.sens });
   const recs = [];          // { mr, t0, chunks, keep, swing, cutAt, cutMax, manual }
   const clips = [];         // this visit's clips, newest last
-  let mime = pickMime(), track = null, fpsNow = 0, wake = null, loopId = 0, manualRec = null;
+  let filmInput = null, mime = pickMime(), track = null, fpsNow = 0, wake = null, loopId = 0, manualRec = null;
   let pose = null, poseBusy = false, poseAt = 0, poseCost = 0, poseLooks = 0, poseSlowRun = 0, poseSlow = false, seenAt = -Infinity, sayUntil = 0;
 
   // ------------------------------------------------------------------ the screen
@@ -150,17 +150,36 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     loadBody();
   }
 
+  // No live camera: the preview of the app inside Claude (no camera for pages there), a refused camera, or a
+  // browser without one. On a phone the system camera can still film a swing through a file input (it opens
+  // the Camera's video mode and hands the clip back), so the plus always leads to filming.
   function noCamera(why, denied = false) {
     root.classList.add('no-cam');
-    const where = phoneSim || window.top !== window
-      ? 'Filming works in the Lowpoint app on your iPhone. In this preview the camera is switched off.'
+    const preview = phoneSim || window.top !== window;
+    const touch = !phoneSim && (navigator.maxTouchPoints || 0) > 0;
+    const film = filmInput = h('input', { type: 'file', accept: 'video/*', capture: 'environment', hidden: true, onchange: async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      const c = await addClip(f, 0, true);
+      if (c) openClip(c);
+    } });
+    const title = preview ? (touch ? 'Film with your phone\u2019s camera' : 'The live camera is off in this preview') : why;
+    const where = preview
+      ? (touch ? 'This preview cannot run the live camera, so Auto is off here. Film one swing at a time with the camera, or pick a video you have.' : 'Auto filming works in the Lowpoint app on your iPhone. Here you can pick a video you have.')
       : denied ? 'Allow the camera in Settings, Lowpoint, then come back.' : 'Close other apps that use the camera and try again.';
     const panel = h('div', { class: 'rec-nocam' },
-      h('b', {}, why), h('p', {}, where),
-      h('button', { class: 'btn primary', onclick: () => onImport() }, 'Choose a video instead'),
-      denied || phoneSim ? null : h('button', { class: 'btn ghost', onclick: () => startCamera() }, 'Try again'));
+      h('b', {}, title), h('p', {}, where),
+      touch ? h('button', { class: 'btn primary', onclick: () => film.click() }, 'Film a swing') : null,
+      h('button', { class: touch ? 'btn ghost' : 'btn primary', onclick: () => onImport() }, touch ? 'Choose a video' : 'Choose a video instead'),
+      denied || preview ? null : h('button', { class: 'btn ghost', onclick: () => startCamera() }, 'Try again'),
+      film);
     stage.querySelector('.rec-nocam')?.remove();
     stage.append(panel);
+    if (!touch) filmInput = null;
+    // the big button films too (a plain record button); Auto and Manual need the live camera
+    recBtn.dataset.mode = 'manual'; recBtn.classList.remove('on'); recBtn.setAttribute('aria-pressed', 'false');
+    recBtn.setAttribute('aria-label', touch ? 'Film a swing with the camera' : 'Choose a video');
     status.textContent = '';
   }
 
@@ -339,7 +358,8 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     root.classList.toggle('filming', !!manualRec);
   }
   function onRecBtn() {
-    if (!stream) return;
+    // no live camera: the phone's own camera, one clip at a time (or a video from the library)
+    if (!stream) { if (root.classList.contains('no-cam')) { if (filmInput) filmInput.click(); else onImport(); } return; }
     haptic('light');
     if (P.mode === 'auto') {
       armed = !armed;
@@ -365,6 +385,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     play('tick'); haptic('light');
     if (!manual) say(`Swing ${clips.length} saved`, 2);
     if (P.replay && !manual && !paused) showReplay(clip);
+    return clip;
   }
   function drawTray() {
     const last = clips[clips.length - 1];
@@ -414,7 +435,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     v.muted = true;
     v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.max(0, clip.swingAt - 0.3); } catch { /* ignore */ } }, { once: true });
     const list = clips.length > 1 ? h('div', { class: 'rec-list' }, clips.map((c, i) => h('button', { class: 'rec-list-b' + (c === clip ? ' on' : ''), type: 'button', onclick: () => { sh.close(); openClip(c); } }, String(i + 1)))) : null;
-    sh.body.append(v, list, h('p', { class: 'note' }, `${VIEW_LABEL[clip.view]} · kept in your Library on this phone`),
+    sh.body.append(...[v, list].filter(Boolean), h('p', { class: 'note' }, `${VIEW_LABEL[clip.view]} · kept in your Library on this phone`),
       h('div', { class: 'sheet-actions' },
         h('button', { class: 'btn ghost', onclick: async () => {
           if (clip.id) await deleteClip(clip.id);

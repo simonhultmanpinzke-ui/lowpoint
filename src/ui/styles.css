@@ -2518,6 +2518,7 @@ h1 em, h2 em, .greet em, .voice em, .shout em, .sheet-title em {
 .rec-nocam b { font: 700 22px/1.15 var(--font-display); max-width: 18ch; }
 .rec-nocam p { margin: 0 0 6px; max-width: 30ch; color: rgba(242, 237, 227, 0.72); font-size: 15px; line-height: 1.45; }
 .rec-nocam .btn.ghost { color: #F2EDE3; }
+.recorder.no-cam .rec-top .rec-seg, .recorder.no-cam .rec-side-b { visibility: hidden; }
 .no-cam .rec-guide, .no-cam .rec-info { display: none; }
 .rec-set { display: grid; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--hair); }
 .rec-set b { display: block; font-weight: 600; }
