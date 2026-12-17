@@ -9,7 +9,7 @@ const seenCache = new WeakMap();
 const seenPath = (tr) => {
   if (!tr.club) return null;
   let p = seenCache.get(tr);
-  if (!p) { p = clubSeenPath(tr.club, tr.clubDisp); seenCache.set(tr, p); }
+  if (!p) { p = clubSeenPath(tr.club, tr.clubDisp, { view: tr.view }); seenCache.set(tr, p); }
   return p;
 };
 

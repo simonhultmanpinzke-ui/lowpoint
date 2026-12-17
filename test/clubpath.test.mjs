@@ -23,5 +23,11 @@ check(clubSeenPath(pinned, null)[11]?.seen === true, 'the top marked by hand cou
 const disp = club.map((c, k) => ({ grip: [0, 0], head: [head(k)[0] + 1, head(k)[1]] }));
 check(near(clubSeenPath(club, disp)[2].head, [21, 102]), 'the smoothed club is drawn where it has the frame');
 
+// face on a fainter shaft counts, but frame 6 (0.3, between 0.1 and 0.0) is still a lone one
+check(clubSeenPath(club, null, { view: 'fo' })[6]?.seen === false, 'a lone faint frame is still not trusted face on');
+const faint = [0.9, 0.9, 0.35, 0.32, 0.9].map((c, k) => ({ grip: [0, 0], head: [10 * k, 0], conf: c }));
+check(clubSeenPath(faint, null, { view: 'fo' })[2]?.seen && clubSeenPath(faint, null, { view: 'fo' })[3]?.seen, 'face on, a faint shaft (0.3 and up) next to others counts as seen');
+check(!clubSeenPath(faint, null, { view: 'dtl' })[2]?.seen, 'down the line it does not');
+
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

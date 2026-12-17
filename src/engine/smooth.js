@@ -182,8 +182,12 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
 // of unseen frames the head runs in a straight line, evenly in time, from the last seen frame to the next one.
 // Before the first seen frame and after the last there is no clubhead at all: no guessed follow-through.
 // Returns per frame null or { head, seen } (head from `disp`, the smoothed club, where it has the frame).
-export const CLUB_SEEN = 0.45;
-export function clubSeenPath(club, disp, { minConf = CLUB_SEEN } = {}) {
+// Face on, a fainter shaft counts too (CLUB_SEEN_FO): seen side on, its whole length gives the direction even when
+// the blur of the downswing thins it, and frames down to 0.3 put the clubhead as near as the clear ones (2026-12-17:
+// a median 12 px off on the scoreboard, under 3% of the club on the intro figure's clip). Down the line the shaft
+// foreshortens and turns end on, and the fainter frames are off by 16-55 px, so 0.45 holds there.
+export const CLUB_SEEN = 0.45, CLUB_SEEN_FO = 0.3;
+export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' ? CLUB_SEEN_FO : CLUB_SEEN } = {}) {
   const n = club?.length || 0;
   const fin2 = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
   const headOf = (k) => (fin2(disp?.[k]?.head) ? disp[k].head : club[k]?.head);
