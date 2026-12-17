@@ -2539,13 +2539,3 @@ h1 em, h2 em, .greet em, .voice em, .shout em, .sheet-title em {
 .rec-list-b { min-width: 40px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--fill-2); color: var(--ink); font-weight: 600; }
 .rec-list-b.on { background: var(--ink); color: var(--on-primary); }
 @media (prefers-reduced-motion: reduce) { .recorder.watching .rec-status::before, .recorder.filming .rec-status::before, .rec-btn[data-mode="auto"].on .rec-btn-in { animation: none; } }
-
-/* The library title, "Your swings" (Simon, 2026-12-17: "These fonts aren't good", about this title only).
-   It came out light (an older h1:not(.greet) rule outranks round 29's title weight) with "swings" in
-   Fraunces italic. Now it is set like the app's other titles, such as "Nothing here yet" under it:
-   Bricolage, bold and a touch narrow, the word set apart in the same face in violet. */
-.library .lib-hd h1 { font-family: var(--font-display); font-weight: 720; font-stretch: 88%; letter-spacing: -0.025em; }
-.library .lib-hd h1 em {
-  font-family: inherit; font-style: normal; font-weight: inherit; font-stretch: inherit; font-size: 1em;
-  font-variation-settings: normal; letter-spacing: inherit; color: var(--data);
-}
