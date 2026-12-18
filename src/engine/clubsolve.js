@@ -894,11 +894,22 @@ export function buildClub(prof, sol, o) {
     }
     qOut[pin.k] = 1;
   }
+  // Coming down, the shaft passes the camera's line of sight when it is level and points along the target
+  // line (P6), and that comes a moment before impact: about a twentieth of a second (2026-12-18: the motion
+  // capture swing 0.05 s at 30 and 60 fps; the GolfDB tour swing, already down 0.04 s before impact). Evenly in
+  // time across a long gap, the head came through the hands far too early: a gap from the top of the backswing
+  // at 30 fps put it through at the top and drew the club pointing down at the ball all through the downswing.
+  // So in a flip that ends at impact the head keeps to the same straight line in the picture but reaches the
+  // hands then: the stretch before it slows, the one after speeds up.
+  const kCross = o.kImp >= 0 && fs > 0 ? o.kImp - 0.05 * fs : NaN, impEnd = Math.max(1, Math.round(0.02 * fs));
   for (const [a, b] of flips) {
     const va = [Math.cos(thS[a] * D2R) * lF[a], Math.sin(thS[a] * D2R) * lF[a]];
     const vb = [Math.cos(thS[b] * D2R) * lF[b], Math.sin(thS[b] * D2R) * lF[b]];
+    const la = Math.hypot(va[0], va[1]), lb = Math.hypot(vb[0], vb[1]), s0 = la + lb > 0 ? la / (la + lb) : 0.5;
+    const timed = dtl && a > sk && kCross > a && kCross < b && b <= o.kImp + impEnd;
     for (let k = a + 1; k < b; k++) {
-      const s = (k - a) / (b - a), v = [va[0] + (vb[0] - va[0]) * s, va[1] + (vb[1] - va[1]) * s];
+      const s = !timed ? (k - a) / (b - a) : k <= kCross ? (s0 * (k - a)) / (kCross - a) : s0 + ((1 - s0) * (k - kCross)) / (b - kCross);
+      const v = [va[0] + (vb[0] - va[0]) * s, va[1] + (vb[1] - va[1]) * s];
       const ang = Math.atan2(v[1], v[0]) / D2R, near = s < 0.5 ? thS[a] : thS[b];
       thS[k] = near + angDiff(ang, near);
       lF[k] = Math.max(0.02, Math.hypot(v[0], v[1]));

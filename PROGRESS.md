@@ -1189,3 +1189,9 @@ reads 0.25-0.3, yet its clubhead is as near as in the 0.3-0.45 frames (scoreboar
 those frames now count as seen and the drawn path follows the follow-through instead of a straight line from the
 ball. Scoreboard: path 24.3 → 21.2 cm, p90 66 → 50, face-on path 25.3 → 19.1.
 
+## Round 41 (2026-12-18): down the line, the club comes down at the right moment
+Tracking loop round 19. `src/engine/clubsolve.js` `buildClub`: in a down-the-line flip that ends at impact the
+head passes through the hands about 0.05 s before impact (P6, shaft level along the target line) instead of
+halfway through the gap in time. Scoreboard: downswing clubhead 38.9 → 28.8 cm, down the line 32.2 → 28.9, all
+20.0. GolfDB clip: right at frames 99-102 where it was at the hands before, two frames early at 97-98.
+
