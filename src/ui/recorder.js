@@ -7,6 +7,10 @@
 // camera, started five seconds apart and dropped after eleven, so there is always one that began well
 // before any takeaway: when a swing is found, that one is kept and runs on to the end of the follow-through.
 // A browser that will not run two at once gets one, started afresh whenever the picture goes still.
+//
+// In the iPhone app the camera is the phone's own (src/native/swingcam.js): it films at 240 fps where the
+// phone can (WebKit's camera stops at 60), keeps the last seconds on the phone, and each swing is cut out
+// of that. The page then only sees a small grey copy of the box, about 30 times a second, for the detector.
 import { h, s } from './dom.js';
 import { openSheet } from './sheet.js';
 import { play, haptic } from './sound.js';
@@ -14,13 +18,24 @@ import { SwingDetector, frameMotion, poseSummary } from '../engine/swingdetect.j
 import { loadPose, detectPose } from '../engine/pose.js';
 import { saveRecording, deleteClip } from '../store/library.js';
 import { phoneSim } from '../util/device.js';
+import { hasNativeCamera, nativeRates, openNativeCamera } from '../native/swingcam.js';
 
 const KEY = 'lowpoint:recorder';
-const DEFAULTS = { mode: 'auto', view: 'dtl', quality: '720', fps: 60, post: 1.5, replay: true, sens: 'normal', facing: 'environment' };
-const loadPrefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; } };
+// 240 fps unless the golfer picks another rate (Simon 2026-12-18); the phone gives the nearest it has
+const DEFAULTS = { mode: 'auto', view: 'dtl', quality: '720', fps: 240, post: 1.5, replay: true, sens: 'normal', facing: 'environment' };
+const PREFS_V = 2; // 2: the default became 240 fps; a rate saved before that (30 or 60) is dropped once
+const loadPrefs = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (saved.v !== PREFS_V) delete saved.fps;
+    return { ...DEFAULTS, ...saved, v: PREFS_V };
+  } catch { return { ...DEFAULTS, v: PREFS_V }; }
+};
 const savePrefs = (p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ } };
 
 const LIFE = 11, STAGGER = 5, LEAD = 1.5; // seconds: a rolling recorder's life, the gap between two, the least kept before a takeaway
+const NLEAD = 2, MANUAL_MAX = 60; // native camera: kept before a takeaway; the longest clip filmed with the button
+const RATES = [30, 60, 120, 240];
 const SAMPLE_W = 60; // the detection box is read at this many pixels across
 const VIEW_LABEL = { fo: 'Face on', dtl: 'Down the line' };
 const SENS_LABEL = { relaxed: 'Relaxed', normal: 'Normal', strict: 'Strict' };
@@ -44,6 +59,10 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   const clips = [];         // this visit's clips, newest last
   let filmInput = null, mime = pickMime(), track = null, fpsNow = 0, wake = null, loopId = 0, manualRec = null;
   let pose = null, poseBusy = false, poseAt = 0, poseCost = 0, poseLooks = 0, poseSlowRun = 0, poseSlow = false, seenAt = -Infinity, sayUntil = 0;
+  // the iPhone app's own camera: its handle, its frame rates, the swings waiting to be cut, its clock
+  let ncam = null, nRates = null, pend = [], clockAt = null, camSeq = 0, camPortrait = true;
+  // seconds on the clock the detector runs on: the camera's own in the app, the page's in a browser
+  const clock = () => (ncam && clockAt ? clockAt[0] + (now() - clockAt[1]) : now());
 
   // ------------------------------------------------------------------ the screen
   const video = h('video', { class: 'rec-video', autoplay: true, playsinline: true, muted: true });
@@ -99,6 +118,18 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
       s('path', { class: 'rec-corners', d: [corner(x, y, 1, 1), corner(x + bw, y, -1, 1), corner(x, y + bh, 1, -1), corner(x + bw, y + bh, -1, -1)].join('') }),
       s('path', { class: 'rec-level', d: `M${x - 22} ${midY}H${x + 10}M${x + bw - 10} ${midY}H${x + bw + 22}` }),
       s('text', { class: 'rec-box-k', x: x + bw / 2, y: y + bh + 22, 'text-anchor': 'middle' }, `${VIEW_LABEL[P.view]} · whole body and club in the box`));
+    if (ncam) {
+      // the phone films upright for the way it was held when the camera opened: turned, open it again
+      if ((innerHeight >= innerWidth) !== camPortrait) { camPortrait = !camPortrait; startCamera(); return; }
+      ncam.layout();
+      sendBox();
+    }
+  }
+  // the native camera reads the box itself, as parts of its upright picture
+  function sendBox() {
+    if (!ncam) return;
+    const b = boxInVideo(), W = ncam.info.width, H = ncam.info.height;
+    if (b && W && H) ncam.setBox({ x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H });
   }
   const ro = new ResizeObserver(drawGuide);
   ro.observe(stage);
@@ -106,7 +137,8 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   // the box in the video's own pixels (the picture fills the screen, cropped), with a margin so a golfer a
   // little outside it still counts
   function boxInVideo() {
-    const vw = video.videoWidth, vh = video.videoHeight, W = stage.clientWidth, H = stage.clientHeight;
+    const [vw, vh] = ncam ? [ncam.info.width, ncam.info.height] : [video.videoWidth, video.videoHeight];
+    const W = stage.clientWidth, H = stage.clientHeight;
     if (!vw || !vh || !boxPx) return null;
     const k = Math.max(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2, m = 0.12;
     let x0 = (boxPx.x - boxPx.w * m - ox) / k, x1 = (boxPx.x + boxPx.w * (1 + m) - ox) / k;
@@ -117,11 +149,16 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
 
   // ------------------------------------------------------------------ the camera
   async function startCamera() {
+    const my = ++camSeq;
     stopRecorders(true);
     stream?.getTracks().forEach((t) => t.stop());
-    stream = null; track = null; prevGray = null;
+    stream = null; track = null; prevGray = null; lastT = 0;
+    await closeNative();
+    if (gone || my !== camSeq) return;
     root.classList.remove('no-cam');
     say('Opening the camera…', 0.01);
+    if (hasNativeCamera() && await startNative(my)) return;
+    if (gone || my !== camSeq) return;
     if (!navigator.mediaDevices?.getUserMedia) return noCamera('This browser cannot open the camera.');
     const big = P.quality === '1080';
     try {
@@ -132,7 +169,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
       const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
       return noCamera(denied ? 'Lowpoint is not allowed to use the camera.' : 'The camera could not be opened.', denied);
     }
-    if (gone) { stream.getTracks().forEach((t) => t.stop()); return; }
+    if (gone || my !== camSeq) { stream.getTracks().forEach((t) => t.stop()); return; }
     track = stream.getVideoTracks()[0];
     const st = track?.getSettings?.() || {};
     fpsNow = Math.round(st.frameRate || P.fps);
@@ -150,6 +187,48 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     loadBody();
   }
 
+  // The iPhone app: the phone's own camera at 240 fps (or the nearest rate it has). false: use the web camera.
+  async function startNative(my) {
+    let cam;
+    try {
+      nRates = await nativeRates(P.facing);
+      if (!nRates || gone || my !== camSeq) return !!nRates;
+      cam = await openNativeCamera({ facing: P.facing, fps: +P.fps, quality: P.quality, stage, onFrame: onNativeFrame });
+    } catch (e) {
+      if (e && (e.code === 'denied' || /not allowed/i.test(e.message || ''))) { noCamera('Lowpoint is not allowed to use the camera.', true); return true; }
+      log('native camera', 'failed', String(e?.message || e));
+      return false;
+    }
+    if (gone || my !== camSeq) { cam.close(); return true; }
+    ncam = cam; clockAt = null; pend = []; prevGray = null; lastT = 0;
+    fpsNow = cam.info.fps;
+    camPortrait = innerHeight >= innerWidth;
+    root.classList.add('native-cam');
+    document.documentElement.classList.add('lp-cam-under');
+    const lines = Math.min(cam.info.width, cam.info.height);
+    info.textContent = `${lines >= 1000 ? '1080p' : lines >= 700 ? '720p' : `${lines}p`} · ${fpsNow} fps`;
+    drawGuide();
+    try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
+    log('native camera', fpsNow, cam.info.width, cam.info.height);
+    setMode();
+    keepAlive();
+    loadBody();
+    return true;
+  }
+  async function closeNative() {
+    if (!ncam) return;
+    const c = ncam;
+    ncam = null; clockAt = null;
+    root.classList.remove('native-cam');
+    document.documentElement.classList.remove('lp-cam-under');
+    await c.close();
+  }
+  function onNativeFrame(t, g, W, H) {
+    if (gone || !ncam) return;
+    clockAt = [t, now()];
+    tick(t, paused ? null : motionFrom(g, W, H, t));
+  }
+
   // No live camera: the preview of the app inside Claude (no camera for pages there), a refused camera, or a
   // browser without one. On a phone the system camera can still film a swing through a file input (it opens
   // the Camera's video mode and hands the clip back), so the plus always leads to filming.
@@ -165,8 +244,9 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
       if (c) openClip(c);
     } });
     const title = preview ? (touch ? 'Film with your phone\u2019s camera' : 'The live camera is off in this preview') : why;
+    // the phone's standard camera sheet is all a page here can open: one button, about 30 fps, no setting
     const where = preview
-      ? (touch ? 'This preview cannot run the live camera, so Auto is off here. Film one swing at a time with the camera, or pick a video you have.' : 'Auto filming works in the Lowpoint app on your iPhone. Here you can pick a video you have.')
+      ? (touch ? 'This preview can only open the phone\u2019s standard camera, which films one swing at a time at 30 fps. For 240 fps, film in Slo-mo in your Camera app, then choose the video.' : 'Auto filming at 240 fps works in the Lowpoint app on your iPhone. Here you can pick a video you have.')
       : denied ? 'Allow the camera in Settings, Lowpoint, then come back.' : 'Close other apps that use the camera and try again.';
     const panel = h('div', { class: 'rec-nocam' },
       h('b', {}, title), h('p', {}, where),
@@ -215,7 +295,12 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     r.stopped = true; r.keep = keep;
     try { if (r.mr.state !== 'inactive') r.mr.stop(); else finish(r); } catch { finish(r); }
   }
-  function stopRecorders(keepKept) { for (const r of [...recs]) stopRec(r, keepKept && r.keep && !!(r.swing || r.manual)); }
+  function stopRecorders(keepKept) {
+    // native: a swing already found is always cut (the frames are on the phone either way)
+    for (const c of [...pend]) cutNative(c, Math.min(c.cutAt, clock()));
+    if (manualRec?.native) { if (keepKept) stopManual(); else manualRec = null; }
+    for (const r of [...recs]) stopRec(r, keepKept && r.keep && !!(r.swing || r.manual));
+  }
   function finish(r) {
     const i = recs.indexOf(r);
     if (i >= 0) recs.splice(i, 1);
@@ -229,6 +314,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
 
   // Auto: keep two rolling recorders; when a swing is found, keep the one that began before it
   function roll(t) {
+    if (ncam) return rollNative(t);
     const free = recs.filter((r) => !r.keep && !r.stopped);
     for (const r of free) if (t - r.t0 > (single ? 40 : LIFE)) stopRec(r, false);
     const live = free.filter((r) => !r.stopped);
@@ -243,6 +329,13 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     }
   }
   function onSwing(ev, t) {
+    if (ncam) {
+      // the phone keeps every frame: cut from a little before the takeaway once the finish is over
+      const cutAt = Math.max(ev.end + +P.post, t + 0.3);
+      pend.push({ from: ev.start - NLEAD, at: ev.start, cutAt, cutMax: cutAt + 3, manual: false });
+      say('Swing found, saving…', 1.2);
+      return;
+    }
     const free = recs.filter((r) => !r.keep && !r.stopped);
     if (!free.length) return;
     const before = free.filter((r) => r.t0 <= ev.start - LEAD);
@@ -251,6 +344,34 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     r.cutAt = Math.max(ev.end + +P.post, t + 0.3); r.cutMax = r.cutAt + 3;
     say('Swing found, saving…', 1.2);
   }
+  function rollNative(t) {
+    for (const c of [...pend]) if (t >= c.cutAt) {
+      // still moving (a second look at the swing, a slow finish): run on a little, up to three seconds
+      if (det.lastActive > t - 0.25 && t < c.cutMax) c.cutAt = t + 0.3; else cutNative(c, c.cutAt);
+    }
+  }
+  function cutNative(c, to) {
+    const i = pend.indexOf(c);
+    if (i >= 0) pend.splice(i, 1);
+    const cam = ncam;
+    if (!cam) return;
+    cam.clip(c.from, Math.max(to, c.from + 0.5))
+      .then((r) => addClip(r.blob, Math.max(0, c.at - r.start), c.manual, r.fps))
+      .catch((e) => { log('clip failed', String(e?.message || e)); if (!gone) say('That clip could not be saved', 2.5); });
+  }
+  function startManualNative() {
+    const r = { t0: clock(), native: true, manual: true };
+    ncam.mark().then((t) => { if (manualRec === r && Number.isFinite(t) && t > 0) r.t0 = t; }).catch(() => {});
+    return r;
+  }
+  function stopManual() {
+    const r = manualRec;
+    manualRec = null;
+    if (!r) return;
+    if (r.native) cutNative({ from: r.t0 - 0.2, at: r.t0, manual: true }, clock());
+    else stopRec(r, true);
+  }
+
   function onSettle(t) {
     // one recorder only: start it afresh once the picture is still and it has run a while, so it holds
     // the next address
@@ -268,6 +389,10 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     sctx.drawImage(video, b.x, b.y, b.w, b.h, 0, 0, W, H);
     const px = sctx.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
     for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 151 + px[i + 2] * 28) >> 8;
+    return motionFrom(g, W, H, t);
+  }
+  function motionFrom(g, W, H, t) {
+    if (prevGray && prevGray.length !== g.length) prevGray = null;
     const m = frameMotion(g, prevGray, W, H);
     prevGray = g;
     // a frame that came late carries more change than one at the camera's pace: count it as less
@@ -287,15 +412,23 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     const every = moving ? (poseCost < 0.07 ? 0.2 : 0) : 0.8;
     if (!every || t - poseAt < every) return;
     poseBusy = true; poseAt = t;
+    if (ncam) {
+      // the native camera's picture is not in the page: look at a small still of it
+      ncam.snapshot().then((img) => { if (img && !gone && pose) bodyLook(t, img); }).catch(() => {}).finally(() => { poseBusy = false; });
+      return;
+    }
+    bodyLook(t, video);
+    poseBusy = false;
+  }
+  function bodyLook(t, src) {
     const t0 = performance.now();
     try {
-      const res = detectPose(video, null, Math.max(1, (t - (bodyCheck.last || t)) * 1000));
+      const res = detectPose(src, null, Math.max(1, (t - (bodyCheck.last || t)) * 1000));
       bodyCheck.last = t;
       const sum = poseSummary(res?.lm);
       if (sum) { seenAt = t; det.feedPose(t, sum); }
     } catch { pose = null; }
     poseCost = (performance.now() - t0) / 1000;
-    poseBusy = false;
     if (poseLooks++ === 0) return;
     poseSlowRun = poseCost > 0.12 ? poseSlowRun + 1 : 0;
     if (poseCost > 0.3 || poseSlowRun >= 2) { poseSlow = true; log('body model', 'too slow', +poseCost.toFixed(2)); }
@@ -304,18 +437,20 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   function step() {
     if (gone || !stream) return;
     const t = now();
-    if (!paused && video.readyState >= 2) {
-      const m = readMotion(t);
-      if (m && P.mode === 'auto' && armed) {
-        const ev = det.feed(t, m.e, m.cx, m.cy);
-        globalThis.__lpRecE?.push([+t.toFixed(3), +m.e.toFixed(4), +m.raw.toFixed(4)]);
-        if (det.lastReject) { log('not a swing', det.lastReject.why, +(det.lastReject.end - det.lastReject.start).toFixed(2)); det.lastReject = null; }
-        if (ev?.type === 'swing') { log('swing', +ev.start.toFixed(2), +ev.end.toFixed(2), +ev.energy.toFixed(3)); onSwing(ev, t); }
-        else if (ev?.type === 'settle') onSettle(t);
-        bodyCheck(t, m.e >= det.on);
-      }
+    tick(t, !paused && video.readyState >= 2 ? readMotion(t) : null);
+  }
+  // one look at the picture (m: its motion, or null while paused), on the detector's clock
+  function tick(t, m) {
+    if (m && P.mode === 'auto' && armed) {
+      const ev = det.feed(t, m.e, m.cx, m.cy);
+      globalThis.__lpRecE?.push([+t.toFixed(3), +m.e.toFixed(4), +m.raw.toFixed(4)]);
+      if (det.lastReject) { log('not a swing', det.lastReject.why, +(det.lastReject.end - det.lastReject.start).toFixed(2)); det.lastReject = null; }
+      if (ev?.type === 'swing') { log('swing', +ev.start.toFixed(2), +ev.end.toFixed(2), +ev.energy.toFixed(3)); onSwing(ev, t); }
+      else if (ev?.type === 'settle') onSettle(t);
+      bodyCheck(t, m.e >= det.on);
     }
     if (P.mode === 'auto' && armed) roll(t);
+    if (manualRec?.native && t - manualRec.t0 > MANUAL_MAX) { stopManual(); syncBtn(); say('Saved. A clip stops at one minute', 2.5); }
     statusLine(t);
   }
   function loop() {
@@ -328,6 +463,11 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     next();
     // the frame callback stops with the picture (a camera hiccup): a slow timer keeps the recorders rolling
     const keep = setInterval(() => { if (gone || id !== loopId) clearInterval(keep); else if (P.mode === 'auto' && armed) roll(now()); }, 500);
+  }
+  // the native camera brings its own frames: only the slow timer, in case they stop
+  function keepAlive() {
+    const id = ++loopId;
+    const keep = setInterval(() => { if (gone || id !== loopId) clearInterval(keep); else if (P.mode === 'auto' && armed) roll(clock()); }, 500);
   }
 
   function statusLine(t) {
@@ -345,7 +485,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   function setMode() {
     root.dataset.mode = P.mode;
     if (P.mode === 'manual') { stopRecorders(false); armed = false; }
-    else { if (manualRec) stopRec(manualRec, true); manualRec = null; armed = true; det = new SwingDetector({ sensitivity: P.sens }); }
+    else { if (manualRec) stopManual(); armed = true; det = new SwingDetector({ sensitivity: P.sens }); }
     syncBtn();
   }
   function syncBtn() {
@@ -359,27 +499,27 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   }
   function onRecBtn() {
     // no live camera: the phone's own camera, one clip at a time (or a video from the library)
-    if (!stream) { if (root.classList.contains('no-cam')) { if (filmInput) filmInput.click(); else onImport(); } return; }
+    if (!stream && !ncam) { if (root.classList.contains('no-cam')) { if (filmInput) filmInput.click(); else onImport(); } return; }
     haptic('light');
     if (P.mode === 'auto') {
       armed = !armed;
       if (!armed) stopRecorders(true); else det = new SwingDetector({ sensitivity: P.sens });
     } else if (manualRec) {
-      stopRec(manualRec, true); manualRec = null;
+      stopManual();
     } else {
-      manualRec = startRec({ keep: true, manual: true });
+      manualRec = ncam ? startManualNative() : startRec({ keep: true, manual: true });
       if (manualRec) play('tap');
     }
     syncBtn();
-    statusLine(now());
+    statusLine(clock());
   }
 
   // ------------------------------------------------------------------ clips
-  async function addClip(blob, swingAt, manual) {
+  async function addClip(blob, swingAt, manual, fps = fpsNow) {
     const at = new Date().toISOString();
-    const clip = { blob, swingAt, view: P.view, at, url: URL.createObjectURL(blob), id: null, manual };
+    const clip = { blob, swingAt, view: P.view, at, url: URL.createObjectURL(blob), id: null, manual, fps };
     clips.push(clip);
-    clip.id = await saveRecording(blob, { view: P.view, at, swingAt, kind: 'swing' }).catch(() => null);
+    clip.id = await saveRecording(blob, { view: P.view, at, swingAt, kind: 'swing', fps }).catch(() => null);
     if (gone) return;
     drawTray();
     play('tick'); haptic('light');
@@ -451,6 +591,9 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     const row = (label, note, ctl) => h('div', { class: 'rec-set' }, h('div', {}, h('b', {}, label), note ? h('span', {}, note) : null), ctl);
     const choose = (opts, get, set) => { const el = h('div', { class: 'seg' }); seg(el, opts, get, set); return el; };
     const restart = () => { savePrefs(P); startCamera(); };
+    // only the rates this camera can film at; 240 where it can
+    const rates = frameRates();
+    const shownRate = () => (rates.includes(+P.fps) ? +P.fps : (rates.filter((r) => r <= +P.fps).pop() ?? rates[0]));
     sh.body.append(
       row('Swing detection', 'Relaxed keeps more, half swings too. Strict keeps only clear full swings.',
         choose(Object.entries(SENS_LABEL), () => P.sens, (v) => { P.sens = v; det.set(v); savePrefs(P); })),
@@ -459,9 +602,25 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
       row('Replay each swing', 'Plays it back over the camera, at speed and at half speed.',
         choose([[true, 'On'], [false, 'Off']], () => !!P.replay, (v) => { P.replay = v; savePrefs(P); })),
       row('Quality', null, choose([['720', '720p'], ['1080', '1080p']], () => P.quality, (v) => { P.quality = v; restart(); })),
-      row('Frame rate', 'More frames show the club better. The phone gives what it can.',
-        choose([[30, '30 fps'], [60, '60 fps']], () => +P.fps, (v) => { P.fps = v; restart(); })),
+      row('Frame rate', rateNote(rates), choose(rates.map((r) => [r, `${r} fps`]), shownRate, (v) => { P.fps = v; restart(); })),
       h('p', { class: 'note' }, 'Tips: phone at hip height, square to you, the whole body and club in the box. Leave a few seconds between swings. Clips stay on this phone.'));
+  }
+
+  function frameRates() {
+    if (ncam && nRates) {
+      // a rate the chosen size cannot reach is filmed at the other size (the native camera picks it)
+      const all = [...new Set([...(nRates[720] || []), ...(nRates[1080] || [])])].sort((a, b) => a - b);
+      if (all.length) return all;
+    }
+    let top = 60;
+    try { const fr = track?.getCapabilities?.()?.frameRate; if (fr && fr.max) top = Math.round(fr.max); } catch { /* not told */ }
+    const r = RATES.filter((x) => x <= top + 1);
+    return r.length ? r : [30];
+  }
+  function rateNote(rates) {
+    const top = rates[rates.length - 1];
+    if (ncam) return top >= 240 ? '240 fps shows the club through impact. Lower rates make smaller clips.' : `This iPhone films at most ${top} fps. More frames show the club better.`;
+    return `More frames show the club better. This camera gives at most ${top} fps here; the Lowpoint app on iPhone films at 240.`;
   }
 
   // ------------------------------------------------------------------ start and stop
@@ -470,8 +629,8 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   requestAnimationFrame(() => { drawGuide(); startCamera(); });
   // away from the app the camera stops: keep what was found, and open it again on the way back
   const onVis = () => {
-    if (document.hidden) { stopRecorders(true); if (manualRec) { manualRec = null; syncBtn(); } }
-    else if (!gone && (!track || track.readyState === 'ended')) startCamera();
+    if (document.hidden) { stopRecorders(true); if (manualRec) { manualRec = null; syncBtn(); } closeNative(); }
+    else if (!gone && !ncam && (!track || track.readyState === 'ended')) startCamera();
   };
   document.addEventListener('visibilitychange', onVis);
 
@@ -483,6 +642,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
       document.removeEventListener('visibilitychange', onVis);
       ro.disconnect();
       stopRecorders(true);
+      closeNative();
       stream?.getTracks().forEach((t) => t.stop());
       try { wake?.release(); } catch { /* ignore */ }
       // the clips' links stay valid until the page closes: an analysis may still be reading one

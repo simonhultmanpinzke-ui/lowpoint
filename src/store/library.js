@@ -48,7 +48,7 @@ export async function saveRecording(blob, meta = {}) {
   const at = meta.at || new Date().toISOString();
   const lessonId = `rec-${Date.parse(at) || Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const row = { id: `${lessonId}:${meta.view || 'dtl'}`, lessonId, view: meta.view || 'dtl', kind: meta.kind || 'swing', at, score: null,
-    type: blob.type || 'video/mp4', blob, recorded: true, swingAt: meta.swingAt || 0 };
+    type: blob.type || 'video/mp4', blob, recorded: true, swingAt: meta.swingAt || 0, ...(meta.fps ? { fps: meta.fps } : {}) };
   await tx('readwrite', (st) => st.put(row));
   await prune();
   return row.id;

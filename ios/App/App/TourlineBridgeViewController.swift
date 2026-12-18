@@ -6,5 +6,6 @@ class TourlineBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(TourlineStorePlugin())
         bridge?.registerPluginInstance(LidarCapturePlugin())
+        bridge?.registerPluginInstance(SwingCameraPlugin())
     }
 }

@@ -2495,6 +2495,13 @@ h1 em, h2 em, .greet em, .voice em, .shout em, .sheet-title em {
 .rec-stage { position: absolute; inset: 0 8px; overflow: hidden; border-radius: 24px; background: #141316; }
 .rec-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .rec-video.mirror { transform: scaleX(-1); }
+/* the iPhone app's own camera (src/native/swingcam.js) draws the picture behind the page: the page turns
+   see-through under the stage only; the shadow paints the dark around it, the bars sit above the shadow */
+html.lp-cam-under, html.lp-cam-under body { background: transparent !important; }
+.recorder.native-cam { background: transparent; }
+.recorder.native-cam .rec-top, .recorder.native-cam .rec-bar { position: relative; z-index: 2; }
+.recorder.native-cam .rec-stage { background: transparent; box-shadow: 0 0 0 200vmax #0B0A0B; }
+.recorder.native-cam .rec-video { display: none; }
 .recorder .rec-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .recorder .rec-corners { fill: none; stroke: #fff; stroke-width: 3.2; opacity: 0.94; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
 .recorder .rec-level { fill: none; stroke: #F3EBB2; stroke-width: 3.2; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
