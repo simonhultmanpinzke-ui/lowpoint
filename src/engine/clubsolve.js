@@ -631,6 +631,23 @@ export function solveShaft(prof, o) {
             if (j < 0 || j >= NJ) continue;
             hidden[k] = false; js[k] = j; rescued[k] = 1;
           }
+        } else {
+          // the run ends in a flip (the shaft passes the line of sight), but it went into hiding a few
+          // frames before it showed end on: while the same plain line still runs at the angle it went in
+          // with, following it frame to frame, those frames are seen too
+          let c = wrapBin(Math.round(tA / BIN));
+          for (let k = a; k <= b; k++) {
+            const p = prof[k], qk = q0[k];
+            if (!p || !qk) break;
+            let best = -1, bi = c;
+            for (let e = -2; e <= 2; e++) { const i = wrapBin(c + e); if (qk[i] > best && Math.abs(p.off[i]) <= 0.2 * o.L0) { best = qk[i]; bi = i; } }
+            if (best < 0.25) break;
+            let j = bi - aBin[k] + J0;
+            while (j < 0) j += NB; while (j >= NB) j -= NB;
+            if (j >= NJ) j -= NB;
+            if (j < 0 || j >= NJ) break;
+            hidden[k] = false; js[k] = j; rescued[k] = 1; c = bi;
+          }
         }
         a = b;
       }

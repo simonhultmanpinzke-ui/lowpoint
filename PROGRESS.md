@@ -1251,3 +1251,9 @@ Tracking loop round 29. The iPhone app now films at 240 fps, so the scoreboard's
 because going into hiding was a fixed price while following a turn costs something every frame, and at 240 fps
 there are four times as many frames. That price now grows with the frame rate above 60 fps. Down the line at
 120/240 fps the club path error fell 30.6 → 24.3 cm; at 30 and 60 fps nothing changes.
+
+## Round 50 (2026-12-18): down the line, the shaft stays drawn into the downswing
+Tracking loop round 30. Filmed from behind, the shaft is in plain view early in the downswing, but the tracker
+dropped it a few frames before it turns end on towards the camera, and the drawn path cut straight across to
+impact. Those frames are now kept while the same clear line carries on at the angle the club went in with.
+Club path 21.0 → 19.9 cm, down the line 23.0 → 20.7 cm, more of the swing seen (66.7% → 67.4%).
