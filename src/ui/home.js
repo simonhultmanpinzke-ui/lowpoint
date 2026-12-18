@@ -59,7 +59,6 @@ export function homeScreen({ pick, go, name, openMe }) {
   const greet = h('h1', { class: 'greet' }, lead, ' ', h('br', { class: 'greet-br' }), nameEl);
   const date = h('p', { class: 'home-date' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }),
     now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }));
-  const sub = h('p', { class: 'home-sub' }, ...todayLine());
 
   // the two choices, each with a small moving drawing of its own, then the library of your own swings
   const arrow = () => h('span', { class: 'hg-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
@@ -90,7 +89,8 @@ export function homeScreen({ pick, go, name, openMe }) {
   // the swing score, drawn straight onto the page: the number in orange, its line over the last lessons behind it
   const trend = scoreTrend({ go });
 
-  const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet, sub), trend.el, goRow);
+  // (no line under the greeting: the score below has the room, as Simon had it in the preview of 2026-12-17 10:51)
+  const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet), trend.el, goRow);
   const hd = homeHeader({ name, openMe, go });
   // entrance: built once the screen is in the document, so GSAP reads the real resting positions
   let tl = null, gone = false;
@@ -102,7 +102,6 @@ export function homeScreen({ pick, go, name, openMe }) {
       tl.from(date, { opacity: 0, y: 8, duration: 0.5, ease: 'power2.out' }, 0.05)
         .fromTo(ws, { yPercent: 110, rotate: 3 }, { yPercent: 0, rotate: 0, duration: 0.9, ease: 'expo.out', stagger: 0.07 }, 0.1)
         .fromTo(nameEl, { '--hl': 0 }, { '--hl': 1, duration: 0.55, ease: 'power3.out' }, 0.62)
-        .from(sub, { opacity: 0, y: 10, duration: 0.6, ease: 'power2.out' }, 0.5)
         .fromTo([...goRow.children], { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0.35);
     } else { nameEl.style.setProperty('--hl', 1); goRow.classList.add('live'); greet.classList.add('settled'); }
     trend.start();
@@ -110,10 +109,12 @@ export function homeScreen({ pick, go, name, openMe }) {
   return { els: [hd, main], dispose: () => { gone = true; if (tl) tl.kill(); trend.dispose(); } };
 }
 
-/** The swing score on Home, with no box around it: the latest score big in orange and, with Pro, its line over
- *  the last eight swing lessons, full width on the page. Each point opens its lesson. Without Pro the line is a
- *  dashed outline with a way to Pro; before any lesson, the same outline and no number. The drawing fits whatever
- *  height Home has left, and steps aside on a phone too short for it. */
+/** The swing score on Home, with no box around it: the latest score big, a little see-through and outlined, drawn
+ *  over its line of the last eight swing lessons (with Pro), which fills the whole score area, full width. The change since the lesson
+ *  before sits along the bottom of the chart. Each point opens its lesson. Without Pro the line is a dashed outline
+ *  with a way to Pro; before any lesson, the same outline and no number. The drawing fits whatever height Home has
+ *  left, and steps aside on a phone too short for it. Simon's pick (the preview of 2026-12-17 10:51). */
+const scoreDigits = (el, t) => el.replaceChildren(...[...t].map((ch) => h('span', { class: 'ht-dg' }, ch)));
 export function scoreTrend({ go }) {
   const all = lessons().filter((l) => l.kind === 'swing' && Number.isFinite(l.score)).slice().reverse();
   const current = all.filter((l) => l.scoreV >= 2);
@@ -122,37 +123,54 @@ export function scoreTrend({ go }) {
   const last = pts[pts.length - 1], prev = pts[pts.length - 2];
   const showLine = pro && pts.length >= 2;
 
-  const num = h('b', { class: 'ht-num num' }, last ? String(last.score) : '');
+  const num = h('span', { class: 'ht-num ht-num-tall num', 'aria-hidden': 'true' });
+  scoreDigits(num, last ? String(last.score) : '');
   let meta = null;
   if (last) {
     const d = prev ? last.score - prev.score : null;
     const delta = d == null ? null : h('span', { class: 'ht-delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') },
       d > 0 ? `▲ ${d} since ${fmtDate(prev.at)}` : d < 0 ? `▼ ${-d} since ${fmtDate(prev.at)}` : `Same as ${fmtDate(prev.at)}`);
-    meta = h('span', { class: 'ht-meta' }, delta, h('span', { class: 'ht-date' }, fmtDate(last.at)));
+    meta = h('span', { class: 'ht-meta ht-meta-low' }, delta, h('span', { class: 'ht-date' }, fmtDate(last.at)));
   }
   const score = last
-    ? h('button', { class: 'ht-score', onclick: () => go('lesson', last.id), 'aria-label': `Swing score ${last.score}, ${fmtDate(last.at)}. Open the lesson` }, num, meta)
+    ? h('button', { class: 'ht-score', onclick: () => go('lesson', last.id), 'aria-label': `Swing score ${last.score}, ${fmtDate(last.at)}. Open the lesson` }, num)
     : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'No score yet'));
-  const right = showLine ? `Last ${pts.length} lessons` : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'After your first swing';
-  const hd = h('div', { class: 'ht-hd' }, h('span', {}, 'Swing score'), h('span', { class: 'ht-r' }, right));
+  const right = showLine ? '' : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'After your first swing';
+  const hd = h('div', { class: 'ht-hd' }, h('span', {}, 'Swing score'), right ? h('span', { class: 'ht-r' }, right) : null);
   const svg = s('svg', { class: 'ht-plot', 'aria-hidden': 'true' });
   const hits = h('div', { class: 'ht-hits' });
+  // the line fills the whole score area and the number is drawn over it; the empty .ht-chart holds the room
+  // under the number so the change since the last lesson sits at the foot
+  const spacer = h('div', { class: 'ht-chart' });
   const proBtn = last && !pro ? h('button', { class: 'ht-pro', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('home'); }) }, 'See your line', h('span', { 'aria-hidden': 'true' }, ' →')) : null;
-  const el = h('section', { class: 'home-trend' + (last ? '' : ' is-empty'), 'aria-label': 'Swing score' }, svg, hits, h('div', { class: 'ht-top' }, hd, score), proBtn);
+  // the number's outline: a thin violet ring round each digit (an SVG filter the digits use from CSS)
+  const fx = s('svg', { class: 'ht-fx', 'aria-hidden': 'true', width: 0, height: 0, focusable: 'false' },
+    s('filter', { id: 'ht-num-ol', x: '-40%', y: '-20%', width: '180%', height: '140%', 'color-interpolation-filters': 'sRGB' },
+      s('feComponentTransfer', { in: 'SourceAlpha', result: 'solid' }, s('feFuncA', { type: 'linear', slope: '4', intercept: '0' })),
+      s('feMorphology', { in: 'solid', operator: 'erode', radius: '2', result: 'inner' }),
+      s('feComposite', { in: 'solid', in2: 'inner', operator: 'out', result: 'ring' }),
+      s('feFlood', { class: 'ht-ol-flood', 'flood-color': '#6460D8', result: 'col' }),
+      s('feComposite', { in: 'col', in2: 'ring', operator: 'in', result: 'line' }),
+      s('feMerge', {}, s('feMergeNode', { in: 'SourceGraphic' }), s('feMergeNode', { in: 'line' }))));
+  const el = h('section', { class: 'home-trend' + (last ? '' : ' is-empty'), 'aria-label': 'Swing score' }, svg, hits, h('div', { class: 'ht-top' }, hd, score), spacer, meta, proBtn, fx);
 
   let ro = null, drawn = false, anim = null, cu = null, W0 = 0, H0 = 0;
   const draw = (animate) => {
+    // the change since the last lesson goes back under the chart until the line is drawn
+    const delta = el.querySelector('.ht-delta');
+    if (delta && meta) { delta.classList.remove('in-chart'); delta.style.left = ''; meta.prepend(delta); }
+    const date = el.querySelector('.ht-date');
+    if (date) date.hidden = false;
     const W = el.clientWidth, H = el.clientHeight;
     if (!W || !H) return;
     W0 = W; H0 = H;
     // too little room for a line: the number alone, and on the shortest phones nothing
-    el.classList.toggle('no-plot', H < 120);
+    el.classList.toggle('no-plot', H < 72);
     el.classList.toggle('gone', H < 64);
     svg.replaceChildren(); hits.replaceChildren();
-    if (H < 120) return;
+    if (H < 72) return;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const top = el.querySelector('.ht-top');
-    const band0 = Math.max(top.offsetTop + top.offsetHeight + 12, H * 0.38), band1 = H - 24;
+    const band0 = 12, band1 = H - 24;
     const x0 = 44, x1 = W - 28;
     if (!showLine) {
       // the outline of a line still to come
@@ -191,8 +209,16 @@ export function scoreTrend({ go }) {
       hits.append(h('button', { class: 'ht-hit', style: { left: p[0] + 'px', top: p[1] + 'px' }, onclick: () => go('lesson', l.id), 'aria-label': `Swing score ${l.score}, ${fmtDate(l.at)}` }));
       return c;
     });
-    svg.append(s('text', { class: 'ht-x', x: P[0][0], y: H - 6, 'text-anchor': 'start' }, fmtDate(pts[0].at)),
-      s('text', { class: 'ht-x', x: P[P.length - 1][0], y: H - 6, 'text-anchor': 'end' }, fmtDate(last.at)));
+    // the dates under the line's ends; the change since the last lesson sits after the first one
+    const firstDate = s('text', { class: 'ht-x', x: P[0][0], y: H - 6, 'text-anchor': 'start' }, fmtDate(pts[0].at));
+    svg.append(firstDate);
+    if (date) date.hidden = true;
+    if (delta) {
+      let w = 48;
+      try { w = firstDate.getBBox().width; } catch { /* not laid out */ }
+      delta.classList.add('in-chart'); delta.style.left = P[0][0] + w + 10 + 'px'; el.append(delta);
+    }
+    svg.append(s('text', { class: 'ht-x', x: P[P.length - 1][0], y: H - 6, 'text-anchor': 'end' }, fmtDate(last.at)));
     if (animate && !reduced()) {
       const len = line.getTotalLength();
       anim = gsap.timeline()
@@ -204,7 +230,7 @@ export function scoreTrend({ go }) {
   const countUp = () => {
     if (!last || reduced()) return;
     const o = { v: 0 };
-    cu = gsap.to(o, { v: last.score, duration: 1.1, delay: 0.5, ease: 'power3.out', onUpdate: () => { num.textContent = String(Math.round(o.v)); } });
+    cu = gsap.to(o, { v: last.score, duration: 1.1, delay: 0.5, ease: 'power3.out', onUpdate: () => scoreDigits(num, String(Math.round(o.v))) });
   };
   return {
     el,
@@ -638,14 +664,12 @@ const em2 = (t) => h('em', {}, t);
 
 export function homeHeader({ name, openMe, go }) {
   const st = liveStreak();
-  const L = levelFor();
   const sub = activeSub();
   const initial = (name || '').trim().charAt(0).toUpperCase();
   return h('header', { class: 'home-hd' },
     h('span', { class: 'home-wm' }, wordmark()),
     h('div', { class: 'spacer' }),
     st ? h('button', { class: 'pill streak', onclick: () => go('progress'), 'aria-label': `${st}-day streak` }, flame(), h('span', { class: 'num' }, String(st))) : null,
-    h('button', { class: 'pill lvl', onclick: () => go('progress'), 'aria-label': `Level ${L.i + 1}, ${L.name}, ${L.xp} XP` }, h('span', { class: 'lvl-ring', style: { '--p': Math.round(L.progress * 100) } }, h('b', { class: 'num' }, String(L.i + 1))), h('span', { class: 'lvl-txt' }, L.name)),
     sub ? h('button', { class: 'pill tier ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans({ focus: isPro() ? 'pro' : 'member' }) }, isPro() ? 'Pro' : 'Member')
       : h('button', { class: 'pill plans', onclick: () => openPlans({ focus: 'lessons' }) }, 'Plans'),
     h('button', { class: 'avatar', onclick: openMe, 'aria-label': 'You: name, settings and plans' }, initial || s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('circle', { cx: 12, cy: 8.5, r: 3.8 }), s('path', { d: 'M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6' }))),
