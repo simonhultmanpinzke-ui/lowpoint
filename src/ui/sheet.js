@@ -22,12 +22,21 @@ export function openSheet({ title, label, wide = false, onClose } = {}) {
     closed = true;
     scrim.classList.add('out');
     document.removeEventListener('keydown', onKey, true);
-    const finish = () => { scrim.remove(); document.body.classList.remove('sheet-open'); if (prev && prev.focus) prev.focus(); };
+    // a sheet opened from this one (a confirm) keeps the page locked and keeps the focus
+    const finish = () => {
+      scrim.remove();
+      if (document.querySelector('.scrim:not(.out)')) return;
+      document.body.classList.remove('sheet-open');
+      if (prev && prev.focus && prev.isConnected) prev.focus();
+    };
     if (reduced()) finish(); else setTimeout(finish, 260);
     onClose?.(value);
     resolve(value);
   };
   const onKey = (e) => {
+    // only the sheet on top answers the keys: Escape on a confirm closed the sheet under it as well
+    const open = document.querySelectorAll('.scrim:not(.out)');
+    if (open.length && open[open.length - 1] !== scrim) return;
     if (e.key === 'Escape') { e.preventDefault(); close(null); return; }
     if (e.key !== 'Tab') return;
     const f = [...panel.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null);

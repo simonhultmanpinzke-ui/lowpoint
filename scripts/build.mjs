@@ -11,14 +11,18 @@ await build({
   entryPoints: ['src/main.js'], bundle: true, format: 'esm', target: 'es2022', minify: true,
   outfile: `${out}/app.js`, legalComments: 'none', logLevel: 'info',
 });
+// the phone a computer or tablet shows the app in (index.html loads it instead of app.js there)
+await build({ entryPoints: ['src/shell.js'], bundle: true, format: 'iife', target: 'es2020', minify: true, outfile: `${out}/shell.js`, logLevel: 'info' });
 await build({ entryPoints: ['src/ui/styles.css'], bundle: true, minify: true, outfile: `${out}/app.css`, logLevel: 'info' });
 copyFileSync('index.html', `${out}/index.html`);
 mkdirSync(`${out}/demo`, { recursive: true });
 copyFileSync('assets/demo-swing.json', `${out}/demo/swing.json`);
 for (const f of readdirSync('vendor/mediapipe/wasm')) copyFileSync(`vendor/mediapipe/wasm/${f}`, `${out}/mp/wasm/${f}`);
 copyFileSync('models/pose_landmarker_heavy.task', `${out}/models/pose_heavy.wasm`);
-copyFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2', `${out}/fonts/inter.woff2`);
-copyFileSync('node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2', `${out}/fonts/instrument-serif.woff2`);
-copyFileSync('node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2', `${out}/fonts/instrument-serif-italic.woff2`);
-copyFileSync('node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2', `${out}/fonts/plexmono-400.woff2`);
-copyFileSync('node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2', `${out}/fonts/plexmono-500.woff2`);
+// type (all SIL Open Font License): Bricolage Grotesque for titles and numbers, Fraunces italic for the voice, Instrument Sans for text, Martian Mono for labels
+const fv = (pkg, f, to) => copyFileSync(`node_modules/@fontsource-variable/${pkg}/files/${f}`, `${out}/fonts/${to}`);
+fv('bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', 'bricolage.woff2');
+fv('fraunces', 'fraunces-latin-full-italic.woff2', 'fraunces-italic.woff2');
+fv('fraunces', 'fraunces-latin-full-normal.woff2', 'fraunces.woff2');
+fv('instrument-sans', 'instrument-sans-latin-standard-normal.woff2', 'instrumentsans.woff2');
+fv('martian-mono', 'martian-mono-latin-standard-normal.woff2', 'martianmono.woff2');

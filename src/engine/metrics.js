@@ -71,6 +71,15 @@ export const SWING_METRICS = {
   seqThoraxPeak: { label: 'Chest peak speed', group: 'Sequence & tempo', unit: '°/s', pos: '', neg: '', needs: '3d', def: 'Peak rotation speed of the chest in the downswing.' },
   seqArmPeak: { label: 'Lead arm peak speed', group: 'Sequence & tempo', unit: '°/s', pos: '', neg: '', needs: '3d', def: 'Peak angular speed of the lead arm in the downswing.' },
   seqClubPeak: { label: 'Club peak speed', group: 'Sequence & tempo', unit: '°/s', pos: '', neg: '', needs: 'club-any', def: 'Peak angular speed of the shaft in the downswing.' },
+  // the key checks (see checks.js): arm depth and the trail elbow down the line, and, when only the face-on
+  // camera saw the swing, the turn from how much narrower the hips and shoulders look, and elbow angles as seen
+  handsHeelTop: { label: 'Arm depth at the top', group: 'Arms & wrists', unit: 'in', pos: 'toward the ball (shallow)', neg: 'behind the heels (deep)', needs: 'dtl', def: 'Down the line: the hands at the top against a line straight up from the back of the heels. On the line or a little behind it is good depth.' },
+  trailElbowTop: { label: 'Trail elbow at the top', group: 'Arms & wrists', unit: '°', pos: 'points behind you', neg: 'points toward the ball', needs: 'dtl', def: 'Down the line: which way the folded trail elbow points at the top, from straight down (0°). Pointing well behind you is a flying elbow.' },
+  pelvisTurnFO: { label: 'Pelvis turn (face on)', group: 'Rotation', unit: '°', pos: 'closed', neg: 'open', needs: 'fo', def: 'Hip turn from address, from how much narrower the hip line looks face on. Used when there is no down-the-line video.' },
+  thoraxTurnFO: { label: 'Chest turn (face on)', group: 'Rotation', unit: '°', pos: 'closed', neg: 'open', needs: 'fo', def: 'Shoulder turn from address, from how much narrower the shoulder line looks face on. Used when there is no down-the-line video.' },
+  transitionFO: { label: 'Pelvis starts down (face on)', group: 'Sequence & tempo', unit: 'ms', pos: 'after top', neg: 'before the arms finish', needs: 'fo', def: 'When the hips start turning back toward the target, relative to the top, from the face-on turn.' },
+  leadElbow2D: { label: 'Lead elbow bend (as seen)', group: 'Arms & wrists', unit: '°', pos: 'bent', neg: '', needs: 'any', def: 'The lead elbow angle as one camera sees it. A straight arm always looks straight; a bent one can look more or less bent than it is.' },
+  trailElbow2D: { label: 'Trail elbow bend (as seen)', group: 'Arms & wrists', unit: '°', pos: 'bent', neg: '', needs: 'any', def: 'The trail elbow angle as one camera sees it, so only a rough guide.' },
   handDepthAddress: { label: 'Hands height at address', group: 'Setup', unit: 'in', pos: '', neg: '', needs: 'any', def: 'Height of the hands above the ground at address.' },
 };
 
@@ -133,6 +142,9 @@ const PLAUSIBLE = {
   downswingTime: [0.12, 0.6], trailHeelTiming: [-700, 900], armShaft: [80, 200],
   // centre of mass between the ankles (0% trail, 100% lead): outside the feet means the feet were lost
   com: [-40, 140],
+  // face-on turn from the width of the hip or shoulder line: past these the body model has crossed the two
+  // sides over (on a test clip the chest read 144° at the top), not a real turn
+  pelvisTurnFO: [-120, 80], thoraxTurnFO: [-135, 125],
 };
 
 export function computeSwingMetrics(ctx) {
@@ -142,7 +154,9 @@ export function computeSwingMetrics(ctx) {
   const two = ctx.mode === 'two-view';
   const hasFO = !!ctx.fo, hasDTL = !!ctx.dtl;
   const kOf = (P) => ctx.P[P].k;
-  const p = (k, j) => F[k][j];
+  // a landmark is [x, y, z, visibility]: positions are read as x, y, z only, or the visibility would join
+  // the vector maths as a fourth axis (an elbow angle that changes with how well the wrist was seen)
+  const p = (k, j) => { const q = F[k][j]; return [q[0], q[1], q[2]]; };
   const v = (k, j) => F[k][j][3] ?? 1;
   const midp = (a, b) => [0, 1, 2].map((i) => (a[i] + b[i]) / 2);
   const hipMid = (k) => midp(p(k, S.leadHip), p(k, S.trailHip));
@@ -369,6 +383,19 @@ export function computeSwingMetrics(ctx) {
       put('handleRise', 'P7', (handsDTL(kImp)[1] - handsDTL(kA)[1]) * M_TO_IN, 0.8);
       const hT = handsDTL(kTop), shT = vp('dtl', kTop, S.trailSh);
       put('handDepthTop', 'P4', (hT[0] - shT[0]) * M_TO_IN, 0.7);
+      // arm depth: the hands at the top against a line straight up from the back of the heels, where they
+      // stood at address (a heel that lifts in the backswing must not move the line)
+      const hl = vp('dtl', kA, S.leadHeel), ht = vp('dtl', kA, S.trailHeel);
+      if (hl && ht) put('handsHeelTop', 'P4', (hT[0] - (hl[0] + ht[0]) / 2) * M_TO_IN, Math.min(hT[2], Math.max(hl[2], ht[2])) * 0.8);
+      // which way the folded trail elbow points: from the middle of the shoulder-wrist line out through the
+      // elbow, 0° straight down, positive behind the golfer (away from the ball)
+      const se = vp('dtl', kTop, S.trailSh), ee = vp('dtl', kTop, S.trailEl), we = vp('dtl', kTop, S.trailWr);
+      if (se && ee && we) {
+        const fold = 180 - angleBetween([se[0] - ee[0], se[1] - ee[1]], [we[0] - ee[0], we[1] - ee[1]]);
+        const ex = ee[0] - (se[0] + we[0]) / 2, ez = ee[1] - (se[1] + we[1]) / 2;
+        // an arm that looks almost straight has no direction to point in
+        if (fold > 35) put('trailElbowTop', 'P4', Math.atan2(-ex, -ez) * DEG, Math.min(se[2], ee[2], we[2]) * 0.75);
+      }
     }
   }
   {
@@ -405,6 +432,60 @@ export function computeSwingMetrics(ctx) {
     put('topShaftElev', 'P4', Math.atan2(u[1], Math.abs(u[0])) * DEG, c.conf * 0.45);
   }
 
+  // ---------- one camera: turn from the face-on video, elbows as seen ----------
+  let foTurn = null; // per frame, for the lesson's live numbers
+  if (!two) {
+    const dt = (T[n - 1] - T[0]) / (n - 1), fs = 1 / dt;
+    if (hasFO) {
+      // Seen face on, a line across the hips (or shoulders) turning about the spine keeps cos(turn) of its
+      // address width: the turn is the arccos of the width ratio. It reads the same on either side of
+      // square, so the turn is counted as open after the line is widest again in the downswing. On the
+      // motion-capture swing this matches the 3D hip turn within 3°; the chest reads high away from the
+      // top (forward bend and side bend narrow the line too), so only its turn at the top is relied on.
+      const kEnd = kOf('P10');
+      const turnFO = (a, b) => {
+        const w = T.map((_, k) => { const A = vp('fo', k, a), B = vp('fo', k, b); return A && B ? A[0] - B[0] : NaN; });
+        const wm = w.map((_, k) => { const q = w.slice(Math.max(0, k - 2), k + 3).filter(isNum).sort((x, y) => x - y); return q.length ? q[q.length >> 1] : NaN; });
+        const w0 = wm[kA];
+        // under 8 cm across at address: the golfer is not side on to this camera
+        if (!isNum(w0) || Math.abs(w0) < 0.08) return null;
+        const r = wm.map((x) => (isNum(x) ? Math.max(-1, Math.min(1, x / w0)) : NaN));
+        let kSq = -1, best = -Infinity;
+        for (let k = kTop + 1; k <= kEnd; k++) if (r[k] > best) { best = r[k]; kSq = k; }
+        return r.map((x, k) => (kSq > 0 && k > kSq ? -1 : 1) * Math.acos(x) * DEG);
+      };
+      const pT = turnFO(S.leadHip, S.trailHip), cT = turnFO(S.leadSh, S.trailSh);
+      const inB = (a, id) => a && a.map((v) => (v >= PLAUSIBLE[id][0] && v <= PLAUSIBLE[id][1] ? v : NaN));
+      foTurn = { pelvis: inB(pT, 'pelvisTurnFO'), thorax: inB(cT, 'thoraxTurnFO') };
+      for (const P of POSITIONS) {
+        const k = kOf(P);
+        if (pT) put('pelvisTurnFO', P, pT[k], 0.6 * visConf(k, [S.leadHip, S.trailHip]));
+        if (cT) put('thoraxTurnFO', P, cT[k], (P === 'P4' || P === 'P1' ? 0.55 : 0.3) * visConf(k, [S.leadSh, S.trailSh]));
+      }
+      // when the hips start back toward the target, relative to the top (as the 3D sequence times it)
+      if (pT && pT.every(isNum)) {
+        const vel = lowpass(deriv(pT, dt), Math.min(18, fs * 0.2), fs);
+        let ms = NaN;
+        for (let k = Math.max(1, kTop - Math.round(0.25 * fs)); k <= kImp; k++) {
+          if (vel[k - 1] >= 0 && vel[k] < 0) ms = (T[k] - T[kTop]) * 1000;
+          if (k >= kTop && isNum(ms)) break;
+        }
+        put('transitionFO', 'P4', ms, 0.5);
+      }
+    }
+    // elbow angles as the camera sees them: face on for preference, where the arms swing across the picture
+    const ev = hasFO ? 'fo' : hasDTL ? 'dtl' : null;
+    if (ev) {
+      const bend2 = (k, sh, el, wr) => {
+        const a = vp(ev, k, sh), b = vp(ev, k, el), c = vp(ev, k, wr);
+        return a && b && c ? { v: 180 - angleBetween([a[0] - b[0], a[1] - b[1]], [c[0] - b[0], c[1] - b[1]]), c: Math.min(a[2], b[2], c[2]) } : null;
+      };
+      // after impact the lead arm points down the line, straight at a down-the-line camera: only face on sees it
+      for (const P of ev === 'fo' ? ['P4', 'P8'] : ['P4']) { const x = bend2(kOf(P), S.leadSh, S.leadEl, S.leadWr); if (x) put('leadElbow2D', P, x.v, 0.5 * x.c, { view: ev }); }
+      const x = bend2(kTop, S.trailSh, S.trailEl, S.trailWr); if (x) put('trailElbow2D', 'P4', x.v, 0.4 * x.c, { view: ev });
+    }
+  }
+
   // ---------- tempo ----------
   // timed to the club's own top where the club was seen (see events.js), else to P4
   const tTA = ctx.takeaway.t, tImp = ctx.P.P7.t;
@@ -437,11 +518,12 @@ export function computeSwingMetrics(ctx) {
 
   // On a clock no swing has (a slow-motion clip read as real time), every speed and every time in
   // milliseconds is wrong by the same unknown factor: leave them out. Ratios and positions stay.
-  const CLOCKED = ['trailHeelTiming', 'transitionLead', 'clubSpeed', 'seqPelvisPeak', 'seqThoraxPeak', 'seqArmPeak', 'seqClubPeak'];
+  const CLOCKED = ['trailHeelTiming', 'transitionLead', 'transitionFO', 'clubSpeed', 'seqPelvisPeak', 'seqThoraxPeak', 'seqArmPeak', 'seqClubPeak'];
   if (tImp - tTop > PLAUSIBLE.downswingTime[1]) for (const id of CLOCKED) delete out[id];
   // on a guessed clock the same values are off by the guess (120 or 240 fps is a factor of two): shown, not scored
   else if (ctx.clockGuessed) for (const id of CLOCKED) for (const x of Object.values(out[id]?.values || {})) x.conf = Math.min(x.conf, 0.4);
-  return { metrics: out, sequence: seq, series: { pelvis: pel, thorax: tho } };
+  limitConfidence(out, ctx);
+  return { metrics: out, sequence: seq, series: { pelvis: pel, thorax: tho, ...(foTurn ? { foTurn } : {}) } };
 }
 
 function quadFit(xs, ys) {
@@ -492,7 +574,7 @@ export function kinematicSequence(ctx, S, pel, tho) {
   const pelV = lowpass(deriv(pel, dt), fc, fs).map((x) => -x);
   const thoV = lowpass(deriv(tho, dt), fc, fs).map((x) => -x);
   // lead arm: angular speed of shoulder->wrist vector (3D)
-  const armVec = F.map((f) => unit(sub(f[S.leadWr], f[S.leadSh])));
+  const armVec = F.map((f) => unit(sub(f[S.leadWr].slice(0, 3), f[S.leadSh].slice(0, 3))));
   const armV = new Array(n).fill(0);
   for (let k = 1; k < n - 1; k++) armV[k] = angleBetween(armVec[k - 1], armVec[k + 1]) / (2 * dt);
   const armS = lowpass(fillGaps(armV), fc, fs);
@@ -549,4 +631,41 @@ export function frameMetrics(fused, k, kA, hand) {
     thoraxBend: Math.atan2(dot(Tr, fw), Tr[2]) * DEG, spineTilt: Math.atan2(-dot(Tr, lh), Tr[2]) * DEG,
     headSway: (hh[0] - hh0[0]) * M_TO_IN, headLift: (hh[2] - hh0[2]) * M_TO_IN,
   };
+}
+
+/**
+ * Hold a reading's confidence to what the video can back up, so a hidden joint or a guessed position
+ * never becomes a confident fault or strength: the joints it rests on must be seen at that position and
+ * at address; a shoulder or hip line whose 3D width changes by over 30% since address was not tracked;
+ * a guessed position, a guessed clock, or an impact found only from the hands is an estimate.
+ */
+export function limitConfidence(metrics, ctx) {
+  const S = sides(ctx.hand), P = ctx.P || {}, F = ctx.frames || [];
+  const hips = [S.leadHip, S.trailHip], sh = [S.leadSh, S.trailSh], hands = [S.leadWr, S.trailWr];
+  const jointsOf = (id) => (/^head/.test(id) ? [0, 7, 8] : /^pelvis/.test(id) ? hips : /^thorax|shoulderTilt/.test(id) ? sh
+    : /spine|xFactor/.test(id) ? hips.concat(sh) : /^hand|^handle|handsAhead/.test(id) ? hands
+      : /^leadElbow/.test(id) ? [S.leadSh, S.leadEl, S.leadWr] : /^trailElbow/.test(id) ? [S.trailSh, S.trailEl, S.trailWr] : []);
+  const width = (k, [a, b]) => (F[k]?.[a] && F[k]?.[b] ? Math.hypot(F[k][a][0] - F[k][b][0], F[k][a][1] - F[k][b][1], F[k][a][2] - F[k][b][2]) : NaN);
+  const k1 = P.P1?.k;
+  const lowRate = ctx.t?.length > 2 && (ctx.t.at(-1) - ctx.t[0]) > (ctx.t.length - 1) / 50;
+  for (const [id, m] of Object.entries(metrics)) {
+    for (const [pos, x] of Object.entries(m.values || {})) {
+      const e = P[pos];
+      if (!e || !x || x.source === 'launch monitor') continue;
+      let cap = e.estimated || /estimated/i.test(e.method || '') ? 0.35 : 1;
+      for (const k of [e.k, k1]) for (const j of jointsOf(id)) {
+        const vis = F[k]?.[j]?.[3];
+        if (Number.isFinite(vis)) cap = Math.min(cap, Math.max(vis, 0.3));
+      }
+      if (/^(pelvisRot|thoraxRot|xFactor)$/.test(id) && Number.isFinite(k1)) {
+        for (const pair of id === 'xFactor' ? [hips, sh] : [id === 'pelvisRot' ? hips : sh]) {
+          const r = width(e.k, pair) / width(k1, pair);
+          if (Number.isFinite(r) && (r < 0.7 || r > 1.3)) cap = Math.min(cap, 0.32);
+        }
+      }
+      if (/^(attackAngle|lowPoint|clubPath|clubSpeed|shaftLean|handsAhead)$/.test(id) && pos === 'P7'
+        && (e.method === 'hands return to address' || lowRate)) cap = Math.min(cap, 0.35);
+      x.conf = Number.isFinite(x.conf) ? Math.min(cap, x.conf) : 0;
+    }
+  }
 }

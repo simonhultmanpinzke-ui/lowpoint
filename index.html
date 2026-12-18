@@ -2,24 +2,67 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#E4E3DE">
 <title>Lowpoint</title>
-<meta name="claude:search" content="A golf swing and putting analysis tool. Import face-on, down-the-line and overhead videos; it tracks the body and club frame by frame, shows a 3D skeleton with swing plane and hand path, measures positions P1 to P10 against tour ranges, and writes a coaching briefing. Similar to video swing-analysis software used by golf coaches.">
-<meta name="description" content="Golf swing and putting analysis from face-on, down-the-line and overhead video: 3D skeleton, P1–P10 against tour players, Tiger Woods (2000) and Adam Scott, and a coaching briefing.">
+<meta name="claude:search" content="A golf swing and putting analysis tool. Import face-on, down-the-line and overhead videos; it tracks the body and club frame by frame, shows a 3D skeleton with swing plane and hand path, plays the same swing with the lesson's fixes applied over your own, measures positions P1 to P10 against tour ranges, and writes a coaching briefing. Similar to video swing-analysis software used by golf coaches. On a computer it runs inside a phone-sized screen.">
+<meta name="description" content="Golf swing and putting analysis from face-on, down-the-line and overhead video: 3D skeleton, P1–P10 against tour players and model swings, and a coaching briefing.">
 <style>
-@font-face { font-family: "Inter"; src: url("fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "Instrument Serif"; src: url("fonts/instrument-serif.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "Instrument Serif"; src: url("fonts/instrument-serif-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
-@font-face { font-family: "Plex Mono"; src: url("fonts/plexmono-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "Plex Mono"; src: url("fonts/plexmono-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-stretch: 75% 100%; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("fonts/fraunces-italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrumentsans.woff2") format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; font-style: normal; font-display: swap; }
+@font-face { font-family: "Martian Mono"; src: url("fonts/martianmono.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-style: normal; font-display: swap; }
+/* inside the phone a computer or tablet shows: an iPhone's safe areas (status bar and island, home bar), no scrollbars */
+html.phone-sim { --sat: 59px; --sab: 34px; }
+html.phone-sim, html.phone-sim * { scrollbar-width: none; }
+html.phone-sim ::-webkit-scrollbar { display: none; }
 </style>
 <link rel="stylesheet" href="app.css">
+<script>
+// Lowpoint is a phone app. On a computer or a tablet the page becomes a phone (shell.js) and loads the app
+// again inside it, in a screen the size of an iPhone's, so the app gets the phone's layout and behaviour.
+// Inside that screen (window.name lp-phone) it is told it is on a phone. ?desktop=1 shows the wide layout.
+(function () {
+  var d = document.documentElement;
+  if (window.name === 'lp-phone') { d.classList.add('phone-sim'); return; }
+  var ua = navigator.userAgent || '', C = window.Capacitor;
+  var phone = /iPhone|iPod/.test(ua) || (/Android/.test(ua) && /Mobile/.test(ua)) || Math.min(screen.width, screen.height) < 500;
+  if (phone || (C && C.isNativePlatform && C.isNativePlatform()) || /[?&]desktop=1/.test(location.search)) return;
+  window.__lpShell = true; d.classList.add('lp-shell');
+  var css = document.querySelector('link[href="app.css"]'); if (css) css.disabled = true;
+})();
+</script>
 </head>
 <body>
 <div id="app"></div>
 <noscript>Lowpoint needs JavaScript to analyse your video.</noscript>
-<script type="module" src="app.js"></script>
+<script>
+(function () {
+  if (window.__lpShell) { var sh = document.createElement('script'); sh.src = 'shell.js'; document.body.appendChild(sh); return; }
+  // Inside the phone the mouse must not bring the computer's extras: CSS for a mouse (hover colours,
+  // fine-pointer tweaks) is switched off and CSS for touch on, so it looks and behaves as on a phone.
+  var asPhone = function (g) {
+    var rules; try { rules = g.cssRules; } catch (e) { return; }
+    for (var i = 0; i < rules.length; i++) {
+      var r = rules[i];
+      if (r.cssRules) asPhone(r);
+      if (!r.media) continue;
+      var m = r.media.mediaText;
+      var t = m.replace(/\(\s*(hover:\s*hover|pointer:\s*fine|any-hover:\s*hover|any-pointer:\s*fine)\s*\)/g, '(max-width: 0px)')
+        .replace(/\(\s*(hover:\s*none|pointer:\s*coarse|any-pointer:\s*coarse)\s*\)/g, '(min-width: 0px)');
+      if (t !== m) r.media.mediaText = t;
+    }
+  };
+  // the app starts once its stylesheet is in
+  var css = document.querySelector('link[href="app.css"]'), done = false;
+  var go = function () {
+    if (done) return; done = true;
+    if (window.name === 'lp-phone' && css && css.sheet) asPhone(css.sheet);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'app.js'; document.body.appendChild(s);
+  };
+  if (!css || css.sheet) go(); else { css.addEventListener('load', go); css.addEventListener('error', go); }
+})();
+</script>
 </body>
 </html>

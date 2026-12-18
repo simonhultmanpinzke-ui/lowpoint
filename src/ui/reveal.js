@@ -1,7 +1,8 @@
 // After the analysis: saving the lesson, the score unlock moment, and unlocking or buying the lesson.
 import { h } from './dom.js';
 import { scoreDial, celebrate, reduced } from './sheet.js';
-import { openPlans, quickBuy } from './paywall.js';
+import { openPlans } from './paywall.js';
+import { saveClips } from '../store/library.js';
 import { play, haptic } from './sound.js';
 import { swingScore, rewardLesson } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
@@ -22,6 +23,8 @@ export function saveLesson(state) {
   if (!state.diag) state.diag = diagnose(R, R.launch);
   const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag) });
   state.lessonId = rec.id;
+  // the videos go in the library, on this device only
+  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score });
   return rec;
 }
 
@@ -36,7 +39,7 @@ export const sameScoring = (a, b) => (a?.scoreV || 1) === (b?.scoreV || 1);
 function lessonFields(R, D) {
   const sc = swingScore(D, R.kind);
   const fixes = D.focus.map((f) => ({
-    id: f.id, title: f.title, area: f.area, effort: f.effort, what: f.what, fix: f.fix, drill: f.drill, feel: f.feel,
+    id: f.id, title: f.title, area: f.area, effort: f.effort, what: f.what, fix: f.fix, drill: f.drill, feel: f.feel, retest: f.retest,
     P: f.evidence?.[0]?.P || null,
     ev: (f.evidence || []).slice(0, 3).map((e) => ({ id: e.id, label: e.label, P: e.P, v: e.v, unit: e.unit, ref: e.ref?.tour || null })),
   }));
@@ -126,8 +129,8 @@ export const autoUnlock = (lesson) => {
 export async function purchaseUnlock(lesson, want, opts = {}) {
   let u = bestUnlock(lesson, want);
   if (!u || (want === 'indepth' && u.tier !== 'indepth')) {
-    const key = want === 'indepth' ? (lesson.tier === 'lesson' ? 'upgrade' : 'indepth') : 'lesson';
-    const got = opts.sheet ? await openPlans({ focus: 'lessons', offerUpgrade: lesson.tier === 'lesson', reason: opts.reason }) : await quickBuy(key);
+    // the one thing to buy is Pro, which opens every lesson in full
+    const got = await openPlans({ reason: opts.reason || 'Pro opens every lesson in full.' });
     if (!got) return null;
     u = bestUnlock(lessonById(lesson.id), want) || bestUnlock(lessonById(lesson.id), 'lesson');
     if (!u) return null;

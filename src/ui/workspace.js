@@ -5,6 +5,8 @@ import { Viewer3D } from './viewer3d.js';
 import { drawOverlay, startIndex, focusStills } from './overlay.js';
 import { tourBand, lineChart, pathChart } from './charts.js';
 import { diagnose } from '../engine/diagnose.js';
+import { idealSwing } from '../engine/ideal.js';
+import { describeBuild } from '../engine/build.js';
 import { frameMetrics, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
 import { PHASE_NAMES, PUTT_METRICS } from '../engine/putting.js';
 import { VIEW_NAMES, keyFrames } from '../engine/analysis.js';
@@ -13,7 +15,7 @@ import { LM } from '../engine/landmarks.js';
 import { getSample, visualReview, writeBriefing, localBriefing, confirmHint, renderMarkdown, SAMPLE_ERRORS } from '../coach/briefing.js';
 import { nearestIndex, isNum, M_TO_IN, DEG, clamp } from '../util/math.js';
 import { lessonById } from '../store/wallet.js';
-import { LESSON_TIERS } from '../store/catalog.js';
+import { LESSON_TIERS, PRODUCTS } from '../store/catalog.js';
 import { scoreWord } from '../store/rewards.js';
 import { priceOf } from '../store/purchases.js';
 import { openPlans } from './paywall.js';
@@ -60,6 +62,13 @@ export function renderWorkspace(root, state, { topBar, go }) {
   // the 3D model is only shown when both cameras saw the swing: from one camera its depth is a guess that
   // can drift well off the real motion
   const has3D = R.fused?.mode === 'two-view';
+  // the fixed swing: the golfer's own 3D swing with the fixes this lesson shows (the free check shows the first)
+  let ideal = null;
+  if (has3D) {
+    try { ideal = idealSwing(R, (D.focus || []).filter((f, i) => !(tier === 'snapshot' && i > 0))); } catch (e) { console.warn('fixed swing skipped', e); }
+  }
+  const fixed3D = (id) => ideal?.applied?.find((a) => a.id === id) || null;
+  let show3D = () => {};
 
   // ---------- positions ----------
   const posList = kind === 'swing'
@@ -131,6 +140,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     const videoCol = h('div', { class: 'lesson-video' });
     const main = h('div', { class: 'ws lesson-main' });
     panel.append(videoCol, main);
+    main.append(lowPointFig());
     if (lesson) main.append(scoreStrip());
     main.append(focusSection());
     const viewKeys = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
@@ -159,6 +169,29 @@ export function renderWorkspace(root, state, { topBar, go }) {
 
     // 3D
     let viewer = null, v3 = null;
+    let drawLegend = () => {}, drawCmp = () => {}, setCompare = () => {};
+    // under the player while the 3D model shows: your swing, the fixed swing over it, or the fixed swing alone
+    // (the switch lives here, not on the picture, where a phone has no room beside the time label), then what
+    // each fix changes and what it cannot show
+    const fixNote = h('div', { class: 'fix3d', hidden: true });
+    // the changes themselves go under the controls, so the timeline stays in view on a laptop screen
+    const fixList = h('div', { class: 'fix3d fx-list', hidden: true });
+    const cmpSeg = h('div', { class: 'seg cmp', role: 'group', 'aria-label': 'Your swing or the fixed swing' });
+    const CAPTION = {
+      you: 'Your swing as filmed. Tap Both to see it with the fix.',
+      both: 'Orange is your own swing with the fix. The lines show where each part moves.',
+      fixed: 'Your own swing with the fix, at your own speed.',
+    };
+    const drawFixNote = () => {
+      clear(fixNote); clear(fixList);
+      const on = !!(viewer && !viewer.failed && ideal?.applied?.length && shows('3d'));
+      fixNote.hidden = fixList.hidden = !on;
+      if (!on) return;
+      const mode = viewer.compare in CAPTION ? viewer.compare : 'you';
+      fixNote.append(h('div', { class: 'fx-top' }, cmpSeg, h('p', { class: 'fx-h' }, mode === 'you' ? null : h('i', { class: mode === 'both' ? 'fx-sw' : 'fx-sw solid', 'aria-hidden': 'true' }), CAPTION[mode])));
+      for (const a of ideal.applied) fixList.append(h('button', { class: 'fx-row', title: `Show at ${posName(a.at)}`, onclick: () => show3D(a) }, h('b', { class: 'num' }, a.at.length > 3 ? (posList.find((p) => p.id === a.at)?.short || a.at) : a.at), h('span', {}, a.label)));
+      for (const x of ideal.notShown || []) fixList.append(h('p', { class: 'fx-not' }, h('b', {}, x.title.replace(/\s*\(.*\)$/, '') + '. '), x.why));
+    };
     if (has3D) {
       v3 = h('div', { class: 'v3d', 'data-pane': '3d' });
       const first = drawers[0]?.v.tr;
@@ -168,6 +201,10 @@ export function renderWorkspace(root, state, { topBar, go }) {
       if (!viewer.failed) {
         viewer.setData(R);
         viewer.setLayers(ws.layers);
+        if (ideal?.applied?.length) {
+          viewer.setIdeal(ideal);
+          viewer.setCompare(ws.compare || (ws.compare = 'both'));
+        }
         const camSeg = h('div', { class: 'seg cams', role: 'group', 'aria-label': '3D camera' });
         const cams = [['dtl', 'DL', 'Down the line'], ['fo', 'FO', 'Face on'], ['top', 'OH', 'Overhead'], ['tgt', 'TG', 'From the target']];
         const drawCams = () => {
@@ -175,12 +212,36 @@ export function renderWorkspace(root, state, { topBar, go }) {
           for (const [id, short, full] of cams) camSeg.append(h('button', { 'aria-pressed': String(viewer.preset === id), 'aria-label': full, title: full, onclick: () => { viewer.setPreset(id); drawCams(); } }, short));
         };
         drawCams();
-        v3.append(camSeg, h('div', { class: 'legend' },
-          h('span', {}, h('i', { style: { background: 'var(--lead)' } }), 'Lead side'),
-          h('span', {}, h('i', { style: { background: 'var(--trail)' } }), 'Trail side'),
-          h('span', {}, h('i', { style: { background: 'var(--plane)' } }), 'Shaft plane'),
-          h('span', {}, h('i', { style: { background: 'var(--hand)' } }), 'Hand path'),
-          R.club3d ? h('span', {}, h('i', { style: { background: 'var(--ink-2)' } }), R.club3d[0]?.approx ? 'Club path (approx.)' : 'Club path') : null),
+        // your swing, the fixed swing over it, or the fixed swing alone
+        const legend = h('div', { class: 'legend' });
+        const item = (color, label) => h('span', {}, h('i', { style: { background: color } }), label);
+        drawLegend = () => {
+          clear(legend);
+          const clubPath = R.club3d ? (R.club3d[0]?.approx ? 'Club path (approx.)' : 'Club path') : null;
+          if (viewer.compare === 'both') legend.append(item('#d9d3c7', 'Your swing'), item('#FF5A1F', 'Fixed swing'), clubPath ? item('var(--stage-ink-2)', 'Your club path') : null);
+          else if (viewer.compare === 'fixed') legend.append(item('#FF5A1F', 'Showing the fixed swing'), item('var(--hand)', 'Hand path'), clubPath ? item('var(--tracer)', clubPath) : null);
+          else legend.append(item('var(--lead)', 'Lead side'), item('var(--trail)', 'Trail side'), item('var(--plane)', 'Shaft plane'), item('var(--hand)', 'Hand path'), clubPath ? item('var(--ink-2)', clubPath) : null);
+        };
+        drawLegend();
+        if (ideal?.applied?.length) {
+          drawCmp = () => {
+            clear(cmpSeg);
+            for (const [id, label, full] of [['you', 'Yours', 'Your swing'], ['both', 'Both', 'The fixed swing over yours'], ['fixed', 'Fixed', 'The fixed swing on its own']]) {
+              cmpSeg.append(h('button', { 'aria-pressed': String(viewer.compare === id), 'aria-label': full, title: full, onclick: () => { if (viewer.compare !== id) { sfx('tap'); haptic('select'); setCompare(id); } } }, label));
+            }
+          };
+          setCompare = (id) => { ws.compare = id; viewer.setCompare(id); drawCmp(); drawLegend(); drawFixNote(); };
+          drawCmp();
+          // from a fix in the lesson: the 3D model, the fixed swing over yours, from the side that shows it, at its position
+          show3D = (a) => {
+            showTab('analysis');
+            if (!shows('3d')) pickView('3d');
+            setCompare('both');
+            viewer.setPreset(a.cam); drawCams();
+            jumpTo(a.at);
+          };
+        }
+        v3.append(camSeg, legend,
           h('button', { class: 'vb-grow', 'aria-label': 'Show the 3D model on its own', title: 'Show on its own', onclick: () => pickView('3d') }, icon('expand')));
       }
       disposers.push(() => viewer.dispose());
@@ -204,6 +265,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     }
     function applyView() {
       drawViews();
+      drawFixNote();
       media.classList.toggle('all', ws.view === 'all');
       for (const el of media.children) if (el.dataset.pane) el.hidden = !shows(el.dataset.pane);
       fitMedia();
@@ -213,7 +275,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     // Size the shown panels so they share one height and sit side by side, and leave room under them
     // for the controls inside the window; wrap into rows only when that shows them larger.
     // everything in the player card but the video: the head, the controls, the 3D note and the padding
-    const controlsH = () => (player.offsetHeight && media.offsetHeight ? player.offsetHeight - media.offsetHeight : (ctlBox.offsetHeight || 150) + (plHead.offsetHeight || 44) + 48);
+    const controlsH = () => (player.offsetHeight && media.offsetHeight ? player.offsetHeight - media.offsetHeight : (ctlBox.offsetHeight || 150) + (plHead ? plHead.offsetHeight || 44 : 0) + 48);
     const fitMedia = () => {
       const items = [...media.children].filter((el) => el.dataset.pane && !el.hidden);
       media.querySelectorAll('.brk').forEach((el) => el.remove());
@@ -302,12 +364,16 @@ export function renderWorkspace(root, state, { topBar, go }) {
       h('div', { class: 'transport' }, prevBtn, playBtn, nextBtn, tl, speedSel),
       h('div', { class: 'pl-foot' }, h('span', { class: 'pl-hint' }, kind === 'swing' ? 'Drag across the video to scrub. ← → step one frame.' : 'Drag across the video to scrub.')),
       toggles);
-    const plHead = h('div', { class: 'pl-head' }, multi ? viewSeg : null, h('span', { class: 'pl-sp' }), layersBtn);
+    // one camera: no view switch, so the Layers button sits on the video and the head row goes
+    let plHead = null;
+    if (multi) plHead = h('div', { class: 'pl-head' }, viewSeg, h('span', { class: 'pl-sp' }), layersBtn);
+    else { layersBtn.classList.add('on-video'); layersBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); (drawers[0]?.box || media).append(layersBtn); }
     const player = h('section', { class: 'player card', id: 'player', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' },
-      plHead, h('div', { class: 'pl-stage' }, media, tLabel), ctlBox);
+      plHead, h('div', { class: 'pl-stage' }, media, tLabel), fixNote, ctlBox, fixList);
     if (!has3D && kind === 'swing') {
-      player.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, '3D needs both angles. '), 'Film face on and down the line together to see this swing in 3D.')));
+      player.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, '3D needs both angles. '), 'Film face on and down the line together to see this swing in 3D, with your fix shown on your own swing.')));
     }
+    drawFixNote();
     videoCol.append(player);
     const mediaRO = new ResizeObserver(() => fitMedia());
     mediaRO.observe(media);
@@ -344,6 +410,17 @@ export function renderWorkspace(root, state, { topBar, go }) {
       main.append(h('details', { class: 'disclose body-now', open },
         h('summary', {}, 'Your body at this frame', h('span', { class: 'note' }, 'follows the player')),
         strip, stripNote));
+    }
+
+    // the golfer's build, and which tour ranges it moved
+    const bd = kind === 'swing' ? describeBuild(R.build) : null;
+    if (bd) {
+      main.append(h('details', { class: 'disclose build-note' },
+        h('summary', {}, 'Your build', h('span', { class: 'note' }, bd.sure)),
+        h('ul', { class: 'build-lines' }, bd.lines.map((l) => h('li', {}, l))),
+        h('p', { class: 'note' }, bd.moved.length
+          ? `Golfers are built differently, so the tour ranges were adjusted for you: ${bd.moved.join('; ')}. Your score and fixes use the adjusted ranges.`
+          : 'Nothing about your build moved the tour ranges in this lesson.')));
     }
 
     // what to do next, then how this analysis was made
@@ -452,9 +529,22 @@ export function renderWorkspace(root, state, { topBar, go }) {
     const kAf = kind === 'swing' ? R.P.P1.k : (R.phases.address?.k ?? 0);
     function drawStrip(k) {
       const m = frameMetrics(R.fused, k, kAf, R.hand);
+      // one camera face on: the turn is read off how much narrower the hip and shoulder lines look, as
+      // the lesson's turn findings are. The body model's own depth is a guess, and on some clips it put
+      // the chest 150° round at the top
+      const ft = R.fused.mode !== 'two-view' && R.series?.foTurn;
+      if (ft) {
+        if (ft.pelvis) m.pelvisRot = ft.pelvis[k];
+        if (ft.thorax) m.thoraxRot = ft.thorax[k];
+        m.xFactor = m.thoraxRot - m.pelvisRot;
+      }
+      // a turn no body makes is a misread frame: shown as not read, not as a number
+      if (!(m.pelvisRot >= -130 && m.pelvisRot <= 95)) m.pelvisRot = NaN;
+      if (!(m.thoraxRot >= -150 && m.thoraxRot <= 135)) m.thoraxRot = NaN;
+      if (!(m.xFactor >= -70 && m.xFactor <= 100)) m.xFactor = NaN;
       const f = R.fused.frames[k], a = R.fused.frames[kAf];
       const items = [];
-      const dir = (v, pos, neg, eps = 0.05) => (Math.abs(v) < eps ? '' : v > 0 ? pos : neg);
+      const dir = (v, pos, neg, eps = 0.05) => (!Number.isFinite(v) || Math.abs(v) < eps ? '' : v > 0 ? pos : neg);
       // one camera cannot see movement along its own line of sight: the body model is centred on the hips
       const noFO = !R.views.fo, noDTL = !R.views.dtl;
       const na = (need) => [NaN, '', need];
@@ -495,7 +585,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       strip.style.setProperty('--cols', String(Math.max(1, Math.ceil(nItems / rowsN))));
       const parts = [];
       if (missing.length) parts.push(`${missing.join(', ').replace(/^./, (c) => c.toUpperCase())} need${missing.length === 1 ? 's' : ''} the ${noFO ? 'face-on' : 'down-the-line'} camera too.`);
-      if (!has3D) parts.push('With one camera, turn and bend are the body model’s estimate.');
+      if (!has3D) parts.push(R.series?.foTurn ? 'With one camera, the turn is read from the face-on video and is a guide; bend is the body model’s estimate.' : 'With one camera, turn and bend are the body model’s estimate.');
       stripNote.textContent = parts.join(' ');
       stripNote.hidden = !parts.length;
     }
@@ -511,6 +601,47 @@ export function renderWorkspace(root, state, { topBar, go }) {
   // One line under the video: the dial, a word for it and how the measurements sit against the tour. A tap
   // opens the rest (the counts, where the points went, the club it was judged as, the lesson's tier). What
   // unlocks more stays in view under it, never folded.
+  // The low-point drawing that leads every result: the ground, the ball, the club's arc and where it
+  // bottoms out (orange), against the target zone for this club. Values in inches, ahead of the ball +.
+  function lowPointFig() {
+    const P = kind === 'swing' ? 'P7' : 'impact';
+    const row = D.table.find((r) => r.id === 'lowPoint' && r.P === P);
+    const ok = row && isNum(row.v) && row.conf >= LOW_CONF;
+    const tour = row?.ref?.tour || (kind === 'swing' ? { lo: 2, hi: 5 } : { lo: -2.5, hi: 0.3 });
+    const W = 600, G = 140, BX = 300, K = 18;
+    const X = (v) => BX + clamp(v, -14, 14) * K;
+    const v = ok ? row.v : (tour.lo + tour.hi) / 2;
+    const lx = X(v);
+    const kids = [
+      s('rect', { class: 'lp-turf', x: 0, y: G + 4, width: W, height: 10 }),
+      s('rect', { class: 'lp-turf', x: 0, y: G + 24, width: W, height: 10 }),
+      s('path', { class: 'lp-arc' + (ok ? ' solid' : ''), d: `M${lx - 250} 8 Q${lx} ${2 * G - 8} ${lx + 250} 8` }),
+      s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),
+      s('rect', { class: 'lp-zone', x: X(tour.lo), y: G + 2, width: Math.max(4, X(tour.hi) - X(tour.lo)), height: 8 }),
+      s('text', { class: 'lp-txt', x: X(tour.hi) + 8, y: G + 12 }, 'target zone'),
+      s('circle', { class: 'lp-ball', cx: BX, cy: G - 11, r: 11 }),
+    ];
+    if (ok) {
+      const y = G + 22, a = Math.min(BX, lx), b = Math.max(BX, lx);
+      kids.push(s('rect', { class: 'lp-mark', x: lx - 13, y: G - 1, width: 26, height: 8 }));
+      if (b - a > 6) kids.push(s('path', { class: 'lp-ground', d: `M${a} ${y - 5}V${y + 5}M${a} ${y}H${b}M${b} ${y - 5}V${y + 5}`, style: 'stroke-width:1' }));
+      kids.push(s('text', { class: 'lp-num', x: (a + b) / 2, y: y + 20, 'text-anchor': 'middle' }, `${Math.abs(v).toFixed(1)} in`));
+    }
+    const svg = s('svg', { viewBox: `0 0 ${W} 200`, role: 'img', 'aria-label': ok ? `Low point ${Math.abs(v).toFixed(1)} inches ${v >= 0 ? 'ahead of' : 'behind'} the ball; target ${tour.lo} to ${tour.hi}` : 'Low point drawing: not measured in this video' }, ...kids);
+    let say, sub;
+    const side = (x) => `${Math.abs(x).toFixed(1)} in ${x >= 0 ? 'ahead of' : 'behind'} the ball`;
+    const zone = `The target for this club is ${side(tour.lo)} to ${side(tour.hi)}.`;
+    // with a face-on clip the advice to film face on was no help: say what was missing
+    if (!ok) { say = [kind === 'swing' ? 'Where your club ' : 'Where your putter ', h('em', {}, 'bottoms out'), '.']; sub = R.views.fo ? `The ${kind === 'swing' ? 'clubhead' : 'putter head'} was not clear enough through impact to mark it. Film in good light, in slow motion if your phone has it, with the whole ${kind === 'swing' ? 'club' : 'putter'} and the ball in view.` : 'Film face on with the whole club in view and Lowpoint marks the low point here.'; }
+    else if (v < tour.lo) { say = ['You bottom out ', h('em', {}, 'early'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
+    else if (v > tour.hi) { say = ['You bottom out ', h('em', {}, 'late'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
+    else { say = ['Your low point is ', h('em', {}, 'on target'), '.']; sub = `It sits ${side(v)}. ${zone}`; }
+    const club = CLUB_LIST.find(([id]) => id === R.club)?.[1];
+    return h('figure', { class: 'lp-fig' },
+      h('figcaption', { class: 'lp-cap' }, h('span', {}, 'Fig. 1 · Low point' + (club ? ` · ${club}` : '')), h('span', {}, ok ? `Confidence ${Math.round(row.conf * 100)}%` : 'Not measured')),
+      svg, h('p', { class: 'lp-say' }, ...say), h('p', { class: 'lp-sub' }, sub));
+  }
+
   function scoreStrip() {
     const label = kind === 'swing' ? 'Swing score' : 'Putting score';
     const dial = scoreDial({ label });
@@ -549,9 +680,9 @@ export function renderWorkspace(root, state, { topBar, go }) {
       delta = h('span', { class: 'side-delta' + (dv > 0 ? ' up' : dv < 0 ? ' down' : '') },
         h('b', { class: 'num' }, `${dv > 0 ? '+' : dv < 0 ? '−' : '±'}${Math.abs(dv)}`), ` since ${new Date(rc.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`);
     }
-    const from = { free: 'Your first lesson, on us', recheck: 'Your free re-check', pro: 'Included with Pro', member: 'Member lesson' }[lesson.unlockedBy];
+    const from = { free: 'Your first lesson, on us', recheck: 'Your free re-check', pro: 'Included with Pro', member: 'Member lesson', 'credit-indepth': 'Lesson credit', 'credit-lesson': 'Lesson credit' }[lesson.unlockedBy];
     const more = h('div', { class: 'strip-more', id: 'strip-more', hidden: true }, key, lostBox, clubBox,
-      h('div', { class: 'side-tier' }, h('span', { class: 'tier-badge ' + tier }, tier === 'snapshot' ? 'Free snapshot' : T.name), from && tier !== 'snapshot' ? h('span', { class: 'note' }, from) : null));
+      h('div', { class: 'side-tier' }, h('span', { class: 'tier-badge ' + tier }, tier === 'snapshot' ? 'Free quick check' : T.name), from && tier !== 'snapshot' ? h('span', { class: 'note' }, from) : null));
     const head = h('button', { class: 'strip-head', 'aria-expanded': 'false', 'aria-controls': 'strip-more' },
       dial.el,
       h('span', { class: 'strip-txt' }, h('span', { class: 'side-word' }, scoreWord(lesson.score)), line, bar, delta),
@@ -592,13 +723,10 @@ export function renderWorkspace(root, state, { topBar, go }) {
       return box;
     }
     if (tier === 'snapshot') {
-      const b1 = h('button', { class: 'btn price-btn' }, h('span', {}, 'Lesson'), h('span', { class: 'price num' }, priceOf('lesson')));
-      const b2 = h('button', { class: 'btn gold price-btn' }, h('span', {}, 'In-depth'), h('span', { class: 'price num' }, priceOf('indepth')));
-      const buy = (want, b) => async () => { b.disabled = true; const l = await purchaseUnlock(lesson, want, { views }); b.disabled = false; reopen(l); };
-      b1.addEventListener('click', buy('lesson', b1));
-      b2.addEventListener('click', buy('indepth', b2));
-      box.append(h('p', { class: 'side-pitch' }, 'Unlock your fixes and a drill for each.'), h('div', { class: 'price-row' }, b1, b2),
-        h('button', { class: 'linkish', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'Members get lessons every month; Pro is unlimited.' })) go('workspace'); } }, `Or join, from ${priceOf('memberYearly')} a year`));
+      const b = h('button', { class: 'btn gold price-btn' }, h('span', {}, 'Unlock with Pro'), h('span', { class: 'price num' }, `${priceOf('proYearly')} / year`));
+      b.addEventListener('click', async () => { b.disabled = true; const l = await purchaseUnlock(lesson, 'indepth', { views, reason: 'Pro opens this lesson in full, and every lesson after it.' }); b.disabled = false; reopen(l); });
+      box.append(h('p', { class: 'side-pitch' }, 'All your fixes, a drill for each, every position against the tour and a 2-week plan.'), h('div', { class: 'price-row' }, b),
+        h('p', { class: 'note' }, `Or ${priceOf('proMonthly')} a month. ${PRODUCTS.proYearly.trialDays}-day free trial on yearly.`));
       return box;
     }
     box.append(upgradeButton(), h('p', { class: 'note' }, 'Every position against the tour, the full briefing and a 2-week plan.'));
@@ -611,13 +739,13 @@ export function renderWorkspace(root, state, { topBar, go }) {
     const u = bestUnlock(lesson, want);
     const label = tier === 'snapshot'
       ? (u ? `Open your ${LESSON_TIERS[u.tier].name.toLowerCase()}` : 'Unlock the full lesson')
-      : (u ? `Upgrade: ${u.label}` : `Upgrade to in-depth · ${priceOf('upgrade')}`);
+      : (u ? `Upgrade: ${u.label}` : 'Go in-depth with Pro');
     const b = h('button', { class: 'btn gold' }, label);
     b.addEventListener('click', async () => {
       b.disabled = true;
       let l = null;
       if (u) l = applyUnlock(lesson, u, { views });
-      else l = await purchaseUnlock(lesson, want, { views, sheet: tier === 'snapshot', reason: 'Pick a lesson for this swing, or join for lessons every month.' });
+      else l = await purchaseUnlock(lesson, want, { views, sheet: tier === 'snapshot', reason: 'Pro opens this lesson in full, and every lesson after it.' });
       b.disabled = false;
       if (l) setTimeout(() => go('workspace'), 700);
     });
@@ -699,7 +827,9 @@ export function renderWorkspace(root, state, { topBar, go }) {
       whyBtn.setAttribute('aria-expanded', String(!why.hidden));
     } }, 'Why it matters');
     const watch = P ? h('button', { class: 'btn primary fr-watch', 'aria-label': `Watch ${posName(P)} in the player`, onclick: () => jumpTo(P) }, icon('play'), 'Watch') : null;
-    body.append(h('div', { class: 'fr-acts' }, watch, whyBtn), why);
+    const in3d = fixed3D(f.id);
+    const see3d = in3d ? h('button', { class: 'btn fr-3d', 'aria-label': `See the fix on your own swing in 3D, at ${posName(in3d.at)}`, onclick: () => { play('tap'); haptic('select'); show3D(in3d); } }, icon('cube'), 'See it in 3D') : null;
+    body.append(h('div', { class: 'fr-acts' }, watch, see3d, whyBtn), why);
     const el = h('article', { class: 'fix-row' }, head, body);
     el.setOpen = (o) => { body.hidden = !o; head.setAttribute('aria-expanded', String(o)); el.classList.toggle('open', o); };
     el.isOpen = () => !body.hidden;
@@ -742,7 +872,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
 
   function lockedPanel(id) {
     const what = {
-      numbers: ['Every number', `All ${D.table.length} measurements, position by position, against the tour range, Tiger Woods (2000) and ${kind === 'swing' ? 'Adam Scott' : 'Brad Faxon'}; and the motion charts: ${kind === 'swing' ? 'your kinematic sequence, turn, sway and hand path' : 'shoulder plane, stroke profile, face angle and head movement'}.`],
+      numbers: ['Every number', `All ${D.table.length} measurements, position by position, against the tour range, ${kind === 'swing' ? 'the power and classic model swings' : 'the model strokes'}; and the motion charts: ${kind === 'swing' ? 'your kinematic sequence, turn, sway and hand path' : 'shoulder plane, stroke profile, face angle and head movement'}.`],
       briefing: ['The coaching briefing', 'A full written lesson from your coach, built from every measurement and a look at the key frames themselves.'],
     }[id];
     return h('section', { class: 'card pad locked-panel', role: 'tabpanel' },
@@ -770,9 +900,9 @@ export function renderWorkspace(root, state, { topBar, go }) {
       out.push(`${VIEW_NAMES[k]}: ${v.tr.idx.length} frames tracked at ${Math.round(v.fs)} frames per real second${v.vs.timeReason ? ` (${v.vs.timeReason})` : ''}.`);
       if (v.sync) out.push(v.sync.method === 'offset' ? `${VIEW_NAMES[k]} synced to ${VIEW_NAMES[R.master].toLowerCase()} by motion (offset ${Math.round(v.sync.offset * 1000)} ms).` : `${VIEW_NAMES[k]} matched to ${VIEW_NAMES[R.master].toLowerCase()} position by position (separate recordings).`);
     }
-    if (R.fused) out.push(has3D ? '3D model built from both cameras.' : `One camera (${R.fused.mode}): no 3D model, and rotation is the body model’s estimate.`);
+    if (R.fused) out.push(has3D ? '3D model built from both cameras.' : `One camera (${R.fused.mode}): no 3D model, and rotation is ${R.series?.foTurn ? 'read from the face-on video, as a guide' : 'the body model’s estimate'}.`);
     if (kind === 'swing') out.push(`The score judges each measurement against the tour range for the club you picked (${clubLabel(R.club || '7i').toLowerCase()}), allowing for what video can measure. Values the camera cannot pin down are shown in grey and left out of the score.`);
-    out.push('Tour ranges come from published biomechanics and launch-monitor research; Tiger Woods (2000), Adam Scott and Brad Faxon values are estimated from footage and are approximate.');
+    out.push('Tour ranges come from published biomechanics and launch-monitor research; model swing values are estimated from tour footage and are approximate.');
     return out;
   }
 
@@ -822,7 +952,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
         if (!r) return h('td', { class: 'lc' }, '');
         const cls = [r.level === 1 ? 'c1' : r.level === 2 ? 'c2' : '', r.conf < LOW_CONF ? 'lc' : ''].join(' ').trim();
         const tour = r.ref?.tour;
-        return h('td', { class: cls || null, title: `${m.label}: ${fmtVal(r.v, unit)}${tour ? `; tour ${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}` : ''}; confidence ${Math.round(r.conf * 100)}%` },
+        return h('td', { class: cls || null, title: `${m.label}: ${fmtVal(r.v, unit)}${tour ? `; tour ${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}${r.ref?.build ? ' (adjusted for your build)' : ''}` : ''}; confidence ${Math.round(r.conf * 100)}%` },
           r.level >= 1 ? h('span', { class: 'status ' + STATUS[r.level].cls, style: { marginRight: '4px', verticalAlign: '-1px' } }, icon(STATUS[r.level].ic)) : null,
           fmtVal(r.v, unit),
           tour ? h('span', { class: 'ref' }, `${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}`) : null);
@@ -839,7 +969,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     return panel;
   }
 
-  // one position at a time: every measurement against the tour range, Tiger Woods (2000) and Adam Scott
+  // one position at a time: every measurement against the tour range, the model swings
   function positionDetail() {
     const card = h('section', { class: 'card pad' });
     const seg = h('div', { class: 'seg pseg', role: 'group', 'aria-label': kind === 'swing' ? 'Position' : 'Phase' });
@@ -853,7 +983,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       rowsBox.append(h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'baseline', margin: '14px 0 4px' } },
         h('h2', {}, posName(sel)),
         h('button', { class: 'btn ghost', onclick: () => jumpTo(sel) }, icon('play'), 'Show in the player')));
-      rowsBox.append(h('p', { class: 'note' }, kind === 'swing' ? 'Tour range, ▲ T Tiger Woods (2000), ▲ A Adam Scott' : 'Tour range, ▲ T Tiger Woods (2000), ▲ F Brad Faxon'));
+      rowsBox.append(h('p', { class: 'note' }, kind === 'swing' ? 'Tour range, ▲ P power model, ▲ C classic model' : 'Tour range, ▲ P power model, ▲ A arc model'));
       if (!rows.length) {
         rowsBox.append(h('p', { class: 'empty' }, kind === 'swing' ? 'Nothing is measured at this position with the views you gave.' : 'Nothing is measured in this phase with the views you gave. Try “Whole stroke”, “Top” or “Impact”.'));
         return;
@@ -1092,12 +1222,12 @@ function statusTag(level, text) {
   return h('span', { class: 'status ' + s.cls }, icon(s.ic), text || s.text);
 }
 
-/** The model players marked on a tour band: Tiger Woods (2000), Adam Scott, and Brad Faxon for putting. */
+/** The model players marked on a tour band: power and classic swings, and the arc stroke for putting. */
 function refOthers(ref) {
   const others = [];
-  if (ref?.tiger && isNum(ref.tiger.mean)) others.push({ v: ref.tiger.mean, name: 'Tiger Woods (2000)', short: 'T' });
-  if (ref?.adam && isNum(ref.adam.mean)) others.push({ v: ref.adam.mean, name: 'Adam Scott', short: 'A' });
-  if (ref?.faxon && isNum(ref.faxon.mean)) others.push({ v: ref.faxon.mean, name: 'Brad Faxon', short: 'F' });
+  if (ref?.power && isNum(ref.power.mean)) others.push({ v: ref.power.mean, name: 'Power model', short: 'P' });
+  if (ref?.classic && isNum(ref.classic.mean)) others.push({ v: ref.classic.mean, name: 'Classic model', short: 'C' });
+  if (ref?.arc && isNum(ref.arc.mean)) others.push({ v: ref.arc.mean, name: 'Arc model', short: 'A' });
   return others;
 }
 

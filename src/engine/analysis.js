@@ -4,6 +4,7 @@ import { loadPose, detectPose, resetTracking } from './pose.js';
 import { scanView, trackView, smoothTrack, solveClubTrack, suggestClub } from './track.js';
 import { toGray } from './club.js';
 import { calibrateView, canonSeries, toCanon, sides, syncByVertical, fuse3D, fuseClub } from './geometry.js';
+import { placeShouldersFO } from './shoulders.js';
 import { detectSwingEvents, detectPuttEvents } from './events.js';
 import { computeSwingMetrics, POSITIONS } from './metrics.js';
 import { computePuttMetrics, calibrateOverhead, measureBallRadius } from './putting.js';
@@ -205,6 +206,8 @@ export async function processSession(session, { onStage = () => {}, onProgress =
           } catch { kImp = -1; }
         }
         solveClubTrack(tr, { fs, mode: kind === 'putt' ? 'putt' : 'swing', kImp, impTol, hand });
+        // (the drawn club path passes through the ball there: engine/smooth.js clubSeenPath)
+        tr.kImp = kImp;
         // wrists the body model lost and the shaft put back on the grip: measure from the corrected ones
         if (tr.wristsFixed) v.canon = canonSeries(tr, cal);
       }
@@ -225,6 +228,12 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     if (kind === 'swing') {
       const ev = detectSwingEvents(viewSeries(v, hand), hand, v.addrK);
       v.events = ev;
+      // face on, the body model keeps the shoulders on their address sides of the picture though a full turn
+      // crosses them: put the labels right (src/engine/shoulders.js), then measure from the new shoulders
+      if (key === 'fo') {
+        v.tr.shouldersRelabelled = placeShouldersFO(v.tr, hand, v.addrK, ev, v.fs);
+        if (v.tr.shouldersRelabelled) v.canon = canonSeries(v.tr, v.cal);
+      }
     } else {
       const s = viewSeries(v, hand);
       if (key === 'oh') {

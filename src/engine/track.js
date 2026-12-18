@@ -115,12 +115,13 @@ export function findWindow(samples, view, src) {
   if (s - addr > 3) addr = s - 1;
   // the downswing in file frames, for the playback speed: from the hands' highest point before the
   // fastest motion to the hands back down at their address height (about impact)
-  let downFrames = null;
+  let downFrames = null, topAt = null;
   if (view !== 'oh' && isNum(lift[addr])) {
     const l0 = lift[addr];
     let kTop = -1, top = Infinity;
     for (let k = s; k <= pk; k++) if (isNum(lift[k]) && lift[k] < top) { top = lift[k]; kTop = k; }
     if (kTop > s && top < l0 - 0.5) {
+      topAt = samples[kTop].i;
       for (let k = kTop + 1; k <= e; k++) {
         if (isNum(lift[k]) && lift[k] >= l0 - 0.1 * (l0 - top)) { downFrames = samples[k].i - samples[kTop].i; break; }
       }
@@ -133,6 +134,7 @@ export function findWindow(samples, view, src) {
     end: samples[Math.min(n - 1, e + 4)].i,
     motionPeak: samples[pk].i,
     downFrames,
+    top: topAt, // the frame the hands are highest before the downswing: where the club is marked at the top
   };
 }
 
@@ -328,11 +330,19 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
   grays.clear();
   ring.length = 0;
   if (shaft) delete shaft.geo;
+  // the club marked at the top of the swing (optional): its frame in the track and its line in analysis pixels
+  let pin = null;
+  if (shaft && seed.top && seed.top.grip && seed.top.head && Number.isFinite(seed.top.frame)) {
+    const k = idx.findIndex((i) => i >= seed.top.frame);
+    const grip = seed.top.grip.map((v) => v * s), head = seed.top.head.map((v) => v * s);
+    const L = Math.hypot(head[0] - grip[0], head[1] - grip[1]);
+    if (k >= 0 && L > 2) pin = { k, grip, head, theta: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, len: L / shaft.L0 };
+  }
   return {
     view, W: w, H: h, scale: s, idx,
     fileTimes: idx.map((i) => src.times[i]),
     lm, world, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft,
-    seedK, seedKind: seed?.kind || null,
+    seedK, seedKind: seed?.kind || null, pin,
   };
 }
 
@@ -345,8 +355,14 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
   const S = sides(hand), lm = tr.lm;
   const xy = (f, j) => [f[j][0], f[j][1]];
   const mid = (f, a, b) => [(f[a][0] + f[b][0]) / 2, (f[a][1] + f[b][1]) / 2];
+  // test hook: the solver's inputs, so a clip can be replayed outside the browser (scratchpad/r22/replay.mjs)
+  if (globalThis.__lpKeepSolve) {
+    globalThis.__lpSolveIn = JSON.stringify({ view: tr.view, seedK: tr.seedK, shaft: { ...tr.shaft, geo: undefined }, fs, mode, kImp, impTol, hand,
+      lm: lm.map((f) => f && f.map((p) => p.slice(0, 4).map((v) => Math.round(v * 100) / 100))),
+      prof: tr.prof.map((p) => p && { hands: p.hands, sc: Array.from(p.sc, (v) => Math.round(v * 1e4) / 1e4), off: Array.from(p.off, (v) => Math.round(v * 10) / 10), ext: Array.from(p.ext, (v) => Math.round(v * 10) / 10) }) });
+  }
   const sol = solveShaft(tr.prof, {
-    theta0: tr.shaft.theta0, seedK: tr.seedK, kImp, impTol, fs, view: tr.view,
+    theta0: tr.shaft.theta0, seedK: tr.seedK, kImp, impTol, fs, view: tr.view, pin: mode === 'swing' ? tr.pin : null,
     arms: (k) => (lm[k] ? {
       leadFore: [xy(lm[k], S.leadEl), xy(lm[k], S.leadWr)],
       trailFore: [xy(lm[k], S.trailEl), xy(lm[k], S.trailWr)],
@@ -361,9 +377,11 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
   const hs = handsAt(tr.seedK) || tr.prof[tr.seedK]?.hands || grip;
   const u0 = [Math.cos((theta0 * Math.PI) / 180), Math.sin((theta0 * Math.PI) / 180)];
   const sH = Math.max(0, Math.min(0.35 * L0, (hs[0] - grip[0]) * u0[0] + (hs[1] - grip[1]) * u0[1]));
-  tr.club = buildClub(tr.prof, sol, { L0, sH, fs, mode, hands: handsAt, view: tr.view, seedK: tr.seedK, theta0, kImp });
+  tr.club = buildClub(tr.prof, sol, { L0, sH, fs, mode, hands: handsAt, view: tr.view, seedK: tr.seedK, theta0, kImp, pin: mode === 'swing' ? tr.pin : null });
   tr.clubL0 = L0;
-  tr.wristsFixed = wristsToGrip(tr.lm, tr.club, S, L0);
+  tr.wristsFixed = wristsToGrip(tr.lm, tr.club, S, L0, fs);
+  // face on, the top of the grip is read off the hand dots (the drawn wrists), see gripToHands
+  if (tr.view === 'fo' && mode === 'swing') tr.gripAnchored = gripToHands(tr.lm, tr.club, S, L0, { seedK: tr.seedK, grip0: grip });
   tr.clubSolve = { theta: Array.from(sol.theta), q: Array.from(sol.q) };
   delete tr.prof; // large, and not needed once solved
   return tr;
@@ -374,11 +392,22 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
  * trail one, dropped onto the hip) while the shaft is plain to see: where the shaft was clearly seen
  * and a wrist sits well off it, the wrist is brought onto the shaft at the spot along it where that
  * wrist usually sits in this clip. Frames where the wrist is near the grip are left alone; in between
- * the two are blended so nothing jumps. Returns how many wrist positions were moved.
+ * the two are blended so nothing jumps. A frame where the shaft was a blur borrows the confidence of a
+ * well-seen frame a few hundredths of a second away, fading with the distance: the shaft showing for one
+ * frame in the middle of the downswing used to put the wrist on it for that frame alone, and the dot
+ * jumped there and back. Returns how many wrist positions were moved.
  */
-export function wristsToGrip(lm, club, S, L0) {
+export function wristsToGrip(lm, club, S, L0, fs = 60) {
   const lim = 0.12 * L0, n = lm.length;
   let moved = 0;
+  const cf = (c) => (c && c.hands && c.conf >= 0.35 ? Math.min(1, (c.conf - 0.35) / 0.25 + 0.4) : 0);
+  const R = Math.max(2, Math.round(0.06 * (fs > 0 ? fs : 60)));
+  const conf = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    let best = cf(club[k]);
+    for (let i = Math.max(0, k - R); i <= Math.min(n - 1, k + R); i++) if (i !== k) best = Math.max(best, cf(club[i]) * (1 - Math.abs(i - k) / (R + 1)));
+    conf[k] = best;
+  }
   for (const j of [S.leadWr, S.trailWr]) {
     // where along the shaft (from the hands point, towards the head) this wrist sits when it is on the grip
     const along = [];
@@ -395,11 +424,11 @@ export function wristsToGrip(lm, club, S, L0) {
     const a0 = along[along.length >> 1];
     for (let k = 0; k < n; k++) {
       const c = club[k], f = lm[k];
-      if (!c || !f || !c.hands || c.conf < 0.35) continue;
+      if (!c || !f || !c.hands || !(conf[k] > 0)) continue;
       const u = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]], L = Math.hypot(u[0], u[1]);
       if (!(L > 1)) continue;
       const d = Math.hypot(f[j][0] - c.hands[0], f[j][1] - c.hands[1]);
-      const w = Math.max(0, Math.min(1, (d - 0.6 * lim) / (0.4 * lim))) * Math.min(1, (c.conf - 0.35) / 0.25 + 0.4);
+      const w = Math.max(0, Math.min(1, (d - 0.6 * lim) / (0.4 * lim))) * conf[k];
       if (!(w > 0)) continue;
       const tx = c.hands[0] + (u[0] / L) * a0, ty = c.hands[1] + (u[1] / L) * a0;
       f[j][0] += w * (tx - f[j][0]); f[j][1] += w * (ty - f[j][1]);
@@ -407,6 +436,74 @@ export function wristsToGrip(lm, club, S, L0) {
     }
   }
   return moved;
+}
+
+/**
+ * Face on, the top of the grip is placed from the hand dots. Both hands hold the grip with the lead hand
+ * on top, so the club hangs from the dots: the shaft runs through the middle of the two wrists, and the
+ * top of the grip sits just past the lead wrist, by as much as it did in the frame where the golfer
+ * marked it. The shaft's solved direction and on-screen length are kept. The sideways offset the shaft
+ * detector measured is kept only where the shaft was plainly seen, and then only within a few
+ * centimetres of the dots: in the blur of the downswing it was carried over from frames before and left
+ * the grip a little off the hands. A wrist the body model lost (far from the other, much less visible)
+ * is left out. Returns how many frames were placed.
+ */
+export function gripToHands(lm, club, S, L0, { seedK = 0, grip0 = null } = {}) {
+  const n = Math.min(lm.length, club.length);
+  if (!(L0 > 1) || !n) return 0;
+  const fin = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const dirOf = (c) => {
+    const d = sub(c.head, c.grip), L = Math.hypot(d[0], d[1]);
+    return L > 1 ? { u: [d[0] / L, d[1] / L], L } : null;
+  };
+  // the dots to hang the club from in frame k: { H (between the hands), A (the lead wrist, or where it
+  // would be from the trail one) }
+  let gap = 0.06 * L0; // lead to trail wrist along the shaft (px), from the marked frame below
+  const handsAt = (k, u) => {
+    const f = lm[k];
+    if (!f) return null;
+    const a = f[S.leadWr], b = f[S.trailWr];
+    const okA = fin(a), okB = fin(b);
+    if (!okA && !okB) return null;
+    const va = okA ? a[3] ?? 1 : 0, vb = okB ? b[3] ?? 1 : 0;
+    if (okA && okB && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.22 * L0) return { H: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], A: [a[0], a[1]] };
+    // one wrist is off on its own: keep the one the body model was surer of
+    if (okA && (!okB || va >= 0.6 * vb)) return { H: [a[0] + (u[0] * gap) / 2, a[1] + (u[1] * gap) / 2], A: [a[0], a[1]] };
+    return { H: [b[0] - (u[0] * gap) / 2, b[1] - (u[1] * gap) / 2], A: [b[0] - u[0] * gap, b[1] - u[1] * gap] };
+  };
+  // how far past the lead wrist the top of the grip was marked (along the shaft), and the hands' spread
+  const k0 = Math.max(0, Math.min(n - 1, seedK | 0));
+  let m = 0.03 * L0;
+  const c0 = club[k0], f0 = lm[k0], d0 = c0 && fin(c0.grip) && fin(c0.head) ? dirOf(c0) : null;
+  if (d0 && f0 && fin(f0[S.leadWr]) && fin(f0[S.trailWr])) {
+    const g = dot(sub(f0[S.trailWr], f0[S.leadWr]), d0.u);
+    if (g > 0 && g < 0.15 * L0) gap = g;
+  }
+  if (d0 && f0 && fin(f0[S.leadWr])) m = dot(sub(f0[S.leadWr], fin(grip0) ? grip0 : c0.grip), d0.u);
+  m = Math.max(-0.02 * L0, Math.min(0.08 * L0, m));
+  let placed = 0;
+  for (let k = 0; k < n; k++) {
+    const c = club[k];
+    if (!c || !fin(c.grip) || !fin(c.head)) continue;
+    const d = dirOf(c);
+    if (!d) continue;
+    const hp = handsAt(k, d.u);
+    if (!hp) continue;
+    const { u, L } = d, nn = [-u[1], u[0]];
+    // where the solved line passed the hands, held close to the dots; nearer still where it was faint
+    const seen = Math.max(0, Math.min(1, ((c.conf ?? 0) - 0.2) / 0.4));
+    const lim = (0.008 + 0.017 * seen) * L0;
+    const ref = fin(c.hands) ? c.hands : c.grip;
+    const b = Math.max(-lim, Math.min(lim, dot(sub(ref, hp.H), nn)));
+    const O = [hp.H[0] + nn[0] * b, hp.H[1] + nn[1] * b];
+    const along = dot(sub(hp.A, O), u) - m;
+    c.grip = [O[0] + u[0] * along, O[1] + u[1] * along];
+    c.head = [c.grip[0] + u[0] * L, c.grip[1] + u[1] * L];
+    c.hands = O;
+    placed++;
+  }
+  return placed;
 }
 
 function handsPoint(f) {
@@ -452,6 +549,166 @@ export function repairSwaps(lm, world) {
 }
 
 /**
+ * Shoulders (and hips) on their own: at the top of the backswing the two dots sit almost on top of each other
+ * and the model hands them back the wrong way round, sometimes for a long stretch and without a jump big enough
+ * for the whole-arm check above. Each frame is either as read or swapped; the cheapest path through the swing is
+ * taken, where a frame costs how far the pair moved from the frame before, and calling a frame swapped costs
+ * more the further apart its two dots are. Frame 0, at address, is as read.
+ */
+export function repairPairSwaps(lm, world, pair = [11, 12]) {
+  const n = lm.length;
+  if (n < 3) return 0;
+  const [l, r] = pair;
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  // a swapped reading is only believable while the two dots are close together: the further apart, the dearer
+  const unary = (k, st) => (st ? 0.05 * d(lm[k][l], lm[k][r]) : 0);
+  const get = (k, st) => (st ? [lm[k][r], lm[k][l]] : [lm[k][l], lm[k][r]]);
+  const cost = [[0, Infinity]], back = [[0, 0]];
+  for (let k = 1; k < n; k++) {
+    cost.push([0, 0]); back.push([0, 0]);
+    for (const st of [0, 1]) {
+      const [a, b] = get(k, st);
+      let best = Infinity, arg = 0;
+      for (const pv of [0, 1]) {
+        if (!Number.isFinite(cost[k - 1][pv])) continue;
+        const [pa, pb] = get(k - 1, pv);
+        const c = cost[k - 1][pv] + d(a, pa) + d(b, pb);
+        if (c < best) { best = c; arg = pv; }
+      }
+      cost[k][st] = best + unary(k, st); back[k][st] = arg;
+    }
+  }
+  let st = cost[n - 1][1] < cost[n - 1][0] ? 1 : 0, fixed = 0;
+  for (let k = n - 1; k >= 1; k--) {
+    const prev = back[k][st];
+    if (st) {
+      [lm[k][l], lm[k][r]] = [lm[k][r], lm[k][l]];
+      if (world[k]) [world[k][l], world[k][r]] = [world[k][r], world[k][l]];
+      fixed++;
+    }
+    st = prev;
+  }
+  return fixed;
+}
+
+/**
+ * Frames where the body model loses the arms. From the top of the backswing into the downswing the arms
+ * cross the chest, blur, and hide each other, and for a few frames the model scatters the upper body: a
+ * forearm a quarter of its length, the wrists a forearm apart though both hands hold the club, the two
+ * shoulders snapped together and apart again. Those frames cannot be smoothed into sense, so they are
+ * found by what no arm can do and the shoulders, elbows, wrists and hands are rebuilt across them from
+ * the good frames either side (the wrists are then set on the grip by wristsToGrip where the shaft shows).
+ * A stretch longer than 0.4 s is left alone: that is not a slip, and there is nothing sound to join.
+ * Returns the frames rebuilt.
+ */
+export function repairArms(lm, world, fs = 30) {
+  const n = lm.length;
+  if (n < 8) return [];
+  const d = (f, a, b) => Math.hypot(f[a][0] - f[b][0], f[a][1] - f[b][1]);
+  const q = (v, p) => { const a = v.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : NaN; };
+  const BONES = [[11, 13], [12, 14], [13, 15], [14, 16]];
+  const ref = BONES.map(([a, b]) => q(lm.map((f) => d(f, a, b)), 0.75));
+  const sep = lm.map((f) => d(f, 15, 16)), sepMed = q(sep, 0.5), fore = Math.max(ref[2], ref[3]);
+  const sw = lm.map((f) => d(f, 11, 12)), D = Math.max(2, Math.round(0.2 * fs));
+  // the shoulder line at its widest in this view (square to the camera), standing in for its real width
+  const swMax = q(sw, 0.9);
+  const bad = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    // both hands are on the grip
+    if (sep[k] > Math.max(2.5 * sepMed, 0.6 * fore)) bad[k] = 1;
+    // the shoulder line snapping together and apart again. The turn does narrow it, and fast: down the line
+    // it is a sliver at address and again at impact, face on at the top. But turning, it narrows by degrees;
+    // a reading that drops more than half the line's full width below the frames a step or two either side
+    // and comes straight back is no turn (2026-12-17 scoreboard: the old test, half of the widest within a
+    // fifth of a second, rebuilt the arms through every down-the-line impact)
+    let a = 0, b = 0;
+    for (let j = 1; j <= 2; j++) { if (k - j >= 0) a = Math.max(a, sw[k - j]); if (k + j < n) b = Math.max(b, sw[k + j]); }
+    if (k > 0 && k < n - 1 && sw[k] < 0.5 * Math.min(a, b) && Math.min(a, b) - sw[k] > 0.5 * swMax) bad[k] = 1;
+  }
+  // a bone under 0.4 of its usual length on screen: pointing at the lens it can get there, but only by
+  // degrees, so a short stretch counts only where it snaps to or from a sound frame. How far a real arm's
+  // length on screen can change between frames grows with the time between them: down the line at 30 fps
+  // the lead arm swinging through the line of sight goes from a stub to most of its length in a frame or two
+  // (2026-12-17 scoreboard), so the snap is measured against 0.3 of the bone at 60 fps and more at fewer frames
+  const bad0 = Uint8Array.from(bad), snapT = 0.3 * Math.min(2.3, Math.max(1, 60 / fs));
+  for (let i = 0; i < BONES.length; i++) {
+    const len = lm.map((f) => d(f, BONES[i][0], BONES[i][1])), short = (k) => len[k] < 0.4 * ref[i];
+    const snap = (k, j) => j >= 0 && j < n && !bad0[j] && !short(j) && len[j] - len[k] > snapT * ref[i];
+    for (let a = 0; a < n; a++) {
+      if (!short(a)) continue;
+      let b = a;
+      while (b + 1 < n && short(b + 1)) b++;
+      if (b - a < D * 2 && (snap(a, a - 1) || snap(b, b + 1))) for (let k = a; k <= b; k++) bad[k] = 1;
+      a = b;
+    }
+  }
+  // one sound-looking frame inside a bad stretch is part of it, and so is the frame either side
+  for (let k = 1; k < n - 1; k++) if (!bad[k] && bad[k - 1] && bad[k + 1]) bad[k] = 2;
+  const grown = Uint8Array.from(bad);
+  for (let k = 0; k < n; k++) if (bad[k]) { if (k > 0) grown[k - 1] = 1; if (k < n - 1) grown[k + 1] = 1; }
+  const JOINTS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], maxRun = Math.max(2, Math.round(0.4 * fs)), fixed = [];
+  for (let a = 1; a < n - 1; a++) {
+    if (!grown[a]) continue;
+    let b = a;
+    while (b + 1 < n && grown[b + 1]) b++;
+    if (b < n - 1 && b - a + 1 <= maxRun) {
+      const A = lm[a - 1], B = lm[b + 1], wA = world[a - 1], wB = world[b + 1];
+      for (let k = a; k <= b; k++) {
+        const t = (k - a + 1) / (b - a + 2), e = t * t * (3 - 2 * t);
+        for (const j of JOINTS) {
+          lm[k][j] = [A[j][0] + (B[j][0] - A[j][0]) * e, A[j][1] + (B[j][1] - A[j][1]) * e, A[j][2] + (B[j][2] - A[j][2]) * e, Math.min(0.3, lm[k][j][3])];
+          if (world[k] && wA && wB) world[k][j] = [0, 1, 2].map((c) => wA[j][c] + (wB[j][c] - wA[j][c]) * e);
+        }
+        fixed.push(k);
+      }
+    }
+    a = b;
+  }
+  return fixed;
+}
+
+/**
+ * Single-joint slips: a point that jumps away and straight back (a reversal no body makes, while fast
+ * sustained motion like the hands in the downswing is kept), or a point the model is unsure of, is
+ * bridged from its neighbours when the gap is short (up to 0.075 s). Longer gaps keep the raw point:
+ * repairArms and the smoothing deal with those. Returns how many points were bridged.
+ */
+export function repairJoints(lm, world, fs = 30) {
+  const n = lm.length;
+  if (n < 3) return 0;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const spans = lm.map((f) => dist(f[11], f[23])).filter(Number.isFinite).sort((a, b) => a - b);
+  const span = spans[spans.length >> 1] || 0.25;
+  const maxGap = Math.max(1, Math.round(0.075 * fs));
+  let bridged = 0;
+  for (let j = 0; j < 33; j++) {
+    const thr = span * (j >= 13 && j <= 22 ? 0.33 : 0.17) * Math.max(1, 45 / fs);
+    const good = lm.map((f, k) => {
+      const p = f[j];
+      if (!p || !(p[3] >= 0.32) || !p.slice(0, 3).every(Number.isFinite)) return false;
+      const a = lm[k - 1]?.[j], b = lm[k + 1]?.[j];
+      return !(a && b && Math.min(dist(a, p), dist(p, b)) > thr + 1.35 * dist(a, b));
+    });
+    for (let a = 0; a < n; a++) {
+      if (good[a]) continue;
+      let b = a;
+      while (b + 1 < n && !good[b + 1]) b++;
+      if (a > 0 && b < n - 1 && b - a + 1 <= maxGap) {
+        const L = a - 1, R = b + 1;
+        for (let k = a; k <= b; k++) {
+          const w = (k - L) / (R - L);
+          lm[k][j] = [0, 1, 2].map((c) => lm[L][j][c] * (1 - w) + lm[R][j][c] * w).concat(Math.min(0.3, lm[k][j][3] || 0));
+          if (world[k] && world[L] && world[R]) world[k][j] = [0, 1, 2].map((c) => world[L][j][c] * (1 - w) + world[R][j][c] * w);
+          bridged++;
+        }
+      }
+      a = b;
+    }
+  }
+  return bridged;
+}
+
+/**
  * Smooth the body series (and the overhead putter). fs = real-time sample rate (Hz).
  * Body landmarks 9 Hz, hands/arms 14 Hz (full swing); putting uses lower cut-offs. The shaft is solved
  * afterwards from the smoothed hands: solveClubTrack.
@@ -467,6 +724,12 @@ export function smoothTrack(tr, fs, mode = 'swing') {
   if (tr.lm.some((f) => f)) {
     const lmF = fill(tr.lm), wF = fill(tr.world);
     repairSwaps(lmF, wF);
+    // fill() shares one array between neighbouring empty frames: swap each frame's own copy
+    for (let k = 0; k < lmF.length; k++) { lmF[k] = lmF[k].slice(); if (wF[k]) wF[k] = wF[k].slice(); }
+    tr.jointsBridged = repairJoints(lmF, wF, fs);
+    tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12]);
+    tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24]);
+    tr.armsRebuilt = repairArms(lmF, wF, fs).length;
     const fast = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     const fcBody = mode === 'putt' ? 5 : 9, fcFast = mode === 'putt' ? 7 : 14;
     const out = Array.from({ length: n }, () => new Array(J));

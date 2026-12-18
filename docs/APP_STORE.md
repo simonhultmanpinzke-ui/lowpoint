@@ -39,27 +39,20 @@ Create these with exactly these product IDs (they are in `src/store/catalog.js` 
 
 | Product ID | Type | Price | Notes |
 | --- | --- | --- | --- |
-| `tourline.lesson` | Consumable | $4.99 | One lesson |
-| `tourline.lesson.indepth` | Consumable | $9.99 | One in-depth lesson |
-| `tourline.lesson.upgrade` | Consumable | $4.99 | Upgrades a bought lesson to in-depth |
-| `tourline.member.monthly` | Auto-renewable, 1 month | $14.99 | Group "Tourline", level 2 |
-| `tourline.member.yearly` | Auto-renewable, 1 year | $99.00 | Level 2, introductory offer: free, 1 week |
-| `tourline.pro.monthly` | Auto-renewable, 1 month | $29.99 | Level 1 |
-| `tourline.pro.yearly` | Auto-renewable, 1 year | $199.00 | Level 1, introductory offer: free, 1 week |
+| `tourline.pro.monthly` | Auto-renewable, 1 month | 79 kr | Group "Tourline" |
+| `tourline.pro.yearly` | Auto-renewable, 1 year | 499 kr | Introductory offer: free, 1 week |
 
-All four subscriptions go in **one** subscription group, so a golfer can move between Member and Pro
-and is never billed for both. Pro is level 1 (the highest).
+Both go in one subscription group, so a golfer can switch between monthly and yearly and is never billed
+for both. There are no one-off purchases (Pro only, decided 2026-12-12).
 
 ## What is unlocked by what
 
-- Every upload: a free **swing snapshot** (score and headline fix; 3D replay when both angles were filmed).
+- Every upload: a free **swing snapshot** (score, the biggest fault and one drill; 3D replay when both
+  angles were filmed).
 - The first lesson: a free **in-depth lesson**.
-- **Lesson** ($4.99): the 1 to 3 fixes that matter most, a drill each, a short coach's note.
-- **In-depth lesson** ($9.99): all ten positions against tour players, Tiger Woods (2000) and
-  Adam Scott, every measurement and motion chart, the full briefing, a 2-week plan and one free
-  re-check within 14 days.
-- **Member**: 4 lessons per calendar month, progress tracking.
-- **Pro**: unlimited in-depth lessons, the putting lab (overhead camera) and launch-monitor data.
+- **Pro**: every lesson in-depth (all ten positions against the tour, every measurement and motion chart,
+  the full briefing, a 2-week plan, free re-checks), progress tracking, the putting lab (overhead camera)
+  and launch-monitor data.
 
 ## Before you submit
 
@@ -79,7 +72,7 @@ and is never billed for both. Pro is level 1 (the highest).
   cross on white). Replace AppIcon-512@2x.png (1024 px, no transparency) and the three splash PNGs with
   Lowpoint art before submitting.
 - **Screenshots**: 6.9" and 6.5" iPhone. Good candidates: two or three scenes of the first-run story
-  ("Your swing.", "You vs. Tiger.", "1 to 3 fixes."), the greeting home, the score reveal, the 3D
+  ("Your swing.", "You vs. the tour.", "1 to 3 fixes."), the greeting home, the score reveal, the 3D
   view at the top of the swing, the 2-week plan.
 - **Review notes**: explain that the analysis needs a slow-motion golf video, and attach one or two
   short sample clips (your own footage, filmed face on and down the line) in the review

@@ -1,0 +1,30 @@
+// Pictures of the camera screen for the reply: Auto watching, the settings, Manual filming. Neutral range scene.
+const { chromium } = require('playwright');
+(async () => {
+  const y4m = `${__dirname}/range.y4m`;
+  const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`] });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, permissions: ['camera'], isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('tourline:intro', '1'); localStorage.removeItem('lowpoint:recorder'); } catch {} });
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto('http://127.0.0.1:8777/index.html?nosplash');
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: `${__dirname}/shots/0-home.png` });
+  await p.getByRole('button', { name: 'Film a swing' }).click();
+  await p.waitForTimeout(3500);
+  await p.screenshot({ path: `${__dirname}/shots/1-auto.png` });
+  await p.getByRole('button', { name: 'Recording settings' }).click();
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: `${__dirname}/shots/2-settings.png` });
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(700);
+  await p.getByRole('button', { name: 'Manual' }).click();
+  await p.waitForTimeout(500);
+  await p.getByRole('button', { name: 'Record', exact: true }).click();
+  await p.waitForTimeout(3300);
+  await p.screenshot({ path: `${__dirname}/shots/3-manual.png` });
+  console.log('ERRORS', errs);
+  await b.close();
+})().catch((e) => { console.error(e); process.exit(1); });

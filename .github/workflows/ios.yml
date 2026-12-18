@@ -1,0 +1,120 @@
+# Builds the iPhone app on a Mac in GitHub's cloud, so no Mac is needed here.
+#
+# Every push that touches the app compiles it without signing: Swift mistakes show up as errors on the run
+# (and as annotations on the commit). The TestFlight upload runs only when all four secrets below exist,
+# and then on a manual run with "Upload to TestFlight" ticked, or on a push whose commit message contains
+# [testflight]:
+#   ASC_KEY_ID      App Store Connect API key id (Users and Access, Integrations, Team Keys; role Admin)
+#   ASC_ISSUER_ID   the Issuer ID shown above that list
+#   ASC_KEY_P8      the whole text of the downloaded AuthKey_XXXX.p8 file
+#   APPLE_TEAM_ID   the 10-character Team ID (developer.apple.com, Account, Membership details)
+# Signing is Apple's cloud signing (Xcode makes and keeps the certificate and profile), so no certificate
+# files are stored here.
+name: iPhone app
+
+on:
+  push:
+    branches: [main, claude/yardage-book-build]
+    paths: ['ios/**', 'src/**', 'index.html', 'scripts/build.mjs', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Upload to TestFlight
+        type: boolean
+        default: true
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      CAN_UPLOAD: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
+      WANT_UPLOAD: ${{ (github.event_name == 'workflow_dispatch' && inputs.testflight) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[testflight]')) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build the web app and copy it into the iPhone project
+        run: |
+          npm ci
+          node scripts/build.mjs
+          npx cap sync ios
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      - name: Compile (no signing)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 \
+            | tee build/compile.log | xcbeautify --renderer github-actions
+
+      - name: List the compile errors
+        if: failure()
+        run: |
+          grep -E "(error|fatal error):" build/compile.log | sort -u | head -40 | while IFS= read -r line; do
+            f=$(printf '%s' "$line" | sed -nE 's#^(/[^:]+):([0-9]+):([0-9]+): .*#\1#p')
+            l=$(printf '%s' "$line" | sed -nE 's#^(/[^:]+):([0-9]+):([0-9]+): .*#\2#p')
+            m=$(printf '%s' "$line" | sed -E 's#^.*(error|fatal error): ##')
+            if [ -n "$f" ]; then echo "::error file=${f#$GITHUB_WORKSPACE/},line=$l::$m"; else echo "::error::$m"; fi
+          done
+          { echo '### Compile errors'; echo '```'; grep -E "(error|fatal error):" build/compile.log | sort -u | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive and upload to TestFlight
+        if: env.CAN_UPLOAD == 'true' && env.WANT_UPLOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          ARCHIVE="$RUNNER_TEMP/Lowpoint.xcarchive"
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd -archivePath "$ARCHIVE" \
+            "${AUTH[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive 2>&1 \
+            | tee build/archive.log | xcbeautify --renderer github-actions
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" 2>&1 | tee build/export.log | xcbeautify --renderer github-actions
+          echo "Build $BUILD_NUMBER is uploaded. It shows in TestFlight after Apple has processed it (usually 5 to 30 minutes)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload asked for but not set up yet
+        if: env.WANT_UPLOAD == 'true' && env.CAN_UPLOAD != 'true'
+        run: echo "::warning::TestFlight upload skipped. Add the secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 and APPLE_TEAM_ID to the repository first."
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-logs
+          path: build/*.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -87,6 +87,8 @@ function dotTexture(fill) {
  * Mount the demo into `el` (a positioned box). Resolves to { stop } once the first frame is drawn;
  * rejects when WebGL or the data is unavailable, so the caller can keep its 2D fallback.
  */
+export const OUTFIT = { shirt: '#F3F2EE', pants: '#C8BC9E', belt: '#2B2420', skin: '#C68F6A', cap: '#F7F7F4', glove: '#FFFFFF' };
+
 export async function mountDemoSwing(el, { still = false, onFirstFrame, onPos } = {}) {
   const D = await loadDemoSwing();
   let renderer;
@@ -132,8 +134,10 @@ export async function mountDemoSwing(el, { still = false, onFirstFrame, onPos } 
   scene.add(ground);
 
   // body
-  const body = new Mannequin({ hand: 'right', heightM: 1.8, toThree: g, color: '#EEEFF2', shoe: '#1C1F26' });
-  body.mat.envMap = envMap; body.mat.envMapIntensity = 0.35; body.mat.roughness = 0.55;
+  // dressed as a golfer: white polo, stone trousers, white cap, glove and shoes (the same golfer as the
+  // opening screen)
+  const body = new Mannequin({ hand: 'right', heightM: 1.8, toThree: g, color: '#EEEFF2', shoe: '#F4F3EF', outfit: OUTFIT });
+  for (const m of body.mats) { m.envMap = envMap; m.envMapIntensity = 0.3; }
   body.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(body.group);
 
@@ -305,7 +309,7 @@ export async function mountDemoSwing(el, { still = false, onFirstFrame, onPos } 
       flightMat.opacity = 0.85 * Math.max(0, 1 - d / 9);
     }
     const o = fade;
-    for (const m of [body.mat, body.matDark]) { m.opacity = o; m.transparent = o < 1; }
+    for (const m of body.mats) { m.opacity = o; m.transparent = o < 1; }
     for (const m of built.materials) { m.transparent = o < 1; m.opacity = o; }
     under.material.opacity = 0.55 * o; lines.material.opacity = 0.95 * o;
     drawTracer(x, o);

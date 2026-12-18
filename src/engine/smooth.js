@@ -117,7 +117,14 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
   // shaft turns about them, so a faint frame swings the club in the hands instead of pulling it off them
   const fin = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
   const pivots = club.map((c) => (!c ? null : fin(c.hands) ? c.hands.slice(0, 2) : fin(c.grip) ? c.grip.slice(0, 2) : null));
-  const sH = club.map((c) => (c && fin(c.hands) && fin(c.grip) ? Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]) : 0));
+  // how far the top of the grip sits past the hands along the shaft (signed: face on it is read off the
+  // hand dots, and can sit a touch on the clubhead side of the point between them)
+  const sH = club.map((c) => {
+    if (!c || !fin(c.hands) || !fin(c.grip)) return 0;
+    const dx = c.head[0] - c.grip[0], dy = c.head[1] - c.grip[1], L = Math.hypot(dx, dy);
+    if (!(L > 1)) return Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]);
+    return ((c.hands[0] - c.grip[0]) * dx + (c.hands[1] - c.grip[1]) * dy) / L;
+  });
   const piv = robustSmooth(pivots, pivots.map((p) => (p ? 1 : 0)), lambdaFor(fs, fcGrip), { anchors, floor: 1 });
   // angle and length: smoothed over each stretch between flips on its own. A flip (down the line, the
   // shaft passing the camera's line of sight) turns the drawn angle half way round in a few frames while
@@ -147,7 +154,11 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
       return [v];
     });
     const ts = robustSmooth(ang, pc, lambdaFor(fs, fcAngle), { anchors: pa, floor: 1.5 });
-    const ls = robustSmooth(part.map((c) => (c ? [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1])] : null)), pc, lambdaFor(fs, fcLen), { anchors: pa, floor: 1 });
+    // the length is not weighted by how clearly the shaft showed: it already comes filled and smoothed from
+    // the track, and at the top down the line the shaft is both faint and at its shortest (it points at the
+    // target), so weighting by clarity let the long, clear frames either side stretch it to twice its length
+    // there, out past the clubhead. Nor is it smoothed slower than 5 Hz, for the same reason
+    const ls = robustSmooth(part.map((c) => (c ? [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1])] : null)), pc.map((v) => (v > 0 ? 1 : 0)), lambdaFor(fs, Math.max(5, fcLen)), { anchors: pa, floor: 1 });
     for (let i = 0; i < part.length; i++) { th[a + i] = ts[i]; len[a + i] = ls[i]; }
     a = b + 1;
   }
@@ -156,9 +167,59 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
   for (let k = Math.max(0, k0); k < n; k++) {
     if (!th[k] || !len[k]) continue;
     const t = (th[k][0] * Math.PI) / 180, L = Math.max(0, len[k][0]), u = [Math.cos(t), Math.sin(t)];
-    const h = club[k] && fin(club[k].hands) && fin(club[k].grip) ? sH[k] : sH[k] || sH[k0] || 0;
+    const h = club[k] && fin(club[k].hands) && fin(club[k].grip) ? sH[k] : sH[k0] || 0;
     const grip = [piv[k][0] - u[0] * h, piv[k][1] - u[1] * h];
     out[k] = { grip, head: [grip[0] + u[0] * L, grip[1] + u[1] * L] };
+  }
+  return out;
+}
+
+// The clubhead only where the shaft was really seen. Simon (2026-12-17): where the club is not tracked, do not
+// make up what it did, just connect the last points where it was. So a frame counts as seen when the tracker
+// found the shaft clearly (conf at least CLUB_SEEN, and not a down-the-line flip, which is built through the
+// hands, not seen); a lone clear frame among unclear ones is a stray line and counts as unseen, unless it is
+// the top the golfer marked. Across a stretch
+// of unseen frames the head runs in a straight line, evenly in time, from the last seen frame to the next one.
+// Before the first seen frame and after the last there is no clubhead at all: no guessed follow-through.
+// Returns per frame null or { head, seen } (head from `disp`, the smoothed club, where it has the frame).
+// Face on, a fainter shaft counts too (CLUB_SEEN_FO): seen side on, its whole length gives the direction even when
+// the blur of the downswing thins it, and frames down to 0.3 put the clubhead as near as the clear ones (2026-12-17:
+// a median 12 px off on the scoreboard, under 3% of the club on the intro figure's clip). Down the line the shaft
+// foreshortens and turns end on, and the fainter frames are off by 16-55 px, so 0.45 holds there.
+// 2026-12-18: face on, down to 0.25. After impact the club sweeps fast and blurs, and its frames read 0.25-0.3
+// while the solved shaft lies within a few degrees of the real one: the clubhead there is as near as in the
+// 0.3-0.45 frames (scoreboard: a median 9% of the club, p90 16%, against 8% and 15%; the intro figure's clip: 5%),
+// so they count, and the drawn follow-through runs through them instead of straight from the ball to the finish.
+// Below 0.25 the clubhead is a median 11-12% off on both, and the angle can be 12 degrees out: still unseen.
+export const CLUB_SEEN = 0.45, CLUB_SEEN_FO = 0.25;
+// One point is known without being seen: at impact the clubhead is at the ball, where the golfer marked it at
+// address (`impact`: { k, head }). Through impact the shaft is a blur the tracker rarely reads, and the straight
+// line from the top to the finish ran over the golfer's head; Simon chose (2026-12-17) to have the path run down
+// to the ball and up again instead. Where the impact frame was seen, its own reading stands.
+export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' ? CLUB_SEEN_FO : CLUB_SEEN, impact = null } = {}) {
+  const n = club?.length || 0;
+  const fin2 = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const ki = impact && Number.isInteger(impact.k) && impact.k >= 0 && impact.k < n && fin2(impact.head) ? impact.k : -1;
+  const headOf = (k) => (fin2(disp?.[k]?.head) ? disp[k].head : club[k]?.head);
+  const clear = club ? club.map((c, k) => !!c && !c.flip && (c.conf ?? 0) >= minConf && fin2(headOf(k))) : [];
+  // (the top the golfer marked by hand counts even on its own)
+  const good = clear.map((g, k) => g && (clear[k - 1] || clear[k + 1] || !!club[k].pinned));
+  const ball = ki >= 0 && !good[ki];
+  if (ball) good[ki] = true;
+  const out = new Array(n).fill(null);
+  let a = -1;
+  for (let k = 0; k < n; k++) {
+    if (!good[k]) continue;
+    const h = ball && k === ki ? impact.head : headOf(k);
+    out[k] = { head: [h[0], h[1]], seen: true };
+    if (a >= 0 && k - a > 1) {
+      const A = out[a].head;
+      for (let j = a + 1; j < k; j++) {
+        const s = (j - a) / (k - a);
+        out[j] = { head: [A[0] + (h[0] - A[0]) * s, A[1] + (h[1] - A[1]) * s], seen: false };
+      }
+    }
+    a = k;
   }
   return out;
 }

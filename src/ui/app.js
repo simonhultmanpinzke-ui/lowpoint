@@ -3,7 +3,9 @@ import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
-import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar } from './home.js';
+import { drawScreen } from './selfdraw.js';
+import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
+import { recordScreen } from './recorder.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
@@ -15,6 +17,7 @@ import { diagnose } from '../engine/diagnose.js';
 import { levelFor } from '../store/rewards.js';
 import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, clearHistory } from '../store/wallet.js';
 import { startStore, isTestMode } from '../store/purchases.js';
+import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
 
 const root = () => document.getElementById('app');
 
@@ -86,6 +89,9 @@ function openMe() {
   sound.addEventListener('click', () => { setSound(!soundOn()); sound.setAttribute('aria-checked', String(soundOn())); if (soundOn()) play('tap'); });
   const row = (label, ctl, note) => h('div', { class: 'me-row' }, h('div', { class: 'me-l' }, h('span', {}, label), note ? h('span', { class: 'note' }, note) : null), ctl);
   const link = (label, onclick, cls = '') => h('button', { class: 'me-link ' + cls, onclick }, h('span', {}, label), h('span', { class: 'me-chev', 'aria-hidden': 'true' }, '›'));
+  // LiDAR test recorder: only in the iPhone app on a phone with LiDAR, so it stays hidden everywhere else.
+  const lidarRow = h('div', { class: 'me-group', hidden: true }, link('LiDAR test recorder', () => { sh.close(); openLidar(); }));
+  lidarAvailable().then((ok) => { lidarRow.hidden = !ok; });
   sh.body.append(
     h('div', { class: 'me-hero' },
       h('span', { class: 'me-lvl num' }, `LEVEL ${L.i + 1} · ${L.xp} XP`),
@@ -101,6 +107,7 @@ function openMe() {
       link('Terms of Use', () => { sh.close(); go('terms'); }),
       link('Privacy Policy', () => { sh.close(); go('privacy'); }),
       link('Credits', () => { sh.close(); openCredits(); })),
+    lidarRow,
     lessons().length ? h('div', { class: 'me-group' }, link('Delete lesson history', async () => {
       sh.close();
       const c = openSheet({ title: 'Delete lesson history?' });
@@ -113,15 +120,47 @@ function openMe() {
   sh.done.then(() => { if (root().dataset.screen === 'home' && state.name !== was) go('home'); });
 }
 
+const lidarNotice = (msg) => { const n = openSheet({ title: 'LiDAR test' }); n.body.append(h('p', {}, msg)); };
+
+/** LiDAR test: film a swing with depth, then share the files or analyse the video as usual. */
+async function openLidar() {
+  let take;
+  try { take = await recordLidar(); } catch (e) { lidarNotice(e.message || 'The LiDAR recorder could not open.'); return; }
+  if (!take || take.cancelled || !take.video) return;
+  const c = openSheet({ title: 'LiDAR take saved', label: 'LiDAR take saved' });
+  const secs = Number(take.seconds || 0).toFixed(1);
+  const analyse = (v) => async () => {
+    c.close();
+    try {
+      const f = await lidarVideoFile(take);
+      pick('swing');
+      state.capture = 'real';
+      state.files[v] = f;
+      go('import');
+    } catch (e) { lidarNotice(e.message || 'Could not open the LiDAR video.'); }
+  };
+  const share = h('button', { class: 'btn primary', onclick: async () => {
+    share.disabled = true;
+    try { await shareLidar(take); } catch (e) { lidarNotice(e.message || 'Could not share the files.'); }
+    share.disabled = false;
+  } }, 'Share test files');
+  c.body.append(
+    h('p', {}, `${secs} s at ${take.fps || 60} fps, with depth on ${take.depthFrames} of ${take.frames} frames. Send the test files, or analyse this swing as usual.`),
+    h('div', { class: 'sheet-actions' }, share),
+    h('div', { class: 'sheet-actions' },
+      h('button', { class: 'btn', onclick: analyse('fo') }, 'Analyse face on'),
+      h('button', { class: 'btn', onclick: analyse('dtl') }, 'Analyse down the line')));
+}
+
 /** where the demo swing and the open-source parts come from */
 function openCredits() {
   const c = openSheet({ title: 'Credits', label: 'Credits and acknowledgements' });
   c.body.append(
-    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen and the home screen is real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
+    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen and in the intro is real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
     h('p', {}, h('b', {}, 'Pose tracking. '), 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'),
     h('p', {}, h('b', {}, '3D. '), 'three.js (MIT License).'),
     h('p', {}, h('b', {}, 'Animation. '), 'GSAP, by GreenSock (Standard No Charge License).'),
-    h('p', {}, h('b', {}, 'Type. '), 'Inter, Instrument Serif and IBM Plex Mono (SIL Open Font License).'));
+    h('p', {}, h('b', {}, 'Type. '), 'Bricolage Grotesque, Fraunces, Instrument Sans and Martian Mono (SIL Open Font License).'));
 }
 
 function runIntro() {
@@ -140,19 +179,32 @@ export function go(screen, arg) {
   if (screenDispose) { try { screenDispose(); } catch { /* ignore */ } screenDispose = null; }
   const r = clear(root());
   r.dataset.screen = screen;
+  // the page itself knows the screen too: home locks the page so it cannot scroll or bounce
+  document.documentElement.dataset.screen = screen;
   window.scrollTo(0, 0);
   const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
   if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
-  r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson');
+  r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson' || screen === 'library');
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
   if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
-  const tabs = (id) => tabBar(id, { go, openMe });
+  const tabs = (id) => tabBar(id, { go, openMe, plus: openNew });
   if (screen === 'home') { const hs = homeScreen({ pick, go, name: state.name, openMe }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
   if (screen === 'import') return r.append(...importScreen());
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
   if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
+  if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
+  if (screen === 'record') {
+    const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
+    screenDispose = rs.dispose;
+    return r.append(...rs.els);
+  }
+  if (screen === 'draw') {
+    if (!arg || !arg.blob) return go('library');
+    const ds = drawScreen({ go, blob: arg.blob, title: arg.title, from: arg.from }); screenDispose = ds.dispose;
+    return r.append(...ds.els);
+  }
   if (screen === 'progress') return r.append(...progressScreen({ topBar, go }), tabs('lessons'));
   if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go }), tabs('lessons'));
   if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar }));
@@ -170,8 +222,24 @@ document.addEventListener('pointerdown', (e) => {
   if (e.target.closest?.('.btn.primary, .btn.gold, .home-go, .price-btn, .fr-head, .fr-watch')) haptic('light');
 }, { passive: true });
 
+/** The plus in the bar: film swings with the camera (src/ui/recorder.js). */
+function openNew() {
+  play('tap');
+  go('record');
+}
+
+/** A clip filmed in the app goes on to an analysis: one angle, filmed at normal speed. */
+function analyseRecording(blob, view = 'dtl') {
+  const ext = /webm/.test(blob.type || '') ? 'webm' : 'mp4';
+  const f = blob instanceof File ? blob : new File([blob], `Lowpoint ${VIEW_NAMES[view] || 'swing'}.${ext}`, { type: blob.type || 'video/mp4' });
+  pick('swing');
+  state.capture = 'real';
+  state.files[view] = f;
+  go('import');
+}
+
 function pick(kind) {
-  state.kind = kind; state.files = {}; state.launch = {}; disposeViews();
+  state.kind = kind; state.files = {}; state.launch = {}; state.capture = 'auto'; disposeViews();
   state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null;
   play('tap');
   go('import');
@@ -199,7 +267,9 @@ function importScreen() {
     }
     const input = h('input', { type: 'file', accept: 'video/*,.mov,.mp4,.m4v', class: 'sr', id: 'file-' + v });
     const box = h('label', { class: 'drop', for: 'file-' + v });
+    let url = null;
     const render = () => {
+      if (url) { URL.revokeObjectURL(url); url = null; }
       clear(box);
       const f = state.files[v];
       box.classList.toggle('filled', !!f);
@@ -210,7 +280,7 @@ function importScreen() {
       if (f) box.append(h('span', { class: 'drop-ok', 'aria-hidden': 'true' }, check()));
       if (f) {
         const vid = h('video', { muted: true, playsinline: true, preload: 'metadata' });
-        vid.src = URL.createObjectURL(f);
+        vid.src = url = URL.createObjectURL(f);
         vid.addEventListener('loadeddata', () => { vid.currentTime = Math.min(0.5, vid.duration / 2); });
         box.append(vid, h('div', { class: 'row' }, h('span', { class: 'hint' }, f.name), h('button', { class: 'btn ghost', onclick: (e) => { e.preventDefault(); delete state.files[v]; render(); updateCont(); } }, 'Remove')));
       } else {
@@ -227,7 +297,15 @@ function importScreen() {
     input.addEventListener('change', () => { if (input.files[0]) { state.files[v] = input.files[0]; render(); updateCont(); landed(); } });
     box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
     box.addEventListener('dragleave', () => box.classList.remove('over'));
-    box.addEventListener('drop', (e) => { e.preventDefault(); box.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) { state.files[v] = f; render(); updateCont(); landed(); } });
+    box.addEventListener('drop', (e) => {
+      e.preventDefault(); box.classList.remove('over');
+      const f = e.dataTransfer.files[0];
+      if (!f) return;
+      // a dropped file skips the picker's filter: only a video is taken
+      if (!/^video\//.test(f.type) && !/\.(mov|mp4|m4v|webm)$/i.test(f.name)) { err.textContent = `${f.name} is not a video.`; play('soft'); return; }
+      err.textContent = '';
+      state.files[v] = f; render(); updateCont(); landed();
+    });
     render();
     return box;
   };
@@ -240,10 +318,12 @@ function importScreen() {
   };
   const heightIn = h('input', { class: 'input', type: 'number', min: 120, max: 220, value: state.heightCm, inputmode: 'numeric', id: 'height' });
   heightIn.addEventListener('input', () => { const v = +heightIn.value; if (v >= 120 && v <= 220) state.heightCm = v; });
+  // a height out of range is not used: show the one that is
+  heightIn.addEventListener('change', () => { if (+heightIn.value !== state.heightCm) heightIn.value = state.heightCm; });
   const clubSel = h('select', { class: 'input', id: 'club' }, CLUBS.map(([v, l]) => h('option', { value: v, selected: state.club === v }, l)));
   clubSel.addEventListener('change', () => { state.club = clubSel.value; });
   const capSel = h('select', { class: 'input', id: 'cap' },
-    h('option', { value: 'auto', selected: state.capture === 'auto' }, 'Detect from the swing'),
+    h('option', { value: 'auto', selected: state.capture === 'auto' }, kind === 'swing' ? 'Detect from the swing' : 'Detect from the stroke'),
     h('option', { value: 'slow240', selected: state.capture === 'slow240' }, '240 fps slow motion'),
     h('option', { value: 'slow120', selected: state.capture === 'slow120' }, '120 fps slow motion'),
     h('option', { value: 'real', selected: state.capture === 'real' }, 'Normal speed'));
@@ -265,7 +345,13 @@ function importScreen() {
     savePrefs();
     if (!isPro()) delete state.files.oh;
     if (!views.some((v) => state.files[v])) { err.textContent = 'Add at least one video.'; play('soft'); return; }
-    if (kind === 'swing' && !state.files.fo && !state.files.dtl) return;
+    // a camera read before, whose clip has since been removed or swapped, or read under another speed
+    // setting, is read again (or left out), so the lesson is never built from the clip that was there before
+    for (const [v, vs] of Object.entries(state.views)) {
+      if (vs.file === state.files[v] && vs.capture === state.capture) continue;
+      try { vs.src.dispose(); } catch { /* ignore */ }
+      delete state.views[v];
+    }
     go('mark', 0);
   }
   updateCont();
@@ -331,8 +417,14 @@ async function markScreen(r, idx) {
         if (down > 0.6 && vs.timeScale < 1) vs.timeReason = `not normal speed: the downswing would take ${down.toFixed(2)} s, slower than any full swing; ${vs.timeReason}`;
         else { vs.timeScale = 1; vs.timeReason = 'set to normal speed'; vs.timeGuessed = false; }
       }
+      vs.capture = state.capture;
       state.views[v] = vs;
       await suggestSeed(vs, state.kind, { hand: state.hand });
+      vs.seedHand = state.hand;
+    } else if (vs.seed?.auto && vs.seedHand !== state.hand) {
+      // the dots were placed for the other hand and not moved since: place them again for this one
+      await suggestSeed(vs, state.kind, { hand: state.hand });
+      vs.seedHand = state.hand;
     }
   } catch (e) {
     clear(main).append(h('div', { class: 'card pad' }, h('h2', {}, 'This video could not be read'), h('p', { class: 'error' }, e.message || String(e)), h('button', { class: 'btn', onclick: () => go('import') }, 'Back to import')));
@@ -354,6 +446,12 @@ async function markScreen(r, idx) {
     seed.aim = [seed.ball[0] + (d[0] / L) * r, seed.ball[1] + (d[1] / L) * r];
   }
 
+  // The club is marked at address, and (full swing, optional) at the top of the backswing too: the top is
+  // where the shaft is hardest to see, down the line most of all, and a mark there holds the tracking to it
+  const canTop = !isOH && state.kind === 'swing';
+  let at = 'address';
+  const target = () => (at === 'top' ? seed.top : seed);
+  const topDone = () => !!(seed.top && seed.top.grip && seed.top.head);
   const { w, hgt } = (() => { const a = analysisSize(vs.src.width, vs.src.height, 1280); return { w: a.w, hgt: a.h }; })();
   const cv = h('canvas', { width: w, height: hgt });
   const ctx = cv.getContext('2d');
@@ -364,8 +462,10 @@ async function markScreen(r, idx) {
   const handles = {};
   const sx = () => cv.clientWidth / vs.src.width, sy = () => cv.clientHeight / vs.src.height;
   const place = () => {
+    const T = target();
     for (const [k] of points) {
-      const p = seed[k];
+      const p = T[k];
+      if (handles[k]) handles[k].hidden = !p;
       if (!p || !handles[k]) continue;
       handles[k].style.left = p[0] * sx() + 'px';
       handles[k].style.top = p[1] * sy() + 'px';
@@ -380,8 +480,9 @@ async function markScreen(r, idx) {
     const o = overlay.getContext('2d');
     o.scale(devicePixelRatio, devicePixelRatio);
     o.lineWidth = 2; o.strokeStyle = 'rgba(255,255,255,0.9)'; o.setLineDash([]);
-    const P = (k) => [seed[k][0] * sx(), seed[k][1] * sy()];
-    if (!isOH && seed.grip && seed.head) { o.beginPath(); o.moveTo(...P('grip')); o.lineTo(...P('head')); o.stroke(); }
+    const T = target();
+    const P = (k) => [T[k][0] * sx(), T[k][1] * sy()];
+    if (!isOH && T.grip && T.head) { o.beginPath(); o.moveTo(...P('grip')); o.lineTo(...P('head')); o.stroke(); }
     if (isOH && seed.heel && seed.toe) { o.beginPath(); o.moveTo(...P('heel')); o.lineTo(...P('toe')); o.stroke(); }
     if (isOH && seed.ball && seed.aim) { o.setLineDash([6, 5]); o.strokeStyle = 'rgba(152,135,239,0.95)'; o.beginPath(); o.moveTo(...P('ball')); o.lineTo(...P('aim')); o.stroke(); }
   };
@@ -397,9 +498,9 @@ async function markScreen(r, idx) {
     const move = (e) => {
       const rect = cv.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left)), y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-      seed[k] = [x / sx(), y / sy()];
-      seed.auto = false;
-      place();
+      target()[k] = [x / sx(), y / sy()];
+      if (at === 'address') seed.auto = false;
+      place(); syncAt();
       // loupe
       loupe.style.display = 'block';
       loupe.style.left = Math.min(rect.width - 140, x + 24) + 'px';
@@ -415,13 +516,17 @@ async function markScreen(r, idx) {
     };
     el.addEventListener('pointerdown', (e) => { drag = true; el.setPointerCapture(e.pointerId); move(e); });
     el.addEventListener('pointermove', (e) => { if (drag) move(e); });
-    el.addEventListener('pointerup', () => { drag = false; loupe.style.display = 'none'; });
+    const lift = () => { drag = false; loupe.style.display = 'none'; };
+    el.addEventListener('pointerup', lift);
+    el.addEventListener('pointercancel', lift);
     el.addEventListener('keydown', (e) => {
       const d = e.shiftKey ? 10 : 1;
       const m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
       if (!m) return;
       e.preventDefault();
-      seed[k] = [seed[k][0] + m[0] / sx(), seed[k][1] + m[1] / sy()];
+      const T = target();
+      T[k] = [Math.max(0, Math.min(vs.src.width, T[k][0] + m[0] / sx())), Math.max(0, Math.min(vs.src.height, T[k][1] + m[1] / sy()))];
+      if (at === 'address') seed.auto = false;
       place();
     });
   }
@@ -430,11 +535,12 @@ async function markScreen(r, idx) {
     if (e.target.closest('.handle')) return;
     const rect = cv.getBoundingClientRect();
     const x = (e.clientX - rect.left) / sx(), y = (e.clientY - rect.top) / sy();
+    const T = target();
     let best = null, bd = Infinity;
-    for (const [k] of points) { const p = seed[k]; if (!p) { best = k; break; } const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = k; } }
-    seed[best] = [x, y];
-    seed.auto = false;
-    place();
+    for (const [k] of points) { const p = T[k]; if (!p) { best = k; break; } const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = k; } }
+    T[best] = [x, y];
+    if (at === 'address') seed.auto = false;
+    place(); syncAt();
   });
   // fit the frame inside the column and the window height, keeping its shape
   const fit = () => {
@@ -458,14 +564,22 @@ async function markScreen(r, idx) {
   const range = h('input', { type: 'range', min: 0, max: vs.src.frameCount - 1, value: vs.addressFrame, 'aria-label': 'Address frame' });
   const fLabel = h('span', { class: 'small muted num' });
   const setLabel = () => { fLabel.textContent = `Frame ${range.value}`; };
+  const scrubL = h('span', { class: 'small muted scrub-l' }, 'Address');
   const lead = Math.max(0, vs.addressFrame - win.start); // frames tracked before address
   let pend = null;
   range.addEventListener('input', () => {
     setLabel();
     const i = +range.value;
-    vs.addressFrame = i; seed.frame = i;
-    win.start = Math.min(win.start, Math.max(0, i - lead));
-    if (i >= win.end) win.end = Math.min(vs.src.frameCount - 1, i + Math.max(lead, 1));
+    if (at === 'top') {
+      seed.top.frame = i;
+      // the top must be inside the stretch that is tracked
+      if (i >= win.end) win.end = Math.min(vs.src.frameCount - 1, i + Math.max(lead, 1));
+      if (i < win.start) win.start = i;
+    } else {
+      vs.addressFrame = i; seed.frame = i;
+      win.start = Math.min(win.start, Math.max(0, i - lead));
+      if (i >= win.end) win.end = Math.min(vs.src.frameCount - 1, i + Math.max(lead, 1));
+    }
     if (pend) return;
     pend = drawFrame(i).finally(() => { pend = null; if (+range.value !== i) range.dispatchEvent(new Event('input')); });
   });
@@ -475,15 +589,20 @@ async function markScreen(r, idx) {
   setLabel();
 
   const timeSel = h('select', { class: 'input', id: 'ts' },
-    h('option', { value: 'auto' }, 'Automatic (read from the swing)'),
+    h('option', { value: 'auto' }, state.kind === 'putt' ? 'Automatic (read from the stroke)' : 'Automatic (read from the swing)'),
     h('option', { value: '1' }, 'Real time (file plays at normal speed)'),
     h('option', { value: String(vs.src.fileFps / 480) }, `480 fps capture played at ${Math.round(vs.src.fileFps)} fps`),
     h('option', { value: String(vs.src.fileFps / 240) }, `240 fps capture played at ${Math.round(vs.src.fileFps)} fps`),
     h('option', { value: String(vs.src.fileFps / 120) }, `120 fps capture played at ${Math.round(vs.src.fileFps)} fps`));
-  const autoScale = vs.timeScale, autoGuessed = !!vs.timeGuessed;
+  // the automatic reading is kept from the first visit, and a rate picked by hand is shown again on the
+  // way back to this camera (it used to show Automatic while the picked rate stayed in force)
+  vs.autoTime ??= { scale: vs.timeScale, guessed: !!vs.timeGuessed };
+  const autoScale = vs.autoTime.scale, autoGuessed = vs.autoTime.guessed;
+  if (vs.timePick && [...timeSel.options].some((o) => o.value === vs.timePick)) timeSel.value = vs.timePick;
   // a rate the golfer picks is known; the automatic one may be a guess read off the swing
   timeSel.addEventListener('change', () => {
     const auto = timeSel.value === 'auto';
+    vs.timePick = timeSel.value;
     vs.timeScale = auto ? autoScale : +timeSel.value;
     vs.timeGuessed = auto ? autoGuessed : false;
   });
@@ -498,16 +617,53 @@ async function markScreen(r, idx) {
     : [[null, 'Slide to the frame where you are set up over the ball.'],
       ['#ffffff', 'Drag the white dot to the top of the grip.'],
       ['#f2a600', state.kind === 'swing' ? 'Drag the orange dot to where the shaft enters the clubhead (the hosel).' : 'Drag the orange dot to the centre of the putter head.']];
+  const todoTop = [[null, 'Slide to the top of your backswing, where the club stops before it comes down.'],
+    ['#ffffff', 'Tap the top of the grip.'],
+    ['#f2a600', 'Tap where the shaft enters the clubhead. If the clubhead is hidden, tap as far along the shaft as you can see.']];
+  const todoList = h('ol', { class: 'mark-todo' });
+  const drawTodo = () => todoList.replaceChildren(...(at === 'top' ? todoTop : todo).map(([c, t], i) => h('li', {}, c ? dot(c) : h('span', { class: 'mk-n' }, String(i + 1)), h('span', {}, t))));
+  const autoNote = seed.auto ? h('p', { class: 'note' }, 'We placed the dots for you. Check both ends before you go on.') : null;
+  // address, or the top: a switch above the steps
+  const atAddr = h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => setAt('address') }, 'Address');
+  const atTop = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => setAt('top') }, 'Top of swing');
+  const atSeg = canTop ? h('div', { class: 'seg mark-at', role: 'group', 'aria-label': 'Which club position to mark' }, atAddr, atTop) : null;
+  const clearTop = h('button', { class: 'btn ghost sm', type: 'button', hidden: true, onclick: () => { seed.top = null; setAt('address'); } }, 'Remove the top mark');
+  const topNote = canTop ? h('p', { class: 'note mark-top-note' }) : null;
+  function syncAt() {
+    if (!canTop) return;
+    atAddr.setAttribute('aria-pressed', String(at === 'address'));
+    atTop.setAttribute('aria-pressed', String(at === 'top'));
+    atTop.textContent = topDone() ? 'Top of swing ✓' : 'Top of swing';
+    clearTop.hidden = !(seed.top && (seed.top.grip || seed.top.head));
+    topNote.textContent = at === 'top'
+      ? (topDone() ? 'Marked. The tracking holds the club to this line at the top.' : 'Optional. Marking the club at the top makes the tracking there much better, down the line most of all.')
+      : (topDone() ? 'The club is marked at the top too.' : 'Optional: also mark the club at the top of the swing for better tracking there.');
+    if (autoNote) autoNote.hidden = at === 'top';
+  }
+  async function setAt(which) {
+    at = which;
+    if (at === 'top' && !seed.top) {
+      // start at the top the scan found: the hands' highest point before the downswing
+      const f = Number.isFinite(vs.scan?.top) ? vs.scan.top : Math.min(vs.src.frameCount - 1, vs.addressFrame + Math.round(0.9 * vs.src.fileFps * (vs.timeScale ? 1 / vs.timeScale : 1)));
+      seed.top = { frame: f, grip: null, head: null };
+    }
+    range.value = String(target().frame);
+    scrubL.textContent = at === 'top' ? 'Top' : 'Address';
+    range.setAttribute('aria-label', at === 'top' ? 'Top of swing frame' : 'Address frame');
+    setLabel(); drawTodo(); syncAt();
+    range.dispatchEvent(new Event('input'));
+  }
+  drawTodo();
   const head = h('header', { class: 'mark-hd' },
     h('span', { class: 'eyebrow' }, stepLine),
     h('h1', {}, 'Mark ', h('em', {}, isOH ? 'the putter and the line' : state.kind === 'swing' ? 'the club' : 'the putter')),
-    h('ol', { class: 'mark-todo' }, todo.map(([c, t], i) => h('li', {}, c ? dot(c) : h('span', { class: 'mk-n' }, String(i + 1)), h('span', {}, t)))),
-    seed.auto ? h('p', { class: 'note' }, 'We placed the dots for you. Check both ends before you go on.') : null);
+    atSeg, todoList, autoNote, topNote, canTop ? clearTop : null);
+  syncAt();
   const next = h('button', { class: 'btn primary large', onclick: () => { vs.seed = seed; if (idx + 1 < views.length) go('mark', idx + 1); else go('process'); } }, idx + 1 < views.length ? `Next: ${VIEW_NAMES[views[idx + 1]].toLowerCase()}` : 'Analyse');
   const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => go('import') }, 'Back');
   const speedNow = () => (timeSel.value === 'auto' ? vs.timeReason : timeSel.selectedOptions[0]?.textContent || '');
   const speedSum = h('span', { class: 'note' });
-  const drawSpeed = () => { speedSum.textContent = speedNow(); };
+  const drawSpeed = () => { const t = speedNow() || ''; speedSum.textContent = t.charAt(0).toUpperCase() + t.slice(1); };
   timeSel.addEventListener('change', drawSpeed);
   drawSpeed();
   const details = h('details', { class: 'disclose mark-more' },
@@ -517,7 +673,7 @@ async function markScreen(r, idx) {
       h('p', { class: 'note' }, `File: ${Math.round(vs.src.fileFps)} fps, ${vs.src.width}×${vs.src.height}, ${vs.src.frameCount} frames. Motion found in frames ${win.start}–${win.end}.`)));
   main.append(h('div', { class: 'prep mark' },
     head,
-    h('div', { class: 'mark-stage' }, stage, h('div', { class: 'scrub' }, h('span', { class: 'small muted scrub-l' }, 'Address'), prevF, range, nextF, fLabel)),
+    h('div', { class: 'mark-stage' }, stage, h('div', { class: 'scrub' }, scrubL, prevF, range, nextF, fLabel)),
     h('div', { class: 'row mark-go' }, back, next),
     details));
   fit();
@@ -535,7 +691,7 @@ const TIPS = [
 ];
 
 async function processScreen(r) {
-  const views = VIEW_ORDER(state.kind).filter((v) => state.views[v]);
+  const views = VIEW_ORDER(state.kind).filter((v) => state.views[v] && state.files[v]);
   const items = {};
   const list = h('div', { class: 'plist' });
   for (const v of views) {
@@ -694,6 +850,9 @@ export function boot() {
     const el = document.querySelector('.bar-me'); if (el) el.replaceWith(barMe());
     const hd = root().dataset.screen === 'home' && document.querySelector('.home-hd');
     if (hd) hd.replaceWith(homeHeader({ name: state.name, openMe, go }));
+    // and the line under the greeting (a purchase or a ticked drill changes what it says)
+    const sub = root().dataset.screen === 'home' && document.querySelector('.home-sub');
+    if (sub) sub.replaceChildren(...todayLine());
   });
   connectCloud();
   startStore();

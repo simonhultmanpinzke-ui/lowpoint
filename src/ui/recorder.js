@@ -1,0 +1,651 @@
+// Film in the app: the camera full screen. In Auto the golfer just hits balls: each swing is found in the
+// picture (src/engine/swingdetect.js) and kept as its own clip, from a little before the takeaway to a
+// little after the finish. In Manual the button starts and stops. Clips land in a tray at the bottom and in
+// the Library; one tap takes a clip on to an analysis.
+//
+// Recording without a button press needs footage from before the swing is known. Two recorders run on the
+// camera, started five seconds apart and dropped after eleven, so there is always one that began well
+// before any takeaway: when a swing is found, that one is kept and runs on to the end of the follow-through.
+// A browser that will not run two at once gets one, started afresh whenever the picture goes still.
+//
+// In the iPhone app the camera is the phone's own (src/native/swingcam.js): it films at 240 fps where the
+// phone can (WebKit's camera stops at 60), keeps the last seconds on the phone, and each swing is cut out
+// of that. The page then only sees a small grey copy of the box, about 30 times a second, for the detector.
+import { h, s } from './dom.js';
+import { openSheet } from './sheet.js';
+import { play, haptic } from './sound.js';
+import { SwingDetector, frameMotion, poseSummary } from '../engine/swingdetect.js';
+import { loadPose, detectPose } from '../engine/pose.js';
+import { saveRecording, deleteClip } from '../store/library.js';
+import { phoneSim } from '../util/device.js';
+import { hasNativeCamera, nativeRates, openNativeCamera } from '../native/swingcam.js';
+
+const KEY = 'lowpoint:recorder';
+// 240 fps unless the golfer picks another rate (Simon 2026-12-18); the phone gives the nearest it has
+const DEFAULTS = { mode: 'auto', view: 'dtl', quality: '720', fps: 240, post: 1.5, replay: true, sens: 'normal', facing: 'environment' };
+const PREFS_V = 2; // 2: the default became 240 fps; a rate saved before that (30 or 60) is dropped once
+const loadPrefs = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (saved.v !== PREFS_V) delete saved.fps;
+    return { ...DEFAULTS, ...saved, v: PREFS_V };
+  } catch { return { ...DEFAULTS, v: PREFS_V }; }
+};
+const savePrefs = (p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ } };
+
+const LIFE = 11, STAGGER = 5, LEAD = 1.5; // seconds: a rolling recorder's life, the gap between two, the least kept before a takeaway
+const NLEAD = 2, MANUAL_MAX = 60; // native camera: kept before a takeaway; the longest clip filmed with the button
+const RATES = [30, 60, 120, 240];
+const SAMPLE_W = 60; // the detection box is read at this many pixels across
+const VIEW_LABEL = { fo: 'Face on', dtl: 'Down the line' };
+const SENS_LABEL = { relaxed: 'Relaxed', normal: 'Normal', strict: 'Strict' };
+const now = () => performance.now() / 1000;
+// tests read what happened here (scratchpad/r34/rec.cjs)
+const log = (...a) => { const L = globalThis.__lpRecLog; if (L) L.push([+now().toFixed(2), ...a]); };
+const svgIcon = (d, cls = '') => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: cls }, s('path', { d }));
+const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+function pickMime() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const all = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  return all.find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) ?? '';
+}
+
+export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
+  const P = loadPrefs();
+  let stream = null, gone = false, armed = P.mode === 'auto', single = false, paused = 0;
+  let det = new SwingDetector({ sensitivity: P.sens });
+  const recs = [];          // { mr, t0, chunks, keep, swing, cutAt, cutMax, manual }
+  const clips = [];         // this visit's clips, newest last
+  let filmInput = null, mime = pickMime(), track = null, fpsNow = 0, wake = null, loopId = 0, manualRec = null;
+  let pose = null, poseBusy = false, poseAt = 0, poseCost = 0, poseLooks = 0, poseSlowRun = 0, poseSlow = false, seenAt = -Infinity, sayUntil = 0;
+  // the iPhone app's own camera: its handle, its frame rates, the swings waiting to be cut, its clock
+  let ncam = null, nRates = null, pend = [], clockAt = null, camSeq = 0, camPortrait = true;
+  // seconds on the clock the detector runs on: the camera's own in the app, the page's in a browser
+  const clock = () => (ncam && clockAt ? clockAt[0] + (now() - clockAt[1]) : now());
+
+  // ------------------------------------------------------------------ the screen
+  const video = h('video', { class: 'rec-video', autoplay: true, playsinline: true, muted: true });
+  video.muted = true; video.setAttribute('playsinline', '');
+  const boxSvg = s('svg', { class: 'rec-guide', 'aria-hidden': 'true' });
+  const status = h('p', { class: 'rec-status', role: 'status', 'aria-live': 'polite' });
+  const info = h('span', { class: 'rec-info' });
+  const replay = h('div', { class: 'rec-replay', hidden: true });
+  const stage = h('div', { class: 'rec-stage' }, video, boxSvg, status, info, replay);
+  const sample = h('canvas', { width: SAMPLE_W, height: 80 });
+  const sctx = sample.getContext('2d', { willReadFrequently: true });
+  let prevGray = null, lastT = 0;
+
+  const btn = (cls, label, kid, onclick) => h('button', { class: cls, type: 'button', 'aria-label': label, title: label, onclick }, kid);
+  const close = btn('rec-top-b', 'Close', svgIcon('M6 6l12 12M18 6L6 18'), () => go('home'));
+  const modeSeg = h('div', { class: 'rec-seg', role: 'group', 'aria-label': 'Recording mode' });
+  const settingsBtn = btn('rec-top-b', 'Recording settings', svgIcon('M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5'), () => openSettings());
+  const top = h('header', { class: 'rec-top' }, close, modeSeg, settingsBtn);
+
+  const viewSeg = h('div', { class: 'rec-seg rec-views', role: 'group', 'aria-label': 'Camera angle' });
+  const recBtn = h('button', { class: 'rec-btn', type: 'button', onclick: () => onRecBtn() }, h('span', { class: 'rec-btn-in' }));
+  const tray = h('button', { class: 'rec-tray', type: 'button', onclick: () => (clips.length ? openClip(clips[clips.length - 1]) : onImport()) });
+  const flip = btn('rec-side-b', 'Switch camera', svgIcon('M4 8h3l1.6-2.2h6.8L17 8h3v11H4zM9 13.5a3 3 0 0 1 5.2-2M15 12.5a3 3 0 0 1-5.2 2M14.2 9.6v1.9h-1.9M9.8 16.4v-1.9h1.9'), () => {
+    P.facing = P.facing === 'user' ? 'environment' : 'user'; savePrefs(P); startCamera();
+  });
+  const bar = h('footer', { class: 'rec-bar' }, viewSeg, h('div', { class: 'rec-row' }, tray, recBtn, flip));
+  const root = h('div', { class: 'recorder' }, top, h('div', { class: 'rec-view' }, stage), bar);
+
+  const seg = (el, opts, get, set) => {
+    const draw = () => { el.replaceChildren(...opts.map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(get() === v), onclick: () => { if (get() !== v) { set(v); draw(); } } }, label))); };
+    draw();
+    return draw;
+  };
+  seg(modeSeg, [['auto', 'Auto'], ['manual', 'Manual']], () => P.mode, (v) => { P.mode = v; savePrefs(P); setMode(); });
+  seg(viewSeg, [['fo', 'Face on'], ['dtl', 'Down the line']], () => P.view, (v) => { P.view = v; savePrefs(P); drawGuide(); });
+
+  const say = (msg, hold = 0) => { if (hold) sayUntil = now() + hold; else if (now() < sayUntil) return; if (status.textContent !== msg) status.textContent = msg; };
+
+  // ------------------------------------------------------------------ the detection box and its level bars
+  // The golfer stands in the middle of the box with the club in view at the top of the swing; the two bars
+  // either side are level with the box's middle, to line up with the horizon or the edge of a mat.
+  let boxPx = null; // the box on screen: x, y, w, h
+  function drawGuide() {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    if (!W || !H) return;
+    const bw = Math.min(W * 0.7, H * 0.62), bh = Math.min(H * 0.78, bw * 1.5);
+    const x = (W - bw) / 2, y = (H - bh) / 2 - H * 0.01, r = 18, c = Math.min(34, bw * 0.16);
+    boxPx = { x, y, w: bw, h: bh };
+    boxSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const corner = (cx, cy, dx, dy) => `M${cx} ${cy + dy * c}V${cy + dy * r}Q${cx} ${cy} ${cx + dx * r} ${cy}H${cx + dx * c}`;
+    const midY = y + bh / 2;
+    boxSvg.replaceChildren(
+      s('path', { class: 'rec-corners', d: [corner(x, y, 1, 1), corner(x + bw, y, -1, 1), corner(x, y + bh, 1, -1), corner(x + bw, y + bh, -1, -1)].join('') }),
+      s('path', { class: 'rec-level', d: `M${x - 22} ${midY}H${x + 10}M${x + bw - 10} ${midY}H${x + bw + 22}` }),
+      s('text', { class: 'rec-box-k', x: x + bw / 2, y: y + bh + 22, 'text-anchor': 'middle' }, `${VIEW_LABEL[P.view]} · whole body and club in the box`));
+    if (ncam) {
+      // the phone films upright for the way it was held when the camera opened: turned, open it again
+      if ((innerHeight >= innerWidth) !== camPortrait) { camPortrait = !camPortrait; startCamera(); return; }
+      ncam.layout();
+      sendBox();
+    }
+  }
+  // the native camera reads the box itself, as parts of its upright picture
+  function sendBox() {
+    if (!ncam) return;
+    const b = boxInVideo(), W = ncam.info.width, H = ncam.info.height;
+    if (b && W && H) ncam.setBox({ x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H });
+  }
+  const ro = new ResizeObserver(drawGuide);
+  ro.observe(stage);
+
+  // the box in the video's own pixels (the picture fills the screen, cropped), with a margin so a golfer a
+  // little outside it still counts
+  function boxInVideo() {
+    const [vw, vh] = ncam ? [ncam.info.width, ncam.info.height] : [video.videoWidth, video.videoHeight];
+    const W = stage.clientWidth, H = stage.clientHeight;
+    if (!vw || !vh || !boxPx) return null;
+    const k = Math.max(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2, m = 0.12;
+    let x0 = (boxPx.x - boxPx.w * m - ox) / k, x1 = (boxPx.x + boxPx.w * (1 + m) - ox) / k;
+    let y0 = (boxPx.y - boxPx.h * m - oy) / k, y1 = (boxPx.y + boxPx.h * (1 + m) - oy) / k;
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(vw, x1); y1 = Math.min(vh, y1);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  // ------------------------------------------------------------------ the camera
+  async function startCamera() {
+    const my = ++camSeq;
+    stopRecorders(true);
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null; track = null; prevGray = null; lastT = 0;
+    await closeNative();
+    if (gone || my !== camSeq) return;
+    root.classList.remove('no-cam');
+    say('Opening the camera…', 0.01);
+    if (hasNativeCamera() && await startNative(my)) return;
+    if (gone || my !== camSeq) return;
+    if (!navigator.mediaDevices?.getUserMedia) return noCamera('This browser cannot open the camera.');
+    const big = P.quality === '1080';
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+        facingMode: P.facing, width: { ideal: big ? 1920 : 1280 }, height: { ideal: big ? 1080 : 720 }, frameRate: { ideal: +P.fps, max: +P.fps },
+      } });
+    } catch (e) {
+      const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+      return noCamera(denied ? 'Lowpoint is not allowed to use the camera.' : 'The camera could not be opened.', denied);
+    }
+    if (gone || my !== camSeq) { stream.getTracks().forEach((t) => t.stop()); return; }
+    track = stream.getVideoTracks()[0];
+    const st = track?.getSettings?.() || {};
+    fpsNow = Math.round(st.frameRate || P.fps);
+    video.srcObject = stream;
+    video.classList.toggle('mirror', P.facing === 'user');
+    try { await video.play(); } catch { /* autoplay with a muted stream is allowed; the frame callback starts it anyway */ }
+    await new Promise((r) => (video.videoWidth ? r() : video.addEventListener('loadedmetadata', r, { once: true })));
+    const lines = Math.min(video.videoWidth, video.videoHeight);
+    info.textContent = `${lines >= 1000 ? '1080p' : lines >= 700 ? '720p' : `${lines}p`} · ${fpsNow} fps`;
+    drawGuide();
+    try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
+    if (mime === null) return noCamera('This browser can show the camera but cannot record it. Update iOS, or film with the Camera app and import the video.');
+    setMode();
+    loop();
+    loadBody();
+  }
+
+  // The iPhone app: the phone's own camera at 240 fps (or the nearest rate it has). false: use the web camera.
+  async function startNative(my) {
+    let cam;
+    try {
+      nRates = await nativeRates(P.facing);
+      if (!nRates || gone || my !== camSeq) return !!nRates;
+      cam = await openNativeCamera({ facing: P.facing, fps: +P.fps, quality: P.quality, stage, onFrame: onNativeFrame });
+    } catch (e) {
+      if (e && (e.code === 'denied' || /not allowed/i.test(e.message || ''))) { noCamera('Lowpoint is not allowed to use the camera.', true); return true; }
+      log('native camera', 'failed', String(e?.message || e));
+      return false;
+    }
+    if (gone || my !== camSeq) { cam.close(); return true; }
+    ncam = cam; clockAt = null; pend = []; prevGray = null; lastT = 0;
+    fpsNow = cam.info.fps;
+    camPortrait = innerHeight >= innerWidth;
+    root.classList.add('native-cam');
+    document.documentElement.classList.add('lp-cam-under');
+    const lines = Math.min(cam.info.width, cam.info.height);
+    info.textContent = `${lines >= 1000 ? '1080p' : lines >= 700 ? '720p' : `${lines}p`} · ${fpsNow} fps`;
+    drawGuide();
+    try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
+    log('native camera', fpsNow, cam.info.width, cam.info.height);
+    setMode();
+    keepAlive();
+    loadBody();
+    return true;
+  }
+  async function closeNative() {
+    if (!ncam) return;
+    const c = ncam;
+    ncam = null; clockAt = null;
+    root.classList.remove('native-cam');
+    document.documentElement.classList.remove('lp-cam-under');
+    await c.close();
+  }
+  function onNativeFrame(t, g, W, H) {
+    if (gone || !ncam) return;
+    clockAt = [t, now()];
+    tick(t, paused ? null : motionFrom(g, W, H, t));
+  }
+
+  // No live camera: the preview of the app inside Claude (no camera for pages there), a refused camera, or a
+  // browser without one. On a phone the system camera can still film a swing through a file input (it opens
+  // the Camera's video mode and hands the clip back), so the plus always leads to filming.
+  function noCamera(why, denied = false) {
+    root.classList.add('no-cam');
+    const preview = phoneSim || window.top !== window;
+    const touch = !phoneSim && (navigator.maxTouchPoints || 0) > 0;
+    const film = filmInput = h('input', { type: 'file', accept: 'video/*', capture: 'environment', hidden: true, onchange: async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      const c = await addClip(f, 0, true);
+      if (c) openClip(c);
+    } });
+    const title = preview ? (touch ? 'Film with your phone\u2019s camera' : 'The live camera is off in this preview') : why;
+    // the phone's standard camera sheet is all a page here can open: one button, about 30 fps, no setting
+    const where = preview
+      ? (touch ? 'This preview can only open the phone\u2019s standard camera, which films one swing at a time at 30 fps. For 240 fps, film in Slo-mo in your Camera app, then choose the video.' : 'Auto filming at 240 fps works in the Lowpoint app on your iPhone. Here you can pick a video you have.')
+      : denied ? 'Allow the camera in Settings, Lowpoint, then come back.' : 'Close other apps that use the camera and try again.';
+    const panel = h('div', { class: 'rec-nocam' },
+      h('b', {}, title), h('p', {}, where),
+      touch ? h('button', { class: 'btn primary', onclick: () => film.click() }, 'Film a swing') : null,
+      h('button', { class: touch ? 'btn ghost' : 'btn primary', onclick: () => onImport() }, touch ? 'Choose a video' : 'Choose a video instead'),
+      denied || preview ? null : h('button', { class: 'btn ghost', onclick: () => startCamera() }, 'Try again'),
+      film);
+    stage.querySelector('.rec-nocam')?.remove();
+    stage.append(panel);
+    if (!touch) filmInput = null;
+    // the big button films too (a plain record button); Auto and Manual need the live camera
+    recBtn.dataset.mode = 'manual'; recBtn.classList.remove('on'); recBtn.setAttribute('aria-pressed', 'false');
+    recBtn.setAttribute('aria-label', touch ? 'Film a swing with the camera' : 'Choose a video');
+    status.textContent = '';
+  }
+
+  // the body model, for a better guess at what is a swing and to say when nobody is in the box; the
+  // camera and the motion check work without it
+  async function loadBody() {
+    if (pose || phoneSim) return;
+    const t0 = now();
+    try { pose = await loadPose('heavy'); } catch { pose = null; }
+    log('body model', pose ? 'ready' : 'none', +(now() - t0).toFixed(2));
+  }
+
+  // ------------------------------------------------------------------ recorders
+  function startRec({ keep = false, manual = false } = {}) {
+    if (!stream) return null;
+    let mr;
+    try {
+      mr = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: P.quality === '1080' ? 12e6 : 7e6 });
+    } catch {
+      try { mr = new MediaRecorder(stream); } catch { return null; }
+    }
+    const r = { mr, t0: now(), chunks: [], keep, manual, swing: null, cutAt: null, cutMax: null, stopped: false };
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
+    mr.onstop = () => finish(r);
+    mr.onerror = () => { if (recs.some((x) => x !== r && !x.stopped)) single = true; r.keep = false; stopRec(r, false); };
+    try { mr.start(); } catch { return null; }
+    recs.push(r);
+    log('rec start', recs.length);
+    return r;
+  }
+  function stopRec(r, keep) {
+    if (r.stopped) return;
+    r.stopped = true; r.keep = keep;
+    try { if (r.mr.state !== 'inactive') r.mr.stop(); else finish(r); } catch { finish(r); }
+  }
+  function stopRecorders(keepKept) {
+    // native: a swing already found is always cut (the frames are on the phone either way)
+    for (const c of [...pend]) cutNative(c, Math.min(c.cutAt, clock()));
+    if (manualRec?.native) { if (keepKept) stopManual(); else manualRec = null; }
+    for (const r of [...recs]) stopRec(r, keepKept && r.keep && !!(r.swing || r.manual));
+  }
+  function finish(r) {
+    const i = recs.indexOf(r);
+    if (i >= 0) recs.splice(i, 1);
+    log('rec end', r.keep ? 'kept' : 'dropped', +(now() - r.t0).toFixed(2));
+    if (!r.keep || !r.chunks.length) return;
+    const type = (r.mr.mimeType || mime || 'video/mp4').split(';')[0];
+    const blob = new Blob(r.chunks, { type });
+    const swingAt = r.swing ? Math.max(0, r.swing.start - r.t0) : 0;
+    addClip(blob, swingAt, r.manual);
+  }
+
+  // Auto: keep two rolling recorders; when a swing is found, keep the one that began before it
+  function roll(t) {
+    if (ncam) return rollNative(t);
+    const free = recs.filter((r) => !r.keep && !r.stopped);
+    for (const r of free) if (t - r.t0 > (single ? 40 : LIFE)) stopRec(r, false);
+    const live = free.filter((r) => !r.stopped);
+    const newest = live.reduce((a, r) => Math.max(a, r.t0), -Infinity);
+    if (!live.length || (!single && live.length < 2 && t - newest >= STAGGER)) {
+      const r = startRec();
+      if (!r && live.length) single = true; // two at once refused: one recorder, renewed when the picture is still
+    }
+    for (const r of recs) if (r.keep && r.cutAt != null && !r.stopped && t >= r.cutAt) {
+      // still moving (a second look at the swing, a slow finish): run on a little, up to three seconds
+      if (det.lastActive > t - 0.25 && t < r.cutMax) r.cutAt = t + 0.3; else stopRec(r, true);
+    }
+  }
+  function onSwing(ev, t) {
+    if (ncam) {
+      // the phone keeps every frame: cut from a little before the takeaway once the finish is over
+      const cutAt = Math.max(ev.end + +P.post, t + 0.3);
+      pend.push({ from: ev.start - NLEAD, at: ev.start, cutAt, cutMax: cutAt + 3, manual: false });
+      say('Swing found, saving…', 1.2);
+      return;
+    }
+    const free = recs.filter((r) => !r.keep && !r.stopped);
+    if (!free.length) return;
+    const before = free.filter((r) => r.t0 <= ev.start - LEAD);
+    const r = before.length ? before.reduce((a, b) => (b.t0 > a.t0 ? b : a)) : free.reduce((a, b) => (b.t0 < a.t0 ? b : a));
+    r.keep = true; r.swing = ev;
+    r.cutAt = Math.max(ev.end + +P.post, t + 0.3); r.cutMax = r.cutAt + 3;
+    say('Swing found, saving…', 1.2);
+  }
+  function rollNative(t) {
+    for (const c of [...pend]) if (t >= c.cutAt) {
+      // still moving (a second look at the swing, a slow finish): run on a little, up to three seconds
+      if (det.lastActive > t - 0.25 && t < c.cutMax) c.cutAt = t + 0.3; else cutNative(c, c.cutAt);
+    }
+  }
+  function cutNative(c, to) {
+    const i = pend.indexOf(c);
+    if (i >= 0) pend.splice(i, 1);
+    const cam = ncam;
+    if (!cam) return;
+    cam.clip(c.from, Math.max(to, c.from + 0.5))
+      .then((r) => addClip(r.blob, Math.max(0, c.at - r.start), c.manual, r.fps))
+      .catch((e) => { log('clip failed', String(e?.message || e)); if (!gone) say('That clip could not be saved', 2.5); });
+  }
+  function startManualNative() {
+    const r = { t0: clock(), native: true, manual: true };
+    ncam.mark().then((t) => { if (manualRec === r && Number.isFinite(t) && t > 0) r.t0 = t; }).catch(() => {});
+    return r;
+  }
+  function stopManual() {
+    const r = manualRec;
+    manualRec = null;
+    if (!r) return;
+    if (r.native) cutNative({ from: r.t0 - 0.2, at: r.t0, manual: true }, clock());
+    else stopRec(r, true);
+  }
+
+  function onSettle(t) {
+    // one recorder only: start it afresh once the picture is still and it has run a while, so it holds
+    // the next address
+    if (!single) return;
+    const r = recs.find((x) => !x.keep && !x.stopped);
+    if (r && t - r.t0 > 12) { stopRec(r, false); startRec(); }
+  }
+
+  // ------------------------------------------------------------------ watching the picture
+  function readMotion(t) {
+    const b = boxInVideo();
+    if (!b || b.w < 8 || b.h < 8) return null;
+    const W = SAMPLE_W, H = Math.max(8, Math.round(SAMPLE_W * b.h / b.w));
+    if (sample.height !== H) { sample.height = H; prevGray = null; }
+    sctx.drawImage(video, b.x, b.y, b.w, b.h, 0, 0, W, H);
+    const px = sctx.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
+    for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 151 + px[i + 2] * 28) >> 8;
+    return motionFrom(g, W, H, t);
+  }
+  function motionFrom(g, W, H, t) {
+    if (prevGray && prevGray.length !== g.length) prevGray = null;
+    const m = frameMotion(g, prevGray, W, H);
+    prevGray = g;
+    // a frame that came late carries more change than one at the camera's pace: count it as less
+    const dt = lastT ? t - lastT : 1 / 30;
+    lastT = t;
+    // (gently: after a stall the picture jumps, and in a swing most of that jump is the swing itself)
+    m.raw = m.e;
+    if (dt > 0.05) m.e *= Math.sqrt(0.05 / dt);
+    return m;
+  }
+
+  // The body model runs on the same thread as the motion check, so a look that takes long freezes the
+  // watching: on a phone whose model is slow (no graphics chip for it), stop using it and go on motion alone.
+  // The first look sets the model up and is always slow, so it does not count.
+  function bodyCheck(t, moving) {
+    if (!pose || poseSlow || poseBusy || paused) return;
+    const every = moving ? (poseCost < 0.07 ? 0.2 : 0) : 0.8;
+    if (!every || t - poseAt < every) return;
+    poseBusy = true; poseAt = t;
+    if (ncam) {
+      // the native camera's picture is not in the page: look at a small still of it
+      ncam.snapshot().then((img) => { if (img && !gone && pose) bodyLook(t, img); }).catch(() => {}).finally(() => { poseBusy = false; });
+      return;
+    }
+    bodyLook(t, video);
+    poseBusy = false;
+  }
+  function bodyLook(t, src) {
+    const t0 = performance.now();
+    try {
+      const res = detectPose(src, null, Math.max(1, (t - (bodyCheck.last || t)) * 1000));
+      bodyCheck.last = t;
+      const sum = poseSummary(res?.lm);
+      if (sum) { seenAt = t; det.feedPose(t, sum); }
+    } catch { pose = null; }
+    poseCost = (performance.now() - t0) / 1000;
+    if (poseLooks++ === 0) return;
+    poseSlowRun = poseCost > 0.12 ? poseSlowRun + 1 : 0;
+    if (poseCost > 0.3 || poseSlowRun >= 2) { poseSlow = true; log('body model', 'too slow', +poseCost.toFixed(2)); }
+  }
+
+  function step() {
+    if (gone || !stream) return;
+    const t = now();
+    tick(t, !paused && video.readyState >= 2 ? readMotion(t) : null);
+  }
+  // one look at the picture (m: its motion, or null while paused), on the detector's clock
+  function tick(t, m) {
+    if (m && P.mode === 'auto' && armed) {
+      const ev = det.feed(t, m.e, m.cx, m.cy);
+      globalThis.__lpRecE?.push([+t.toFixed(3), +m.e.toFixed(4), +m.raw.toFixed(4)]);
+      if (det.lastReject) { log('not a swing', det.lastReject.why, +(det.lastReject.end - det.lastReject.start).toFixed(2)); det.lastReject = null; }
+      if (ev?.type === 'swing') { log('swing', +ev.start.toFixed(2), +ev.end.toFixed(2), +ev.energy.toFixed(3)); onSwing(ev, t); }
+      else if (ev?.type === 'settle') onSettle(t);
+      bodyCheck(t, m.e >= det.on);
+    }
+    if (P.mode === 'auto' && armed) roll(t);
+    if (manualRec?.native && t - manualRec.t0 > MANUAL_MAX) { stopManual(); syncBtn(); say('Saved. A clip stops at one minute', 2.5); }
+    statusLine(t);
+  }
+  function loop() {
+    const id = ++loopId;
+    const next = () => {
+      if (gone || id !== loopId) return;
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => { step(); next(); });
+      else requestAnimationFrame(() => { step(); next(); });
+    };
+    next();
+    // the frame callback stops with the picture (a camera hiccup): a slow timer keeps the recorders rolling
+    const keep = setInterval(() => { if (gone || id !== loopId) clearInterval(keep); else if (P.mode === 'auto' && armed) roll(now()); }, 500);
+  }
+  // the native camera brings its own frames: only the slow timer, in case they stop
+  function keepAlive() {
+    const id = ++loopId;
+    const keep = setInterval(() => { if (gone || id !== loopId) clearInterval(keep); else if (P.mode === 'auto' && armed) roll(clock()); }, 500);
+  }
+
+  function statusLine(t) {
+    if (root.classList.contains('no-cam')) return;
+    if (P.mode === 'manual') {
+      say(manualRec ? `Recording ${mmss(t - manualRec.t0)}` : 'Tap the button to record');
+      return;
+    }
+    if (!armed) return say('Paused. Tap the button to watch for swings again');
+    if (pose && !poseSlow && poseLooks > 1 && t - seenAt > 3) return say('Step into the box: whole body and club in view');
+    say(clips.length ? `Watching · ${clips.length} ${clips.length === 1 ? 'swing' : 'swings'} saved` : 'Watching. Just swing, each one is saved');
+  }
+
+  // ------------------------------------------------------------------ modes and the button
+  function setMode() {
+    root.dataset.mode = P.mode;
+    if (P.mode === 'manual') { stopRecorders(false); armed = false; }
+    else { if (manualRec) stopManual(); armed = true; det = new SwingDetector({ sensitivity: P.sens }); }
+    syncBtn();
+  }
+  function syncBtn() {
+    const on = P.mode === 'auto' ? armed : !!manualRec;
+    recBtn.classList.toggle('on', on);
+    recBtn.dataset.mode = P.mode;
+    recBtn.setAttribute('aria-label', P.mode === 'auto' ? (armed ? 'Stop watching for swings' : 'Watch for swings') : (manualRec ? 'Stop recording' : 'Record'));
+    recBtn.setAttribute('aria-pressed', String(on));
+    root.classList.toggle('watching', P.mode === 'auto' && armed);
+    root.classList.toggle('filming', !!manualRec);
+  }
+  function onRecBtn() {
+    // no live camera: the phone's own camera, one clip at a time (or a video from the library)
+    if (!stream && !ncam) { if (root.classList.contains('no-cam')) { if (filmInput) filmInput.click(); else onImport(); } return; }
+    haptic('light');
+    if (P.mode === 'auto') {
+      armed = !armed;
+      if (!armed) stopRecorders(true); else det = new SwingDetector({ sensitivity: P.sens });
+    } else if (manualRec) {
+      stopManual();
+    } else {
+      manualRec = ncam ? startManualNative() : startRec({ keep: true, manual: true });
+      if (manualRec) play('tap');
+    }
+    syncBtn();
+    statusLine(clock());
+  }
+
+  // ------------------------------------------------------------------ clips
+  async function addClip(blob, swingAt, manual, fps = fpsNow) {
+    const at = new Date().toISOString();
+    const clip = { blob, swingAt, view: P.view, at, url: URL.createObjectURL(blob), id: null, manual, fps };
+    clips.push(clip);
+    clip.id = await saveRecording(blob, { view: P.view, at, swingAt, kind: 'swing', fps }).catch(() => null);
+    if (gone) return;
+    drawTray();
+    play('tick'); haptic('light');
+    if (!manual) say(`Swing ${clips.length} saved`, 2);
+    if (P.replay && !manual && !paused) showReplay(clip);
+    return clip;
+  }
+  function drawTray() {
+    const last = clips[clips.length - 1];
+    if (!last) {
+      tray.replaceChildren(svgIcon('M4 6h16v12H4zM4 15l4.5-4 3.5 3 3-2.5L20 15M9 9.5h.01'), h('span', { class: 'rec-tray-k' }, 'Import'));
+      tray.setAttribute('aria-label', 'Choose a video instead');
+      return;
+    }
+    const v = h('video', { muted: true, playsinline: true, preload: 'metadata', src: `${last.url}#t=${(last.swingAt + 0.6).toFixed(2)}` });
+    v.muted = true;
+    tray.replaceChildren(v, h('span', { class: 'rec-tray-n num' }, String(clips.length)));
+    tray.setAttribute('aria-label', `${clips.length} ${clips.length === 1 ? 'clip' : 'clips'}: open the last one`);
+  }
+
+  // right after a swing: it plays back once at speed and once at half speed over the camera, then goes
+  let replayStop = null;
+  function showReplay(clip) {
+    replayStop?.();
+    const v = h('video', { muted: true, playsinline: true, src: clip.url });
+    v.muted = true;
+    const tag = h('span', { class: 'rec-replay-k' }, 'Replay');
+    const x = btn('rec-replay-x', 'Close the replay', svgIcon('M6 6l12 12M18 6L6 18'), () => end());
+    replay.replaceChildren(v, tag, x);
+    replay.hidden = false;
+    let pass = 0, timer = 0;
+    const end = () => { clearTimeout(timer); v.pause(); replay.hidden = true; replay.replaceChildren(); replayStop = null; };
+    replayStop = end;
+    const from = Math.max(0, clip.swingAt - 0.3);
+    const go1 = () => {
+      pass++;
+      if (pass > 2) return end();
+      v.playbackRate = pass === 1 ? 1 : 0.5;
+      tag.textContent = pass === 1 ? 'Replay' : 'Replay · half speed';
+      try { v.currentTime = from; } catch { /* not seekable yet */ }
+      v.play().catch(() => end());
+    };
+    v.addEventListener('loadedmetadata', go1, { once: true });
+    v.addEventListener('ended', go1);
+    timer = setTimeout(end, 15000);
+  }
+
+  function openClip(clip) {
+    paused++;
+    replayStop?.();
+    const sh = openSheet({ title: `${clip.manual ? 'Clip' : 'Swing'} ${clips.indexOf(clip) + 1}`, label: 'Your clip', onClose: () => { paused = Math.max(0, paused - 1); } });
+    const v = h('video', { class: 'lib-player', controls: true, playsinline: true, loop: true, autoplay: true, muted: true, src: clip.url });
+    v.muted = true;
+    v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.max(0, clip.swingAt - 0.3); } catch { /* ignore */ } }, { once: true });
+    const list = clips.length > 1 ? h('div', { class: 'rec-list' }, clips.map((c, i) => h('button', { class: 'rec-list-b' + (c === clip ? ' on' : ''), type: 'button', onclick: () => { sh.close(); openClip(c); } }, String(i + 1)))) : null;
+    sh.body.append(...[v, list].filter(Boolean), h('p', { class: 'note' }, `${VIEW_LABEL[clip.view]} · kept in your Library on this phone`),
+      h('div', { class: 'sheet-actions' },
+        h('button', { class: 'btn ghost', onclick: async () => {
+          if (clip.id) await deleteClip(clip.id);
+          clips.splice(clips.indexOf(clip), 1); URL.revokeObjectURL(clip.url); drawTray(); sh.close();
+        } }, 'Delete'),
+        h('button', { class: 'btn', onclick: () => { sh.close(); onDraw(clip.blob); } }, 'Draw on it'),
+        h('button', { class: 'btn primary', onclick: () => { sh.close(); onAnalyse(clip.blob, clip.view); } }, 'Analyse this swing')));
+  }
+
+  function openSettings() {
+    paused++;
+    const sh = openSheet({ title: 'Recording', label: 'Recording settings', onClose: () => { paused = Math.max(0, paused - 1); } });
+    const row = (label, note, ctl) => h('div', { class: 'rec-set' }, h('div', {}, h('b', {}, label), note ? h('span', {}, note) : null), ctl);
+    const choose = (opts, get, set) => { const el = h('div', { class: 'seg' }); seg(el, opts, get, set); return el; };
+    const restart = () => { savePrefs(P); startCamera(); };
+    // only the rates this camera can film at; 240 where it can
+    const rates = frameRates();
+    const shownRate = () => (rates.includes(+P.fps) ? +P.fps : (rates.filter((r) => r <= +P.fps).pop() ?? rates[0]));
+    sh.body.append(
+      row('Swing detection', 'Relaxed keeps more, half swings too. Strict keeps only clear full swings.',
+        choose(Object.entries(SENS_LABEL), () => P.sens, (v) => { P.sens = v; det.set(v); savePrefs(P); })),
+      row('Keep after the finish', 'How long each clip runs on after the swing.',
+        choose([[1, '1 s'], [1.5, '1.5 s'], [2, '2 s'], [3, '3 s']], () => +P.post, (v) => { P.post = v; savePrefs(P); })),
+      row('Replay each swing', 'Plays it back over the camera, at speed and at half speed.',
+        choose([[true, 'On'], [false, 'Off']], () => !!P.replay, (v) => { P.replay = v; savePrefs(P); })),
+      row('Quality', null, choose([['720', '720p'], ['1080', '1080p']], () => P.quality, (v) => { P.quality = v; restart(); })),
+      row('Frame rate', rateNote(rates), choose(rates.map((r) => [r, `${r} fps`]), shownRate, (v) => { P.fps = v; restart(); })),
+      h('p', { class: 'note' }, 'Tips: phone at hip height, square to you, the whole body and club in the box. Leave a few seconds between swings. Clips stay on this phone.'));
+  }
+
+  function frameRates() {
+    if (ncam && nRates) {
+      // a rate the chosen size cannot reach is filmed at the other size (the native camera picks it)
+      const all = [...new Set([...(nRates[720] || []), ...(nRates[1080] || [])])].sort((a, b) => a - b);
+      if (all.length) return all;
+    }
+    let top = 60;
+    try { const fr = track?.getCapabilities?.()?.frameRate; if (fr && fr.max) top = Math.round(fr.max); } catch { /* not told */ }
+    const r = RATES.filter((x) => x <= top + 1);
+    return r.length ? r : [30];
+  }
+  function rateNote(rates) {
+    const top = rates[rates.length - 1];
+    if (ncam) return top >= 240 ? '240 fps shows the club through impact. Lower rates make smaller clips.' : `This iPhone films at most ${top} fps. More frames show the club better.`;
+    return `More frames show the club better. This camera gives at most ${top} fps here; the Lowpoint app on iPhone films at 240.`;
+  }
+
+  // ------------------------------------------------------------------ start and stop
+  drawTray();
+  syncBtn();
+  requestAnimationFrame(() => { drawGuide(); startCamera(); });
+  // away from the app the camera stops: keep what was found, and open it again on the way back
+  const onVis = () => {
+    if (document.hidden) { stopRecorders(true); if (manualRec) { manualRec = null; syncBtn(); } closeNative(); }
+    else if (!gone && !ncam && (!track || track.readyState === 'ended')) startCamera();
+  };
+  document.addEventListener('visibilitychange', onVis);
+
+  return {
+    els: [root],
+    dispose: () => {
+      gone = true; loopId++;
+      replayStop?.();
+      document.removeEventListener('visibilitychange', onVis);
+      ro.disconnect();
+      stopRecorders(true);
+      closeNative();
+      stream?.getTracks().forEach((t) => t.stop());
+      try { wake?.release(); } catch { /* ignore */ }
+      // the clips' links stay valid until the page closes: an analysis may still be reading one
+    },
+  };
+}

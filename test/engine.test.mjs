@@ -6,7 +6,7 @@ import { computeSwingMetrics } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
-import { smoothTrack, findWindow } from '../src/engine/track.js';
+import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -17,6 +17,10 @@ import { reshapeSwing, finishFrame, lowFrame, measure } from '../src/ui/reshape.
 import { refFor, clubCategory } from '../src/data/reference.js';
 import { scoreDiagnosis, credit, SCORE_MIN_CONF } from '../src/engine/score.js';
 import { grade } from '../src/engine/diagnose.js';
+import { measureBuild, buildShift, personalRef, BUILD_NORM } from '../src/engine/build.js';
+import { ANTH } from '../src/engine/geometry.js';
+import { idealSwing } from '../src/engine/ideal.js';
+import { UNSCORED } from '../src/engine/score.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); if (!cond) fails++; };
@@ -100,6 +104,12 @@ console.log('Synthetic swing: fusion and rotation');
   near(m.pelvisSway.values.P7.v, 0.1 * 39.37, 0.01, 'pelvis sway at P7 (in)');
   near(m.thoraxBend.values.P1.v, 38, 0.5, 'forward bend at address');
   ok(m.shoulderTilt.values.P4.v > 20, `lead shoulder lower at the top (tilt ${m.shoulderTilt.values.P4.v.toFixed(1)}°)`);
+  // a landmark carries how well it was seen as a fourth number: that must not bend an angle
+  const seen = fused.frames.map((f) => f.map((q, j) => [q[0], q[1], q[2], j === LM.lwr ? 0.2 : j === LM.lel ? 0.95 : j === LM.lknee ? 0.3 : 0.7]));
+  const m2 = computeSwingMetrics({ ...ctx, frames: seen }).metrics;
+  const bend3 = (f, a, b, c) => { const u = [0, 1, 2].map((i) => f[a][i] - f[b][i]), v = [0, 1, 2].map((i) => f[c][i] - f[b][i]); return 180 - Math.acos((u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / Math.hypot(...u) / Math.hypot(...v)) * DEG; };
+  near(m2.leadElbow.values.P4.v, bend3(frames[70], LM.lsh, LM.lel, LM.lwr), 0.01, 'lead elbow bend is the same however well the wrist was seen');
+  near(m2.leadKnee.values.P1.v, bend3(frames[0], LM.lhip, LM.lknee, LM.lank), 0.01, 'lead knee flex is the same however well the knee was seen');
 }
 
 // ---------- 2. putting: shoulder plane (tilt back, turn through) ----------
@@ -138,8 +148,10 @@ console.log('Helpers');
 }
 
 // ---------- 3. real down-the-line clip (GolfDB sample, 30 fps real time) ----------
-console.log('Down-the-line fixture');
-{
+// the pose fixture is private (kept out of the repository); without it these sections are skipped
+const HAS_FX = fs.existsSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url));
+console.log('Down-the-line fixture' + (HAS_FX ? '' : ' (skipped: fixture not present)'));
+if (HAS_FX) {
   const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url)));
   const W = fx.w, H = fx.h, fps = fx.fps;
   const tr = { view: 'dtl', W, H, lm: fx.frames.map((f) => f.lm.map((p) => [p[0] * W, p[1] * H, p[2], p[3]])), world: fx.frames.map((f) => f.w), club: null, idx: fx.frames.map((_, i) => i) };
@@ -168,9 +180,11 @@ console.log('Down-the-line fixture');
 console.log('\nAddress in the clip');
 {
   // the real clip: address must come before the backswing (club parallel is frame 88, the top 115)
-  const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url)));
-  const wReal = findWindow(fx.frames.map((f, i) => ({ i, lm: f.lm, energy: 0 })), 'dtl');
-  ok(wReal.address < 88 && wReal.end > 141, `sample clip: address at frame ${wReal.address}, before club parallel (88); motion to ${wReal.end}`);
+  if (HAS_FX) {
+    const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/dtl_sample_pose.json', import.meta.url)));
+    const wReal = findWindow(fx.frames.map((f, i) => ({ i, lm: f.lm, energy: 0 })), 'dtl');
+    ok(wReal.address < 88 && wReal.end > 141, `sample clip: address at frame ${wReal.address}, before club parallel (88); motion to ${wReal.end}`);
+  }
   // synthetic swings: hips still, hands on an arc round the shoulders, a stop at the top of `pause` s,
   // filmed in real time or as an iPhone slow-motion export (real speed, then `rate` times slower)
   const swing = ({ fileFps = 30, slow = null, addrReal = 0.6, pause = 0.08 }) => {
@@ -266,6 +280,67 @@ console.log('\nAddress in the clip');
 }
 
 {
+  console.log('\nface on, the top of the grip sits at the hand dots');
+  // a right-handed golfer (lead wrist 15, trail 16) coming down: the shaft's direction and length are
+  // right, but the line was carried 9 px to one side and the grip end left 14 px short of the hands
+  const L0 = 250, n = 40, S = { leadWr: 15, trailWr: 16 };
+  const lm = [], club = [];
+  for (let k = 0; k < n; k++) {
+    const th = ((-60 + k * 4) * Math.PI) / 180, u = [Math.cos(th), Math.sin(th)], nn = [-u[1], u[0]];
+    const mid = [300 - k * 3, 400 + k * 5];
+    const lead = [mid[0] - u[0] * 8, mid[1] - u[1] * 8], trail = [mid[0] + u[0] * 8, mid[1] + u[1] * 8];
+    const f = new Array(33).fill(null).map(() => [0, 0, 0, 1]);
+    f[15] = [...lead, 0, 0.9]; f[16] = [...trail, 0, 0.9];
+    lm.push(f);
+    const top = [lead[0] - u[0] * 6, lead[1] - u[1] * 6]; // the true top of the grip, 6 px past the lead wrist
+    const off = k === 0 ? 0 : 9, short = k === 0 ? 0 : 14; // the marked frame is right
+    const g = [top[0] + nn[0] * off + u[0] * short, top[1] + nn[1] * off + u[1] * short];
+    club.push({ grip: g, head: [g[0] + u[0] * 200, g[1] + u[1] * 200], hands: [mid[0] + nn[0] * off, mid[1] + nn[1] * off], conf: k > 20 ? 0.05 : 0.9 });
+    if (k === 0) club[0].truth = top;
+  }
+  const truthTop = (k) => { const f = lm[k], c = club[k], d = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]], L = Math.hypot(...d); return [f[15][0] - d[0] / L * 6, f[15][1] - d[1] / L * 6]; };
+  const placed = gripToHands(lm, club, S, L0, { seedK: 0, grip0: club[0].truth });
+  ok(placed === n, `every frame placed (${placed})`);
+  const err = club.map((c, k) => { const t = truthTop(k); return Math.hypot(c.grip[0] - t[0], c.grip[1] - t[1]); });
+  const faint = err.slice(21), seen = err.slice(1, 21);
+  ok(Math.max(...faint) < 2.1, `where the shaft was a blur the grip top is at the dots (worst ${Math.max(...faint).toFixed(1)} px, was 16.6)`);
+  ok(Math.max(...seen) < 7, `where it was plainly seen it stays within a few px of them (worst ${Math.max(...seen).toFixed(1)} px)`);
+  const len = club.map((c) => Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1]));
+  ok(len.every((v) => Math.abs(v - 200) < 1e-6), 'the shaft keeps its length on screen');
+  // a lost trail wrist (dropped on the hip) is left out
+  const lm2 = lm.map((f) => f.map((p) => p.slice()));
+  lm2[30][16] = [lm2[30][16][0] + 120, lm2[30][16][1] + 90, 0, 0.1];
+  const club2 = club.map((c) => ({ ...c }));
+  gripToHands(lm2, club2, S, L0, { seedK: 0, grip0: club[0].truth });
+  ok(Math.hypot(club2[30].grip[0] - club[30].grip[0], club2[30].grip[1] - club[30].grip[1]) < 6, 'a wrist the body model lost does not pull the club off the other hand');
+  // drawn, the grip top stays on the dots too
+  const disp = smoothClub2D(club, 60, { anchors: [0] });
+  const dErr = disp.map((d, k) => Math.hypot(d.grip[0] - club[k].grip[0], d.grip[1] - club[k].grip[1]));
+  ok(Math.max(...dErr.slice(2, -2)) < 2, `the drawn club keeps it (worst ${Math.max(...dErr.slice(2, -2)).toFixed(1)} px)`);
+}
+
+{
+  console.log('\na lost wrist is not snapped to the shaft for one frame');
+  // the trail wrist is dropped 60 px off the hands for twenty frames; the shaft shows plainly in one of them
+  const L0 = 250, n = 40, S = { leadWr: 15, trailWr: 16 };
+  const lm = [], club = [];
+  for (let k = 0; k < n; k++) {
+    const f = new Array(33).fill(null).map(() => [0, 0, 0, 1]);
+    const hx = 300 - k * 2, hy = 400 + k * 3;
+    f[15] = [hx - 6, hy - 6, 0, 0.9];
+    f[16] = k >= 10 && k < 30 ? [hx + 60, hy + 20, 0, 0.2] : [hx + 6, hy + 6, 0, 0.9];
+    lm.push(f);
+    const seen = k < 10 || k >= 30 || k === 20;
+    club.push({ grip: [hx - 10, hy - 10], head: [hx + 140, hy + 140], hands: [hx, hy], conf: seen ? 0.9 : 0.05 });
+  }
+  wristsToGrip(lm, club, S, L0, 60);
+  const step = [];
+  for (let k = 11; k < 30; k++) step.push(Math.hypot(lm[k][16][0] - lm[k - 1][16][0], lm[k][16][1] - lm[k - 1][16][1]));
+  ok(Math.max(...step) < 30, `the trail dot moves onto the shaft and off it over a few frames, not in one (largest step ${Math.max(...step).toFixed(0)} px, was 57)`);
+  ok(Math.hypot(lm[20][16][0] - (300 - 40 + 6), lm[20][16][1] - (400 + 60 + 6)) < 12, 'in the frame the shaft shows, the dot is on the grip');
+}
+
+{
   console.log('\nshaft at the top, down the line');
   // across the line at the top the shaft points at the target: on screen it is short, lies back toward
   // the shoulders and along the lead forearm, and shows only in every other frame. Beside the still
@@ -308,6 +383,44 @@ console.log('\nAddress in the clip');
   const sol2 = { theta: Array(40).fill(30), q: Array(40).fill(1), bin: Array(40).fill(binOf(30)) };
   const club2 = buildClub(prof2, sol2, { L0, sH: 4, fs, mode: 'swing', hands: () => hands, view: 'dtl', seedK: -1, theta0: 30 });
   ok(club2[20].len < 0.35, `a line that runs on past the head in two frames does not stretch the club (${club2[20].len.toFixed(2)} of its length)`);
+}
+
+{
+  console.log('\nclub marked at the top');
+  // down the line the shaft at the top shows nothing at all for a tenth of a second, and a crisp longer
+  // line (a cap brim) sits beside the still hands. Marked at the top, the club follows the mark there
+  const n = 96, fs = 240, L0 = 100, NBn = 360 / BIN, hands = [200, 200];
+  const lerp = (a, b, u) => a + (b - a) * Math.max(0, Math.min(1, u));
+  const armA = (k) => (k < 10 ? 100 : k < 30 ? lerp(100, 224, (k - 10) / 20) : k < 66 ? 224 : lerp(224, 100, (k - 66) / 20));
+  const truth = (k) => (k < 10 ? 44 : k < 30 ? lerp(44, 250, (k - 10) / 20) : k < 42 ? lerp(250, 388, (k - 30) / 12)
+    : k < 54 ? 388 : k < 66 ? lerp(388, 250, (k - 54) / 12) : lerp(250, 44, (k - 66) / 20));
+  let sd = 11;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const binOf = (t) => Math.round((((t % 360) + 360) % 360) / BIN) % NBn;
+  const blind = (k) => k >= 38 && k <= 58;
+  const prof = Array.from({ length: n }, (_, k) => {
+    const sc = Float32Array.from({ length: NBn }, () => 1 + 2 * rnd()), ext = new Float32Array(NBn).fill(NaN), off = new Float32Array(NBn);
+    if (!blind(k)) { const b = binOf(truth(k)); for (const d of [-1, 0, 1]) sc[(b + d + NBn) % NBn] = d ? 12 : 20; }
+    if (k >= 36 && k <= 60) { const c = binOf(0); sc[c] = 16; off[c] = 4; ext[c] = 45; }
+    return { hands, sc, ext, off };
+  });
+  const at = (a, r) => [hands[0] + r * Math.cos((a * Math.PI) / 180), hands[1] + r * Math.sin((a * Math.PI) / 180)];
+  const arms = (k) => ({
+    swing: [at(armA(k) + 180, 60), hands], leadFore: [at(armA(k) - 174, 25), hands], trailFore: [at(armA(k) - 170, 25), hands],
+    leadArm: [at(armA(k) + 188, 50), hands],
+  });
+  const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+  const base = { theta0: 44, seedK: 5, kImp: 86, impTol: 35, fs, view: 'dtl', L0, arms };
+  const worstAt = (sol) => { let w = 0; for (let k = 44; k <= 52; k++) w = Math.max(w, Math.abs(wrap(sol.theta[k] - 388))); return w; };
+  const solNo = solveShaft(prof, base);
+  const pin = { k: 48, theta: 28, len: 0.3 };
+  const sol = solveShaft(prof, { ...base, pin });
+  ok(worstAt(sol) < 10 && worstAt(sol) <= worstAt(solNo), `with the mark the club follows it at the top (worst ${worstAt(sol).toFixed(1)}° off; ${worstAt(solNo).toFixed(1)}° without)`);
+  near(wrap(sol.theta[48] - 28), 0, 0.5, 'the marked frame is the mark');
+  near(wrap(sol.theta[86] - 44), 0, 6, 'impact is still back at the address angle');
+  const club = buildClub(prof, sol, { L0, sH: 4, fs, mode: 'swing', hands: () => hands, view: 'dtl', seedK: 5, theta0: 44, kImp: 86, pin });
+  near(club[48].len, 0.3, 0.02, 'the club at the marked top is as long as marked');
+  ok(Math.abs(club[47].len - 0.3) < 0.1 && Math.abs(club[49].len - 0.3) < 0.1, `and its neighbours ease to it (${club[47].len.toFixed(2)}, ${club[49].len.toFixed(2)})`);
 }
 
 {
@@ -465,6 +578,8 @@ console.log('\nDiagnosis never throws');
   const pairs = new Map();
   for (const m of src.matchAll(/g\('(\w+)',\s*'(\w+)'\)/g)) pairs.set(m[1] + m[2], [m[1], m[2]]);
   for (const m of src.matchAll(/\['(\w+)',\s*'(\w+)'\]/g)) pairs.set(m[1] + m[2], [m[1], m[2]]);
+  for (const m of src.matchAll(/outside\(g, R, '(\w+)',\s*'(\w+)'\)/g)) pairs.set(m[1] + m[2], [m[1], m[2]]);
+  for (const [id, P] of [['transitionLead', 'P4'], ['transitionFO', 'P4'], ['pelvisTurnFO', 'P4'], ['pelvisTurnFO', 'P7'], ['thoraxTurnFO', 'P4'], ['pelvisRot', 'P4'], ['thoraxRot', 'P7']]) pairs.set(id + P, [id, P]);
   let sd = 3, thrown = null, runs = 0;
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (const kind of ['swing', 'putt']) for (let it = 0; it < 4000 && !thrown; it++) {
@@ -475,7 +590,7 @@ console.log('\nDiagnosis never throws');
       metrics[id] ??= { id, label: id, unit: '', values: {} };
       metrics[id].values[P] = { v: (rnd() - 0.5) * 2 * scale, conf: rnd(), ...(rnd() < 0.3 ? { max: (rnd() - 0.5) * 2 * scale } : {}) };
     }
-    try { diagnose({ kind, club: ['driver', '7i', 'pw', null][it % 4], metrics }); runs++; } catch (e) { thrown = e; }
+    try { diagnose({ kind, club: ['driver', '7i', 'pw', null][it % 4], metrics, fused: { mode: ['two-view', 'face-on only', 'down-the-line only'][it % 3] } }); runs++; } catch (e) { thrown = e; }
   }
   ok(!thrown, thrown ? `diagnosis threw: ${thrown.message}` : `${runs} random swings and putts diagnosed without an error`);
 }
@@ -536,7 +651,7 @@ console.log('\nOpening swing (wider arms, fuller wrap)');
   ok(fwd(25) >= 2 && fwd(26) <= -1, `at the top the lead knee is ${fwd(25).toFixed(1)} cm forward and the trail knee ${(-fwd(26)).toFixed(1)} cm back`);
   ok(m.chest >= 85 && m.chest <= 105, `chest turn at the top ${m.chest.toFixed(0)}° (tour 85–105)`);
   ok(m.pelvis >= 38 && m.pelvis <= 55, `pelvis turn at the top ${m.pelvis.toFixed(0)}° (tour 38–55)`);
-  ok(m.xFactor >= 38 && m.xFactor <= 58, `X-factor at the top ${m.xFactor.toFixed(0)}° (tour 38–55, Tiger 48–62)`);
+  ok(m.xFactor >= 38 && m.xFactor <= 58, `X-factor at the top ${m.xFactor.toFixed(0)}° (tour 38–55, power model 48–62)`);
   ok(m.leadBend <= 22 && m.armShaft >= 74 && m.armShaft <= 100, `lead elbow ${m.leadBend.toFixed(0)}° bent (tour 0–22), arm–shaft ${m.armShaft.toFixed(0)}° (tour 74–100)`);
   const v = dist(R.frames[P.P7].head, R.frames[P.P7 - 1].head) * d.fps / 0.44704;
   ok(v >= 84 && v <= 100, `club speed at impact ${v.toFixed(0)} mph (7-iron tour 84–96)`);
@@ -619,6 +734,264 @@ console.log('\nThe swing score: a tour swing scores like one');
   // one metric measured at many positions gets one vote
   ok(tour.measured === ids.length, `one vote per metric (${tour.measured} metrics)`);
   ok(Array.isArray(asIron.lost) && asIron.lost.length && asIron.lost[0].points >= asIron.lost[asIron.lost.length - 1].points, 'the points lost are listed, largest first');
+}
+
+// ---------- the golfer's build ----------
+console.log('\nbuild');
+{
+  // a standing golfer with chosen limb lengths (metres), right handed: lead = left (11, 13, 15, 23, 25, 27)
+  const body = (arm, leg, torso = 0.288 * 1.8) => {
+    const f = Array.from({ length: 33 }, () => [0, 0, 1, 1]);
+    const hipZ = leg, shZ = leg + torso;
+    for (const [s, x] of [[0, 0.2], [1, -0.2]]) {
+      const sh = [x, 0, shZ, 1], hip = [x * 0.6, 0, hipZ, 1];
+      const ua = arm * ANTH.upperArm / (ANTH.upperArm + ANTH.forearm);
+      const el = [x, 0.05, shZ - ua, 1], wr = [x, 0.05, shZ - arm, 1];
+      const kn = [x * 0.6, 0, hipZ / 2, 1], an = [x * 0.6, 0, 0, 1];
+      const [Sh, El, Wr, Hp, Kn, An] = s === 0 ? [11, 13, 15, 23, 25, 27] : [12, 14, 16, 24, 26, 28];
+      Object.assign(f, { [Sh]: sh, [El]: el, [Wr]: wr, [Hp]: hip, [Kn]: kn, [An]: an });
+    }
+    return f;
+  };
+  const res = (arm, leg, elbow) => ({ kind: 'swing', hand: 'right', P: { P1: { k: 5 } }, fused: { mode: 'two-view', frames: Array.from({ length: 11 }, () => body(arm, leg)) },
+    metrics: elbow == null ? {} : { leadElbow: { values: { P1: { v: elbow, conf: 0.8 } } } } });
+  const H = 1.8, T = 0.288 * H;
+  const avg = measureBuild(res(BUILD_NORM.arm * T, BUILD_NORM.leg * T));
+  ok(avg && avg.arm.cls === 'average' && avg.leg.cls === 'average', `an average build reads average (arm ${avg?.arm.ratio.toFixed(2)}, leg ${avg?.leg.ratio.toFixed(2)})`);
+  ok(buildShift(avg, 'bsPlane', 'P4') === null, 'an average build moves no range');
+  const long = measureBuild(res(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T));
+  ok(long?.arm.cls === 'long', 'arms 12% long read long');
+  const sh = buildShift(long, 'bsPlane', 'P4');
+  ok(sh && sh.d > 0 && sh.d <= 3, `long arms move the backswing plane up a little (${sh?.d}°)`);
+  const short = measureBuild(res(BUILD_NORM.arm * T * 0.88, BUILD_NORM.leg * T));
+  ok(buildShift(short, 'handHeightTop', 'P4')?.d < 0, 'short arms lower the hand height range');
+  const ref = refFor('bsPlane', 'P4', '7i'), pr = personalRef(ref, long, 'bsPlane', 'P4');
+  ok(pr.tour.lo === ref.tour.lo + sh.d && pr.general === ref.tour && ref.tour.lo !== pr.tour.lo, 'the personal range is a shifted copy; the general one is untouched');
+  const bent = measureBuild(res(BUILD_NORM.arm * T, BUILD_NORM.leg * T, 20));
+  ok(buildShift(bent, 'leadElbow', 'P4')?.d === 12, 'a lead arm bent 20° at address is judged 12° more leniently at the top');
+  ok(buildShift(bent, 'leadElbow', 'P1') === null, 'but not at address itself');
+  const one = measureBuild({ ...res(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T), fused: { mode: 'face on only', frames: Array.from({ length: 11 }, () => body(BUILD_NORM.arm * T * 1.12, BUILD_NORM.leg * T)) } });
+  ok(one.conf < long.conf, 'one camera makes the build less certain');
+  ok(measureBuild({ kind: 'putt' }) === null && measureBuild({ kind: 'swing' }) === null, 'no body frames, no build');
+}
+
+console.log('\nThe fixed swing (your own 3D swing with the lesson\'s fixes)');
+{
+  // the motion-capture demo as a two-camera result: its golfer sways about 7.7 in away from the target
+  const d = JSON.parse(fs.readFileSync(new URL('../assets/demo-swing.json', import.meta.url), 'utf8'));
+  const bin = Buffer.from(d.data, 'base64'), q = new Int16Array(bin.buffer, bin.byteOffset, bin.length >> 1);
+  const v3 = (o) => [q[o] * d.scale, q[o + 1] * d.scale, q[o + 2] * d.scale];
+  const nrm = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
+  const frames = [], club3d = [], t = [];
+  for (let k = 0; k < d.frames; k++) {
+    const o = k * d.stride, lm = [];
+    for (let j = 0; j < 33; j++) lm.push([...v3(o + j * 3), 1]);
+    const butt = v3(o + 99), head = v3(o + 102), f0 = v3(o + 108), axis = nrm(butt.map((x, i) => x - head[i]));
+    const fd = f0[0] * axis[0] + f0[1] * axis[1] + f0[2] * axis[2], face = nrm(f0.map((x, i) => x - axis[i] * fd));
+    const toe = [axis[1] * face[2] - axis[2] * face[1], axis[2] * face[0] - axis[0] * face[2], axis[0] * face[1] - axis[1] * face[0]];
+    frames.push(lm); club3d.push({ grip: butt, head, axis, face, toe, conf: 1 }); t.push(k / d.fps);
+  }
+  const P = Object.fromEntries(Object.entries(d.P).map(([id, k]) => [id, { k, t: t[k] }]));
+  const R = { kind: 'swing', hand: 'right', club: '7i', fused: { mode: 'two-view', t, frames }, club3d, P };
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const midp = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const whole = (R, I) => {
+    let bone = 0, feet = 0, clubL = 0, bad = 0;
+    I.frames.forEach((g, k) => {
+      const f = R.fused.frames[k];
+      for (const [a, b] of [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]]) bone = Math.max(bone, Math.abs(dist(g[a], g[b]) - dist(f[a], f[b])));
+      for (const j of [27, 28, 29, 30, 31, 32]) feet = Math.max(feet, dist(g[j], f[j]));
+      clubL = Math.max(clubL, Math.abs(dist(I.club3d[k].grip, I.club3d[k].head) - dist(R.club3d[k].grip, R.club3d[k].head)));
+      if (g.flat().some((x) => !Number.isFinite(x)) || I.club3d[k].head[2] < -0.006) bad++;
+    });
+    return { bone, feet, clubL, bad, impact: dist(I.club3d[d.P.P7].head, R.club3d[d.P.P7].head) };
+  };
+  const before = JSON.stringify(R.fused.frames[d.P.P4]);
+  const I = idealSwing(R, [{ id: 'sway', title: 'Sway' }]);
+  ok(JSON.stringify(R.fused.frames[d.P.P4]) === before, 'the golfer\'s own frames are not changed');
+  const sway = (F) => ((F[d.P.P4][23][0] + F[d.P.P4][24][0]) / 2 - (F[d.P.P1][23][0] + F[d.P.P1][24][0]) / 2) / 0.0254;
+  ok(sway(R.fused.frames) < -6 && Math.abs(sway(I.frames)) < 1.5, `sway fixed: ${sway(R.fused.frames).toFixed(1)} → ${sway(I.frames).toFixed(1)} in at the top`);
+  const w = whole(R, I);
+  ok(w.bone < 0.0006 && w.feet === 0 && w.clubL < 1e-6 && w.bad === 0, `the body holds together: bones within ${(w.bone * 1000).toFixed(2)} mm, feet planted, club the same length`);
+  ok(w.impact < 1e-6, 'the strike is the golfer\'s own (clubhead at impact unchanged)');
+  ok(I.applied[0].id === 'sway' && /centred/.test(I.applied[0].label) && I.applied[0].at === 'P4' && I.applied[0].cam === 'fo', `captioned "${I.applied[0].label}", shown at P4 face on`);
+  // the grip stays in the hands where the hands move with the trunk
+  let grip = 0;
+  I.frames.forEach((g, k) => { grip = Math.max(grip, Math.abs(dist(midp(g[15], g[16]), I.club3d[k].grip) - dist(midp(R.fused.frames[k][15], R.fused.frames[k][16]), R.club3d[k].grip))); });
+  ok(grip < 0.001, 'the club stays in the hands');
+  // the left-handed mirror: lead and trail swapped by name; the fix is the same
+  const swap = (j) => (j >= 11 && j <= 32 ? (j % 2 ? j + 1 : j - 1) : j === 0 ? 0 : j <= 10 ? [0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9][j] : j);
+  const L = { ...R, hand: 'left', fused: { ...R.fused, frames: R.fused.frames.map((f) => f.map((_, j) => f[swap(j)].slice())) } };
+  const IL = idealSwing(L, [{ id: 'sway', title: 'Sway' }]);
+  ok(IL && Math.abs(IL.applied[0].after - I.applied[0].after) < 0.05, `left-handed, the same fix (${IL?.applied[0].after.toFixed(2)} in)`);
+  // club fixes before the ball fade out by impact
+  for (const id of ['casting', 'over-the-top', 'lead-arm-top', 'restricted-turn']) {
+    const J = idealSwing(R, [{ id, title: id }]);
+    if (!J?.applied.length) continue;
+    const ww = whole(R, J);
+    ok(ww.impact < 1e-6 && ww.bone < 0.0006 && ww.bad === 0, `${id}: the strike and the body kept (${J.applied[0].label})`);
+  }
+  const tm = idealSwing(R, [{ id: 'tempo', title: 'Tempo' }]);
+  ok(tm && !tm.applied.length && /timing/.test(tm.notShown[0].why), 'tempo is not drawn: it is timing, and the lesson says so');
+  const ball = idealSwing(R, [{ id: 'setup', title: 'Ball back', extra: { id: 'ballPos', v: 40, ref: { lo: 47, hi: 63, mean: 55 } } }]);
+  ok(ball?.ball && ball.ball.dx > 0.05 && /forward/.test(ball.applied[0].label), `a ball-position fix moves the ball, not the golfer (${(ball.ball.dx / 0.0254).toFixed(1)} in forward)`);
+  ok(idealSwing({ kind: 'swing', fused: null }, [{ id: 'sway' }]) === null && idealSwing(R, []) === null, 'no 3D frames or no fixes: no fixed swing');
+}
+
+console.log('\nThe four areas every swing is checked on: head, toward the ball and target, arms, rotation');
+{
+  // the motion-capture demo seen by each camera: face on keeps X and height, down the line Y and height
+  const d = JSON.parse(fs.readFileSync(new URL('../assets/demo-swing.json', import.meta.url), 'utf8'));
+  const bin = Buffer.from(d.data, 'base64'), q = new Int16Array(bin.buffer, bin.byteOffset, bin.length >> 1);
+  const frames = [], t = [];
+  for (let k = 0; k < d.frames; k++) {
+    const o = k * d.stride, lm = [];
+    for (let j = 0; j < 33; j++) lm.push([q[o + j * 3] * d.scale, q[o + j * 3 + 1] * d.scale, q[o + j * 3 + 2] * d.scale, 1]);
+    frames.push(lm); t.push(k / d.fps);
+  }
+  const P = Object.fromEntries(Object.entries(d.P).map(([id, k]) => [id, { k, t: t[k] }]));
+  const view = (axis) => ({ t, canon: frames.map((f) => f.map((p) => [p[axis], p[2], 1])), club: null, tmap: null });
+  const run = (mode, fo, dtl) => {
+    const ctx = { t, frames, mode, P, takeaway: { k: P.P1.k + 10, t: t[P.P1.k + 10] }, clubTop: null, club3: null, hand: 'right', club: '7i', fo, dtl };
+    const m = computeSwingMetrics(ctx);
+    const R = { kind: 'swing', hand: 'right', club: '7i', fused: { mode, t, frames }, views: {}, P, metrics: m.metrics, sequence: m.sequence };
+    return { R, D: diagnose(R) };
+  };
+  const two = run('two-view', view(0), view(1));
+  const fo = run('face-on only', view(0), null);
+  const dtl = run('down-the-line only', null, view(1));
+  const v = (R, id, P) => R.metrics[id]?.values?.[P]?.v;
+  // the turn from the face-on picture alone, against the 3D turn of the same swing
+  near(v(fo.R, 'pelvisTurnFO', 'P4'), v(two.R, 'pelvisRot', 'P4'), 4, 'hip turn at the top from face on alone matches the 3D turn');
+  near(v(fo.R, 'pelvisTurnFO', 'P7'), v(two.R, 'pelvisRot', 'P7'), 5, 'hips at impact from face on alone: open, and as far as the 3D turn');
+  near(v(fo.R, 'thoraxTurnFO', 'P4'), v(two.R, 'thoraxRot', 'P4'), 6, 'chest turn at the top from face on alone matches the 3D turn');
+  ok(isFinite(v(fo.R, 'transitionFO', 'P4')) && Math.abs(v(fo.R, 'transitionFO', 'P4') - (v(two.R, 'transitionLead', 'P4') ?? 0)) <= 60, `hips start down from face on alone: ${v(fo.R, 'transitionFO', 'P4')?.toFixed(0)} ms (3D ${v(two.R, 'transitionLead', 'P4')?.toFixed(0)} ms)`);
+  ok(two.R.metrics.pelvisTurnFO === undefined, 'with both cameras the 3D turn is used, not the face-on stand-in');
+  // arm depth and the trail elbow, down the line: the same numbers as the 3D frames give
+  const k4 = P.P4.k, f4 = frames[k4], fA = frames[P.P1.k];
+  const hands = (f4[15][1] + f4[16][1]) / 2, heels = (fA[29][1] + fA[30][1]) / 2;
+  near(v(dtl.R, 'handsHeelTop', 'P4'), (hands - heels) * 39.3701, 0.05, 'arm depth: hands against the line up from the heels');
+  const sh = f4[12], el = f4[14], wr = f4[16];
+  const want = Math.atan2(-(el[1] - (sh[1] + wr[1]) / 2), -(el[2] - (sh[2] + wr[2]) / 2)) * DEG;
+  near(v(dtl.R, 'trailElbowTop', 'P4'), want, 0.5, 'trail elbow direction at the top, down the line');
+  const NEW = ['head-depth', 'arm-depth', 'flying-elbow', 'hip-turn', 'chest-impact', 'late-hips'];
+  // the demo golfer's own numbers: hands 12.7 in out past the heel line, a folded trail elbow pointing 106° behind, the chest 8° closed at impact
+  const demoNew = two.D.findings.filter((f) => NEW.includes(f.id)).map((f) => f.id);
+  ok(['arm-depth', 'flying-elbow', 'chest-impact'].every((id) => demoNew.includes(id)) && !demoNew.includes('hip-turn'), `the motion-capture golfer's own faults are found, and its in-range hip turn is not (${demoNew.join(', ')})`);
+  // the score only moves through findings: the new measurements are read out, never scored
+  ok(!scoreDiagnosis(two.D).metrics.some((m) => UNSCORED.has(m.id)), 'the new measurements are not scored themselves');
+
+  // each fault, set on a result by hand: it is found, in the right place, with a fix and a drill; a value inside the range is not
+  const result = (vals, mode = 'two-view') => {
+    const metrics = {};
+    for (const [id, P, val, conf = 0.8] of vals) { metrics[id] ??= { id, label: id, unit: '', values: {} }; metrics[id].values[P] = { v: val, conf }; }
+    return { kind: 'swing', hand: 'right', club: '7i', metrics, fused: { mode } };
+  };
+  const find = (vals, id, mode) => diagnose(result(vals, mode)).findings.find((f) => f.id === id);
+  const complete = (f) => f && f.what && f.why && f.fix && f.drill && f.feel && f.evidence.length;
+  let f = find([['headThrust', 'P7', 5]], 'head-depth');
+  ok(complete(f) && /toward the ball|in toward/.test(f.title), `head ${f?.evidence[0].v} in toward the ball: "${f?.title}"`);
+  f = find([['headThrust', 'P4', -6]], 'head-depth');
+  ok(complete(f) && /away from the ball/.test(f.title), 'head moving away from the ball is named as such');
+  ok(!find([['headThrust', 'P4', 0.4], ['headThrust', 'P7', -0.3]], 'head-depth') && !find([['headThrust', 'P4', 2.5], ['headThrust', 'P7', 0.7]], 'head-depth'), 'a steady head depth is not flagged, nor a drift of an inch or two (as on the tour sample clip)');
+  f = find([['handsHeelTop', 'P4', 14]], 'arm-depth');
+  ok(complete(f) && /out in front/.test(f.title) && f.evidence[0].P === 'P4', `hands 14 in past the heel line: "${f?.title}"`);
+  f = find([['handsHeelTop', 'P4', -14]], 'arm-depth');
+  ok(complete(f) && /too deep/.test(f.title), `hands 14 in behind the heel line: "${f?.title}"`);
+  ok([-1.1, 0.8, 4, 8, -8].every((x) => !find([['handsHeelTop', 'P4', x]], 'arm-depth')), 'hands on the heel line, or within a hand\'s breadth either side: good depth, not flagged');
+  f = find([['trailElbowTop', 'P4', 80]], 'flying-elbow');
+  ok(complete(f) && f.score < 1.2, `a flying elbow is found, but only as a small one (score ${f?.score.toFixed(2)})`);
+  ok(!find([['trailElbowTop', 'P4', 25]], 'flying-elbow') && !find([['trailElbowTop', 'P4', -15]], 'flying-elbow'), 'an elbow pointing at the ground, or in toward the ball, is not flagged');
+  f = find([['pelvisRot', 'P4', 22]], 'hip-turn');
+  ok(complete(f) && /barely turn/.test(f.title), `hips turn 22° at the top: "${f?.title}"`);
+  f = find([['pelvisRot', 'P4', 78]], 'hip-turn');
+  ok(complete(f) && /too far/.test(f.title) && f.score < 1.2, `hips turn 78° at the top: "${f?.title}", a smaller fault`);
+  ok(!find([['pelvisRot', 'P4', 44]], 'hip-turn'), 'a 44° hip turn is not flagged');
+  f = find([['pelvisTurnFO', 'P4', 20, 0.6]], 'hip-turn', 'face-on only');
+  ok(complete(f) && /face-on video alone/.test(f.what), 'from one camera the hip turn is found from the face-on picture, and says it is a guide');
+  f = find([['thoraxTurnFO', 'P4', 42, 0.55]], 'restricted-turn', 'face-on only');
+  ok(complete(f) && f.confidence >= 0.45 && /face-on video alone/.test(f.what), `a short chest turn is found from the face-on picture alone (${f?.evidence[0].id})`);
+  ok(!find([['thoraxTurnFO', 'P4', 62, 0.55]], 'restricted-turn', 'face-on only'), 'face on alone, 62° is not called short (the body model reads full turns that low)');
+  f = find([['thoraxRot', 'P7', -48]], 'chest-impact');
+  ok(complete(f) && /too early/.test(f.title), `chest 48° open at impact: "${f?.title}"`);
+  f = find([['thoraxRot', 'P7', 12]], 'chest-impact');
+  ok(complete(f) && /late/.test(f.title), `chest still 12° closed at impact: "${f?.title}"`);
+  ok(!find([['thoraxRot', 'P7', -25]], 'chest-impact') && !find([['thoraxRot', 'P7', -48, 0.3]], 'chest-impact', 'face-on only'), 'a chest 25° open is not flagged, and one camera does not judge the chest at impact');
+  f = find([['transitionLead', 'P4', 130]], 'late-hips');
+  ok(complete(f) && /late/.test(f.title), `hips start down 130 ms after the top: "${f?.title}"`);
+  f = find([['transitionLead', 'P4', -260]], 'late-hips');
+  ok(complete(f) && /before the top/.test(f.title), 'hips starting well before the top are found too');
+  ok(!find([['transitionLead', 'P4', -40]], 'late-hips') && !find([['transitionLead', 'P4', 20]], 'late-hips'), 'hips starting 40 ms before the top, or 20 after, are not flagged');
+  f = find([['transitionFO', 'P4', 140, 0.5]], 'late-hips', 'face-on only');
+  ok(complete(f) && /face-on video alone/.test(f.what), 'from one camera the hip timing comes from the face-on picture, and says it is a guide');
+  // the free check: the new fixes are ranked and counted like any other
+  // straight or bent arms from one camera: the angle as the camera sees it
+  f = find([['leadElbow2D', 'P4', 52, 0.5]], 'lead-arm-top', 'face-on only');
+  ok(complete(f) && f.confidence >= 0.45 && /one camera/.test(f.what), `a lead arm seen bent 52° from one camera is found, and says so (${f?.evidence[0].id})`);
+  ok(!find([['leadElbow2D', 'P4', 10, 0.5]], 'lead-arm-top', 'face-on only'), 'a lead arm that looks straight is not flagged');
+  f = find([['leadElbow2D', 'P8', 80, 0.5]], 'chicken-wing', 'face-on only');
+  ok(complete(f) && /one camera/.test(f.what), 'a lead elbow seen folding after impact from one camera is found');
+  // a good swing, all in range: none of the new findings
+  const good = diagnose(result([['handsHeelTop', 'P4', -1], ['headThrust', 'P4', -0.3], ['headThrust', 'P7', 0.3], ['pelvisRot', 'P4', 46], ['thoraxRot', 'P4', 92], ['thoraxRot', 'P7', -25], ['pelvisRot', 'P7', -40], ['transitionLead', 'P4', -40], ['trailElbowTop', 'P4', 20]]));
+  ok(!good.findings.some((x) => NEW.includes(x.id) || x.id === 'restricted-turn'), `a swing with every number in range raises none of the new findings (${good.findings.map((x) => x.id).join(', ') || 'none'})`);
+  const dd = diagnose(result([['handsHeelTop', 'P4', 14], ['headThrust', 'P7', 5], ['pelvisRot', 'P4', 22], ['transitionLead', 'P4', 130]]));
+  ok(dd.focus.length >= 1 && dd.focus.length <= 3 && dd.focus.every((x) => x.score > 0), `four faults at once: a focus of ${dd.focus.length} (${dd.focus.map((x) => x.id).join(', ')}), the rest later`);
+}
+
+// ---------- the shoulder dots are not handed back the wrong way round at the top ----------
+{
+  console.log('\nshoulder dots keep their sides through the backswing');
+  const n = 120, truth = [];
+  for (let k = 0; k < n; k++) {
+    // the shoulders close up toward the top (frames 45-75) as the chest turns, then open again
+    const t = Math.sin((Math.PI * k) / (n - 1)), gap = 0.16 * (1 - 0.93 * t);
+    const f = Array.from({ length: 33 }, () => [0.5, 0.5, 0, 0.9]);
+    f[11] = [0.5 + gap / 2, 0.30 + 0.01 * t, 0, 0.9]; f[12] = [0.5 - gap / 2, 0.30 - 0.01 * t, 0, 0.9];
+    f[13] = [0.5 + gap / 2 + 0.02 - 0.10 * t, 0.42 - 0.05 * t, 0, 0.9]; f[14] = [0.5 - gap / 2 - 0.02 - 0.06 * t, 0.42 - 0.08 * t, 0, 0.9];
+    truth.push(f);
+  }
+  const clone = () => truth.map((f) => f.map((p) => p.slice()));
+  const worst = (lm) => Math.max(...lm.map((f, k) => Math.hypot(f[11][0] - truth[k][11][0], f[11][1] - truth[k][11][1])));
+  const a = clone();
+  for (let k = 50; k < 82; k++) [a[k][11], a[k][12]] = [a[k][12], a[k][11]]; // a long swap that starts where the dots overlap
+  const fixedA = repairPairSwaps(a, a.map(() => null));
+  ok(worst(a) < 1e-9 && fixedA === 32, `a 32-frame swap from the top is put back (${fixedA} frames, worst ${worst(a).toExponential(1)})`);
+  const b = clone();
+  for (const k of [58, 59, 63, 70]) [b[k][11], b[k][12]] = [b[k][12], b[k][11]];
+  repairPairSwaps(b, b.map(() => null));
+  ok(worst(b) < 1e-9, 'single flickering frames are put back');
+  const c = clone();
+  ok(repairPairSwaps(c, c.map(() => null)) === 0, 'a clean swing is left alone');
+}
+
+// ---------- frames where the body model scatters the arms are rebuilt from the frames either side ----------
+{
+  console.log('\nscattered arm frames are rebuilt');
+  const n = 90, truth = [];
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1), f = Array.from({ length: 33 }, () => [200, 300, 0, 0.9]);
+    f[11] = [230, 200 + 4 * t, 0, 1]; f[12] = [180 + 10 * t, 205, 0, 1];
+    f[13] = [215 - 40 * t, 240 - 60 * t, 0, 0.9]; f[14] = [170 - 30 * t, 250 - 50 * t, 0, 0.9];
+    f[15] = [190 - 70 * t, 270 - 150 * t, 0, 0.9]; f[16] = [184 - 70 * t, 274 - 150 * t, 0, 0.9];
+    truth.push(f);
+  }
+  const lm = truth.map((f) => f.map((p) => p.slice()));
+  for (let k = 40; k < 47; k++) { lm[k][15] = [lm[k][13][0] + 6, lm[k][13][1] + 5, 0, 0.05]; lm[k][16] = [lm[k][12][0] + 30, lm[k][12][1] + 60, 0, 0.3]; lm[k][12] = [lm[k][11][0] - 8, lm[k][11][1] + 2, 0, 1]; }
+  const fixed = repairArms(lm, lm.map(() => null), 30);
+  const err = (j) => Math.max(...lm.map((f, k) => Math.hypot(f[j][0] - truth[k][j][0], f[j][1] - truth[k][j][1])));
+  ok(fixed.length >= 7 && fixed.length <= 11 && err(15) < 4 && err(16) < 4 && err(12) < 2, `seven scattered frames rebuilt (${fixed.length} frames; wrists within ${Math.max(err(15), err(16)).toFixed(1)} px, shoulder ${err(12).toFixed(1)} px)`);
+  const clean = truth.map((f) => f.map((p) => p.slice()));
+  ok(repairArms(clean, clean.map(() => null), 30).length === 0, 'a clean swing is left alone');
+}
+
+// ---------- the 3D drawing keeps steady limbs, without touching the measured frames ----------
+{
+  const { rigFrames } = await import('../src/engine/rig.js');
+  console.log('\n3D limbs keep their length');
+  const fr = []; for (let k = 0; k < 20; k++) { const f = Array.from({ length: 33 }, () => [0, 0, 0, 1]); f[11] = [0, 1.4, 0, 1]; f[13] = [0.1, 1.1 + (k % 3) * 0.05, 0.1, 1]; f[15] = [0.1, 0.85, 0.3, 1]; fr.push(f); }
+  const before = JSON.stringify(fr), g = rigFrames(fr), L = (f, a, b) => Math.hypot(...[0, 1, 2].map((c) => f[a][c] - f[b][c]));
+  ok(new Set(g.map((f) => L(f, 11, 13).toFixed(4))).size === 1 && new Set(g.map((f) => L(f, 13, 15).toFixed(4))).size === 1, 'upper arm and forearm one length all swing');
+  ok(JSON.stringify(fr) === before && g.every((f, k) => f[15].join() === fr[k][15].join()), 'hands stay where measured, measured frames untouched');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

@@ -1,0 +1,10 @@
+import { demoResult, analyse } from './mocap.mjs';
+import { idealSwing } from '../../src/engine/ideal.js';
+const R = demoResult();
+const D = analyse(R);
+console.log('findings:', D.findings.map((f) => `${f.id} (${f.score.toFixed(2)})`).join(', '));
+console.log('focus:', D.focus.map((f) => f.id).join(', '), '| unconfirmed:', D.unconfirmed.map((f) => f.id).join(', '));
+const t0 = performance.now();
+const I = idealSwing(R, D.focus);
+console.log('ms', (performance.now() - t0).toFixed(1));
+console.log(JSON.stringify({ applied: I?.applied, notShown: I?.notShown, ball: I?.ball }, null, 1));

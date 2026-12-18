@@ -1,70 +1,65 @@
-# Lowpoint design: "The studio"
+# Lowpoint design: "Forge", softened (round 29)
 
-**Thesis.** A white gallery by day and a floodlit night after dark. The app follows the phone's light or dark
-setting; both are designed, neither is an afterthought. The interface is monochrome (ink, white, greys) so the
-golfer, the dots and the tracer carry the colour. Loud where it is a moment (opening, intro, greeting, your
-score, a streak). Quiet and exact where you are working (the 3D view, the tables).
+**Round 29.** Simon found Forge too loud and the fonts generic. Same slabs and layouts, toned down: warmer, lighter
+colours (ember `#EF6B3E`, violet `#6460D8`, butter `#F3EBB2`, canvas `#ECEAE4`), sentence case, and four faces:
+Bricolage Grotesque (titles, big numbers, a touch narrow), Fraunces italic with its soft and wonky axes (the
+word set apart, the wordmark's "point", No score yet, coach quotes), Instrument Sans (words), Martian Mono
+(labels, narrowed). Where the text below says Anton, upper case or DM fonts, these win.
 
-Round 13 replaced the "Sunday broadcast" look (Archivo condensed caps, slanted blocks, navy, cobalt and lemon
-colour blocks). Direction taken from the MotionSites web-builder skill (one signature per screen, two to four
-quiet supporting effects, media carries the motion) and HorizonX (white page, Inter set tight, black pills,
-rounded media cards). Wording did not change; only the look did.
+**Thesis.** Bold, colourful and flat, like a sports poster. A warm grey canvas with limestone slabs on it;
+three loud colours used as whole surfaces, not as trim; one heavy condensed face for every title, name and
+number. Round 27 (December 2026) replaced "The studio" (white gallery, Inter and Instrument Serif italic,
+hairline cards) because Simon found it messy and generic. Direction taken from Caldera on Refero Styles
+("forge fire on warm limestone"), with the halftone and the colour-block screens from the same family of sites.
 
 **What it is not.** Not a website. No long marketing scroll, no pricing grid on the home screen, no footer
-wordmark. App screens fit the phone; the intro is a sequence of full-screen scenes you tap through.
+wordmark. App screens fit the phone; the intro is a sequence of full-screen scenes you tap through. No drop
+shadows, no hairline boxes, no gradients on cards, no italic.
 
-**Signature.** Two things, never more on one screen. (1) Floodlit night cards: a near-black card lit by one
-soft radial pool of light, with the golfer or the score standing in it (the home stage, the score
-strip, the In-depth plan, earned badges, the 3D studio). (2) The shot tracer: a hot red line with a glowing
-head. It draws the clubhead path on the opening screen, wipes between intro scenes and arcs round the score
-dial. Lowpoint is the bottom of the club's arc. The wordmark is *Low* in Inter 640
-and *point* in Instrument Serif italic, both in ink (on the opening screen *point* is tracer red).
+**Signature.** Colour slabs. The three home buttons are an ember slab (Swing), a violet halftone slab (Putt)
+and a sulfur slab (Self analysis), each a big round-cornered card with an Anton word. Every intro scene is one
+colour from edge to edge. The black-and-white round arrows on the home buttons stay black and white (Simon).
 
 ## Colour
-- Light: page `#FFFFFF`, bg-2 `#F4F4F5`, surface-2 `#F7F7F8`. Ink `#141414`, ink-2 `#5E5E62` (6.5:1 on white),
-  ink-3 `#9C9CA1` for decoration only. Hairlines are ink at 8% and 15%; fills at 4% and 7%.
-- Dark: page `#0A0A0A`, surface `#141415`, ink `#F4F4F5`, ink-2 `#A1A1A6` (8:1 on the page).
-- Primary is ink: a black pill with white text by day, a white pill with black text at night.
-- Night `#0B0B0C`: the floodlit cards, the unlock screen, the opening, the 3D studio. They stay night in both
-  themes and edge themselves with a 1 px inner line of white at 7–10%.
-- Tracer `#FF4A1F` (dark theme `#FF5A2E`): the only accent. The tracer, the live dot, the score arc, "you" on a
-  leaderboard, what is earned. Red text on white uses accent-ink `#C42F0B` (5.3:1); on the dark page `#FF7650`.
-  A tint, accent-soft (`#FFEEE8`, dark `#2B140C`), backs the free-lesson note and the Pro tag.
-- Gold is no longer a UI colour. What you pay for is the ink pill with a tracer glow round it.
+- Canvas `--bg #E4E3DE` (warm grey), `--bg-2 #D8D7D1`. Slabs `--surface #F7F6F2` (limestone),
+  `--surface-2 #EEEDE8` for a box inside a slab. Ink `#0B0A0B`, ink-2 `#4A4843` (7:1), ink-3 `#84827B` for
+  decoration and large text only.
+- **Ember** `--accent #FC5000`: the one action on a screen (primary buttons are ember with ink words), the
+  Swing button, the tab bar's plus, meters, the score arc, the tracer. As small text use `--accent-ink #B13800`.
+- **Plasma violet** `--data #524AE9`: what is measured (scores, values, the word set apart in a title), and
+  everything Pro (the Pro plan card, Pro tags, locked panels). A violet slab carries white halftone dots
+  (`.halftone`, 7 px grid, fading across the card).
+- **Sulfur** `--sulfur #F5F28E`: tags and badges, notes that are a voice rather than a measurement (the
+  coach's note, tips, the free-lesson note), the Self analysis button, the empty library.
+- Ink slabs: the tab bar (a floating ink pill), the "later" card, the 3D studio and media (night, in both
+  themes).
 - Data colours unchanged and kept apart from the UI: lead `#257de0`, trail `#ee7fac`, plane `#6a4ce2`, hand
   `#0aac23`, clubhead `--data-gold #FFD23F` (video and 3D).
-- Intro scenes: night (floodlit), white, studio grey `#F2F2F4`, and one tracer-red scene (the streak).
 
-## Type
-- **Inter** (variable, optical sizes) for everything: titles at weight 600 with tight tracking (−0.04em to
-  −0.06em, line-height 0.95–1.05), body at 15–17 px, buttons and chips at 540–560. Sentence case everywhere;
-  nothing is uppercased by CSS except the small mono labels.
-- **Instrument Serif** italic is the voice: one word or phrase in a line ("Up *late?*", "Import *your swing*",
-  "Score *over time*", the golfer's name, the intro's second lines, the score word, the coach's quote). In a
-  title it is a step quieter, in ink-2. Never below 18 px; body text never uses it.
-- **IBM Plex Mono** 500, uppercase, 0.12–0.16em tracking, 10.5–12 px: kickers, the date, camera labels, units,
-  the number on a section pill.
-- Scale jumps on purpose: a 12 px mono label next to a 120 px title.
+## Type (all SIL Open Font License, bundled in `dist/fonts/`)
+- **Anton** (one weight, 400): titles, names, big numbers, the wordmark. Always upper case, tracking
+  +0.006em, line-height 0.88–0.98. A word set apart in a title is violet, never italic (Anton has no italic).
+- **DM Sans** (variable): sentences at 500, buttons and chips at 600, small headings (h3) at 700.
+- **DM Mono** (400, 500): small labels and eyebrows, upper case with 0.12em tracking ("CAMERA 1", "SWING
+  SCORE", "LEVEL 1 OF 7"), the timer on the drawing screen.
+- Wordmark: LOW in ink and POINT in ember, both Anton, same size.
 
 ## Graphic devices
-- **Pills**: buttons, switches, chips, the tab bar, the P chips, tags. A button's shape is `::before` (a
-  variant sets `--b-bg`, `--b-line`, `--b-fg`, never `background`), so a sheen or the tracer glow runs inside
-  it. The picked option in a switch sits on an ink pill that slides.
+- **Pills**: buttons, switches, chips, tags, the tab bar. A button's shape is `::before` (a variant sets
+  `--b-bg`, `--b-line`, `--b-fg`, never `background`). Primary is ember with ink words; Pro (`.gold`) is
+  violet with white words; the rest are 1.5 px ink outlines. Small chips are filled (`--fill-2`), never
+  outlined; the picked one is ink.
+- **Slabs**: 28 px corners (`--radius`), no border, no shadow. A box inside a slab is a step darker and 20 px.
+  Folds (`details.disclose`) are slabs you open. Rows inside a slab are split by a hairline.
 - **Section pill**: a soft grey pill with the number on an ink disc, then the label ("01 The clips"), then
-  the heading. Sections sit on the page, with air above, never in a card.
-- **Rounded cards**: 20–30 px corners, a hairline, no hard shadow. A soft lift only under the pointer.
-- **Glass**: the tab bar, labels, the time readout and controls over video and 3D (blur 10–22 px).
-- **Floodlit night cards** (see Signature). The home stage and the lesson's score strip are two.
-- **Rows, not boxes in boxes**: a list of things you open (the fixes) is one rounded group split by
-  hairlines; a row opens in place, one at a time, with a chevron that turns.
-- Tracer line (SVG path, stroke-dashoffset draw, glowing head).
-- Leaderboard: a night card, mono values, a red "YOU" row.
-- Pencil annotations from a yardage book: hand-drawn circle and arrow strokes, drawn on.
+  an Anton heading.
+- **Halftone**: white dots on violet that thin out across the card (Putt, the Pro plan, locked panels, the
+  violet intro scenes).
+- **Empty states**: a slab with an Anton line ("NOTHING HERE YET") and one ember button.
+- Stencil score: before your first swing the score reads NO SCORE YET in outlined Anton.
+- Score ring (`ring` in `ui/sheet.js`): a violet Anton number inside ticks and an ember arc.
+- Pencil notes from the yardage book: hand-drawn circle strokes and an ember Anton note.
 - Stick-figure golfer (lead blue, trail pink) from `ui/poses.js`.
-- Score dial (`scoreDial` in `ui/sheet.js`): an Inter numeral inside 60 ticks and a tracer arc. One markup at
-  every size (`--d`), so the unlock screen's dial can fly into the lesson's score strip.
-- Coach's circle: a dashed tracer ring drawn on the golfer's own frame around what a fix is about.
-- Effort bars: three small bars on each fix, one lit for a quick fix, two for a swing change.
 
 ## Motion
 - GSAP timelines. Entrances 0.5–0.9 s, `expo.out`; pops `back.out(2)`; tracer draws `power2.inOut`.
@@ -78,6 +73,9 @@ and *point* in Instrument Serif italic, both in ink (on the opening screen *poin
   success only for real wins. No confetti on routine taps, no counters that tick for nothing.
 
 ## Screens
+Layout and behaviour below still hold. Where a line names an old colour or face (floodlit night cards,
+Inter, the serif italic, tracer red as the only accent), the Forge rules above win.
+
 - **Opening** (every launch, about 7 s, tap to skip): a broadcast-style replay in three beats. (1) A raised tee box, mown in stripes along the line of play, with a pair of squat navy tee markers topped in yellow and a few sanded divots; behind the ropes a gallery stands on a grass bank and terraces above it (generic spectators, no branding), painted soft-focus and hazed into a clear afternoon light under a blue sky so the golfer stays sharp; a tree line, film grain, a REPLAY chip and the P position name at the top. The golfer (red shirt, black trousers, a black golf cap with a structured crown, panel seams, a button and a curved peak with a green underside, white glove and shoes, no logos) casts a soft shadow on the tee and swings back slow and even (the clubhead and hands travel their path on a sine-shaped speed curve over 1.75 s); during the takeaway tracking dots pop onto 15 joints (lead blue, trail pink). (2) At the top the replay drops to 1/12 speed (SLOW MOTION in tracer red) and the lens zooms toward the chest; a tracer-red scan line sweeps down the body, clothed below it and skeleton above it, while the picture falls away to night. A dashed tracer line marks where the pelvis centre was at address, and five measurements come up beside the body with leader lines to the joints they read, under "AT THE TOP · P4", counting up to their values: chest turn, pelvis turn, pelvis sway, X-factor (shown as chest minus pelvis so the numbers add up), lead arm–shaft angle. They are read from the frame at P4 with the app's own definitions (reshape.js measure) and sit in the tour ranges of reference.js. (3) Before impact the playback rate climbs steadily back to near real speed, the lens pulls out, the measurements give way to a CLUB SPEED readout that counts up to the speed at impact and holds it (mph), the ball leaves, a tracer LOW POINT marker drops where the clubhead bottoms out, and from P8 the swing eases off into the finish while the camera turns about 55 degrees round the dots over a ground grid. The golfer fades and *Low* and *point* rise in the middle of the screen, then "Your swing, read frame by frame." The motion is real motion capture (CMU, credited in demo3d.js and in Credits), re-shaped for the opening only (reshape.js: no hip sway, knees that turn with the hips, the lead knee forward and the trail knee back, wider hands, a fuller wrap); the scene around it is drawn. Reduced motion: the name fades in on night.
 - **Intro** (first launch): six tap-through scenes, story progress bars, Skip; the last scene asks your name
   and hand. Replay from the Me sheet.
@@ -168,7 +166,6 @@ Synthesised with Web Audio, quiet by default, one toggle: tap, strike, reveal ch
 unlock shimmer. Never the only carrier of meaning.
 
 ## Money
-Lesson $4.99, In-depth $9.99, Member $14.99/mo or $99/yr, Pro $29.99/mo or $199/yr (7-day trial on yearly).
-First lesson free; every upload gets a free snapshot (score and the headline fix; 3D when both angles
-were filmed). Plans live in a sheet,
-never on the home screen.
+Free: unlimited quick checks (score, the biggest fault and one drill). Pro is the only paid tier: 79 kr a
+month or 499 kr a year (7-day free trial on yearly). First lesson free. Plans live in a sheet, never on the
+home screen.
