@@ -543,7 +543,11 @@ export function solveShaft(prof, o) {
     // hiding pays as well as the clearest line in the frame would, up to a point: it wins only where no
     // line stands out (end on, every direction is faint), never against a clear shaft
     const hideAt = (k) => (q[k] ? -Math.min(0.4, 0.85 * Math.max(0.18, ...q[k])) : -0.18);
-    const cIn = 0.5, cOut = 0.5, impHold = Math.max(1, Math.round(0.01 * fs));
+    // Going into hiding and coming out are paid once a run, while holding or turning the shaft is paid every
+    // frame; above 60 fps a turn has more frames to pay for, so the once-only price grows with the rate too
+    // (at 240 fps the early downswing, a plain line coming out from end on, was hidden instead)
+    const hk = Math.max(1, fs / 60);
+    const cIn = 0.5 * hk, cOut = 0.5 * hk, impHold = Math.max(1, Math.round(0.01 * fs));
     const noHide = (k) => Math.abs(k - k0) <= 2 || (o.kImp >= 0 && Math.abs(k - o.kImp) <= impHold) || (o._force && isNum(o._force(k))) || (pin && k === pin.k);
     let Dh = new Float32Array(NH).fill(Infinity);
     const backH = new Array(n);

@@ -1244,3 +1244,10 @@ or less, the club was filled in at an even turning speed and lagged the real one
 the ball. The arms speed up the same way and are tracked in every frame, so now the wrists' angle to the arms is
 filled in evenly and the club turns with the arms. Scoreboard: face-on clubhead 11.0 → 10.1 cm, downswing
 clubhead 18.6 → 15.9 cm. Longer unseen stretches (the intro clip, top to finish) keep the even fill.
+
+## Round 49 (2026-12-18): down the line at 240 fps, the solver follows the downswing
+Tracking loop round 29. The iPhone app now films at 240 fps, so the scoreboard's swings were also run at 120 and
+240 fps. Face on is good there (clubhead about 7 cm). Down the line the shaft solver hid the early downswing,
+because going into hiding was a fixed price while following a turn costs something every frame, and at 240 fps
+there are four times as many frames. That price now grows with the frame rate above 60 fps. Down the line at
+120/240 fps the club path error fell 30.6 → 24.3 cm; at 30 and 60 fps nothing changes.
