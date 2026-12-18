@@ -70,3 +70,6 @@ scratchpad/r37/
 bench/track/last.json
 scratchpad/bench/*.png
 scratchpad/bench/*.pgm
+
+# club track read off the GolfDB test clip: kept local like the pose data above
+scratchpad/r17/pv2_dtl.json
