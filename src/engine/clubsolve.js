@@ -610,6 +610,39 @@ export function solveShaft(prof, o) {
     // runs that way in a hidden frame, even one further to the side of the wrists than the hands rule
     // allows, that line is the shaft: the frame is seen after all, at that line.
     const rescued = new Uint8Array(n);
+    // The same where the path did not hide the shaft but let it turn on with the arms: at 240 fps holding
+    // the shaft against the arms' quarter turn costs a little every frame, and the path followed the arms
+    // off the line instead (a frame with no line under it, the shaft in plain view beside it). After a frame
+    // seen at its angle, each next frame with next to nothing under its angle takes the plain line that
+    // carries on from the last one, while there is one (before the rescue of hidden runs below, which starts from
+    // the angle the shaft went in at, and again after it).
+    const walkOn = () => {
+      const qAt = (k) => (rescued[k] ? q0[k][binAt(k, js[k])] : q[k] ? q[k][binAt(k, js[k])] : 0);
+      for (let k = 1; k < n; k++) {
+        if (hidden[k] || hidden[k - 1] || !q[k] || qAt(k - 1) < 0.25 || qAt(k) >= 0.25) continue;
+        let c = binAt(k - 1, js[k - 1]), off = prof[k - 1] ? prof[k - 1].off[c] : NaN;
+        if (!isNum(off)) continue;
+        for (; k < n && !hidden[k] && q[k] && qAt(k) < 0.25; k++) {
+          const p = prof[k], qk = q0[k];
+          if (!p || !qk) break;
+          // the same line: beside the hands where it was a frame ago (not another one at that angle, such as
+          // a stripe in the background when the hands have moved far, at 30 fps)
+          let best = -1, bi = c;
+          for (let e = -2; e <= 2; e++) { const i = wrapBin(c + e); if (qk[i] > best && Math.abs(p.off[i]) <= 0.2 * o.L0 && Math.abs(p.off[i] - off) <= 0.05 * o.L0) { best = qk[i]; bi = i; } }
+          if (best < 0.25) break;
+          // a shaft seen in the next frame turned most of the way round has passed the line of sight in
+          // between: at least one frame stays unseen for the flip to be drawn through (at 30 fps into impact)
+          if (k + 1 < n && !hidden[k + 1] && qAt(k + 1) >= 0.25 && Math.abs(angDiff(binAt(k + 1, js[k + 1]) * BIN, bi * BIN)) > 75) break;
+          off = p.off[bi];
+          let j = bi - aBin[k] + J0;
+          while (j < 0) j += NB; while (j >= NB) j -= NB;
+          if (j >= NJ) j -= NB;
+          if (j < 0 || j >= NJ) break;
+          js[k] = j; rescued[k] = 1; c = bi;
+        }
+      }
+    };
+    if (!faceOn && o.L0) walkOn();
     if (!faceOn && o.L0) {
       for (let a = 1; a < n - 1; a++) {
         if (!hidden[a] || hidden[a - 1]) continue;
@@ -652,6 +685,7 @@ export function solveShaft(prof, o) {
         a = b;
       }
     }
+    if (!faceOn && o.L0) walkOn();
     if (o._dbg) {
       // the cost terms along the chosen path, for tuning
       o._dbg.total = sEnd < NJ ? Dp[sEnd] : Dh[sEnd - NJ]; o._dbg.terms = [];

@@ -1264,3 +1264,9 @@ the hands and comes out the other side, hanging behind the back. Where the track
 the club's speed from how fast the shaft was shrinking, but read that speed too low, so the drawn club stopped
 short and pointed at the sky through the whole finish. It now reads the speed from the shaft's turn, and the
 club swings through the hands. Clubhead error 17.2 → 15.6 cm overall, 24.4 → 21.0 cm from behind.
+
+## Round 52 (2026-12-18): 240 fps from behind, the shaft no longer drifts off with the arms
+Tracking loop round 33. At 240 fps, filmed from behind, the tracker let the shaft turn with the arms early in
+the downswing while the real shaft held its angle in plain view beside it. Now, after a clearly seen frame, the
+next frames keep following that same line while it is there. Down the line at 120/240 fps the club path error
+fell 24.3 → 19.2 cm and the downswing 18.3 → 15.9 cm; at 30/60 fps the path from behind 20.7 → 19.6 cm.
