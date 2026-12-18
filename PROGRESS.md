@@ -1276,3 +1276,9 @@ Tracking loop round 34. The tracker measured how much of the shaft shows in step
 At 240 fps the length changes far less than that from one frame to the next, so the speed rules read a
 staircase. The end of the shaft is now found sample by sample. Clubhead error 15.6 → 14.5 cm overall and
 21.1 → 18.6 cm from behind; face on about the same.
+
+## Round 54 (2026-12-18): at 30 fps the club's length is no longer smoothed with its neighbours
+Tracking loop round 36. Each frame's shaft length was smoothed with the frames either side, which at 30 fps
+reach 0.07 s apart, long enough for the shaft to go from full length to a stub. The smoothing now covers the
+time it was meant to (0.015 s), so at 30 fps it is off. Downswing clubhead 15.7 → 14.3 cm; 60 fps and up
+unchanged.

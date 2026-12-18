@@ -853,8 +853,10 @@ export function buildClub(prof, sol, o) {
   if (dtl) {
     // the line's run is measured afresh every frame and now and then carries on past the head along
     // whatever lies beyond it; the length on screen changes smoothly, so each frame takes the median of
-    // the seen frames around it
-    const W = Math.max(1, Math.round(0.015 * fs)), raw = lnS.slice();
+    // the seen frames around it, over 0.015 s either side. At 30 fps that is no neighbours: a frame either
+    // side spans 0.07 s, over which the shaft can go from full length to a stub (into the finish), and the
+    // median held the last seen frame long
+    const W = Math.round(0.015 * fs), raw = lnS.slice();
     for (let k = 0; k < n; k++) {
       if (!isNum(raw[k])) continue;
       const w = [];
