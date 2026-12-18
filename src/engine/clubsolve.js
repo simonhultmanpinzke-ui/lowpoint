@@ -801,6 +801,15 @@ export function buildClub(prof, sol, o) {
         for (let k = sk + dir; k >= 0 && k < n; k += dir) {
           const h = o.hands(k);
           if (!h || Math.hypot(h[0] - h0[0], h[1] - h0[1]) > 0.06 * L0) break;
+          // but the clubhead leads the hands going back: the shaft turns toward the lens and shortens on screen
+          // before the hands have gone far (down the line, a third shorter a twentieth of a second before it
+          // points at the lens). A clear frame measured short, with the next one out shorter still or gone from
+          // sight (end on), is that, and ends the hold: held at its marked length there, the club was drawn a
+          // third too long and came through the hands late (2026-12-18 scoreboard: measured runs within 0.03 of
+          // the truth). A lone short reading among long ones (the run now and then stops short) does not
+          const short = (j) => j >= 0 && j < n && sol.q[j] >= 0.4 && isNum(lnRaw[j]) && lnRaw[j] < 0.9;
+          const gone = (j) => j >= 0 && j < n && !(sol.q[j] >= 0.22);
+          if (short(k) && ((short(k + dir) && lnRaw[k + dir] < lnRaw[k]) || gone(k + dir))) break;
           if (isNum(th[k]) && Math.abs(angDiff(th[k], o.theta0)) < 15) lnS[k] = 1;
         }
       }

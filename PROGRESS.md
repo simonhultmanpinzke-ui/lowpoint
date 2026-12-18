@@ -1206,3 +1206,9 @@ in a plane seen edge on) instead of a steady slide, so it stays near full length
 comes out fast. Scoreboard: downswing clubhead 27.0 → 25.5 cm. GolfDB clip: nearer the real head in 4 of 6 frames,
 same in the other 2.
 
+## Round 44 (2026-12-18): down the line, the club leaves the ball in the takeaway
+Tracking loop round 22. `buildClub`: the "hands still at address, so the club is as long as marked" hold ends at
+a clear frame whose measured run is short and getting shorter (or the shaft then goes out of sight), since the
+clubhead leads the hands going back. On the GolfDB clip the drawn head stayed down at the ball through the takeaway;
+now it follows the real one (frames 34-40). Scoreboard: down-the-line backswing clubhead 14.0 → 13.1 cm.
+
