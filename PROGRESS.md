@@ -1212,3 +1212,12 @@ a clear frame whose measured run is short and getting shorter (or the shaft then
 clubhead leads the hands going back. On the GolfDB clip the drawn head stayed down at the ball through the takeaway;
 now it follows the real one (frames 34-40). Scoreboard: down-the-line backswing clubhead 14.0 → 13.1 cm.
 
+
+## Round 45 (2026-12-18): impact is no longer read off a guessed club
+Tracking loop rounds 23 and 24. Round 23 (not kept): pointing an unseen face-on impact frame at the ball helped
+only with the true impact frame; with the frame the app itself finds it gained nothing, and a frame late it hurt.
+Round 24: `detectSwingEvents` found impact as the frame where the drawn clubhead came nearest the ball, counting
+frames the shaft was never seen in, where the club is only filled in between seen frames. On the intro figure's
+face-on clip that put impact at 98, three frames after the real one (95.25), so every "at impact" number and the
+two cameras' common clock were read 0.05 s into the follow-through. Now only frames the shaft was seen in count;
+otherwise the estimate from the hands stands (94 there). Scoreboard unchanged (it is given the true impact).

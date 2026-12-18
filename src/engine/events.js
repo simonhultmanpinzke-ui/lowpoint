@@ -217,10 +217,14 @@ export function detectSwingEvents(s, hand, addrK = 0) {
   const kBall = ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs);
   if (kBall > 0) { imp = { k: kBall, t: s.t[kBall] }; impMethod = 'ball'; }
   if (!imp && hasClub) {
+    // only frames the shaft was seen in: face on, through impact it is a blur the tracker rarely reads, and the
+    // club drawn there is filled in between the frames it was seen in either side, so its head passes the ball
+    // wherever the fill happens to (2026-12-18, the intro figure's face-on clip: 98, the real impact 95.25, three
+    // frames late, where the first estimate from the hands had 94). Unseen, the hands' estimate below stands
     const h0 = club(kA).head;
     let bk = -1, bd = Infinity;
     for (let k = kTop + 1; k <= winEnd; k++) {
-      const c = club(k); if (!c) continue;
+      const c = club(k); if (!c || !((c.conf ?? 1) > 0.2)) continue;
       const d = d3(c.head, h0);
       if (d < bd) { bd = d; bk = k; }
     }
