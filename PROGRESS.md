@@ -1183,3 +1183,9 @@ Tracking loop round 17 (Simon, 00:33 UTC: keep looping until the usage runs out;
 - Scoreboard: down-the-line clubhead 41.7 → 32.2 cm, all clubhead 26.4 → 21.6. GolfDB real clip unchanged (its
   after-impact gaps are already flips). `scratchpad/r17/real.mjs` replays the real clip through `buildClub`.
 
+## Round 40 (2026-12-18): face on, the follow-through drawn through the frames the tracker read
+Tracking loop round 18. `src/engine/smooth.js` `CLUB_SEEN_FO` 0.3 → 0.25: after impact face on the blurred club
+reads 0.25-0.3, yet its clubhead is as near as in the 0.3-0.45 frames (scoreboard and the intro figure's clip), so
+those frames now count as seen and the drawn path follows the follow-through instead of a straight line from the
+ball. Scoreboard: path 24.3 → 21.2 cm, p90 66 → 50, face-on path 25.3 → 19.1.
+

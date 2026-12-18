@@ -186,7 +186,12 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
 // the blur of the downswing thins it, and frames down to 0.3 put the clubhead as near as the clear ones (2026-12-17:
 // a median 12 px off on the scoreboard, under 3% of the club on the intro figure's clip). Down the line the shaft
 // foreshortens and turns end on, and the fainter frames are off by 16-55 px, so 0.45 holds there.
-export const CLUB_SEEN = 0.45, CLUB_SEEN_FO = 0.3;
+// 2026-12-18: face on, down to 0.25. After impact the club sweeps fast and blurs, and its frames read 0.25-0.3
+// while the solved shaft lies within a few degrees of the real one: the clubhead there is as near as in the
+// 0.3-0.45 frames (scoreboard: a median 9% of the club, p90 16%, against 8% and 15%; the intro figure's clip: 5%),
+// so they count, and the drawn follow-through runs through them instead of straight from the ball to the finish.
+// Below 0.25 the clubhead is a median 11-12% off on both, and the angle can be 12 degrees out: still unseen.
+export const CLUB_SEEN = 0.45, CLUB_SEEN_FO = 0.25;
 // One point is known without being seen: at impact the clubhead is at the ball, where the golfer marked it at
 // address (`impact`: { k, head }). Through impact the shaft is a blur the tracker rarely reads, and the straight
 // line from the top to the finish ran over the golfer's head; Simon chose (2026-12-17) to have the path run down
