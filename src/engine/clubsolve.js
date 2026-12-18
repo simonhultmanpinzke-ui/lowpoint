@@ -1037,14 +1037,37 @@ export function buildClub(prof, sol, o) {
       const m = sxx > 0 ? sxy / sxx : 0, at = (k) => Math.max(0.02, Math.min(1.15, my + m * (k - mx)));
       return { edge: at(k1), from: at(k0) };
     };
+    // The shaft turns toward the lens at a steady rate, so what shows of it goes as the cosine of that turn:
+    // it shrinks faster and faster on its way to end on. A straight line through the lengths reads the speed
+    // at the edge low (the finish at 60 fps: 0.075 of the club a frame against 0.12), and the club, slowing
+    // from there, stopped short of the hands instead of swinging through them. So the turn itself is fitted
+    // (the angle whose cosine is the length, against the longest the shaft shows) and the length and its
+    // change a frame at the edge come from it. Only after impact, where the club is near its fastest and
+    // turns at a steady rate; into the top of the backswing it is slowing to turn round, and there the
+    // straight line fits better (120 and 240 fps: the backswing and downswing 4-5% worse with the turn).
+    const cosFit = (k0, k1) => {
+      const lo = Math.min(k0, k1), hi = Math.max(k0, k1), pts = [];
+      for (let k = lo; k <= hi; k++) if (shown[k] && isNum(lnRaw[k])) pts.push([k, lnRaw[k]]);
+      if (pts.length < 3) return null;
+      const Lm = Math.max(1, ...pts.map((p) => p[1])), ph = pts.map(([k, L]) => [k, Math.acos(Math.min(1, L / Lm))]);
+      const mx = ph.reduce((t, p) => t + p[0], 0) / ph.length, my = ph.reduce((t, p) => t + p[1], 0) / ph.length;
+      let sxy = 0, sxx = 0;
+      for (const [x, y] of ph) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
+      const m = sxx > 0 ? sxy / sxx : 0, pe = Math.min(Math.PI / 2, Math.max(0, my + m * (k1 - mx)));
+      return { edge: Math.max(0.02, Lm * Math.cos(pe)), d: -Lm * Math.sin(pe) * m * Math.sign(k1 - k0) };
+    };
     const vec = (k, L) => [Math.cos(thS[k] * D2R) * L, Math.sin(thS[k] * D2R) * L];
-    // the shaft's vector at the edge k1 and its change a frame, if its length changes fast toward the gap
+    // the shaft's vector at the edge k1 and its change a frame, if its length changes fast toward the gap:
+    // along the shaft from the turn, across it from the change in angle
     const edge = (k0, k1) => {
       if (!isNum(thS[k0]) || !isNum(thS[k1])) return null;
       const f = lenFit(k0, k1);
       if (!f || !(((f.from - f.edge) / back) * fs > 1.5)) return null;
-      const v1 = vec(k1, f.edge), v0 = vec(k0, f.from);
-      return { v: v1, w: [(v1[0] - v0[0]) / back, (v1[1] - v0[1]) / back] };
+      const c = k0 > o.kImp && k1 > o.kImp ? cosFit(k0, k1) : null, u = vec(k1, 1);
+      const v1 = vec(k1, f.edge), v0 = vec(k0, f.from), w = [(v1[0] - v0[0]) / back, (v1[1] - v0[1]) / back];
+      if (!c) return { v: v1, w };
+      const along = w[0] * u[0] + w[1] * u[1];
+      return { v: vec(k1, c.edge), w: [w[0] - u[0] * along + u[0] * c.d, w[1] - u[1] * along + u[1] * c.d] };
     };
     // a window that reads the shaft's speed must not straddle impact (the club turns round there)
     const one = (k0, k1) => (k0 > o.kImp) === (k1 > o.kImp);

@@ -1257,3 +1257,10 @@ Tracking loop round 30. Filmed from behind, the shaft is in plain view early in 
 dropped it a few frames before it turns end on towards the camera, and the drawn path cut straight across to
 impact. Those frames are now kept while the same clear line carries on at the angle the club went in with.
 Club path 21.0 → 19.9 cm, down the line 23.0 → 20.7 cm, more of the swing seen (66.7% → 67.4%).
+
+## Round 51 (2026-12-18): down the line, the club swings through into the finish
+Tracking loop round 32. Filmed from behind, the club after impact turns toward the camera, shrinks to a stub at
+the hands and comes out the other side, hanging behind the back. Where the tracker could not see it, it guessed
+the club's speed from how fast the shaft was shrinking, but read that speed too low, so the drawn club stopped
+short and pointed at the sky through the whole finish. It now reads the speed from the shaft's turn, and the
+club swings through the hands. Clubhead error 17.2 → 15.6 cm overall, 24.4 → 21.0 cm from behind.
