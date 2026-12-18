@@ -1237,3 +1237,10 @@ the drawn club shrank steadily from the top into the hands. The real one shows a
 the target line), grows to full length as it swings up the plane behind the hands, and folds through them only
 in the last few hundredths of a second before impact. The drawn club now does the same. Scoreboard: downswing
 clubhead 25.5 → 18.6 cm, down-the-line clubhead 27.2 → 24.3, all clubhead 19.1 → 17.7.
+
+## Round 48 (2026-12-18): face on, the blurred club turns with the arms
+Tracking loop round 27. `buildClub` face on: where the downswing's blur hides the shaft for a quarter of a second
+or less, the club was filled in at an even turning speed and lagged the real one, which speeds up all the way to
+the ball. The arms speed up the same way and are tracked in every frame, so now the wrists' angle to the arms is
+filled in evenly and the club turns with the arms. Scoreboard: face-on clubhead 11.0 → 10.1 cm, downswing
+clubhead 18.6 → 15.9 cm. Longer unseen stretches (the intro clip, top to finish) keep the even fill.

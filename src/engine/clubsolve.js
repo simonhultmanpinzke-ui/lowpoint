@@ -651,7 +651,7 @@ export function solveShaft(prof, o) {
     for (let k = 0; k < n; k++) theta[k] += 360 * m;
     for (let k = 0; k < n; k++) qq[k] = hidden[k] ? 0 : rescued[k] ? Math.min(1, q0[k][bin[k]]) : q[k] ? q[k][bin[k]] - armPen(k)[bin[k]] * (1 - eoAt(k)[bin[k]]) : 0;
     if (pin) { theta[pin.k] = theta[pin.k] + angDiff(pin.theta, theta[pin.k]); qq[pin.k] = 1; }
-    return { theta, q: qq, bin, ref, hidden };
+    return { theta, q: qq, bin, ref, hidden, arms: A };
   }
   let D = unary(0);
   const back = new Array(n);
@@ -840,6 +840,25 @@ export function buildClub(prof, sol, o) {
         const tau = 0.15 * fs, total = Math.sign(w) * Math.min(210, Math.abs(w) * tau);
         for (let k = a + 1; k < n; k++) th[k] = th[a] + total * (1 - Math.exp(-(k - a) / tau));
       }
+    }
+  }
+  // Face on, across a short stretch the shaft was not seen in (the downswing's blur, a quarter of a second or less),
+  // the angle filled in evenly in time lagged the real club: it speeds up all the way down to the ball and slows
+  // after. The arms do the same, and they are tracked in every frame. So there it is the wrists' angle to the arms
+  // that is filled in evenly, and the club turns with the arms (2026-12-18 scoreboard, at 30 fps: 35 degrees behind
+  // at impact, now 23; the face-on downswing clubhead 15-30 cm, now 12-25). Over a longer stretch the wrists cock,
+  // release and fold again and a steady change says nothing (the intro figure's clip, unseen from the top to the
+  // finish: the arms led the club there), so that keeps the even fill
+  if (o.view === 'fo' && mode !== 'putt' && sol.arms && fs > 0) {
+    const A = sol.arms;
+    let p = -1;
+    for (let k = 0; k < n; k++) {
+      if (!isNum(th[k])) continue;
+      if (p >= 0 && k - p > 1 && k - p <= 0.25 * fs && isNum(A[p]) && isNum(A[k])) {
+        const hp = th[p] - A[p], hq = th[k] - A[k];
+        if (Math.abs(hq - hp) < 360) for (let j = p + 1; j < k; j++) th[j] = A[j] + hp + ((hq - hp) * (j - p)) / (k - p);
+      }
+      p = k;
     }
   }
   const thS = new Array(n).fill(NaN), lF = new Array(n).fill(NaN), flip = new Array(n).fill(false);
