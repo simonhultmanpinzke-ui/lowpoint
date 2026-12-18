@@ -139,6 +139,25 @@ export function shaftProfile(gray, W, H, hands, geo, refs = [], caps = []) {
       if (okBest[g] === 1 && csBest[g] >= thr) { last = g; gap = 0; } else if (last >= 0) { gap++; if (gap > 2) break; }
     }
     ext[i] = last < 0 || edge ? NaN : r0 + ((last + 1) * SEG - 1) * dr;
+    // the end to the sample, not the piece (a twelfth of the club: at 240 fps the length changes by a
+    // fiftieth a frame, so whole pieces read it in steps): over the last piece and the one after it, the
+    // cut that best parts samples as bright as the line from those that are not
+    if (last >= 0 && !edge) {
+      let mean = 0, nm = 0;
+      for (let g = 0; g <= last; g++) if (okBest[g] === 1 && csBest[g] >= thr) { mean += csBest[g]; nm++; }
+      const tau = (0.5 * mean) / Math.max(1, nm), ox = hands[0] + nx * bf, oy = hands[1] + ny * bf;
+      const q0 = last * SEG, q1 = Math.min(NS, (last + 2) * SEG);
+      let acc = 0, best = -Infinity, cut = (last + 1) * SEG;
+      for (let q = q0; q < q1; q++) {
+        const r = r0 + q * dr, x = ox + c * r, y = oy + s * r;
+        const vm = S(x, y), vl = S(x + nx * bw, y + ny * bw), vp = S(x - nx * bw, y - ny * bw);
+        if (vm !== vm || vl !== vl || vp !== vp) break;
+        const v = caps.length && inCaps(caps, x, y) ? tau : Math.max(0, Math.abs(vm - (vl + vp) / 2) - 0.6 * Math.abs(vl - vp));
+        acc += v - tau;
+        if (acc > best) { best = acc; cut = q + 1; }
+      }
+      ext[i] = r0 + (cut - 1) * dr;
+    }
   }
   return { hands: [hands[0], hands[1]], sc, ext, off, wid, raw, sub };
 }

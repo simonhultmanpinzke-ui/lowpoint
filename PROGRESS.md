@@ -1270,3 +1270,9 @@ Tracking loop round 33. At 240 fps, filmed from behind, the tracker let the shaf
 the downswing while the real shaft held its angle in plain view beside it. Now, after a clearly seen frame, the
 next frames keep following that same line while it is there. Down the line at 120/240 fps the club path error
 fell 24.3 → 19.2 cm and the downswing 18.3 → 15.9 cm; at 30/60 fps the path from behind 20.7 → 19.6 cm.
+
+## Round 53 (2026-12-18): the club's length read to the pixel, not in steps
+Tracking loop round 34. The tracker measured how much of the shaft shows in steps of about a twelfth of the club.
+At 240 fps the length changes far less than that from one frame to the next, so the speed rules read a
+staircase. The end of the shaft is now found sample by sample. Clubhead error 15.6 → 14.5 cm overall and
+21.1 → 18.6 cm from behind; face on about the same.
