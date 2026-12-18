@@ -1195,3 +1195,8 @@ head passes through the hands about 0.05 s before impact (P6, shaft level along 
 halfway through the gap in time. Scoreboard: downswing clubhead 38.9 → 28.8 cm, down the line 32.2 → 28.9, all
 20.0. GolfDB clip: right at frames 99-102 where it was at the hands before, two frames early at 97-98.
 
+## Round 42 (2026-12-18): down the line, the club short at the top as it really shows
+Tracking loop round 20. `buildClub`: round 17's carry-on rule also before impact, so an unseen top where the shaft
+was seen shrinking in and growing out shrinks to the stub it shows (pointing at the target) instead of standing
+upright at its last length. Scoreboard: downswing clubhead 28.8 → 27.0 cm, all clubhead 19.5. GolfDB unchanged.
+

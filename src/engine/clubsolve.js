@@ -924,7 +924,10 @@ export function buildClub(prof, sol, o) {
   // a vector from the grip), slowing as it goes, from both ends and blended across; so the club passes
   // through the hands as the real one does. Holding the last length and angle drew a full-length club
   // pointing at the sky all through the finish (2026-12-18 scoreboard: 0.7 of the club up, the real one
-  // a stub turning down behind the back).
+  // a stub turning down behind the back). The same at the top of the backswing, where the shaft points along
+  // the target line, away from the lens: seen shrinking going into the top and growing coming out, it was held
+  // at its last length, upright over the hands at twice the stub it really shows (the backlog's "long and
+  // upright at the top"); now it shrinks into the top and grows out of it. A flip into impact is timed above.
   if (dtl && fs > 0 && o.kImp >= 0) {
     const back = Math.max(1, Math.round(0.07 * fs)), tau = 0.15 * fs;
     // the length at the edge of a stretch, by a straight line through the runs measured in the seen frames
@@ -949,12 +952,16 @@ export function buildClub(prof, sol, o) {
       const v1 = vec(k1, f.edge), v0 = vec(k0, f.from);
       return { v: v1, w: [(v1[0] - v0[0]) / back, (v1[1] - v0[1]) / back] };
     };
-    for (let a = o.kImp + 1; a < n - 1; a++) {
+    // a window that reads the shaft's speed must not straddle impact (the club turns round there)
+    const one = (k0, k1) => (k0 > o.kImp) === (k1 > o.kImp);
+    for (let a = 0; a < n - 1; a++) {
       if (!shown[a] || shown[a + 1]) continue;
       let b = a + 1;
       while (b < n && !shown[b]) b++;
       // going in: shrinking over the last few seen frames, all after impact; coming out: growing
-      const eA = a - back > o.kImp ? edge(a - back, a) : null, eB = b + back < n ? edge(b + back, b) : null;
+      // a flip into impact is timed above
+      if (b < n && b <= o.kImp + impEnd && Math.abs(angDiff(thS[b], thS[a])) > 75) { a = b - 1; continue; }
+      const eA = a - back >= 0 && one(a - back, a) ? edge(a - back, a) : null, eB = b + back < n && one(b, b + back) ? edge(b + back, b) : null;
       if (eA || eB) {
         const va = eA ? eA.v : vec(a, lF[a]), wa = eA ? eA.w : [0, 0];
         const vb = b < n ? (eB ? eB.v : vec(b, lF[b])) : null, wb = eB ? eB.w : [0, 0];
