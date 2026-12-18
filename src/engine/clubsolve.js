@@ -1141,7 +1141,7 @@ export function buildClub(prof, sol, o) {
       let sxy = 0, sxx = 0;
       for (const [x, y] of ph) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
       const m = sxx > 0 ? sxy / sxx : 0, pe = Math.min(Math.PI / 2, Math.max(0, my + m * (k1 - mx)));
-      return { edge: Math.max(0.02, Lm * Math.cos(pe)), d: -Lm * Math.sin(pe) * m * Math.sign(k1 - k0) };
+      return { edge: Math.max(0.02, Lm * Math.cos(pe)), d: -Lm * Math.sin(pe) * m * Math.sign(k1 - k0), Lm, pe, rate: m * Math.sign(k1 - k0) };
     };
     const vec = (k, L) => [Math.cos(thS[k] * D2R) * L, Math.sin(thS[k] * D2R) * L];
     // the shaft's vector at the edge k1 and its change a frame, if its length changes fast toward the gap:
@@ -1154,7 +1154,11 @@ export function buildClub(prof, sol, o) {
       const v1 = vec(k1, f.edge), v0 = vec(k0, f.from), w = [(v1[0] - v0[0]) / back, (v1[1] - v0[1]) / back];
       if (!c) return { v: v1, w };
       const along = w[0] * u[0] + w[1] * u[1];
-      return { v: vec(k1, c.edge), w: [w[0] - u[0] * along + u[0] * c.d, w[1] - u[1] * along + u[1] * c.d] };
+      const perp = [w[0] - u[0] * along, w[1] - u[1] * along];
+      // carried on, the shaft keeps turning at that rate (slowing as below): what shows goes as the cosine of
+      // the turn, faster and faster to end on and out the other side of the hands, not on in a straight line
+      const turn = c.rate > 0 ? (sl) => { const L = c.Lm * Math.cos(c.pe + c.rate * sl); return [u[0] * L + perp[0] * sl, u[1] * L + perp[1] * sl]; } : null;
+      return { v: vec(k1, c.edge), w: [perp[0] + u[0] * c.d, perp[1] + u[1] * c.d], turn };
     };
     // a window that reads the shaft's speed must not straddle impact (the club turns round there)
     const one = (k0, k1) => (k0 > o.kImp) === (k1 > o.kImp);
@@ -1194,7 +1198,7 @@ export function buildClub(prof, sol, o) {
         const va = eA ? eA.v : vec(a, lF[a]), wa = eA ? eA.w : [0, 0];
         const vb = b < n ? (eB ? eB.v : vec(b, lF[b])) : null, wb = eB ? eB.w : [0, 0];
         for (let k = a + 1; k < b; k++) {
-          const sa = tau * (1 - Math.exp(-(k - a) / tau)), F = [va[0] + wa[0] * sa, va[1] + wa[1] * sa];
+          const sa = tau * (1 - Math.exp(-(k - a) / tau)), F = eA && eA.turn ? eA.turn(sa) : [va[0] + wa[0] * sa, va[1] + wa[1] * sa];
           let v = F;
           if (vb) {
             const sb = tau * (1 - Math.exp(-(b - k) / tau)), B = [vb[0] + wb[0] * sb, vb[1] + wb[1] * sb];

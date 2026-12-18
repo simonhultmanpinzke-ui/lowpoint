@@ -1288,3 +1288,9 @@ Tracking loop round 38. At 30 fps, filmed from behind, the tracker swung the sha
 down from the top even where the shaft was the clearest line in the picture, so the drawn path cut straight
 from the top to the ball. Those frames are now taken. The top of the backswing between seen frames is drawn as
 the shaft shrinking to a stub and growing again. Club path 18.9 → 17.3 cm, from behind 18.6 → 15.3 cm.
+
+## Round 56 (2026-12-18): down the line, the club turns through into the finish
+Tracking loop round 40. Where the tracker can't see the club after impact, it now keeps the shaft turning at
+the rate it was turning, so the drawn club shrinks faster and faster toward the camera, passes the hands and
+comes out the other side, as the real one does. Before, it shrank at a steady pace and stalled short of the
+hands. Clubhead error 13.9 → 12.9 cm overall, 17.4 → 15.4 cm from behind.
