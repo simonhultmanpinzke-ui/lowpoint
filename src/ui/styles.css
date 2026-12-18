@@ -1916,15 +1916,19 @@ html[data-screen="home"] body { min-height: 0; padding-bottom: 0; }
 @media (prefers-reduced-motion: no-preference) { .ht-halo { animation: ht-halo 2.6s ease-out infinite; } }
 @keyframes ht-halo { 0% { transform: scale(0.5); opacity: 0.3; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
 .ht-hits { position: absolute; inset: 0; pointer-events: none; }
+/* the score on top, the chart below it in the room left; the big number reaches down over the chart */
+.home-trend { display: flex; flex-direction: column; }
+.ht-top { flex: none; }
+.ht-chart { position: relative; flex: 1 1 auto; min-height: 0; margin-top: clamp(6px, 1.4dvh, 14px); }
 .ht-hit { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
 .ht-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: -8px; }
 .ht-pro { position: absolute; z-index: 1; right: 20px; bottom: 28px; padding: 7px 12px; border: 1px solid var(--ink); border-radius: var(--r-pill); background: var(--bg); color: var(--ink); font: 560 13px/1 var(--font-ui); cursor: pointer; }
 .home-trend.no-plot .ht-pro { position: static; margin: 10px 20px 0; }
 #app[data-screen="home"] .home-go-row { padding-top: 8px; }
 /* a computer: a fixed band in the centred column */
-@media (min-width: 900px) { .home-trend { flex: none; height: clamp(170px, 26dvh, 250px); } }
+@media (min-width: 900px) { .home-trend { flex: none; height: clamp(220px, 34dvh, 300px); } }
 /* a phone on its side scrolls, so the band takes a fixed height there too */
-@media (max-height: 460px) and (max-width: 1000px) { .home-trend { flex: none; height: 170px; } }
+@media (max-height: 460px) and (max-width: 1000px) { .home-trend { flex: none; height: 210px; } }
 
 /* ---------- draw on your own video ---------- */
 .lib-draw { margin-top: 14px; cursor: pointer; }
@@ -2160,6 +2164,15 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 .ht-dot { fill: var(--surface); stroke: var(--ink); }
 .ht-dot.last { fill: var(--accent); stroke: var(--ink); stroke-width: 2; }
 .ht-pro { border: 0; background: var(--ink); color: var(--on-primary); font: 600 13px/1 var(--font-ui); padding: 9px 14px; }
+/* the score big over its chart, a little see-through, each digit ringed in violet (Simon's pick: the preview of
+   2026-12-17 10:51); the change since the last lesson runs along the chart's foot */
+.ht-num.ht-num-tall { font-size: clamp(96px, 17dvh, 168px); line-height: 0.8; color: color-mix(in srgb, var(--data) 84%, transparent); }
+.ht-num-tall .ht-dg { display: inline-block; filter: url(#ht-num-ol); }
+.ht-fx { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.ht-ol-flood { flood-color: var(--data); }
+.ht-meta-low { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 20px 0; }
+.ht-meta-low .ht-date { margin-left: auto; }
+.ht-delta.in-chart { position: absolute; bottom: 4px; z-index: 1; white-space: nowrap; pointer-events: none; }
 .rchip { border: 0; background: var(--surface); }
 .rchip-sc { background: var(--data); color: #FFFFFF; font: 400 20px/1 var(--font-display); }
 
