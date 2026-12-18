@@ -1200,3 +1200,9 @@ Tracking loop round 20. `buildClub`: round 17's carry-on rule also before impact
 was seen shrinking in and growing out shrinks to the stub it shows (pointing at the target) instead of standing
 upright at its last length. Scoreboard: downswing clubhead 28.8 → 27.0 cm, all clubhead 19.5. GolfDB unchanged.
 
+## Round 43 (2026-12-18): down the line, the club stays long until it whips through
+Tracking loop round 21. `buildClub`: in the downswing flip into impact the head follows a cosine (the shaft turning
+in a plane seen edge on) instead of a steady slide, so it stays near full length until just before the hands and
+comes out fast. Scoreboard: downswing clubhead 27.0 → 25.5 cm. GolfDB clip: nearer the real head in 4 of 6 frames,
+same in the other 2.
+

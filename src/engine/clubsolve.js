@@ -900,7 +900,13 @@ export function buildClub(prof, sol, o) {
   // time across a long gap, the head came through the hands far too early: a gap from the top of the backswing
   // at 30 fps put it through at the top and drew the club pointing down at the ball all through the downswing.
   // So in a flip that ends at impact the head keeps to the same straight line in the picture but reaches the
-  // hands then: the stretch before it slows, the one after speeds up.
+  // hands then: the stretch before it slows, the one after speeds up. And it does not slide along that line at a
+  // steady pace: the shaft swings round in a plane the camera sees almost edge on, so what shows of it goes as the
+  // cosine of an angle that turns steadily. It stays long until just before it reaches the hands and comes out
+  // fast on the other side (GolfDB clip: the head a frame before the hands still near full length, then most of
+  // the way back out two frames after; drawn evenly it was at half length and lagged behind the real head).
+  // Other flips (the takeaway, after impact) keep the even pace: a gap there can hold the top, where the shaft
+  // shrinks without crossing.
   const kCross = o.kImp >= 0 && fs > 0 ? o.kImp - 0.05 * fs : NaN, impEnd = Math.max(1, Math.round(0.02 * fs));
   for (const [a, b] of flips) {
     const va = [Math.cos(thS[a] * D2R) * lF[a], Math.sin(thS[a] * D2R) * lF[a]];
@@ -908,7 +914,9 @@ export function buildClub(prof, sol, o) {
     const la = Math.hypot(va[0], va[1]), lb = Math.hypot(vb[0], vb[1]), s0 = la + lb > 0 ? la / (la + lb) : 0.5;
     const timed = dtl && a > sk && kCross > a && kCross < b && b <= o.kImp + impEnd;
     for (let k = a + 1; k < b; k++) {
-      const s = !timed ? (k - a) / (b - a) : k <= kCross ? (s0 * (k - a)) / (kCross - a) : s0 + ((1 - s0) * (k - kCross)) / (b - kCross);
+      const ph0 = Math.acos(1 - 2 * s0);
+      const ph = k <= kCross ? (ph0 * (k - a)) / (kCross - a) : ph0 + ((Math.PI - ph0) * (k - kCross)) / (b - kCross);
+      const s = !timed ? (k - a) / (b - a) : (1 - Math.cos(ph)) / 2;
       const v = [va[0] + (vb[0] - va[0]) * s, va[1] + (vb[1] - va[1]) * s];
       const ang = Math.atan2(v[1], v[0]) / D2R, near = s < 0.5 ? thS[a] : thS[b];
       thS[k] = near + angDiff(ang, near);
