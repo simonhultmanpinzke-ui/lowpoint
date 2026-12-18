@@ -1221,3 +1221,12 @@ frames the shaft was never seen in, where the club is only filled in between see
 face-on clip that put impact at 98, three frames after the real one (95.25), so every "at impact" number and the
 two cameras' common clock were read 0.05 s into the follow-through. Now only frames the shaft was seen in count;
 otherwise the estimate from the hands stands (94 there). Scoreboard unchanged (it is given the true impact).
+
+## Round 46 (2026-12-18): impact found from the hands more precisely
+Tracking loop round 25. Without a ball seen leaving its spot, impact comes from the hands: their low point and,
+face on, where they pass the address line. The low point was the single lowest frame, but the bottom of the hands'
+path is flat, so jitter moved it a frame either way. It is now the vertex of a parabola fitted over 0.06 s either
+side, the crossing is taken between frames, and the two are averaged before rounding. On the scoreboard's swings
+and the intro clip, impact is off by 9 ms on average (was 17); at 30 fps three of six swings were a frame late, now
+none. With the impact the app finds itself, the scoreboard's clubhead error drops 21.4 → 19.1 cm and the downswing
+32.4 → 25.5 cm, as good as being given the true impact.

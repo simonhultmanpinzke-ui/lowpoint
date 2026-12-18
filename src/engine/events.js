@@ -34,6 +34,20 @@ function crossing(s, f, from, to, dir) {
 
 // Impact comes after the hands' peak speed by a share of the downswing. Scale the search window with
 // the downswing itself, not only with clock time, so a clip whose speed setting is off still finds it.
+/** the vertex of a least-squares parabola through v over k0 ± w (the window kept symmetric), between frames */
+function lowPoint(v, k0, w) {
+  w = Math.min(w, k0, v.length - 1 - k0);
+  if (w < 1) return k0;
+  let S0 = 0, S2 = 0, S4 = 0, T0 = 0, T1 = 0, T2 = 0;
+  for (let x = -w; x <= w; x++) {
+    const y = v[k0 + x];
+    if (!isNum(y)) return k0;
+    S0++; S2 += x * x; S4 += x ** 4; T0 += y; T1 += x * y; T2 += x * x * y;
+  }
+  const a = (T2 * S0 - S2 * T0) / (S4 * S0 - S2 * S2), b = T1 / S2;
+  return a > 0 ? k0 + Math.max(-w, Math.min(w, -b / (2 * a))) : k0;
+}
+
 function winEndOf(n, vmaxK, kTop, fs) {
   // no downswing takes 0.8 s from the top to the ball: past that the club coming back to the ball is the
   // golfer grounding it again after the shot (or the next swing), not impact
@@ -235,14 +249,18 @@ export function detectSwingEvents(s, hand, addrK = 0) {
     const hA = H[kA];
     let kLow = -1, zLow = Infinity;
     for (let k = kTop + 1; k <= winEnd; k++) if (hz[k] < zLow) { zLow = hz[k]; kLow = k; }
+    // Both cues are taken between frames and averaged before rounding to one. The bottom of the hands' path is
+    // flat (about a centimetre over a tenth of a second), so the body model's jitter puts the single lowest frame
+    // a frame either way; the low point is the vertex of a parabola fitted over 0.06 s either side of it
+    // (2026-12-18: at 30 fps impact came a frame late on three of the scoreboard's six swings, 42 ms; now none)
     const cands = [];
-    if (kLow > 0) cands.push(kLow);
+    if (kLow > 0) cands.push(lowPoint(hz, kLow, Math.max(2, Math.round(0.06 * fs))));
     if (isNum(hA[0])) {
       const c = crossing(s, (k) => H[k][0] - (hA[0] + 0.05), kTop, winEnd, +1);
-      if (c) cands.push(c.k);
+      if (c) cands.push(c.k + (c.t - s.t[c.k]) / dt);
     }
     if (cands.length) {
-      const k = Math.round(cands.reduce((a, b) => a + b, 0) / cands.length);
+      const k = Math.max(kTop + 1, Math.min(n - 1, Math.round(cands.reduce((a, b) => a + b, 0) / cands.length)));
       imp = { k, t: s.t[k] };
     } else imp = { k: Math.min(n - 1, vmaxK + 1), t: s.t[Math.min(n - 1, vmaxK + 1)] };
     // the hands lead the clubhead into the ball, so they come back a frame or three early: where the shaft
