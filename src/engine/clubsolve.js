@@ -775,6 +775,7 @@ export function buildClub(prof, sol, o) {
       if (!changed) break;
     }
   }
+  const lnRaw = lnS.slice(); // the run as measured in each frame, before the median and the smoothing below
   if (dtl) {
     // the line's run is measured afresh every frame and now and then carries on past the head along
     // whatever lies beyond it; the length on screen changes smoothly, so each frame takes the median of
@@ -813,6 +814,7 @@ export function buildClub(prof, sol, o) {
       if (isNum(th[k]) && Math.abs(angDiff(th[k], o.theta0)) < 25) lnS[k] = Math.max(isNum(lnS[k]) ? lnS[k] : 0, 0.95);
     }
   }
+  const shown = th.map(isNum); // the frames the shaft was seen in (before the tail below is filled)
   // After the last frame the shaft was seen in, a full swing's club does not stop dead: it carries on round
   // into the finish, slowing as it goes. Holding the last seen angle froze the club in mid follow-through
   // while the hands went on. So the unseen tail keeps the turning speed it had and loses it steadily
@@ -901,6 +903,64 @@ export function buildClub(prof, sol, o) {
       thS[k] = near + angDiff(ang, near);
       lF[k] = Math.max(0.02, Math.hypot(v[0], v[1]));
       flip[k] = true;
+    }
+  }
+  // Down the line after impact the shaft swings round through the camera's line of sight on its way to the
+  // finish: on screen it shrinks to a stub at the hands and comes out the other side of them, pointing down
+  // behind the back (and back again, if the golfer lets the club down after the finish). Where the shaft was
+  // last seen shrinking fast going into a stretch it was not seen in, or growing fast coming out of one,
+  // the unseen frames carry on the way the head was going relative to the hands (the shaft as it shows, as
+  // a vector from the grip), slowing as it goes, from both ends and blended across; so the club passes
+  // through the hands as the real one does. Holding the last length and angle drew a full-length club
+  // pointing at the sky all through the finish (2026-12-18 scoreboard: 0.7 of the club up, the real one
+  // a stub turning down behind the back).
+  if (dtl && fs > 0 && o.kImp >= 0) {
+    const back = Math.max(1, Math.round(0.07 * fs)), tau = 0.15 * fs;
+    // the length at the edge of a stretch, by a straight line through the runs measured in the seen frames
+    // next to it (the smoothed length lags a fast change by a few frames, and was filled across the stretch
+    // by holding its last value)
+    const lenFit = (k0, k1) => {
+      const lo = Math.min(k0, k1), hi = Math.max(k0, k1), pts = [];
+      for (let k = lo; k <= hi; k++) if (shown[k] && isNum(lnRaw[k])) pts.push([k, lnRaw[k]]);
+      if (pts.length < 3) return null;
+      const mx = pts.reduce((t, p) => t + p[0], 0) / pts.length, my = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+      let sxy = 0, sxx = 0;
+      for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
+      const m = sxx > 0 ? sxy / sxx : 0, at = (k) => Math.max(0.02, Math.min(1.15, my + m * (k - mx)));
+      return { edge: at(k1), from: at(k0) };
+    };
+    const vec = (k, L) => [Math.cos(thS[k] * D2R) * L, Math.sin(thS[k] * D2R) * L];
+    // the shaft's vector at the edge k1 and its change a frame, if its length changes fast toward the gap
+    const edge = (k0, k1) => {
+      if (!isNum(thS[k0]) || !isNum(thS[k1])) return null;
+      const f = lenFit(k0, k1);
+      if (!f || !(((f.from - f.edge) / back) * fs > 1.5)) return null;
+      const v1 = vec(k1, f.edge), v0 = vec(k0, f.from);
+      return { v: v1, w: [(v1[0] - v0[0]) / back, (v1[1] - v0[1]) / back] };
+    };
+    for (let a = o.kImp + 1; a < n - 1; a++) {
+      if (!shown[a] || shown[a + 1]) continue;
+      let b = a + 1;
+      while (b < n && !shown[b]) b++;
+      // going in: shrinking over the last few seen frames, all after impact; coming out: growing
+      const eA = a - back > o.kImp ? edge(a - back, a) : null, eB = b + back < n ? edge(b + back, b) : null;
+      if (eA || eB) {
+        const va = eA ? eA.v : vec(a, lF[a]), wa = eA ? eA.w : [0, 0];
+        const vb = b < n ? (eB ? eB.v : vec(b, lF[b])) : null, wb = eB ? eB.w : [0, 0];
+        for (let k = a + 1; k < b; k++) {
+          const sa = tau * (1 - Math.exp(-(k - a) / tau)), F = [va[0] + wa[0] * sa, va[1] + wa[1] * sa];
+          let v = F;
+          if (vb) {
+            const sb = tau * (1 - Math.exp(-(b - k) / tau)), B = [vb[0] + wb[0] * sb, vb[1] + wb[1] * sb];
+            const x = (k - a) / (b - a), w = x * x * (3 - 2 * x);
+            v = [F[0] + (B[0] - F[0]) * w, F[1] + (B[1] - F[1]) * w];
+          }
+          thS[k] = thS[k - 1] + angDiff(Math.atan2(v[1], v[0]) / D2R, thS[k - 1]);
+          lF[k] = Math.max(0.02, Math.min(1.15, Math.hypot(v[0], v[1])));
+          flip[k] = true;
+        }
+      }
+      a = b - 1;
     }
   }
   const out = new Array(n);

@@ -1,0 +1,93 @@
+104 head 305,419 th 52 len 0.87 conf 1.00 
+105 head 294,401 th 51 len 0.79 conf 1.00 
+106 head 284,391 th 51 len 0.71 conf 1.00 
+107 head 274,373 th 50 len 0.64 conf 1.00 
+108 head 264,351 th 48 len 0.56 conf 1.00 
+109 head 255,326 th 46 len 0.50 conf 0.65 
+110 head 238,296 th 43 len 0.35 conf 0.21 F
+111 head 221,260 th 36 len 0.21 conf 0.01 F
+112 head 207,222 th 3 len 0.08 conf 0.10 F
+113 head 191,189 th -94 len 0.11 conf 0.00 F
+114 head 172,161 th -113 len 0.25 conf 0.00 F
+115 head 153,134 th 242 len 0.39 conf 0.00 F
+116 head 135,109 th 239 len 0.54 conf 0.00 F
+117 head 117,83 th 238 len 0.69 conf 0.00 F
+118 head 98,57 th 237 len 0.83 conf 0.00 F
+119 head 79,31 th 236 len 0.98 conf 0.18 F
+120 head 57,5 th 236 len 1.13 conf 0.32 
+121 head 71,4 th 240 len 1.05 conf 0.90 
+122 head 80,8 th 243 len 0.97 conf 1.00 
+123 head 85,13 th 245 len 0.90 conf 1.00 
+124 head 86,18 th 246 len 0.82 conf 1.00 
+125 head 100,23 th 248 len 0.74 conf 1.00 
+126 head 104,29 th 251 len 0.66 conf 1.00 
+127 head 112,34 th 254 len 0.59 conf 1.00 
+128 head 122,39 th 258 len 0.51 conf 1.00 
+129 head 134,45 th 266 len 0.45 conf 1.00 
+130 head 145,52 th 275 len 0.38 conf 1.00 
+131 head 149,61 th 282 len 0.32 conf 1.00 
+132 head 147,69 th 283 len 0.26 conf 0.75 
+133 head 168,76 th 314 len 0.23 conf 0.00 F
+134 head 190,87 th 343 len 0.27 conf 0.00 F
+135 head 212,101 th 361 len 0.36 conf 0.00 F
+136 head 233,115 th 372 len 0.47 conf 0.00 F
+137 head 254,130 th 378 len 0.59 conf 0.00 F
+138 head 275,146 th 382 len 0.72 conf 0.00 F
+139 head 295,161 th 385 len 0.84 conf 0.52 
+140 head 289,166 th 388 len 0.83 conf 0.77 
+141 head 284,173 th 391 len 0.81 conf 0.77 
+142 head 279,178 th 394 len 0.80 conf 1.00 
+143 head 277,183 th 396 len 0.80 conf 1.00 
+144 head 277,186 th 397 len 0.81 conf 1.00 
+145 head 278,192 th 398 len 0.82 conf 1.00 
+146 head 281,199 th 399 len 0.84 conf 1.00 
+147 head 284,205 th 400 len 0.87 conf 1.00 
+148 head 289,211 th 401 len 0.89 conf 1.00 
+149 head 293,218 th 401 len 0.92 conf 1.00 
+150 head 296,223 th 402 len 0.94 conf 1.00 
+151 head 299,227 th 402 len 0.95 conf 1.00 
+152 head 300,230 th 402 len 0.96 conf 1.00 
+153 head 301,232 th 402 len 0.96 conf 1.00 
+154 head 303,231 th 401 len 0.96 conf 1.00 
+155 head 305,230 th 400 len 0.95 conf 1.00 
+156 head 304,230 th 400 len 0.94 conf 1.00 
+157 head 302,231 th 401 len 0.93 conf 1.00 
+158 head 299,231 th 402 len 0.92 conf 1.00 
+159 head 298,229 th 401 len 0.90 conf 1.00 
+160 head 297,226 th 401 len 0.89 conf 1.00 
+161 head 296,224 th 400 len 0.87 conf 1.00 
+162 head 296,222 th 400 len 0.85 conf 1.00 
+163 head 294,219 th 399 len 0.84 conf 1.00 
+164 head 293,217 th 398 len 0.82 conf 1.00 
+165 head 292,215 th 398 len 0.81 conf 1.00 
+166 head 291,213 th 397 len 0.79 conf 1.00 
+167 head 289,210 th 397 len 0.78 conf 1.00 
+168 head 288,208 th 396 len 0.77 conf 1.00 
+169 head 287,207 th 396 len 0.76 conf 1.00 
+170 head 286,205 th 395 len 0.76 conf 1.00 
+171 head 286,203 th 394 len 0.75 conf 1.00 
+172 head 287,201 th 394 len 0.74 conf 1.00 
+173 head 287,199 th 393 len 0.74 conf 1.00 
+174 head 287,198 th 392 len 0.73 conf 1.00 
+175 head 287,197 th 392 len 0.73 conf 1.00 
+176 head 287,196 th 392 len 0.72 conf 1.00 
+177 head 286,195 th 392 len 0.72 conf 1.00 
+178 head 286,193 th 391 len 0.71 conf 1.00 
+179 head 285,191 th 391 len 0.70 conf 1.00 
+180 head 284,190 th 390 len 0.70 conf 1.00 
+181 head 283,189 th 390 len 0.69 conf 1.00 
+182 head 283,188 th 390 len 0.69 conf 1.00 
+183 head 282,187 th 390 len 0.69 conf 1.00 
+184 head 283,186 th 390 len 0.69 conf 1.00 
+185 head 283,186 th 390 len 0.70 conf 1.00 
+186 head 284,186 th 390 len 0.70 conf 1.00 
+187 head 285,187 th 390 len 0.70 conf 1.00 
+188 head 286,186 th 389 len 0.71 conf 1.00 
+189 head 286,186 th 389 len 0.71 conf 1.00 
+190 head 287,186 th 389 len 0.72 conf 1.00 
+191 head 287,186 th 389 len 0.72 conf 1.00 
+192 head 287,186 th 389 len 0.73 conf 1.00 
+193 head 288,186 th 389 len 0.74 conf 1.00 
+194 head 288,185 th 388 len 0.74 conf 1.00 
+195 head 289,186 th 388 len 0.75 conf 1.00 
+196 head 289,185 th 388 len 0.75 conf 1.00 

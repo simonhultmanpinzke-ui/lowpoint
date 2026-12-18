@@ -1172,3 +1172,14 @@ tracked there, instead of a straight line from the top to the finish over the go
   the top down to the ball cuts inside the real arc (`scratchpad/bench/shape.mjs`: drawn-to-truth 3.9 → 6.8 cm,
   face on only). Down the line unchanged (impact is seen there). Kept because Simon asked for it.
 - `test/clubpath.test.mjs`: untracked impact goes to the ball; a tracked impact keeps its reading.
+
+## Round 39 (2026-12-18): down the line, the club through the finish
+Tracking loop round 17 (Simon, 00:33 UTC: keep looping until the usage runs out; 00:45: until morning).
+- `src/engine/clubsolve.js` `buildClub`: down the line, an unseen stretch after impact where the shaft was seen
+  shrinking fast going in or growing fast coming out is filled by carrying the head on the way it was going relative
+  to the hands (the shaft as a vector from the grip, slowing over 0.15 s, from both ends, blended), so it passes
+  through the hands into the finish instead of standing at 0.7 of its length pointing at the sky. Edge speed from a
+  straight line through the measured runs in the seen frames. Unseen frames only; the drawn path is unchanged.
+- Scoreboard: down-the-line clubhead 41.7 → 32.2 cm, all clubhead 26.4 → 21.6. GolfDB real clip unchanged (its
+  after-impact gaps are already flips). `scratchpad/r17/real.mjs` replays the real clip through `buildClub`.
+
