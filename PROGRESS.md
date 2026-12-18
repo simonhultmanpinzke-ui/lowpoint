@@ -1230,3 +1230,10 @@ side, the crossing is taken between frames, and the two are averaged before roun
 and the intro clip, impact is off by 9 ms on average (was 17); at 30 fps three of six swings were a frame late, now
 none. With the impact the app finds itself, the scoreboard's clubhead error drops 21.4 → 19.1 cm and the downswing
 32.4 → 25.5 cm, as good as being given the true impact.
+
+## Round 47 (2026-12-18): down the line, the club swings out of the top before it whips down
+Tracking loop round 26. `buildClub`: at 30 fps the shaft is often not seen from the top all the way down, and
+the drawn club shrank steadily from the top into the hands. The real one shows a stub at the top (pointing along
+the target line), grows to full length as it swings up the plane behind the hands, and folds through them only
+in the last few hundredths of a second before impact. The drawn club now does the same. Scoreboard: downswing
+clubhead 25.5 → 18.6 cm, down-the-line clubhead 27.2 → 24.3, all clubhead 19.1 → 17.7.

@@ -917,12 +917,49 @@ export function buildClub(prof, sol, o) {
   // Other flips (the takeaway, after impact) keep the even pace: a gap there can hold the top, where the shaft
   // shrinks without crossing.
   const kCross = o.kImp >= 0 && fs > 0 ? o.kImp - 0.05 * fs : NaN, impEnd = Math.max(1, Math.round(0.02 * fs));
+  // And before it crosses, the shaft does not shrink all the way from the top: coming out of the top it points
+  // along the target line and shows a stub, then grows as it swings up the plane behind the hands, and shows its
+  // full length (pointing straight up the plane) only a few hundredths of a second before it whips through them.
+  // So a flip into impact that starts before that grows the club out to full length first (from the top, which
+  // it reaches on the way it was shrinking, or from where it was last seen) and then folds it through the hands
+  // in the last 0.03 s before the crossing, the shaft turning fast (2026-12-18: the motion capture shows its full
+  // length 0.04 s before the crossing at 60 fps and collapses in 0.04 s; the GolfDB swing is still growing two frames
+  // at 120 fps before it, 0.017 s; shrunk straight from the top, the 30 fps club was drawn a stub near the hands all
+  // the way down while the real one swung out to full length, the drawn head half a club off)
+  let kTopH = -1;
+  if (dtl && o.kImp > sk) { let yb = Infinity; for (let k = sk; k < o.kImp; k++) { const h = o.hands(k); if (h && h[1] < yb) { yb = h[1]; kTopH = k; } } }
+  const kPeak = isNum(kCross) ? kCross - 0.03 * fs : NaN;
   for (const [a, b] of flips) {
     const va = [Math.cos(thS[a] * D2R) * lF[a], Math.sin(thS[a] * D2R) * lF[a]];
     const vb = [Math.cos(thS[b] * D2R) * lF[b], Math.sin(thS[b] * D2R) * lF[b]];
     const la = Math.hypot(va[0], va[1]), lb = Math.hypot(vb[0], vb[1]), s0 = la + lb > 0 ? la / (la + lb) : 0.5;
     const timed = dtl && a > sk && kCross > a && kCross < b && b <= o.kImp + impEnd;
+    const grow = timed && kPeak > a;
+    let lenAt = null;
+    if (grow) {
+      // up to the top, on the way it was going: a straight line through the runs measured just before
+      const kT = Math.max(a, kTopH), LPK = Math.max(la, 1);
+      let e0 = la, r = 0;
+      if (kT > a) {
+        const pts = [];
+        for (let j = Math.max(0, a - Math.round(0.1 * fs)); j <= a; j++) if (shown[j] && isNum(lnRaw[j])) pts.push([j, lnRaw[j]]);
+        if (pts.length >= 3) {
+          const mx = pts.reduce((t, p) => t + p[0], 0) / pts.length, my = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+          let sxy = 0, sxx = 0;
+          for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
+          const m = sxx > 0 ? sxy / sxx : 0;
+          if (m < 0) { r = m; e0 = Math.min(la, Math.max(0.15, my + m * (a - mx))); }
+        }
+      }
+      const down = (k) => Math.max(0.15, e0 + r * (k - a)), LT = down(kT);
+      lenAt = (k) => (k <= kT ? down(k) : k <= kPeak ? LT + ((LPK - LT) * (k - kT)) / (kPeak - kT)
+        : LPK * Math.cos((Math.PI / 2) * ((k - kPeak) / (kCross - kPeak))));
+    }
     for (let k = a + 1; k < b; k++) {
+      if (grow && k <= kCross) {
+        thS[k] = thS[a]; lF[k] = Math.max(0.02, lenAt(k)); flip[k] = true;
+        continue;
+      }
       const ph0 = Math.acos(1 - 2 * s0);
       const ph = k <= kCross ? (ph0 * (k - a)) / (kCross - a) : ph0 + ((Math.PI - ph0) * (k - kCross)) / (b - kCross);
       const s = !timed ? (k - a) / (b - a) : (1 - Math.cos(ph)) / 2;
