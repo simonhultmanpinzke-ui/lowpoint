@@ -635,29 +635,61 @@ export function solveShaft(prof, o) {
     // seen at its angle, each next frame with next to nothing under its angle takes the plain line that
     // carries on from the last one, while there is one (before the rescue of hidden runs below, which starts from
     // the angle the shaft went in at, and again after it).
+    const qAt = (k) => (rescued[k] ? q0[k][binAt(k, js[k])] : q[k] ? q[k][binAt(k, js[k])] : 0);
+    const setBin = (k, bi) => {
+      let j = bi - aBin[k] + J0;
+      while (j < 0) j += NB; while (j >= NB) j -= NB;
+      if (j >= NJ) j -= NB;
+      if (j < 0 || j >= NJ) return false;
+      js[k] = j; rescued[k] = 1;
+      return true;
+    };
+    // a shaft seen in the frame beyond, turned most of the way round, has passed the line of sight in
+    // between: at least one frame stays unseen for the flip to be drawn through (at 30 fps into impact)
+    const flipNext = (k, dir, bi) => {
+      const m = k + dir;
+      return m >= 0 && m < n && !hidden[m] && qAt(m) >= 0.25 && Math.abs(angDiff(binAt(m, js[m]) * BIN, bi * BIN)) > 75;
+    };
     const walkOn = () => {
-      const qAt = (k) => (rescued[k] ? q0[k][binAt(k, js[k])] : q[k] ? q[k][binAt(k, js[k])] : 0);
-      for (let k = 1; k < n; k++) {
-        if (hidden[k] || hidden[k - 1] || !q[k] || qAt(k - 1) < 0.25 || qAt(k) >= 0.25) continue;
-        let c = binAt(k - 1, js[k - 1]), off = prof[k - 1] ? prof[k - 1].off[c] : NaN;
-        if (!isNum(off)) continue;
-        for (; k < n && !hidden[k] && q[k] && qAt(k) < 0.25; k++) {
-          const p = prof[k], qk = q0[k];
-          if (!p || !qk) break;
-          // the same line: beside the hands where it was a frame ago (not another one at that angle, such as
-          // a stripe in the background when the hands have moved far, at 30 fps)
-          let best = -1, bi = c;
-          for (let e = -2; e <= 2; e++) { const i = wrapBin(c + e); if (qk[i] > best && Math.abs(p.off[i]) <= 0.2 * o.L0 && Math.abs(p.off[i] - off) <= 0.05 * o.L0) { best = qk[i]; bi = i; } }
-          if (best < 0.25) break;
-          // a shaft seen in the next frame turned most of the way round has passed the line of sight in
-          // between: at least one frame stays unseen for the flip to be drawn through (at 30 fps into impact)
-          if (k + 1 < n && !hidden[k + 1] && qAt(k + 1) >= 0.25 && Math.abs(angDiff(binAt(k + 1, js[k + 1]) * BIN, bi * BIN)) > 75) break;
-          off = p.off[bi];
-          let j = bi - aBin[k] + J0;
-          while (j < 0) j += NB; while (j >= NB) j -= NB;
-          if (j >= NJ) j -= NB;
-          if (j < 0 || j >= NJ) break;
-          js[k] = j; rescued[k] = 1; c = bi;
+      // Where the path picked an angle with next to nothing under it (under 0.1) and the frame's clearest
+      // line, twice the plain-line bar, lies beside the hands, that line is the shaft (at 30 fps, coming
+      // down out of the top, the path swung the shaft round with the arms to meet impact: dtl-30-1 frame 45,
+      // a line of 0.88 at 250°, the path at 48° on 0.01)
+      for (let k = 0; k < n; k++) {
+        if (hidden[k] || !q[k] || !prof[k] || qAt(k) >= 0.1 || noHide(k)) continue; // not the mark, address or impact
+        let best = 0, bi = -1;
+        for (let i = 0; i < NB; i++) if (q0[k][i] > best && Math.abs(prof[k].off[i]) <= 0.2 * o.L0) { best = q0[k][i]; bi = i; }
+        if (best < 0.5 || flipNext(k, 1, bi) || flipNext(k, -1, bi)) continue;
+        // not a line that stays put while the shaft is seen elsewhere (a cap's brim beside still hands, the
+        // edge of a body part): in a clearly seen frame within 0.1 s, at another angle, it shows as strongly
+        let other = false;
+        for (let j = Math.max(0, k - Math.round(0.1 * fs)); j <= Math.min(n - 1, k + Math.round(0.1 * fs)) && !other; j++) {
+          if (j === k || hidden[j] || !q0[j] || !prof[j] || qAt(j) < 0.25) continue;
+          other = Math.abs(angDiff(binAt(j, js[j]) * BIN, bi * BIN)) > 10 && q0[j][bi] >= 0.5 * best && Math.abs(prof[j].off[bi]) <= 0.2 * o.L0;
+        }
+        if (other) continue;
+        setBin(k, bi);
+      }
+      // from each seen frame on, both ways
+      for (const dir of [1, -1]) {
+        for (let k0 = dir > 0 ? 1 : n - 2; k0 >= 0 && k0 < n; k0 += dir) {
+          let k = k0;
+          if (hidden[k] || hidden[k - dir] || !q[k] || qAt(k - dir) < 0.25 || qAt(k) >= 0.25) continue;
+          let c = binAt(k - dir, js[k - dir]), off = prof[k - dir] ? prof[k - dir].off[c] : NaN;
+          if (!isNum(off)) continue;
+          for (; k >= 0 && k < n && !hidden[k] && q[k] && qAt(k) < 0.25; k += dir) {
+            const p = prof[k], qk = q0[k];
+            if (!p || !qk) break;
+            // the same line: beside the hands where it was a frame ago (not another one at that angle, such
+            // as a stripe in the background when the hands have moved far, at 30 fps)
+            let best = -1, bi = c;
+            for (let e = -2; e <= 2; e++) { const i = wrapBin(c + e); if (qk[i] > best && Math.abs(p.off[i]) <= 0.2 * o.L0 && Math.abs(p.off[i] - off) <= 0.05 * o.L0) { best = qk[i]; bi = i; } }
+            if (best < 0.25 || flipNext(k, dir, bi)) break;
+            off = p.off[bi];
+            if (!setBin(k, bi)) break;
+            c = bi;
+          }
+          k0 = k;
         }
       }
     };
@@ -1134,6 +1166,30 @@ export function buildClub(prof, sol, o) {
       // a flip into impact is timed above
       if (b < n && b <= o.kImp + impEnd && Math.abs(angDiff(thS[b], thS[a])) > 75) { a = b - 1; continue; }
       const eA = a - back >= 0 && one(a - back, a) ? edge(a - back, a) : null, eB = b + back < n && one(b, b + back) ? edge(b + back, b) : null;
+      // a stretch across the top of the backswing, the shaft pointing the same way either side: as a flip
+      // from the top (above), it shrinks on the way it was going to the hands' highest point, no shorter
+      // than a stub, then grows straight to where it is seen again (the carry-on from both sides shrank it
+      // through the hands, where the real shaft turns back)
+      if (b < n && b <= o.kImp && kTopH > a && kTopH < b && Math.abs(angDiff(thS[b], thS[a])) <= 30) {
+        const pts = [];
+        for (let j = Math.max(0, a - Math.round(0.1 * fs)); j <= a; j++) if (shown[j] && isNum(lnRaw[j])) pts.push([j, lnRaw[j]]);
+        let e0 = lF[a], r = 0;
+        if (pts.length >= 3) {
+          const mx = pts.reduce((t, p) => t + p[0], 0) / pts.length, my = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+          let sxy = 0, sxx = 0;
+          for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; }
+          const m = sxx > 0 ? sxy / sxx : 0;
+          if (m < 0) { r = m; e0 = Math.min(lF[a], Math.max(0.15, my + m * (a - mx))); }
+        }
+        const down = (k) => Math.max(0.15, e0 + r * (k - a)), LT = down(kTopH);
+        for (let k = a + 1; k < b; k++) {
+          lF[k] = k <= kTopH ? down(k) : LT + ((lF[b] - LT) * (k - kTopH)) / (b - kTopH);
+          thS[k] = thS[a] + (angDiff(thS[b], thS[a]) * (k - a)) / (b - a);
+          flip[k] = true;
+        }
+        a = b - 1;
+        continue;
+      }
       if (eA || eB) {
         const va = eA ? eA.v : vec(a, lF[a]), wa = eA ? eA.w : [0, 0];
         const vb = b < n ? (eB ? eB.v : vec(b, lF[b])) : null, wb = eB ? eB.w : [0, 0];

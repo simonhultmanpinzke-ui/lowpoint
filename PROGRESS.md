@@ -1282,3 +1282,9 @@ Tracking loop round 36. Each frame's shaft length was smoothed with the frames e
 reach 0.07 s apart, long enough for the shaft to go from full length to a stub. The smoothing now covers the
 time it was meant to (0.015 s), so at 30 fps it is off. Downswing clubhead 15.7 → 14.3 cm; 60 fps and up
 unchanged.
+
+## Round 55 (2026-12-18): at 30 fps the clear shaft coming down is used, and the top is drawn as a stub
+Tracking loop round 38. At 30 fps, filmed from behind, the tracker swung the shaft round with the arms coming
+down from the top even where the shaft was the clearest line in the picture, so the drawn path cut straight
+from the top to the ball. Those frames are now taken. The top of the backswing between seen frames is drawn as
+the shaft shrinking to a stub and growing again. Club path 18.9 → 17.3 cm, from behind 18.6 → 15.3 cm.
