@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { FIGURE } from './figuremesh.js';
 import { lambdaFor, whittaker } from '../engine/smooth.js';
+import { LOOK } from './look.js';
 
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 let shared = null;
@@ -46,7 +47,7 @@ const BANDS = [
 ];
 
 export class Figure {
-  /** @param o { toThree(p), heightM, hand, lead, trail (colours), color, roughness, bands, material } */
+  /** @param o { toThree(p), heightM, hand, lead, trail (colours), color, roughness, bands, material, before: a material drawn first with the same pose } */
   constructor(o) {
     this.o = o; this.g = o.toThree; this.M = mesh(); this.group = new THREE.Group();
     const { rest } = this.M;
@@ -59,6 +60,7 @@ export class Figure {
     this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.bind(this.skel, new THREE.Matrix4());
     this.group.add(this.mesh);
+    if (o.before) { const m = (this.first = new THREE.SkinnedMesh(this.M.g, o.before)); m.frustumCulled = false; m.renderOrder = -1; m.bind(this.skel, new THREE.Matrix4()); this.group.add(m); }
     // the middle of the hip joints and of the shoulder joints at rest
     this.hip0 = mid(rest.LeftUpLeg, rest.RightUpLeg); this.sh0 = mid(rest.LeftArm, rest.RightArm);
     this.head0 = rest.Head;
@@ -68,7 +70,7 @@ export class Figure {
   paint(mat) {
     const { rest } = this.M, left = this.o.hand === 'left', C = [], A = [], K = [];
     for (const side of ['Left', 'Right']) {
-      const col = new THREE.Color((side === 'Left') !== left ? this.o.lead || '#c22a22' : this.o.trail || '#1b2fc0');
+      const col = new THREE.Color((side === 'Left') !== left ? this.o.lead || LOOK.leadBand : this.o.trail || LOOK.trailBand);
       for (const [j, a, b, half, reach, kind] of BANDS) {
         const J = rest[side + j].clone(), P = rest[side + a], N = j === 'Hand' ? mid(rest[side + 'Index1'], rest[side + 'Pinky1']) : j === 'Foot' ? null : rest[side + b];
         const ax = N ? N.clone().sub(j === a ? J : P).normalize() : V3(0, 1, 0);
