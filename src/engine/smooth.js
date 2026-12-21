@@ -196,14 +196,15 @@ export const CLUB_SEEN = 0.45, CLUB_SEEN_FO = 0.25;
 // address (`impact`: { k, head }). Through impact the shaft is a blur the tracker rarely reads, and the straight
 // line from the top to the finish ran over the golfer's head; Simon chose (2026-12-17) to have the path run down
 // to the ball and up again instead. Where the impact frame was seen, its own reading stands.
+const SHORT = 4;
 export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' ? CLUB_SEEN_FO : CLUB_SEEN, impact = null } = {}) {
   const n = club?.length || 0;
   const fin2 = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
   const ki = impact && Number.isInteger(impact.k) && impact.k >= 0 && impact.k < n && fin2(impact.head) ? impact.k : -1;
   const headOf = (k) => (fin2(disp?.[k]?.head) ? disp[k].head : club[k]?.head);
-  const clear = club ? club.map((c, k) => !!c && !c.flip && (c.conf ?? 0) >= minConf && fin2(headOf(k))) : [];
-  // (the top the golfer marked by hand counts even on its own)
-  const good = clear.map((g, k) => g && (clear[k - 1] || clear[k + 1] || !!club[k].pinned));
+  const clear = club ? club.map((c, k) => !!c && !c.flip && (c.seen ?? (c.conf ?? 0) >= minConf) && fin2(headOf(k))) : [];
+  // (the top the golfer marked by hand counts even on its own, and so does a clubhead found as such: clubhead.js)
+  const good = clear.map((g, k) => g && (clear[k - 1] || clear[k + 1] || !!club[k].pinned || club[k].seen === true));
   const ball = ki >= 0 && !good[ki];
   if (ball) good[ki] = true;
   const out = new Array(n).fill(null);
@@ -216,6 +217,8 @@ export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' 
       const A = out[a].head;
       for (let j = a + 1; j < k; j++) {
         const s = (j - a) / (k - a);
+        // a frame or two between two sightings: the club turned evenly through them
+        if (k - a <= SHORT && club[j]?.seen === false && fin2(disp?.[j]?.head)) { out[j] = { head: disp[j].head.slice(0, 2), seen: false }; continue; }
         out[j] = { head: [A[0] + (h[0] - A[0]) * s, A[1] + (h[1] - A[1]) * s], seen: false };
       }
     }

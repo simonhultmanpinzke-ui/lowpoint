@@ -12,6 +12,8 @@ import { median, isNum, nearestIndex, interpAt, lowpass, fillGaps } from '../uti
 import { LM } from './landmarks.js';
 import { displayClub3D } from './club3d.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
+import { headPath, smoothHeads, takeHeads } from './clubhead.js';
+import { liftView, liftAt, solveBody } from './body3d.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 
@@ -142,6 +144,17 @@ function makeMap(knotsFrom, knotsTo) {
 
 const yieldUI = () => new Promise((r) => setTimeout(r, 0));
 
+/** Solves the clubhead's path for one camera and puts it into its track. P: position -> frame. */
+function followHeads(v, P, { club, heightM }) {
+  const { tr } = v, h = tr.heads;
+  // how much nearer the lens than the feet the hands are, from the body in 3D
+  const depth = v.lift ? v.t.map((t) => { const J = liftAt(v.lift, t); return ((v.view === 'fo' ? J[5][1] + J[6][1] : -(J[5][0] + J[6][0])) / 2 + (v.view === 'fo' ? J[0][1] : -J[0][0])) * heightM; }) : null;
+  const pin = tr.pin ? { k: tr.pin.k, head: tr.pin.head.map((x) => x / h.q) } : null;
+  const R = headPath(h.E, { view: v.view, dir: v.cal.dir || 1, W: h.W, H: h.H, L: h.L, s: h.S / heightM, fs: v.fs, seedK: h.seedK, mark: h.mark, kImp: P.P7, P, club, handDepth: depth, pin });
+  takeHeads(tr, R, h.q);
+  v.headR = { Lm: R.Lm, P };
+}
+
 /**
  * @param session { kind, hand, heightM, club, sameMoment, views:{fo,dtl,oh}, cams }
  * @param hooks { onStage(name, viewKey), onProgress(frac), signal }
@@ -160,7 +173,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     const vs = session.views[key];
     onStage('Tracking', key);
     const tr = await trackView(vs.src, {
-      view: key, window: vs.window, seed: vs.seed, signal,
+      view: key, window: vs.window, seed: vs.seed, signal, headFs: kind === 'swing' ? vs.src.fileFps / vs.timeScale : 0,
       onProgress: (f) => onProgress((done + f) / keys.length),
     });
     done++;
@@ -211,10 +224,26 @@ export async function processSession(session, { onStage = () => {}, onProgress =
         // wrists the body model lost and the shaft put back on the grip: measure from the corrected ones
         if (tr.wristsFixed) v.canon = canonSeries(tr, cal);
       }
-      if (tr.club) v.club = tr.club.map((c) => ({ grip: toCanon(cal, c.grip[0], c.grip[1]), head: toCanon(cal, c.head[0], c.head[1]), conf: c.conf }));
+      const canonClub = () => tr.club.map((c) => ({ grip: toCanon(cal, c.grip[0], c.grip[1]), head: toCanon(cal, c.head[0], c.head[1]), conf: c.conf }));
+      if (tr.club) v.club = canonClub();
+      // the golfer in 3D from this camera alone (body3d.js), read from the body model's untouched readings
+      if (kind === 'swing') v.lift = liftView(v, hand);
+      // the clubhead itself, found in the pictures: from here on it is the end of the club (clubhead.js)
+      if (kind === 'swing' && tr.heads && tr.club) {
+        try {
+          // the positions steer it, and it finds the positions better than the shaft did: once more from its own
+          const keep = tr.club.map((c) => c && { ...c }), atOf = () => { const P = detectSwingEvents(viewSeries(v, hand), hand, addrK).P, o = {}; for (const p of POSITIONS) if (P[p] && isNum(P[p].k)) o[p] = P[p].k; return o; };
+          for (let pass = 0, at = atOf(); pass < 3; pass++) {
+            tr.club = keep.map((c) => c && { ...c }); followHeads(v, at, { club: session.club, heightM: profile.heightM }); v.club = canonClub();
+            const next = atOf(), off = Math.max(...['P4', 'P6', 'P7', 'P8', 'P9'].map((p) => Math.abs((next[p] ?? 0) - (at[p] ?? 0))));
+            at = next; if (off <= Math.max(1, fs / 60)) break;
+          }
+          delete tr.heads.E; // large, and not needed once solved
+        } catch (e) { console.warn('clubhead', e); }
+      }
       // the club and hands as drawn on this video: smoothed so the paths follow the motion, not the jitter
       // (held exactly as tracked at address and at impact, where it matters most)
-      if (tr.club) tr.clubDisp = smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
+      if (tr.club) tr.clubDisp = tr.headCentred ? smoothHeads(tr.club, fs, { anchors: [addrK] }) : smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
       tr.handDisp = smoothHands2D(tr, hand, fs);
     }
     V[key] = v;
@@ -300,6 +329,12 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     fused = fuse3D(fo, dtl, mapD, cams);
     if (fo && dtl && fo.club && dtl.club) club3 = fuseClub(fo, dtl, mapD, cams);
     fused.base = base === fo ? 'fo' : 'dtl';
+    // the golfer as one body with bones that keep their length (body3d.js), in place of the raw readings
+    if (kind === 'swing') {
+      const maps = {}; for (const key of ['fo', 'dtl']) if (V[key] && key !== fused.base) maps[key] = V[key].tmap;
+      const J = solveBody(V, { t: fused.t, maps, hand, heightM: profile.heightM, kA: V[fused.base].addrK, base: fused.frames });
+      if (J) { fused.read = fused.frames; fused.frames = J; fused.solved = true; }
+    }
   }
 
   // ---------- metrics ----------

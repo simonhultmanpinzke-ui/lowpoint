@@ -58,23 +58,15 @@ export function calibrateView(track, addrK, profile, hints = {}) {
   const groundY = median(feetY) + 0.004 * track.H;
   const x0 = (avg(S.leadAnk, 0) + avg(S.trailAnk, 0)) / 2;
 
-  // scale (px per metre)
-  const seg = (a, b) => dist(P(a), P(b));
-  let s;
-  if (track.view === 'dtl') {
-    // use the more visible leg (trail leg faces the camera)
-    const tLeg = seg(S.trailHip, S.trailKnee) + seg(S.trailKnee, S.trailAnk);
-    const lLeg = seg(S.leadHip, S.leadKnee) + seg(S.leadKnee, S.leadAnk);
-    s = Math.max(tLeg, lLeg) / ((ANTH.thigh + ANTH.shank) * H);
-  } else {
-    const tilt = (hints.shankTiltDeg ?? 14) * Math.PI / 180;
-    const shanks = (seg(S.leadKnee, S.leadAnk) + seg(S.trailKnee, S.trailAnk)) / 2;
-    const torsoLegZ = Math.abs(avg(S.leadHip, 1) - groundY);
-    s = shanks / (ANTH.shank * H * Math.cos(tilt));
-    // sanity: hip height at address is typically 0.45–0.50 H
-    const sHip = torsoLegZ / (0.47 * H);
-    if (!(s > 0) || Math.abs(s / sHip - 1) > 0.35) s = sHip;
-  }
+  // scale (px per metre), from the golfer's height and how long the parts of the body read at address. The body model puts hips,
+  // knees and shoulders a little off the joints a tape measure would find (its legs come out a tenth short), so the shares below are its own:
+  // measured on 405 rendered golfers of many builds, seen from phone height, whose size is known. A build left out of the fit comes out within
+  // 4% face on and 3% down the line. Read off the shin alone, as it was, everything face on came out a sixth too long
+  const seg = (a, b) => dist(P(a), P(b)), mean2 = (a, b) => (a + b) / 2;
+  const legs = mean2(seg(S.leadHip, S.leadKnee) + seg(S.leadKnee, S.leadAnk), seg(S.trailHip, S.trailKnee) + seg(S.trailKnee, S.trailAnk));
+  const arms = mean2(seg(S.leadSh, S.leadEl) + seg(S.leadEl, S.leadWr), seg(S.trailSh, S.trailEl) + seg(S.trailEl, S.trailWr));
+  const trunk = dist([mean2(avg(S.leadSh, 0), avg(S.trailSh, 0)), mean2(avg(S.leadSh, 1), avg(S.trailSh, 1))], [mean2(avg(S.leadHip, 0), avg(S.trailHip, 0)), mean2(avg(S.leadHip, 1), avg(S.trailHip, 1))]);
+  const s = (track.view === 'dtl' ? 1.084 * legs + 1.873 * trunk : 0.65 * 3.06 * arms + 0.35 * (1.455 * legs + 1.537 * trunk)) / H;
   return { view: track.view, dir, groundY, x0, s, hand: profile.hand, heightM: H };
 }
 

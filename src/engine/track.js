@@ -5,6 +5,7 @@ import { analysisSize } from './video.js';
 import { BallSpot, toGray, sampler } from './club.js';
 import { PutterTracker } from './putter.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, armCapsules, inCaps, scenePlate, sceneCorrect } from './clubsolve.js';
+import { HeadFinder, finderSize, golferPx, handsOf } from './clubhead.js';
 import { sides } from './geometry.js';
 import { medianFilter, lowpass, fillGaps, isNum } from '../util/math.js';
 
@@ -256,7 +257,7 @@ export function suggestClub(gray, W, H, f, o = {}) {
  * Dense pass over the window: body pose every frame, club or putter tracking when seeded.
  * @param seed { kind:'club'|'putter', ...points in SOURCE pixels, at frame seed.frame }
  */
-export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1 }) {
+export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0 }) {
   const { w, h, s } = analysisSize(src.width, src.height, maxSide);
   const { c, ctx } = makeCanvas(w, h);
   const i0 = Math.max(0, window.start), i1 = Math.min(src.frameCount - 1, window.end);
@@ -279,6 +280,25 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     const grip = seed.grip.map((v) => v * s), head = seed.head.map((v) => v * s);
     const L0 = Math.hypot(head[0] - grip[0], head[1] - grip[1]);
     shaft = { grip, head, L0, theta0: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, geo: shaftGeometry(L0) };
+  }
+  // the clubhead finder (clubhead.js) looks at the same pictures, a little smaller. It needs two things first: the scene
+  // without the golfer, from frames spread through the clip, and the club's length on screen at the marked frame
+  let finder = null, small = null, heads = null;
+  if (shaft && headFs > 0 && idx.length >= 12) {
+    const z = finderSize(w, h); small = z.W === w && z.H === h ? null : makeCanvas(z.W, z.H); if (small) small.ctx.imageSmoothingQuality = 'high';
+    const grey = () => { if (!small) return toGray(ctx.getImageData(0, 0, w, h)); small.ctx.drawImage(c, 0, 0, z.W, z.H); return toGray(small.ctx.getImageData(0, 0, z.W, z.H)); };
+    const P = []; for (let q = 0; q < 21; q++) { await src.drawFrame(idx[Math.floor(((q + 0.5) * idx.length) / 21)], ctx, w, h); P.push(new Uint8ClampedArray(grey())); if (q % 6 === 5) await yieldUI(); }
+    await src.drawFrame(idx[seedK], ctx, w, h);
+    const p0 = detectPose(c, prefer, 1000 * every / src.fileFps), g0 = grey(), q = z.W / w; resetTracking();
+    if (p0) {
+      const f = p0.lm.map((p) => [p[0] * z.W, p[1] * z.H, p[2], p[3]]), hd = handsOf(f), mark = shaft.head.map((v) => v * q);
+      const L = Math.hypot(mark[0] - hd[0], mark[1] - hd[1]);
+      if (L > 40) {
+        finder = new HeadFinder({ W: z.W, H: z.H, plate: P, L, fs: headFs, seedK, view });
+        const m = finder.snap(g0, f, mark[0], mark[1]); finder.L = Math.hypot(m[0] - hd[0], m[1] - hd[1]);
+        heads = { W: z.W, H: z.H, q: w / z.W, L: finder.L, mark: m, seedK, grey, S: golferPx(f, view) };
+      }
+    }
   }
   // the overhead putter tracker runs forward from the seed and backward over the frames before it
   const grays = new Map();
@@ -306,6 +326,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
         if (hp) { ring.unshift({ g: new Uint8ClampedArray(g), hands: hp }); if (ring.length > 40) ring.pop(); }
         if (k % plateEvery === plateEvery >> 1 && plate.length < 21) plate.push(new Uint8ClampedArray(g));
       }
+      if (finder) finder.push(small ? heads.grey() : g, lm[k] ? lm[k].map((p) => [p[0] / heads.q, p[1] / heads.q, p[2], p[3]]) : null);
       if (isOH) {
         if (k <= seedK) grays.set(k, g);
         if (tracker && k >= seedK) club[k] = tracker.step(g, prevGray, null, 0);
@@ -326,6 +347,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     }
   }
   if (shaft && plate.length >= 7) sceneCorrect(prof, scenePlate(plate), w, h, shaft.geo, (k) => armCapsules(lm[k]));
+  if (finder) { heads.E = finder.finish(); heads.S = finder.S || heads.S; delete heads.grey; }
   plate.length = 0;
   grays.clear();
   ring.length = 0;
@@ -341,7 +363,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
   return {
     view, W: w, H: h, scale: s, idx,
     fileTimes: idx.map((i) => src.times[i]),
-    lm, world, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft,
+    lm, world, raw: { lm: lm.map((f) => f && f.map((p) => p.slice())), world: world.map((f) => f && f.map((p) => p.slice())) }, heads, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft,
     seedK, seedKind: seed?.kind || null, pin,
   };
 }

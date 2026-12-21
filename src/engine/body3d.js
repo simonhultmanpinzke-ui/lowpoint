@@ -1,0 +1,185 @@
+// The golfer in three dimensions, from one camera or two.
+//
+// The body model (pose.js) reads where each joint is in the picture well, but not how far from the lens it is: face
+// on, a full shoulder turn came out as a third of itself. Here a small network that has only ever seen golf swings
+// reads the same points over half a second of the swing, next to how they stood at address, and gives the joints in
+// the golf frame: turn from how the shoulder and hip lines narrow, bend from how the trunk shortens, and which way
+// round from how it got there. It was trained on rendered golfers of many builds whose joints are known
+// (scratchpad/human/train). What it says is then made into one body: bones that keep their length, feet that stay
+// on the ground, and motion without jitter.
+import { BODY_NET } from './bodynet.js';
+import { LM } from './landmarks.js';
+import { lambdaFor, whittaker } from './smooth.js';
+
+const JIN = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]; // the landmarks it reads
+const NJ = JIN.length, IX = Object.fromEntries(JIN.map((j, i) => [j, i]));
+const MIRROR = { 7: 8, 11: 12, 13: 14, 15: 16, 23: 24, 25: 26, 27: 28, 29: 30, 31: 32 };
+for (const [a, b] of Object.entries(MIRROR)) MIRROR[b] = +a;
+// what it gives: the pelvis (from the middle of the ankles at address), then these from the pelvis
+export const OUT = ['pelvis', 'lsh', 'rsh', 'lel', 'rel', 'lwr', 'rwr', 'lhip', 'rhip', 'lknee', 'rknee', 'lank', 'rank', 'ltoe', 'rtoe', 'neck', 'head'];
+const O = Object.fromEntries(OUT.map((n, i) => [n, i]));
+const HZ = 100; // the swing is read on an even clock, a hundredth of a second apart
+
+const med = (v) => { const a = v.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : NaN; };
+const mid = (a, b) => a.map((v, i) => (v + b[i]) / 2);
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+
+// ---------- the network ----------
+
+const cache = {};
+function net(view) {
+  if (cache[view]) return cache[view];
+  const N = BODY_NET[view]; if (!N) return null;
+  const un = (m) => { // weights are kept as signed bytes, with one scale per column
+    const bin = typeof atob === 'function' ? atob(m.d) : Buffer.from(m.d, 'base64').toString('binary'), [r, c] = m.s, W = new Float32Array(r * c);
+    for (let i = 0; i < r * c; i++) W[i] = (((bin.charCodeAt(i) + 128) & 255) - 128) * m.k[i % c];
+    return { r, c, W };
+  };
+  return (cache[view] = { off: N.off, E: un(N.E), e: Float32Array.from(N.e), A: un(N.A), a: Float32Array.from(N.a), B: un(N.B), b: Float32Array.from(N.b), C: un(N.C), c: Float32Array.from(N.c), mu: N.mu, sd: N.sd });
+}
+function dense(x, M, bias, act) {
+  const { r, c, W } = M, y = Float32Array.from(bias);
+  for (let i = 0; i < r; i++) { const v = x[i]; if (v === 0) continue; const o = i * c; for (let j = 0; j < c; j++) y[j] += v * W[o + j]; }
+  if (act) for (let j = 0; j < c; j++) if (y[j] < 0) y[j] *= 0.01;
+  return y;
+}
+
+/** a value per frame -> the same on the even clock */
+function resample(t, n, get, t0, m) {
+  const out = new Array(m); let i = 0;
+  for (let g = 0; g < m; g++) {
+    const x = t0 + g / HZ; while (i < n - 2 && t[i + 1] < x) i++;
+    const u = Math.max(0, Math.min(1, (x - t[i]) / (t[i + 1] - t[i] || 1))), a = get(i), b = get(i + 1);
+    out[g] = a + (b - a) * u;
+  }
+  return out;
+}
+
+/**
+ * One camera's readings -> joints in the golf frame on the even clock.
+ * @param v { view, t, addrK, cal: { dir }, tr: { raw: { lm, world } } }: the body model's own readings, before any clean-up
+ * @returns { t0, Y: [g][17][3] } in heights, or null
+ */
+export function liftView(v, hand = 'right') {
+  const N = net(v.view), R = v.tr.raw || { lm: v.tr.lm, world: v.tr.world }; if (!N) return null;
+  const keep = []; for (let k = 0; k < R.lm.length; k++) if (R.lm[k] && R.world[k]) keep.push(k);
+  if (keep.length < 6) return null;
+  const t = keep.map((k) => v.t[k]), n = keep.length, left = hand === 'left', dir = v.cal.dir || 1;
+  const src = (j) => (left ? MIRROR[j] ?? j : j);
+  const t0 = t[0], m = Math.max(2, Math.floor((t[n - 1] - t0) * HZ) + 1), fps = (n - 1) / (t[n - 1] - t0 || 1);
+  // each reading as a series: a slipped frame taken out, then the jitter
+  const clean = (get) => {
+    let s = keep.map((_, i) => get(i));
+    if (fps > 40) s = s.map((x, i) => med([s[Math.max(0, i - 1)], x, s[Math.min(n - 1, i + 1)]]));
+    const g = resample(t, n, (i) => s[i], t0, m);
+    return fps > 70 ? g.map((x, i) => { let a = 0, w = 0; for (let d = -2; d <= 2; d++) { const y = g[Math.max(0, Math.min(m - 1, i + d))], q = 3 - Math.abs(d); a += y * q; w += q; } return a / w; }) : g;
+  };
+  const X = [], Y = [], WX = [], WY = [], WZ = [];
+  JIN.forEach((j, i) => { const q = src(j); X[i] = clean((k) => dir * R.lm[keep[k]][q][0]); Y[i] = clean((k) => R.lm[keep[k]][q][1]); WX[i] = clean((k) => dir * R.world[keep[k]][q][0]); WY[i] = clean((k) => R.world[keep[k]][q][1]); WZ[i] = clean((k) => R.world[keep[k]][q][2]); });
+  // how the golfer stands at address
+  const tA = v.t[Math.max(0, Math.min(v.t.length - 1, v.addrK || 0))], gA = Math.round((tA - t0) * HZ), a0 = Math.max(0, gA - 6), a1 = Math.min(m - 1, gA + 3);
+  const at = (S) => S.map((s) => med(s.slice(a0, a1 + 1))), AX = at(X), AY = at(Y), BX = at(WX), BY = at(WY), BZ = at(WZ);
+  const c0 = [(AX[IX[27]] + AX[IX[28]]) / 2, (AY[IX[27]] + AY[IX[28]]) / 2], seg = (a, b) => Math.hypot(AX[IX[a]] - AX[IX[b]], AY[IX[a]] - AY[IX[b]]);
+  const S0 = (seg(23, 25) + seg(25, 27) + seg(24, 26) + seg(26, 28)) / 2 + Math.hypot((AX[IX[11]] + AX[IX[12]] - AX[IX[23]] - AX[IX[24]]) / 2, (AY[IX[11]] + AY[IX[12]] - AY[IX[23]] - AY[IX[24]]) / 2);
+  if (!(S0 > 10)) return null;
+  // every moment through the first layer once
+  const H = [], h = N.E.c, x = new Float32Array(NJ * 10);
+  for (let g = 0; g < m; g++) {
+    for (let i = 0; i < NJ; i++) {
+      const px = (X[i][g] - c0[0]) / S0, py = (Y[i][g] - c0[1]) / S0, ax = (AX[i] - c0[0]) / S0, ay = (AY[i] - c0[1]) / S0;
+      x[2 * i] = px * 2; x[2 * i + 1] = py * 2; x[2 * NJ + 2 * i] = (px - ax) * 4; x[2 * NJ + 2 * i + 1] = (py - ay) * 4;
+      const o = 4 * NJ + 3 * i, p = 7 * NJ + 3 * i; x[o] = WX[i][g] * 2; x[o + 1] = WY[i][g] * 2; x[o + 2] = WZ[i][g] * 2; x[p] = (WX[i][g] - BX[i]) * 2; x[p + 1] = (WY[i][g] - BY[i]) * 2; x[p + 2] = (WZ[i][g] - BZ[i]) * 2;
+    }
+    H.push(dense(x, N.E, N.e, true));
+  }
+  const D = N.off.map((s) => Math.round(s * HZ)), z = new Float32Array(h * D.length), out = [];
+  for (let g = 0; g < m; g++) {
+    D.forEach((d, i) => z.set(H[Math.max(0, Math.min(m - 1, g + d))], i * h));
+    const y = dense(dense(dense(z, N.A, N.a, true), N.B, N.b, true), N.C, N.c, false), f = [];
+    for (let j = 0; j < OUT.length; j++) f.push([y[3 * j] * N.sd[3 * j] + N.mu[3 * j], y[3 * j + 1] * N.sd[3 * j + 1] + N.mu[3 * j + 1], y[3 * j + 2] * N.sd[3 * j + 2] + N.mu[3 * j + 2]]);
+    out.push(f);
+  }
+  return { t0, Y: out };
+}
+
+// ---------- one body ----------
+
+export const liftAt = (L, t) => { // joints at a time on that camera's clock
+  const g = Math.max(0, Math.min(L.Y.length - 1, (t - L.t0) * HZ)), i = Math.min(L.Y.length - 2, Math.floor(g)), u = g - i, A = L.Y[Math.max(0, i)], B = L.Y[Math.max(0, i) + 1] || A;
+  return A.map((p, j) => [0, 1, 2].map((c) => p[c] + (B[j][c] - p[c]) * u));
+};
+// how far each camera is trusted for each axis: it sees across and up, and has to work out depth
+const TRUST = { fo: [0.85, 0.3, 0.5], dtl: [0.15, 0.7, 0.5] };
+
+/**
+ * @param V { fo?, dtl? }: views as in analysis.js (t: that camera's clock, addrK, cal, tr)
+ * @param o { t: the master clock's frames, maps: { fo, dtl } master time -> that camera's time, hand, heightM, kA, base: [k][33] frames for the points not solved (face, fingers, heels) }
+ * @returns [k][33][x, y, z, visibility] in metres, or null when no camera could be read
+ */
+export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA = 0, base = null } = {}) {
+  const L = {}; for (const key of ['fo', 'dtl']) if (V[key]?.tr?.lm) { const r = liftView(V[key], hand); if (r) L[key] = r; }
+  const keys = Object.keys(L); if (!keys.length) return null;
+  const n = t.length, H = heightM;
+  let J = t.map((tk) => { // [17][3], metres
+    const P = keys.map((key) => liftAt(L[key], maps[key] ? maps[key](tk) : tk));
+    const abs = P.map((p) => p.map((q, j) => (j ? add(q, p[0]) : q)));
+    return OUT.map((_, j) => [0, 1, 2].map((c) => { let s = 0, w = 0; keys.forEach((key, i) => { const q = TRUST[key][c]; s += q * abs[i][j][c]; w += q; }); return (s / w) * H; }));
+  });
+  // the jitter out, the motion kept: slow parts smoother than the arms
+  const fs = (n - 1) / (t[n - 1] - t[0] || 1), CUT = { lel: 11, rel: 11, lwr: 14, rwr: 14 }, w1 = new Float64Array(n).fill(1);
+  if (n > 8) OUT.forEach((name, j) => { const lam = lambdaFor(fs, CUT[name] || 7); for (let c = 0; c < 3; c++) { const s = whittaker(Float64Array.from(J, (f) => f[j][c]), w1, lam); for (let k = 0; k < n; k++) J[k][j][c] = s[k]; } });
+  J = oneBody(J, kA);
+  for (const f of J) for (const q of f) q[2] += 0.0415 * H; // from the ankles to the ground they stand on
+  return toLandmarks(J, base, hand, V, keys);
+}
+
+/** The same bones all the way through, and feet that stand where they stand. */
+export function oneBody(J, kA = 0) {
+  const n = J.length, L = (a, b) => med(J.map((f) => len(sub(f[O[a]], f[O[b]])))), d = (p, q) => sub(p, q), unit = (v) => { const l = len(v) || 1; return v.map((x) => x / l); };
+  const hipW = L('lhip', 'rhip'), shW = L('lsh', 'rsh'), trunk = med(J.map((f) => len(sub(mid(f[O.lsh], f[O.rsh]), f[O.pelvis])))), neck = med(J.map((f) => len(sub(f[O.neck], mid(f[O.lsh], f[O.rsh]))))), headL = L('neck', 'head');
+  const bones = { ua: (L('lsh', 'lel') + L('rsh', 'rel')) / 2, fa: (L('lel', 'lwr') + L('rel', 'rwr')) / 2, th: (L('lhip', 'lknee') + L('rhip', 'rknee')) / 2, sk: (L('lknee', 'lank') + L('rknee', 'rank')) / 2 };
+  // the feet: small wandering of a planted foot is the reading, not the foot
+  const plant = (j) => { const a = [0, 1, 2].map((c) => med(J.slice(Math.max(0, kA - 4), kA + 5).map((f) => f[j][c]))); return (p) => { const v = d(p, a), l = len(v), x = Math.max(0, Math.min(1, (l - 0.025) / 0.06)), s = x * x * (3 - 2 * x); return add(a, v, s); }; };
+  const feet = ['lank', 'rank', 'ltoe', 'rtoe'].map((q) => [O[q], plant(O[q])]);
+  const limb = (f, r, m, e, a, b) => { // the middle joint where the two bones meet, on the side it was read
+    const R = f[r], E = f[e], v = d(E, R), raw = len(v); if (!(raw > 1e-6)) return;
+    const u = v.map((c) => c / raw), D = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, raw)), w = d(f[m], R), al = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], o = w.map((c, i) => c - al * u[i]), ol = len(o) || 1;
+    if (raw > a + b) f[e] = add(R, u, D); // an arm cannot be longer than itself
+    const x = (a * a - b * b + D * D) / (2 * D), h = Math.sqrt(Math.max(0, a * a - x * x)); f[m] = R.map((c, i) => c + u[i] * x + (o[i] / ol) * h);
+  };
+  return J.map((f0) => {
+    const f = f0.map((p) => p.slice()), pel = f[O.pelvis];
+    const hd = unit(d(f[O.lhip], f[O.rhip])); f[O.lhip] = add(pel, hd, hipW / 2); f[O.rhip] = add(pel, hd, -hipW / 2);
+    const sm0 = mid(f[O.lsh], f[O.rsh]), sm = add(pel, unit(d(sm0, pel)), trunk), sd = unit(d(f[O.lsh], f[O.rsh])), mv = d(sm, sm0);
+    f[O.lsh] = add(sm, sd, shW / 2); f[O.rsh] = add(sm, sd, -shW / 2);
+    f[O.neck] = add(sm, unit(d(f0[O.neck], sm0)), neck); f[O.head] = add(f[O.neck], unit(d(f0[O.head], f0[O.neck])), headL); void mv;
+    for (const [j, p] of feet) f[j] = p(f[j]);
+    limb(f, O.lsh, O.lel, O.lwr, bones.ua, bones.fa); limb(f, O.rsh, O.rel, O.rwr, bones.ua, bones.fa);
+    limb(f, O.lhip, O.lknee, O.lank, bones.th, bones.sk); limb(f, O.rhip, O.rknee, O.rank, bones.th, bones.sk);
+    return f;
+  });
+}
+
+/** The 17 joints as the 33 landmarks the rest of the app reads; face, fingers and heels hang on the joints they belong to. */
+function toLandmarks(J, base, hand, V, keys) {
+  const left = hand === 'left', n = J.length;
+  const MAP = { lsh: LM.lsh, rsh: LM.rsh, lel: LM.lel, rel: LM.rel, lwr: LM.lwr, rwr: LM.rwr, lhip: LM.lhip, rhip: LM.rhip, lknee: LM.lknee, rknee: LM.rknee, lank: LM.lank, rank: LM.rank, ltoe: LM.ltoe, rtoe: LM.rtoe };
+  const real = (j) => (left ? MIRROR33[j] ?? j : j);
+  return Array.from({ length: n }, (_, k) => {
+    const f = J[k], b = base?.[k], out = new Array(33);
+    const vis = (j) => b?.[j]?.[3] ?? 0.9;
+    for (const [name, j] of Object.entries(MAP)) { const q = real(j); out[q] = [...f[O[name]], vis(q)]; }
+    // the head: the middle of the ears sits above and a little in front of where the neck meets the skull
+    const up = sub(f[O.head], f[O.neck]), l = len(up) || 1, uz = up.map((c) => c / l), lat = sub(f[O.lsh], f[O.rsh]);
+    const ears = add(f[O.head], uz, 0.055), face = b ? [LM.lear, LM.rear].map((j) => b[j]) : null, bc = face ? mid(face[0], face[1]) : null;
+    for (let j = 0; j <= 10; j++) { const q = b?.[j]; out[j] = q && bc ? [...add(ears, sub(q, bc)), q[3]] : [...add(ears, [0, j === 0 ? 0.1 : 0, 0]), 0.5]; }
+    void lat;
+    // the hands from the wrists, the heels from the ankles
+    for (const [w, js] of [[LM.lwr, [17, 19, 21]], [LM.rwr, [18, 20, 22]]]) for (const j of js) { const o = b ? sub(b[j], b[w]) : [0, 0, -0.06]; out[j] = [...add(out[w], len(o) < 0.25 ? o : [0, 0, -0.06]), vis(j)]; }
+    for (const [a, toe, heel] of [[LM.lank, LM.ltoe, LM.lheel], [LM.rank, LM.rtoe, LM.rheel]]) { const A = out[a], T = out[toe], dx = sub(A, T), h = Math.hypot(dx[0], dx[1]) || 1; out[heel] = [A[0] + (dx[0] / h) * 0.05, A[1] + (dx[1] / h) * 0.05, A[2] - 0.055, vis(heel)]; }
+    return out;
+  });
+}
+const MIRROR33 = (() => { const m = { 1: 4, 2: 5, 3: 6, 7: 8, 9: 10, 11: 12, 13: 14, 15: 16, 17: 18, 19: 20, 21: 22, 23: 24, 25: 26, 27: 28, 29: 30, 31: 32 }; for (const [a, b] of Object.entries(m)) m[b] = +a; return m; })();
