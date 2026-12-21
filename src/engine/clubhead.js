@@ -427,7 +427,7 @@ export function headPath(E, o) {
     }
     a = k;
   }
-  return { path: out, Lm, proj: (k, d) => proj(hands[k], d, Lm, depth(k)), hands, guide };
+  return { path: out, Lm, cost: C[e], proj: (k, d) => proj(hands[k], d, Lm, depth(k)), hands, guide };
 }
 
 // ---------- the club as the rest of the app reads it ----------

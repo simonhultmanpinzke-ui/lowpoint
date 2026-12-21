@@ -351,7 +351,7 @@ function lathe(points, seg = 24) {
 
 /**
  * Build the club. spec: { len, loft, lie, type } from the engine; L: length used for this golfer.
- * Returns { group, materials, faceCenter } — faceCenter in the club's local frame.
+ * Returns { group, materials, faceCenter, headCenter }: the middle of the face and of the whole head, in the club's local frame.
  */
 export function buildClub(spec, L, envMap) {
   const lie = spec.lie * rad;
@@ -383,7 +383,8 @@ export function buildClub(spec, L, envMap) {
   const group = new THREE.Group();
   group.matrixAutoUpdate = false;
   const head = spec.type === 'putter' ? putterHead(spec, M) : (spec.type === 'iron' || spec.type === 'wedge') ? ironHead(spec, M) : woodHead(spec, M);
-  for (const { geo, mat } of head.meshes) group.add(new THREE.Mesh(geo, mats[mat]));
+  const box = new THREE.Box3();
+  for (const { geo, mat } of head.meshes) { geo.computeBoundingBox(); box.union(geo.boundingBox); group.add(new THREE.Mesh(geo, mats[mat])); }
 
   // hosel: from just above the sole up the shaft axis
   const hz = head.hosel;
@@ -431,5 +432,5 @@ export function buildClub(spec, L, envMap) {
   const band = lathe([[0.00985, g0 + 0.026], [0.01, g0 + 0.034]], 32);
   group.add(new THREE.Mesh(band, mats.gripBand));
 
-  return { group, materials: Object.values(mats), faceCenter: head.faceCenter };
+  return { group, materials: Object.values(mats), faceCenter: head.faceCenter, headCenter: box.getCenter(new THREE.Vector3()) };
 }

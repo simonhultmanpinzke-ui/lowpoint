@@ -10,7 +10,8 @@ import { computeSwingMetrics, POSITIONS } from './metrics.js';
 import { computePuttMetrics, calibrateOverhead, measureBallRadius } from './putting.js';
 import { median, isNum, nearestIndex, interpAt, lowpass, fillGaps } from '../util/math.js';
 import { LM } from './landmarks.js';
-import { displayClub3D } from './club3d.js';
+import { clubSpec, displayClub3D } from './club3d.js';
+import { clubIn3D } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { headPath, smoothHeads, takeHeads } from './clubhead.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
@@ -153,6 +154,19 @@ function followHeads(v, P, { club, heightM }) {
   const R = headPath(h.E, { view: v.view, dir: v.cal.dir || 1, W: h.W, H: h.H, L: h.L, s: h.S / heightM, fs: v.fs, seedK: h.seedK, mark: h.mark, kImp: P.P7, P, club, handDepth: depth, pin });
   takeHeads(tr, R, h.q);
   v.headR = { Lm: R.Lm, P };
+}
+
+/** The clubhead in 3D from the cameras that found it (clubdirs.js), or null. P: position -> { k } on the master clock. */
+function headsIn3D(V, fused, P, { hand, club }) {
+  const S = sides(hand), spec = clubSpec(club, 'swing'), keys = [fused.base, fused.base === 'fo' ? 'dtl' : 'fo'].filter((key) => V[key]?.tr?.headCentred);
+  if (!keys.includes(fused.base)) return null;
+  const views = keys.map((key) => {
+    const v = V[key], { tr, cal } = v, h = tr.heads;
+    const at = key === fused.base ? (k) => k : (k) => { const tv = v.tmap ? v.tmap(fused.t[k]) : fused.t[k], j = Math.max(0, Math.min(v.t.length - 2, nearestIndex(v.t, tv) - (v.t[nearestIndex(v.t, tv)] > tv ? 1 : 0))); return j + (tv - v.t[j]) / (v.t[j + 1] - v.t[j] || 1); };
+    return { view: key, club: tr.club, L: h.L * h.q, W: tr.W, H: tr.H, s: cal.s, dir: cal.dir, at };
+  });
+  const at = {}; for (const p of POSITIONS) if (P[p] && isNum(P[p].k)) at[p] = P[p].k;
+  return clubIn3D({ views, t: fused.t, F: fused.frames, S, P: at, kA: V[fused.base].addrK, len: spec.len + 0.012, lie: spec.lie });
 }
 
 /**
@@ -361,8 +375,10 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     result = { metrics: m.metrics, series: m.series, phases: f ? f.phases : V[master].events.phases };
   }
 
-  // display club for the 3D view when only one camera saw it
-  const club3d = fused ? displayClub3D({ fused, V, hand, kind, clubKey: session.club, club3, P: result.P, phases: result.phases }) : null;
+  // the club in 3D: the middle of its head as the cameras found it, or the shaft's direction where they did not
+  let solved = null;
+  if (kind === 'swing' && fused?.solved) { try { solved = headsIn3D(V, fused, result.P, { hand, club: session.club }); } catch (e) { console.warn('club in 3D', e); } }
+  const club3d = fused ? displayClub3D({ fused, V, hand, kind, clubKey: session.club, club3, P: result.P, phases: result.phases, solved }) : null;
 
   // ---------- quality notes ----------
   for (const key of keys) {

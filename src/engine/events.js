@@ -51,7 +51,7 @@ function lowPoint(v, k0, w) {
 function winEndOf(n, vmaxK, kTop, fs) {
   // no downswing takes 0.8 s from the top to the ball: past that the club coming back to the ball is the
   // golfer grounding it again after the shot (or the next swing), not impact
-  return Math.min(n - 1, kTop + Math.round(0.8 * fs), vmaxK + Math.max(Math.round(0.08 * fs), Math.round(0.6 * (vmaxK - kTop))));
+  return Math.min(n - 1, kTop + Math.round(0.8 * fs), vmaxK + Math.max(Math.round(0.1 * fs), Math.round(vmaxK - kTop)));
 }
 
 /**
@@ -114,10 +114,12 @@ function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
       };
       const bn = refK.map(bchange).filter(isNum).sort((a, b) => a - b);
       const bnoise = bn.length ? bn[Math.floor(0.9 * (bn.length - 1))] : NaN;
+      // when it goes, its samples drop to the ground's brightness: a small part of that is a shadow passing or the camera moving
+      const stand = ball.reduce((a, i) => a + ref[i], 0) / ball.length - pm;
       if (isNum(bnoise) && bnoise < 25) {
         for (let k = Math.max(from, 1); k <= to; k++) {
           const c = bchange(k);
-          if (!isNum(c) || c <= Math.max(20, 3 * bnoise)) continue;
+          if (!isNum(c) || c <= Math.max(20, 3 * bnoise, 0.45 * stand)) continue;
           const post = med([bchange(k + 1), bchange(k + 2), bchange(k + 3)]);
           if (isNum(post) && post > Math.max(15, 2 * bnoise)) return k;
         }
@@ -140,6 +142,23 @@ function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
 }
 
 /**
+ * The frame of the hands' peak speed in the downswing. The fastest frame of the whole clip can be another one: down the line a quick
+ * takeaway, or the hands rising after the ball, looks faster than a downswing that comes toward the lens. The downswing is where the
+ * hands fall the fastest from up high (the first such fall: a golfer may drop the club quickly after the finish).
+ */
+function downswingPeak(sp, hz, kA, fs) {
+  const n = sp.length, all = sp.indexOf(Math.max(...sp)), w = Math.max(2, Math.round(0.15 * fs)), fall = new Array(n).fill(0);
+  let top = -Infinity, most = 0;
+  for (let k = kA + 1; k < n - 1; k++) { top = Math.max(top, hz[k]); if (top - hz[kA] > 0.25) { fall[k] = ((hz[k - 1] - hz[k + 1]) * fs) / 2; most = Math.max(most, fall[k]); } }
+  if (!(most > 1)) return all;
+  let kd = kA + 1; while (fall[kd] < 0.7 * most) kd++;
+  while (kd + 1 < n - 1 && fall[kd + 1] > fall[kd]) kd++;
+  if (Math.abs(all - kd) <= w) return all;
+  let best = kd; for (let k = Math.max(kA + 1, kd - w); k <= Math.min(n - 2, kd + w); k++) if (sp[k] > sp[best]) best = k;
+  return best;
+}
+
+/**
  * @param s series, @param hand 'right'|'left', @param addrK address index hint
  * @returns { P:{P1..P10:{k,t,method}}, takeaway, quality }
  */
@@ -157,7 +176,7 @@ export function detectSwingEvents(s, hand, addrK = 0) {
 
   // address: stillest point near the hint, before the motion
   let kA = Math.max(0, Math.min(n - 1, addrK));
-  const vmaxK = spS.indexOf(Math.max(...spS));
+  const vmaxK = downswingPeak(spS, hz, kA, fs);
   if (kA >= vmaxK) kA = 0;
   // takeaway: hands leave the address position by 1.5 cm and keep going
   let kTA = kA;

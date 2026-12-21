@@ -29,6 +29,12 @@ export const CLUB_SPECS = {
   putter: { len: 0.864, loft: 3, lie: 70, type: 'putter', name: 'Putter' },
 };
 
+// the middle of the head from the end of the shaft: toward the toe, up the shaft, the way the face looks (m)
+export const HEAD_CENTRE = {
+  driver: [0.044, -0.02, -0.058], wood: [0.037, -0.022, -0.043], hybrid: [0.036, -0.02, -0.033],
+  iron: [0.044, -0.0125, -0.016], wedge: [0.043, -0.0085, -0.034], putter: [0.059, -0.011, -0.02],
+};
+
 export function clubSpec(key, kind) {
   if (kind === 'putt') return CLUB_SPECS.putter;
   return CLUB_SPECS[key] || CLUB_SPECS['7i'];
@@ -287,17 +293,18 @@ export function anchorImpact(out, P, kA, hands, butOff, L) {
 }
 
 /**
- * The display club on the fused timeline.
+ * The display club on the fused timeline. solved: where the middle of the clubhead is in 3D (clubdirs.js), when it was found.
  * Each frame: { grip (butt end), head (heel of the hosel), axis (unit, head → grip), toe and face (unit,
  * perpendicular to the axis: where the toe and the clubface point), conf, approx }.
  */
-export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases }) {
+export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases, solved = null }) {
   if (!fused) return null;
   const S = sides(hand);
   const spec = clubSpec(clubKey, kind);
   const n = fused.t.length;
   let dirs, conf, approx;
-  if (club3 && club3.some(Boolean)) {
+  if (solved) { dirs = solved.d.map((d) => scl(d, -1)); conf = solved.conf; approx = !(V.fo && V.dtl); }
+  if (!dirs && club3 && club3.some(Boolean)) {
     let raw = club3.map((c) => (c && c.conf >= 0.15 ? norm(add(c.grip, c.head, -1)) : null));
     if (raw.filter(Boolean).length >= 3) {
       if (kind === 'swing' && P) {
@@ -330,8 +337,9 @@ export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases 
   // fit the club length to the body model's scale: the sole rests on the ground at address
   const fA = fused.frames[kA], sA = dirs[kA];
   let L = spec.len;
-  const butOff = 0.09;
-  if (fA && sA && sA[2] > 0.3) {
+  const butOff = 0.09, hc = HEAD_CENTRE[spec.type], reach = (l) => Math.hypot(l - hc[1], hc[0], hc[2]);
+  if (solved) L = spec.len * Math.max(0.94, Math.min(1.06, solved.Lm / reach(spec.len)));
+  else if (fA && sA && sA[2] > 0.3) {
     const H = handsPoint(fA, S);
     const buttZ = H[2] + sA[2] * butOff;
     const fit = (buttZ - 0.012) / sA[2];
@@ -342,6 +350,8 @@ export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases 
   for (let k = 0; k < n; k++) {
     const s = dirs[k];
     if (!s) continue;
+    // the head where it was found, the top of the grip a club's length from it
+    if (solved) { const c = solved.head[k]; out[k] = { grip: add(c, s, reach(L)), head: add(c, s, reach(L) - L), axis: s, conf: conf[k] ?? 0, approx, len: L }; continue; }
     const H = handsPoint(fused.frames[k], S);
     const grip = add(H, s, butOff);
     const head = add(grip, s, -L);
@@ -354,7 +364,7 @@ export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases 
   // which looks out of step with the video. The ball is where the head sat at address, so the shaft is
   // turned just enough around impact for the head to meet it, fading back to the measured direction by P6
   // and P8.
-  if (kind === 'swing' && P && out[kA]) anchorImpact(out, P, kA, H0(fused, S), butOff, L);
+  if (!solved && kind === 'swing' && P && out[kA]) anchorImpact(out, P, kA, H0(fused, S), butOff, L);
 
   // ---- clubface orientation ----
   // Reference: at address the toe (taken perpendicular to the shaft) points along the normal of the
@@ -364,8 +374,7 @@ export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases 
   const s0 = out[kA]?.axis || [0, -0.47, 0.88];
   const m = norm(cross([1, 0, 0], s0)); // address shaft-plane normal (points back and down)
   const refToe = scl(m, -1);
-  const frameAt = (k) => {
-    const s = out[k].axis;
+  const frameAt = (k, s = out[k].axis) => {
     let r1 = add(refToe, s, -dot(refToe, s));
     if (len3(r1) < 0.15) r1 = add([0, 0, 1], s, -s[2]);
     r1 = norm(r1);
@@ -405,11 +414,15 @@ export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases 
   };
   for (let k = 0; k < n; k++) {
     if (!out[k]) continue;
-    const { r1, r2 } = frameAt(k);
-    const phi = phiAt(k);
-    const toe = norm(add(scl(r1, Math.cos(phi)), r2, Math.sin(phi)));
-    out[k].toe = toe;
-    out[k].face = cross(toe, out[k].axis);
+    const phi = phiAt(k), turned = (s) => { const { r1, r2 } = frameAt(k, s), toe = norm(add(scl(r1, Math.cos(phi)), r2, Math.sin(phi))); return { toe, face: cross(toe, s) }; };
+    let q = turned(out[k].axis);
+    if (solved) {
+      // the shaft meets the head at its heel, not its middle: turned so that it is the middle that sits where the head was found
+      const g = out[k].grip, c = solved.head[k], d = norm(add(c, g, -1)), R = reach(L); let s = out[k].axis;
+      for (let it = 0; it < 3; it++) { s = norm(add(add(scl(q.toe, hc[0]), q.face, hc[2]), d, -R)); q = turned(s); }
+      out[k].axis = s; out[k].head = add(add(add(c, q.toe, -hc[0]), s, -hc[1]), q.face, -hc[2]); out[k].grip = add(out[k].head, s, L);
+    }
+    Object.assign(out[k], q);
   }
   return out;
 }
