@@ -3,6 +3,7 @@
 import { LM } from '../engine/landmarks.js';
 import { nearestIndex, isNum } from '../util/math.js';
 import { clubSeenPath, turnFrame } from '../engine/smooth.js';
+import { DRAWN } from '../engine/onpicture.js';
 import { LOOK } from './look.js';
 
 // the clubhead where it was seen, the sightings joined up across the rest (engine/smooth.js), worked out once a track
@@ -24,6 +25,25 @@ const turnOf = (v) => {
   const tr = v.tr; if (!turnCache.has(tr)) { const kT = v.events?.P?.P4?.k ?? v.events?.phases?.top?.k, sp = seenPath(v); turnCache.set(tr, turnFrame(sp && sp.map((q) => q?.head || null), kT, v.fs || 60)); }
   return turnCache.get(tr);
 };
+
+/**
+ * The body as it is drawn on frame k: the joints of the solved golfer put back on the picture (engine/onpicture.js), each of them
+ * there in every frame, and the body model's dots for the rest. A swing saved before that was kept has the dots alone.
+ */
+export function bodyAt(tr, k) {
+  const f = tr.lm?.[k], d = tr.bodyDisp?.[k]; if (!f) return f;
+  const o = f.slice();
+  if (d) DRAWN.forEach((j, i) => { if (d[i]) o[j] = [d[i][0], d[i][1], f[j]?.[2] ?? 0, 1]; }); else if (tr.shDisp?.[k]) Object.assign(o, tr.shDisp[k]);
+  return o;
+}
+
+/** With no solved body (a putt, a swing saved before): the joints the body model sees most of the time, drawn all the way through or not at all. */
+const mostly = new WeakMap();
+export function drawnJoint(tr, k, j) {
+  if (tr.bodyDisp?.[k]) return true;
+  if (!mostly.has(tr)) mostly.set(tr, Array.from({ length: 33 }, (_, i) => { const v = tr.lm.filter(Boolean).map((f) => f[i]?.[3] ?? 0).sort((a, b) => a - b); return v[v.length >> 1] > 0.15; }));
+  return mostly.get(tr)[j];
+}
 
 /** The frame a view's drawing starts from: address. */
 export function startIndex(v) {
@@ -90,11 +110,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     return;
   }
 
-  const lm = tr.lm, fA = lm[k0];
-  // face on, the shoulders as drawn around the top and through the finish (src/engine/shoulders.js): the line
-  // tilted as the turn tilts it
-  const sd = tr.shDisp?.[k];
-  const f = sd && lm[k] ? Object.assign(lm[k].slice(), sd) : lm[k];
+  const lm = tr.lm, fA = bodyAt(tr, k0), f = bodyAt(tr, k);
   const club = tr.club;
   const hands = (q) => (q ? [(q[S.leadWr][0] + q[S.trailWr][0]) / 2, (q[S.leadWr][1] + q[S.trailWr][1]) / 2] : null);
   // plane lines and guides
@@ -159,7 +175,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   // skeleton: pale bars in the side colours with solid joints, as the 3D skeleton has them, edged dark so it reads on grass or sky
   if (L.skeleton && f) {
     const P = (j) => f[j];
-    const ok = (j) => f[j] && f[j][3] > 0.15;
+    const ok = (j) => f[j] && drawnJoint(tr, k, j);
     const bones = [], edge = 'rgba(0,0,0,0.42)';
     for (const [a, b] of [['Sh', 'El'], ['El', 'Wr'], ['Hip', 'Knee'], ['Knee', 'Ank'], ['Ank', 'Heel'], ['Heel', 'Toe'], ['Ank', 'Toe'], ['Sh', 'Hip']]) {
       bones.push([S['trail' + a], S['trail' + b], LOOK.trailBar], [S['lead' + a], S['lead' + b], LOOK.leadBar]);
@@ -169,7 +185,8 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     if (!L.lines) for (const [a, b] of [[LM.lsh, LM.rsh], [LM.lhip, LM.rhip]]) { line(P(a), P(b), edge, lw * 2.7); line(P(a), P(b), LOOK.goldBar, lw * 1.6); }
     line(hm, sm, 'rgba(0,0,0,0.3)', lw * 1.9, [lw * 2.4, lw * 2.6]); line(hm, sm, col.gold, lw * 0.95, [lw * 2.4, lw * 2.6]);
     for (const [a, b, c] of ready) line(P(a), P(b), c, lw * 1.6);
-    const head = mid(LM.lear, LM.rear), r = Math.hypot(f[LM.lear][0] - f[LM.rear][0], f[LM.lear][1] - f[LM.rear][1]) * 0.75 + 4;
+    // the ring round the ears keeps its size as the head turns, so what it shows is the head moving
+    const head = mid(LM.lear, LM.rear), r = v.cal?.s ? 0.075 * v.cal.s : Math.hypot(f[LM.lear][0] - f[LM.rear][0], f[LM.lear][1] - f[LM.rear][1]) * 0.75 + 4;
     for (const [c, w] of [[edge, 2.4], [LOOK.goldBar, 1.3]]) { ctx.lineWidth = lw * w; ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(head[0], head[1], r, 0, Math.PI * 2); ctx.stroke(); }
   }
   // the lines through the shoulders and the hips, past the joints on both sides
@@ -180,7 +197,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   if ((L.skeleton || L.lines) && f) {
     const parts = L.skeleton ? ['Sh', 'El', 'Wr', 'Hip', 'Knee', 'Ank'] : ['Sh', 'Hip'];
     for (const side of ['trail', 'lead']) for (const part of parts) {
-      const p = f[S[side + part]]; if (!p || !(p[3] > 0.15)) continue;
+      const p = f[S[side + part]]; if (!p || !drawnJoint(tr, k, S[side + part])) continue;
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(p[0], p[1], lw * 2.35, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = side === 'lead' ? col.lead : col.trail; ctx.beginPath(); ctx.arc(p[0], p[1], lw * 1.85, 0, Math.PI * 2); ctx.fill();
     }

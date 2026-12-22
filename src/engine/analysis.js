@@ -16,6 +16,7 @@ import { clubIn3D } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { finderSize, headPath, smoothHeads, takeHeads } from './clubhead.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
+import { bodyOnPicture } from './onpicture.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 
@@ -292,6 +293,8 @@ export async function processSession(session, { onStage = () => {}, onProgress =
         v.tr.shouldersRelabelled = placeShouldersFO(v.tr, hand, v.addrK, ev, v.fs);
         if (v.tr.shouldersRelabelled) v.canon = canonSeries(v.tr, v.cal);
       }
+      // the skeleton as it is drawn on this video: the golfer solved from this camera, put back on the picture
+      try { v.tr.bodyDisp = bodyOnPicture(v, { hand, heightM: profile.heightM }); } catch (e) { console.warn('skeleton', e); }
     } else {
       const s = viewSeries(v, hand);
       if (key === 'oh') {
