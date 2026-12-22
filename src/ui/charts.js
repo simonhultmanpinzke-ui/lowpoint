@@ -47,10 +47,11 @@ let tipEl = null;
 function tip() { if (!tipEl) { tipEl = h('div', { class: 'tip', role: 'status' }); tipEl.style.display = 'none'; document.body.append(tipEl); } return tipEl; }
 
 /**
- * @param o { series:[{name,color,x[],y[]}], xLabel, yLabel, unit, xUnit, marks:[{x,label}], height, yZero }
+ * @param o { series:[{name,color,x[],y[]}], xLabel, yLabel, unit, xUnit, marks:[{x,label}], height, W, yZero }
  */
 export function lineChart(o) {
-  const W = 640, H = o.height || 240, m = { l: 48, r: 14, t: 10, b: 34 };
+  // drawn about as wide as it stands, so the words keep their size on a phone
+  const W = o.W || (window.innerWidth < 700 ? 380 : 640), H = o.height || 240, m = { l: W < 500 ? 38 : 48, r: 14, t: 10, b: 34 };
   const xs = o.series.flatMap((q) => q.x).filter(isNum), ys = o.series.flatMap((q) => q.y).filter(isNum);
   if (!xs.length || !ys.length) return h('div', { class: 'empty' }, 'Not enough data for this chart.');
   let x0 = o.xMin ?? Math.min(...xs), x1 = o.xMax ?? Math.max(...xs);

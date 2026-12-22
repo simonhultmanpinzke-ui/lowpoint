@@ -1,8 +1,9 @@
-// The tracking drawn over a video frame: plane lines, hand and club paths, the skeleton and the club.
-// Shared by the lesson's player and the stills on each fix card.
+// The tracking drawn over a video frame: plane lines, slide and sway, hand and club paths, the skeleton and the club.
+// Shared by the swing studio and the stills on each fix card, in the studio's colours (look.js).
 import { LM } from '../engine/landmarks.js';
 import { nearestIndex, isNum } from '../util/math.js';
 import { clubSeenPath } from '../engine/smooth.js';
+import { LOOK } from './look.js';
 
 // the clubhead where the shaft was seen, straight lines across the rest (engine/smooth.js), worked out once a track
 const seenCache = new WeakMap();
@@ -17,14 +18,27 @@ const seenPath = (tr) => {
   return p;
 };
 
-const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-
 /** The frame a view's drawing starts from: address. */
 export function startIndex(v) {
   const e = v.events;
   if (!e) return v.addrK || 0;
   if (e.P) return e.P.P1.k;
   return e.phases?.address?.k ?? v.addrK ?? 0;
+}
+
+/**
+ * Where the swing happens in a view's picture: { body, all } as [x0, y0, x1, y1] in its pixels, the golfer over the whole swing
+ * and the same with the path of the clubhead. Null when nobody was tracked.
+ */
+export function swingBox(v) {
+  const tr = v.tr, W = tr.W, H = tr.H, put = (b, x, y) => { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); };
+  const E = v.events, a = E?.P ? E.P.P1.k : (E?.phases?.address?.k ?? 0), z = E?.P ? E.P.P10.k : (E?.phases?.finish?.k ?? tr.idx.length - 1), body = [Infinity, Infinity, -Infinity, -Infinity];
+  if (tr.lm) for (let k = Math.max(0, Math.round(a)); k <= Math.min(tr.lm.length - 1, Math.round(z)); k++) for (const p of tr.lm[k] || []) if (p && !(p[3] < 0.3)) put(body, p[0], p[1]);
+  if (!isFinite(body[0])) { if (!tr.club) return null; for (const c of tr.club) if (c) for (const p of [c.heel, c.toe, c.ball, c.grip, c.head]) if (p) put(body, p[0], p[1]); if (!isFinite(body[0])) return null; }
+  const all = body.slice(), sp = tr.view === 'oh' || v.view === 'oh' ? null : seenPath(tr);
+  if (sp) for (let k = Math.max(0, Math.round(a)); k <= Math.min(sp.length - 1, Math.round(z)); k++) if (sp[k]?.head) put(all, sp[k].head[0], sp[k].head[1]);
+  const grow = (b, m) => [Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(W, b[2] + m), Math.min(H, b[3] + m)], m = 0.035 * (body[3] - body[1]);
+  return { body: grow(body, m), all: grow(all, m) };
 }
 
 /**
@@ -35,7 +49,7 @@ export function startIndex(v) {
 export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
   const { ctx, v } = d, tr = v.tr;
   const lw = Math.max(1.5, (tr.W / Math.max(160, shownW || tr.W)) * 2);
-  const col = { lead: css('--lead') || '#257de0', trail: css('--trail') || '#ee7fac', plane: '#9887ef', hand: '#22c55e', tracer: css('--tracer') || '#FF4A1F', gold: css('--data-gold') || '#FFD23F', white: 'rgba(255,255,255,0.95)', faint: 'rgba(255,255,255,0.45)' };
+  const col = { lead: LOOK.lead, trail: LOOK.trail, plane: LOOK.plane, hand: LOOK.hand, tracer: LOOK.club, gold: LOOK.gold, white: 'rgba(255,255,255,0.95)', faint: 'rgba(255,255,255,0.45)' };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const line = (a, b, color, w, dash) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]); };
   const poly = (pts, color, w, dash) => { if (pts.length < 2) return; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.setLineDash([]); };
@@ -80,11 +94,10 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   if (L.plane && fA) {
     if (d.key === 'dtl' && club && club[k0]) {
       const c0 = club[k0];
-      const [a, b] = extend(c0.head, c0.grip, -0.3, 3.2);
-      line(a, b, col.plane, lw * 1.2);
-      const sh = fA[S.trailSh];
-      const [a2, b2] = extend(c0.head, sh, -0.1, 1.5);
-      line(a2, b2, col.plane, lw, [lw * 4, lw * 3]);
+      const [a, b] = extend(c0.head, c0.grip, -0.3, 3.2), sh = fA[S.trailSh], [a2, b2] = extend(c0.head, sh, -0.1, 1.5);
+      ctx.fillStyle = 'rgba(167,139,250,0.14)'; ctx.beginPath(); ctx.moveTo(c0.head[0], c0.head[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(b2[0], b2[1]); ctx.closePath(); ctx.fill();
+      line(a, b, col.plane, lw * 1.3);
+      line(a2, b2, col.plane, lw * 1.1, [lw * 4, lw * 3]);
     } else if (d.key === 'fo' || (d.key === 'dtl' && kind === 'putt')) {
       const head = [(fA[LM.lear][0] + fA[LM.rear][0] + fA[LM.nose][0]) / 3, (fA[LM.lear][1] + fA[LM.rear][1] + fA[LM.nose][1]) / 3];
       const hip = [(fA[S.leadHip][0] + fA[S.trailHip][0]) / 2, (fA[S.leadHip][1] + fA[S.trailHip][1]) / 2];
@@ -93,8 +106,17 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
       if (d.key === 'fo') line([hip[0], hip[1] - 0.12 * tr.H], [hip[0], hip[1] + 0.12 * tr.H], col.faint, lw * 0.8, [lw * 3, lw * 3]);
     }
   }
-  // paths up to now: the hands in green, the clubhead as a shot-tracer line that fades where the
-  // shaft could not be seen
+  // slide and sway, face on: a band as wide as the hips stood at address, and where their middle is now
+  if (L.sway && d.key === 'fo' && fA && f) {
+    const hip = (q) => [(q[S.leadHip][0] + q[S.trailHip][0]) / 2, (q[S.leadHip][1] + q[S.trailHip][1]) / 2], a = hip(fA), b = hip(f), knee = (fA[S.leadKnee][1] + fA[S.trailKnee][1]) / 2, sh = (fA[S.leadSh][1] + fA[S.trailSh][1]) / 2;
+    const half = Math.abs(fA[S.leadHip][0] - fA[S.trailHip][0]) / 2 + 0.17 * Math.abs(knee - a[1]), y0 = a[1] - 0.52 * (a[1] - sh), y1 = a[1] + 0.72 * (knee - a[1]);
+    ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.fillRect(a[0] - half, y0, 2 * half, y1 - y0);
+    for (const x of [a[0] - half, a[0] + half]) { line([x, y0], [x, y1], 'rgba(0,0,0,0.4)', lw * 2.4); line([x, y0], [x, y1], col.white, lw * 1.3); }
+    line([a[0], y0], [a[0], y1], col.white, lw * 0.9, [lw * 2.5, lw * 2.5]);
+    line([a[0], b[1]], b, 'rgba(0,0,0,0.45)', lw * 3.4); line([a[0], b[1]], b, col.gold, lw * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b[0], b[1], lw * 3.4, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = col.gold; ctx.beginPath(); ctx.arc(b[0], b[1], lw * 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  // paths up to now: the hands in orange, the middle of the clubhead in cyan, paler where the shaft could not be seen
   const seen = (c) => Math.max(0.3, Math.min(1, ((c?.conf ?? 0) - 0.1) / 0.4));
   // drawn from the smoothed club and hands (see engine/smooth.js), so the lines follow the motion and
   // not the tracker's frame-to-frame jitter; older saved results fall back to the raw track
@@ -107,8 +129,8 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   if (L.hands) {
     const pts = [];
     for (let j = k0; j <= k; j++) { const p = gripAt(j); if (p) pts.push(p); }
-    smooth(pts, 'rgba(0,0,0,0.35)', lw * 2.6);
-    smooth(pts, col.hand, lw * 1.2);
+    smooth(pts, 'rgba(0,0,0,0.55)', lw * 2.5);
+    smooth(pts, col.hand, lw * 1.65);
   }
   if (L.clubPath && club) {
     // through the frames it was seen in, one curved piece per frame, each as solid as the shaft was clear in its
@@ -116,60 +138,55 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     const pts = [], cf = [], fl = [], js = [];
     for (let j = k0; j <= k; j++) { const q = sp?.[j]; if (q) { pts.push(q.head); cf.push(seen(club[j])); fl.push(q.seen); js.push(j); } }
     const inRun = (i, h) => h >= 0 && h < pts.length && fl[h] && Math.abs(js[h] - js[i]) === 1;
-    ctx.strokeStyle = col.tracer; ctx.lineWidth = lw * 1.5;
-    for (let i = 1; i < pts.length; i++) {
-      const curved = fl[i - 1] && fl[i] && js[i] - js[i - 1] === 1;
-      ctx.globalAlpha = 0.9 * (curved ? Math.max(0.5, Math.min(cf[i - 1], cf[i])) : 0.6);
-      ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]);
-      if (curved) {
-        const [c1, c2] = ctrl(pts[inRun(i - 1, i - 2) ? i - 2 : i - 1], pts[i - 1], pts[i], pts[inRun(i, i + 1) ? i + 1 : i]);
-        ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], pts[i][0], pts[i][1]);
-      } else ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    const step = (i) => {
+      if (fl[i - 1] && fl[i] && js[i] - js[i - 1] === 1) { const [c1, c2] = ctrl(pts[inRun(i - 1, i - 2) ? i - 2 : i - 1], pts[i - 1], pts[i], pts[inRun(i, i + 1) ? i + 1 : i]); ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], pts[i][0], pts[i][1]); } else ctx.lineTo(pts[i][0], pts[i][1]);
+    };
+    // the dark edge first and in one piece, then the line itself
+    if (pts.length > 1) { ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = lw * 2.7; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) step(i); ctx.stroke(); }
+    const [r0, g0, b0] = [1, 3, 5].map((i) => parseInt(col.tracer.slice(i, i + 2), 16)); ctx.lineWidth = lw * 1.85;
+    // drawn in runs of the same strength, so the joints between two pieces do not show as beads
+    const strong = (i) => (fl[i - 1] && fl[i] && js[i] - js[i - 1] === 1 ? Math.max(0.75, Math.min(cf[i - 1], cf[i])) > 0.87 ? 1 : 0.85 : 0.62);
+    for (let i = 1; i < pts.length;) { const q = strong(i); ctx.strokeStyle = `rgb(${[r0, g0, b0].map((x) => Math.round(x * q + 255 * (1 - q) * 0.55)).join(',')})`; ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); for (; i < pts.length && strong(i) === q; i++) step(i); ctx.stroke(); }
   }
-  // skeleton: dark-edged bones and ringed joints, so it reads on grass, sky or a net
+  // skeleton: pale bars in the side colours with solid joints, as the 3D skeleton has them, edged dark so it reads on grass or sky
   if (L.skeleton && f) {
     const P = (j) => f[j];
     const ok = (j) => f[j] && f[j][3] > 0.15;
-    const bones = [];
-    const pairs = [['Sh', 'El'], ['El', 'Wr'], ['Hip', 'Knee'], ['Knee', 'Ank'], ['Ank', 'Heel'], ['Heel', 'Toe'], ['Ank', 'Toe'], ['Sh', 'Hip']];
-    for (const [a, b] of pairs) {
-      bones.push([S['trail' + a], S['trail' + b], col.trail, 1.7]);
-      bones.push([S['lead' + a], S['lead' + b], col.lead, 1.7]);
+    const bones = [], edge = 'rgba(0,0,0,0.42)';
+    for (const [a, b] of [['Sh', 'El'], ['El', 'Wr'], ['Hip', 'Knee'], ['Knee', 'Ank'], ['Ank', 'Heel'], ['Heel', 'Toe'], ['Ank', 'Toe'], ['Sh', 'Hip']]) {
+      bones.push([S['trail' + a], S['trail' + b], LOOK.trailBar], [S['lead' + a], S['lead' + b], LOOK.leadBar]);
     }
-    bones.push([LM.lsh, LM.rsh, col.white, 1.5], [LM.lhip, LM.rhip, col.white, 1.5]);
-    const ready = bones.filter(([a, b]) => ok(a) && ok(b));
-    for (const [a, b, , w] of ready) line(P(a), P(b), 'rgba(0,0,0,0.42)', lw * (w + 1.6));
-    const sm = [(f[LM.lsh][0] + f[LM.rsh][0]) / 2, (f[LM.lsh][1] + f[LM.rsh][1]) / 2], hm = [(f[LM.lhip][0] + f[LM.rhip][0]) / 2, (f[LM.lhip][1] + f[LM.rhip][1]) / 2];
-    line(hm, sm, 'rgba(0,0,0,0.42)', lw * 2.8);
-    for (const [a, b, c, w] of ready) line(P(a), P(b), c, lw * w);
-    line(hm, sm, col.white, lw * 1.2);
-    const head = [(f[LM.lear][0] + f[LM.rear][0]) / 2, (f[LM.lear][1] + f[LM.rear][1]) / 2];
-    const r = Math.hypot(f[LM.lear][0] - f[LM.rear][0], f[LM.lear][1] - f[LM.rear][1]) * 0.75 + 4;
-    ctx.lineWidth = lw * 2.6; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(head[0], head[1], r, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = lw * 1.2; ctx.strokeStyle = col.white; ctx.beginPath(); ctx.arc(head[0], head[1], r, 0, Math.PI * 2); ctx.stroke();
-    const joint = (p, ring, rad) => {
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(p[0], p[1], rad + lw * 1.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(p[0], p[1], rad + lw * 0.55, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], rad, 0, Math.PI * 2); ctx.fill();
-    };
-    for (const side of ['lead', 'trail']) {
-      for (const part of ['Sh', 'El', 'Wr', 'Hip', 'Knee', 'Ank']) {
-        const j = S[side + part];
-        if (ok(j)) joint(f[j], side === 'lead' ? col.lead : col.trail, lw * 1.15);
-      }
+    const ready = bones.filter(([a, b]) => ok(a) && ok(b)), mid = (a, b) => [(f[a][0] + f[b][0]) / 2, (f[a][1] + f[b][1]) / 2], sm = mid(LM.lsh, LM.rsh), hm = mid(LM.lhip, LM.rhip);
+    for (const [a, b] of ready) line(P(a), P(b), edge, lw * 2.7);
+    if (!L.lines) for (const [a, b] of [[LM.lsh, LM.rsh], [LM.lhip, LM.rhip]]) { line(P(a), P(b), edge, lw * 2.7); line(P(a), P(b), LOOK.goldBar, lw * 1.6); }
+    line(hm, sm, 'rgba(0,0,0,0.3)', lw * 1.9, [lw * 2.4, lw * 2.6]); line(hm, sm, col.gold, lw * 0.95, [lw * 2.4, lw * 2.6]);
+    for (const [a, b, c] of ready) line(P(a), P(b), c, lw * 1.6);
+    const head = mid(LM.lear, LM.rear), r = Math.hypot(f[LM.lear][0] - f[LM.rear][0], f[LM.lear][1] - f[LM.rear][1]) * 0.75 + 4;
+    for (const [c, w] of [[edge, 2.4], [LOOK.goldBar, 1.3]]) { ctx.lineWidth = lw * w; ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(head[0], head[1], r, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  // the lines through the shoulders and the hips, past the joints on both sides
+  if (L.lines && f) for (const [a, b] of [[S.leadSh, S.trailSh], [S.leadHip, S.trailHip]]) if (f[a] && f[b]) {
+    const A = f[a], B = f[b], out = 0.3 * Math.hypot(fA ? fA[S.leadSh][0] - fA[S.leadHip][0] : 0, fA ? fA[S.leadSh][1] - fA[S.leadHip][1] : 0.2 * tr.H), l = Math.hypot(A[0] - B[0], A[1] - B[1]) || 1, u = [(A[0] - B[0]) / l, (A[1] - B[1]) / l], e = Math.min(out, l * 1.1);
+    const p = [A[0] + u[0] * e, A[1] + u[1] * e], q = [B[0] - u[0] * e, B[1] - u[1] * e]; line(p, q, 'rgba(0,0,0,0.5)', lw * 2.3); line(p, q, col.gold, lw * 1.3);
+  }
+  if ((L.skeleton || L.lines) && f) {
+    const parts = L.skeleton ? ['Sh', 'El', 'Wr', 'Hip', 'Knee', 'Ank'] : ['Sh', 'Hip'];
+    for (const side of ['trail', 'lead']) for (const part of parts) {
+      const p = f[S[side + part]]; if (!p || !(p[3] > 0.15)) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(p[0], p[1], lw * 2.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = side === 'lead' ? col.lead : col.trail; ctx.beginPath(); ctx.arc(p[0], p[1], lw * 1.85, 0, Math.PI * 2); ctx.fill();
     }
   }
   if (L.club && club && club[k] && sp?.[k]) {
     const c = { grip: gripAt(k), head: sp[k].head };
     // seen, the club is drawn plainly; where it was not, from the hands to the straight-line head, fainter
     ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : 0.55;
-    line(c.grip, c.head, 'rgba(0,0,0,0.45)', lw * 3.2);
-    line(c.grip, c.head, col.white, lw * 1.7);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 3.1, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = col.gold; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 2.2, 0, Math.PI * 2); ctx.fill();
+    line(c.grip, c.head, 'rgba(0,0,0,0.45)', lw * 2.4);
+    line(c.grip, c.head, col.white, lw * 1.2);
+    // the middle of the head: a dot at the front of its path
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col.tracer; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 1.8, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 
@@ -210,7 +227,7 @@ const STILL = {
   head: ['fo', 'head'], strike: ['oh', null], 'setup-eyes': ['dtl', 'head'],
 };
 const SETUP_STILL = { ballPos: ['fo', 'clubhead'], stanceRatio: ['fo', 'feet'], spineDTL: ['dtl', 'hips'], armHang: ['dtl', 'hands'] };
-const STILL_LAYERS = { skeleton: true, club: true, plane: false, hands: true, clubPath: true };
+const STILL_LAYERS = { skeleton: true, lines: true, club: true, plane: false, hands: true, clubPath: true };
 
 /** The time of a position (P1–P10, or a putting phase). */
 export function posTime(R, P) {

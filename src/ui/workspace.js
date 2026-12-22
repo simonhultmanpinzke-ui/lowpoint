@@ -1,8 +1,8 @@
-// The analysis workspace: synced videos with tracking overlays, the 3D model, live values, every
-// measurement against the tour, the positions table, motion charts and the coaching briefing.
+// The lesson: the swing studio (videos, 3D, sequence and live numbers), the score and the fixes, every measurement against the
+// tour, the positions table, motion charts and the coaching briefing.
 import { h, s, clear, icon, fmtVal } from './dom.js';
-import { Viewer3D } from './viewer3d.js';
-import { drawOverlay, startIndex, focusStills } from './overlay.js';
+import { createStudio } from './studio.js';
+import { focusStills } from './overlay.js';
 import { tourBand, lineChart, pathChart } from './charts.js';
 import { diagnose } from '../engine/diagnose.js';
 import { idealSwing } from '../engine/ideal.js';
@@ -11,9 +11,8 @@ import { frameMetrics, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metri
 import { PHASE_NAMES, PUTT_METRICS } from '../engine/putting.js';
 import { VIEW_NAMES, keyFrames } from '../engine/analysis.js';
 import { sides } from '../engine/geometry.js';
-import { LM } from '../engine/landmarks.js';
 import { getSample, visualReview, writeBriefing, localBriefing, confirmHint, renderMarkdown, SAMPLE_ERRORS } from '../coach/briefing.js';
-import { nearestIndex, isNum, M_TO_IN, DEG, clamp } from '../util/math.js';
+import { isNum, M_TO_IN, clamp } from '../util/math.js';
 import { lessonById } from '../store/wallet.js';
 import { LESSON_TIERS, PRODUCTS } from '../store/catalog.js';
 import { scoreWord } from '../store/rewards.js';
@@ -23,7 +22,7 @@ import { scoreDial, lock, check, reduced } from './sheet.js';
 import { bestUnlock, applyUnlock, purchaseUnlock, coachNote, rescoreLesson, CLUB_LIST, sameScoring } from './reveal.js';
 import { scoreDiagnosis, SCORE_MIN_CONF } from '../engine/score.js';
 import { planView } from './home.js';
-import { play, play as sfx, haptic } from './sound.js';
+import { play, haptic } from './sound.js';
 
 let cleanup = null;
 export function disposeWorkspace() { if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; } }
@@ -45,13 +44,10 @@ export function renderWorkspace(root, state, { topBar, go }) {
   if (!state.diag) state.diag = diagnose(R, R.launch);
   const D = state.diag;
   const kind = R.kind;
-  const M = R.views[R.master];
   const S = sides(R.hand);
   const ws = state.ws || (state.ws = {
-    tab: 'analysis', sel: kind === 'swing' ? 'P4' : 'stroke', speed: 0.125, T: null,
-    layers: { body: true, skeleton: true, club: true, plane: true, hands: true, clubPath: true, torso: false },
+    tab: 'analysis', sel: kind === 'swing' ? 'P4' : 'top', T: null,
   });
-  if (ws.layers.body === undefined) ws.layers.body = true;
   const disposers = [];
   cleanup = () => disposers.forEach((f) => f());
   const lesson = state.lessonId ? lessonById(state.lessonId) : null;
@@ -59,16 +55,15 @@ export function renderWorkspace(root, state, { topBar, go }) {
   const T = LESSON_TIERS[tier];
   const full = !!T.positions;
   const views = Object.keys(R.views);
-  // the 3D model is only shown when both cameras saw the swing: from one camera its depth is a guess that
-  // can drift well off the real motion
-  const has3D = R.fused?.mode === 'two-view';
+  // in 3D from both cameras, or from one where the body was solved as one moving skeleton (engine/body3d.js)
+  const has3D = R.fused?.mode === 'two-view' || !!R.fused?.solved;
   // the fixed swing: the golfer's own 3D swing with the fixes this lesson shows (the free check shows the first)
   let ideal = null;
   if (has3D) {
     try { ideal = idealSwing(R, (D.focus || []).filter((f, i) => !(tier === 'snapshot' && i > 0))); } catch (e) { console.warn('fixed swing skipped', e); }
   }
   const fixed3D = (id) => ideal?.applied?.find((a) => a.id === id) || null;
-  let show3D = () => {};
+  let show3D = () => {}, studio = null;
 
   // ---------- positions ----------
   const posList = kind === 'swing'
@@ -78,7 +73,6 @@ export function renderWorkspace(root, state, { topBar, go }) {
       .map(([id, short]) => ({ id, short, name: PHASE_NAMES[id], t: R.phases[id].t }))
       .concat([{ id: 'stroke', short: 'Stroke', name: 'Whole stroke', t: null }]);
   const posName = (id) => (kind === 'swing' ? `${id} · ${P_NAMES[id]}` : PHASE_NAMES[id] || id);
-  const t0 = M.t[0], t1 = M.t[M.t.length - 1];
   if (!isNum(ws.T)) ws.T = (posList.find((p) => p.id === ws.sel && isNum(p.t)) || posList[0]).t;
 
   // ---------- frame ----------
@@ -125,7 +119,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     if (!panels[id]) { panels[id] = lockedTab(id) ? lockedPanel(id) : build[id](); body.append(panels[id]); }
     for (const [k, el] of Object.entries(panels)) el.classList.toggle('hidden', k !== id);
     if (!first) { const el = panels[id]; el.classList.remove('screen-in'); void el.offsetWidth; el.classList.add('screen-in'); el.addEventListener('animationend', () => el.classList.remove('screen-in'), { once: true }); }
-    if (id !== 'analysis') stop();
+    if (id !== 'analysis') stop(); else studio?.place();
     window.scrollTo(0, 0);
   }
 
@@ -134,8 +128,8 @@ export function renderWorkspace(root, state, { topBar, go }) {
   let stop = () => {};
   const build = {};
   build.analysis = () => {
-    // video first: the player has its own column (sticky beside the lesson on a computer), and the lesson
-    // reads beside it or under it: the score strip, the fixes, the body numbers and what to do next
+    // the swing studio first: it has its own column (sticky beside the lesson on a computer), and the lesson reads beside it or
+    // under it: the low point, the score strip, the fixes and what to do next
     const panel = h('div', { class: 'lesson-page', role: 'tabpanel' });
     const videoCol = h('div', { class: 'lesson-video' });
     const main = h('div', { class: 'ws lesson-main' });
@@ -143,273 +137,22 @@ export function renderWorkspace(root, state, { topBar, go }) {
     main.append(lowPointFig());
     if (lesson) main.append(scoreStrip());
     main.append(focusSection());
-    const viewKeys = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
-    // One player: a switch picks what fills the stage (each camera, the 3D model, or all side by side),
-    // and the slider sits right under it, so the video and its controls are always on screen together.
-    const panes = viewKeys.map((k) => ({ id: k, label: VIEW_NAMES[k], short: { fo: 'Face on', dtl: 'Down line', oh: 'Overhead' }[k] }))
-      .concat(has3D ? [{ id: '3d', label: '3D model', short: '3D' }] : []);
-    const multi = panes.length > 1;
-    if (multi) panes.push({ id: 'all', label: 'Side by side', short: 'All' });
-    let pref = null;
-    try { pref = localStorage.getItem('tourline:player'); } catch { /* ignore */ }
-    if (!panes.some((p) => p.id === ws.view)) ws.view = pref === 'all' && multi ? 'all' : panes[0].id;
-    const media = h('div', { class: 'media' });
-    const shows = (id) => ws.view === 'all' || ws.view === id;
 
-    // video boxes
-    const drawers = viewKeys.map((key) => {
-      const v = R.views[key];
-      const cv = h('canvas', { class: 'ov', width: v.tr.W, height: v.tr.H, role: 'img', 'aria-label': `${VIEW_NAMES[key]} video with tracking` });
-      const grow = h('button', { class: 'vb-grow', 'aria-label': `Show ${VIEW_NAMES[key].toLowerCase()} on its own`, title: 'Show on its own', onclick: (e) => { e.stopPropagation(); pickView(key); } }, icon('expand'));
-      const box = h('div', { class: 'vbox', 'data-pane': key }, cv, h('span', { class: 'lbl' }, VIEW_NAMES[key]), grow);
-      box.style.aspectRatio = `${v.tr.W} / ${v.tr.H}`;
-      media.append(box);
-      return { key, v, cv, box, ctx: cv.getContext('2d'), busy: false, want: -1, shown: -1, k0: startIndex(v) };
+    const seen = (D.focus || []).filter((f, i) => !(tier === 'snapshot' && i > 0));
+    const angle = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
+    studio = createStudio({
+      R, ws, S, posList, ideal,
+      fixes: seen.map((f) => ({ title: f.title, P: f.evidence?.[0]?.P, a: fixed3D(f.id) })),
+      title: kind === 'swing' ? 'Full swing' : 'Putting',
+      sub: [...(kind === 'swing' ? [clubLabel(R.club)] : []), ...['fo', 'dtl', 'oh'].filter((k) => R.views[k]).map((k) => angle[k])].filter(Boolean).join(' · '),
+      clubName: kind === 'swing' ? clubLabel(R.club) : '',
+      locked: !full, onUnlock: unlock, onPos: (id) => { ws.sel = id; },
     });
-
-    // 3D
-    let viewer = null, v3 = null;
-    let drawLegend = () => {}, drawCmp = () => {}, setCompare = () => {};
-    // under the player while the 3D model shows: your swing, the fixed swing over it, or the fixed swing alone
-    // (the switch lives here, not on the picture, where a phone has no room beside the time label), then what
-    // each fix changes and what it cannot show
-    const fixNote = h('div', { class: 'fix3d', hidden: true });
-    // the changes themselves go under the controls, so the timeline stays in view on a laptop screen
-    const fixList = h('div', { class: 'fix3d fx-list', hidden: true });
-    const cmpSeg = h('div', { class: 'seg cmp', role: 'group', 'aria-label': 'Your swing or the fixed swing' });
-    const CAPTION = {
-      you: 'Your swing as filmed. Tap Both to see it with the fix.',
-      both: 'Orange is your own swing with the fix. The lines show where each part moves.',
-      fixed: 'Your own swing with the fix, at your own speed.',
-    };
-    const drawFixNote = () => {
-      clear(fixNote); clear(fixList);
-      const on = !!(viewer && !viewer.failed && ideal?.applied?.length && shows('3d'));
-      fixNote.hidden = fixList.hidden = !on;
-      if (!on) return;
-      const mode = viewer.compare in CAPTION ? viewer.compare : 'you';
-      fixNote.append(h('div', { class: 'fx-top' }, cmpSeg, h('p', { class: 'fx-h' }, mode === 'you' ? null : h('i', { class: mode === 'both' ? 'fx-sw' : 'fx-sw solid', 'aria-hidden': 'true' }), CAPTION[mode])));
-      for (const a of ideal.applied) fixList.append(h('button', { class: 'fx-row', title: `Show at ${posName(a.at)}`, onclick: () => show3D(a) }, h('b', { class: 'num' }, a.at.length > 3 ? (posList.find((p) => p.id === a.at)?.short || a.at) : a.at), h('span', {}, a.label)));
-      for (const x of ideal.notShown || []) fixList.append(h('p', { class: 'fx-not' }, h('b', {}, x.title.replace(/\s*\(.*\)$/, '') + '. '), x.why));
-    };
-    if (has3D) {
-      v3 = h('div', { class: 'v3d', 'data-pane': '3d' });
-      const first = drawers[0]?.v.tr;
-      if (first) v3.style.aspectRatio = `${first.W} / ${first.H}`;
-      media.append(v3);
-      viewer = new Viewer3D(v3, { hand: R.hand, kind, heightM: R.heightM });
-      if (!viewer.failed) {
-        viewer.setData(R);
-        viewer.setLayers(ws.layers);
-        if (ideal?.applied?.length) {
-          viewer.setIdeal(ideal);
-          viewer.setCompare(ws.compare || (ws.compare = 'both'));
-        }
-        const camSeg = h('div', { class: 'seg cams', role: 'group', 'aria-label': '3D camera' });
-        const cams = [['dtl', 'DL', 'Down the line'], ['fo', 'FO', 'Face on'], ['top', 'OH', 'Overhead'], ['tgt', 'TG', 'From the target']];
-        const drawCams = () => {
-          clear(camSeg);
-          for (const [id, short, full] of cams) camSeg.append(h('button', { 'aria-pressed': String(viewer.preset === id), 'aria-label': full, title: full, onclick: () => { viewer.setPreset(id); drawCams(); } }, short));
-        };
-        drawCams();
-        // your swing, the fixed swing over it, or the fixed swing alone
-        const legend = h('div', { class: 'legend' });
-        const item = (color, label) => h('span', {}, h('i', { style: { background: color } }), label);
-        drawLegend = () => {
-          clear(legend);
-          const clubPath = R.club3d ? (R.club3d[0]?.approx ? 'Club path (approx.)' : 'Club path') : null;
-          if (viewer.compare === 'both') legend.append(item('#d9d3c7', 'Your swing'), item('#FF5A1F', 'Fixed swing'), clubPath ? item('var(--stage-ink-2)', 'Your club path') : null);
-          else if (viewer.compare === 'fixed') legend.append(item('#FF5A1F', 'Showing the fixed swing'), item('var(--hand)', 'Hand path'), clubPath ? item('var(--tracer)', clubPath) : null);
-          else legend.append(item('var(--lead)', 'Lead side'), item('var(--trail)', 'Trail side'), item('var(--plane)', 'Shaft plane'), item('var(--hand)', 'Hand path'), clubPath ? item('var(--ink-2)', clubPath) : null);
-        };
-        drawLegend();
-        if (ideal?.applied?.length) {
-          drawCmp = () => {
-            clear(cmpSeg);
-            for (const [id, label, full] of [['you', 'Yours', 'Your swing'], ['both', 'Both', 'The fixed swing over yours'], ['fixed', 'Fixed', 'The fixed swing on its own']]) {
-              cmpSeg.append(h('button', { 'aria-pressed': String(viewer.compare === id), 'aria-label': full, title: full, onclick: () => { if (viewer.compare !== id) { sfx('tap'); haptic('select'); setCompare(id); } } }, label));
-            }
-          };
-          setCompare = (id) => { ws.compare = id; viewer.setCompare(id); drawCmp(); drawLegend(); drawFixNote(); };
-          drawCmp();
-          // from a fix in the lesson: the 3D model, the fixed swing over yours, from the side that shows it, at its position
-          show3D = (a) => {
-            showTab('analysis');
-            if (!shows('3d')) pickView('3d');
-            setCompare('both');
-            viewer.setPreset(a.cam); drawCams();
-            jumpTo(a.at);
-          };
-        }
-        v3.append(camSeg, legend,
-          h('button', { class: 'vb-grow', 'aria-label': 'Show the 3D model on its own', title: 'Show on its own', onclick: () => pickView('3d') }, icon('expand')));
-      }
-      disposers.push(() => viewer.dispose());
-    }
-
-    // the view switch
-    const viewSeg = h('div', { class: 'seg pl-views', role: 'tablist', 'aria-label': 'What the player shows' });
-    const drawViews = () => {
-      clear(viewSeg);
-      for (const p of panes) {
-        viewSeg.append(h('button', { role: 'tab', 'aria-selected': String(ws.view === p.id), 'aria-pressed': String(ws.view === p.id), onclick: () => pickView(p.id) },
-          h('span', { class: 'pv-l' }, p.label), h('span', { class: 'pv-s' }, p.short)));
-      }
-    };
-    function pickView(id) {
-      if (ws.view === id) return;
-      ws.view = id;
-      try { localStorage.setItem('tourline:player', id === 'all' ? 'all' : 'one'); } catch { /* ignore */ }
-      sfx('tap'); haptic('select'); // (play, in here, is the player's own play)
-      applyView();
-    }
-    function applyView() {
-      drawViews();
-      drawFixNote();
-      media.classList.toggle('all', ws.view === 'all');
-      for (const el of media.children) if (el.dataset.pane) el.hidden = !shows(el.dataset.pane);
-      fitMedia();
-      for (const d of drawers) { d.shown = -1; request(d, d.want >= 0 ? d.want : nearestIndex(d.v.t, d.v.tmap ? d.v.tmap(ws.T) : ws.T)); }
-    }
-
-    // Size the shown panels so they share one height and sit side by side, and leave room under them
-    // for the controls inside the window; wrap into rows only when that shows them larger.
-    // everything in the player card but the video: the head, the controls, the 3D note and the padding
-    const controlsH = () => (player.offsetHeight && media.offsetHeight ? player.offsetHeight - media.offsetHeight : (ctlBox.offsetHeight || 150) + (plHead ? plHead.offsetHeight || 44 : 0) + 48);
-    const fitMedia = () => {
-      const items = [...media.children].filter((el) => el.dataset.pane && !el.hidden);
-      media.querySelectorAll('.brk').forEach((el) => el.remove());
-      const Wt = media.clientWidth;
-      if (!Wt || !items.length) return;
-      const gap = 10;
-      const Hmax = Math.max(260, Math.min(window.innerHeight - controlsH() - 96, 820));
-      const ratios = items.map((el) => { const [a, b] = (el.style.aspectRatio || '3 / 4').split('/').map(Number); return a / b || 0.75; });
-      const sum = (a) => a.reduce((x, y) => x + y, 0);
-      let best = null;
-      for (let n = 1; n <= items.length; n++) {
-        const per = Math.ceil(items.length / n), rows = [];
-        for (let i = 0; i < items.length; i += per) rows.push(ratios.slice(i, i + per));
-        const h0 = Math.min(Hmax / rows.length, (Wt - gap * (rows[0].length - 1)) / sum(rows[0]));
-        const hs = rows.map((r) => Math.min(h0, (Wt - gap * (r.length - 1)) / sum(r)));
-        const area = sum(rows.map((r, i) => hs[i] * hs[i] * sum(r)));
-        if (!best || area > best.area * 1.15) best = { per, hs, area };
-      }
-      items.forEach((el, i) => {
-        const ht = Math.floor(best.hs[Math.floor(i / best.per)]);
-        el.style.height = ht + 'px';
-        el.style.width = Math.floor(ht * ratios[i]) + 'px';
-        // a small 3D panel keeps its camera switch and drops the legend, which would cover it
-        el.classList.toggle('small', ht * ratios[i] < 300);
-        if (i > 0 && i % best.per === 0) media.insertBefore(h('i', { class: 'brk', 'aria-hidden': 'true' }), el);
-      });
-    };
-
-    // transport
-    const playBtn = h('button', { class: 'btn icon', 'aria-label': 'Play' }, icon('play'));
-    const prevBtn = h('button', { class: 'btn icon ghost', 'aria-label': 'Previous frame', title: 'Previous frame (←)' }, icon('prev'));
-    const nextBtn = h('button', { class: 'btn icon ghost', 'aria-label': 'Next frame', title: 'Next frame (→)' }, icon('next'));
-    const range = h('input', { type: 'range', min: t0, max: t1, step: 'any', value: ws.T, 'aria-label': 'Time' });
-    const fillbar = h('div', { class: 'fillbar' }), thumb = h('div', { class: 'thumb' });
-    const tl = h('div', { class: 'timeline' }, h('div', { class: 'track' }), fillbar);
-    const pct = (t) => ((t - t0) / (t1 - t0 || 1)) * 100;
-    // a label needs about 26 px; the ticks stay for every position, labels only where they fit
-    const marks = posList.filter((p) => isNum(p.t)).map((p) => ({ p, x: pct(p.t), el: h('span', { class: 'mk', style: { left: pct(p.t) + '%' } }) }));
-    for (const m of marks) tl.append(m.el);
-    const labelMarks = () => {
-      const minGap = (26 / Math.max(120, tl.clientWidth || 300)) * 100;
-      let last = -100;
-      for (const m of marks) { const fit = m.x - last >= minGap; m.el.textContent = fit ? m.p.short : ''; if (fit) last = m.x; }
-    };
-    const tlRO = new ResizeObserver(labelMarks);
-    tlRO.observe(tl);
-    disposers.push(() => tlRO.disconnect());
-    tl.append(thumb, range);
-    const speedSel = h('select', { class: 'input speed', 'aria-label': 'Playback speed' },
-      [[1 / 16, '1/16×'], [1 / 8, '1/8×'], [1 / 4, '1/4×'], [1 / 2, '1/2×'], [1, '1×']].map(([v, l]) => h('option', { value: v, selected: Math.abs(v - ws.speed) < 1e-9 }, l)));
-    speedSel.addEventListener('change', () => { ws.speed = +speedSel.value; });
-    const tLabel = h('span', { class: 'tlabel num' });
-
-    // position rail: the position you are at is marked as you scrub
-    const rail = h('div', { class: 'prail', role: 'group', 'aria-label': kind === 'swing' ? 'Swing positions' : 'Stroke phases' });
-    let atPos = null;
-    const drawRail = () => {
-      clear(rail);
-      for (const p of posList) {
-        rail.append(h('button', {
-          'aria-pressed': String(ws.sel === p.id), class: atPos === p.id ? 'at' : '', title: p.name,
-          onclick: () => { selectPos(p.id); },
-        }, h('b', {}, p.short), h('span', {}, p.name), p.est ? h('span', { class: 'est' }, ' · est.') : null));
-      }
-    };
-
-    // layer toggles, folded away behind one button
-    const layerDefs = [['skeleton', 'Skeleton', 'var(--lead)'], ['club', kind === 'swing' ? 'Club' : 'Putter', 'var(--ink-2)'], ['plane', 'Plane lines', 'var(--plane)'], ['hands', 'Hand path', 'var(--hand)'], ['clubPath', kind === 'swing' ? 'Club path' : 'Putter path', 'var(--ink-3)']].concat(has3D ? [['body', '3D body', '#d9d3c7'], ['torso', 'Torso box', '#f2a600']] : []);
-    const toggles = h('div', { class: 'toggles', role: 'group', 'aria-label': 'Layers', hidden: true });
-    const drawToggles = () => {
-      clear(toggles);
-      for (const [id, label, color] of layerDefs) {
-        toggles.append(h('button', { class: 'toggle', 'aria-pressed': String(ws.layers[id]), onclick: () => { ws.layers[id] = !ws.layers[id]; drawToggles(); if (viewer) viewer.setLayers(ws.layers); for (const d of drawers) { d.shown = -1; request(d, d.want); } } }, h('i', { style: { background: color } }), label));
-      }
-    };
-    const layersBtn = h('button', { class: 'btn ghost sm layers-btn', title: 'Layers', 'aria-expanded': 'false', onclick: () => {
-      toggles.hidden = !toggles.hidden;
-      layersBtn.setAttribute('aria-expanded', String(!toggles.hidden));
-      fitMedia();
-    } }, icon('layers'), h('span', { class: 'vh' }, 'Layers'));
-    drawRail();
-    drawToggles();
-    tLabel.classList.add('vread');
-    const ctlBox = h('div', { class: 'pl-ctl' },
-      rail,
-      h('div', { class: 'transport' }, prevBtn, playBtn, nextBtn, tl, speedSel),
-      h('div', { class: 'pl-foot' }, h('span', { class: 'pl-hint' }, kind === 'swing' ? 'Drag across the video to scrub. ← → step one frame.' : 'Drag across the video to scrub.')),
-      toggles);
-    // one camera: no view switch, so the Layers button sits on the video and the head row goes
-    let plHead = null;
-    if (multi) plHead = h('div', { class: 'pl-head' }, viewSeg, h('span', { class: 'pl-sp' }), layersBtn);
-    else { layersBtn.classList.add('on-video'); layersBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); (drawers[0]?.box || media).append(layersBtn); }
-    const player = h('section', { class: 'player card', id: 'player', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' },
-      plHead, h('div', { class: 'pl-stage' }, media, tLabel), fixNote, ctlBox, fixList);
-    if (!has3D && kind === 'swing') {
-      player.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, '3D needs both angles. '), 'Film face on and down the line together to see this swing in 3D, with your fix shown on your own swing.')));
-    }
-    drawFixNote();
-    videoCol.append(player);
-    const mediaRO = new ResizeObserver(() => fitMedia());
-    mediaRO.observe(media);
-    // the body values re-balance their rows when the window changes width (a phone turned)
-    const onResize = () => { fitMedia(); if (strip && R.fused) drawStrip(nearestIndex(R.fused.t, ws.T)); };
-    window.addEventListener('resize', onResize);
-    disposers.push(() => { mediaRO.disconnect(); window.removeEventListener('resize', onResize); });
-
-    // drag across a video to scrub: a full width of the box moves through half of the swing
-    for (const d of drawers) {
-      let x0 = null, T0 = 0, moved = false;
-      d.box.addEventListener('pointerdown', (e) => { if (e.button || e.target.closest('button')) return; x0 = e.clientX; T0 = ws.T; moved = false; stop(); d.box.setPointerCapture(e.pointerId); });
-      d.box.addEventListener('pointermove', (e) => {
-        if (x0 == null) return;
-        const dx = e.clientX - x0;
-        if (Math.abs(dx) > 4) moved = true;
-        if (moved) setT(T0 + (dx / (d.box.clientWidth || 300)) * (t1 - t0) * 0.5);
-      });
-      const end = () => {
-        if (x0 != null && !moved && ws.view === 'all') pickView(d.key);
-        x0 = null;
-      };
-      d.box.addEventListener('pointerup', end);
-      d.box.addEventListener('pointercancel', () => { x0 = null; });
-    }
-    drawViews();
-    requestAnimationFrame(applyView);
-
-    // live strip
-    const strip = R.fused && full ? h('div', { class: 'strip', role: 'group', 'aria-label': 'Body values at this frame' }) : null;
-    const stripNote = h('p', { class: 'note strip-note' });
-    if (strip) {
-      const open = window.innerWidth > 960;
-      main.append(h('details', { class: 'disclose body-now', open },
-        h('summary', {}, 'Your body at this frame', h('span', { class: 'note' }, 'follows the player')),
-        strip, stripNote));
+    stop = studio.stop;
+    disposers.push(() => studio.dispose());
+    videoCol.append(studio.el);
+    if (R.fused?.mode !== 'two-view' && kind === 'swing') {
+      videoCol.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'One camera sees most of it. '), `Film ${R.views.fo ? 'down the line' : 'face on'} at the same time and every turn and tilt is measured from both sides.`)));
     }
 
     // the golfer's build, and which tour ranges it moved
@@ -426,174 +169,24 @@ export function renderWorkspace(root, state, { topBar, go }) {
     // what to do next, then how this analysis was made
     main.append(...[nextCard(), aboutCard()].filter(Boolean));
 
-    // ---------- drawing ----------
-    function request(d, k) {
-      if (k < 0) return;
-      d.want = k;
-      // a hidden camera keeps its place but draws nothing until it is shown
-      if (d.busy || d.box.hidden) return;
-      d.busy = true;
-      (async () => {
-        while (d.want !== d.shown) {
-          const kk = d.want;
-          try { await d.v.vs.src.drawFrame(d.v.tr.idx[kk], d.ctx, d.v.tr.W, d.v.tr.H); } catch { /* keep the last frame */ }
-          d.shown = kk;
-          overlay(d, kk);
-        }
-        d.busy = false;
-      })();
-    }
-
-    const overlay = (d, k) => drawOverlay(d, k, { layers: ws.layers, S, kind, shownW: d.cv.clientWidth });
-
-    // ---------- time ----------
-    function setT(T) {
-      ws.T = clamp(T, t0, t1);
-      range.value = ws.T;
-      const x = pct(ws.T);
-      fillbar.style.width = x + '%';
-      thumb.style.left = x + '%';
-      const near = posList.filter((p) => isNum(p.t)).reduce((a, p) => (Math.abs(p.t - ws.T) < Math.abs((a?.t ?? Infinity) - ws.T) ? p : a), null);
-      const hit = near && Math.abs(near.t - ws.T) < 0.004 ? near : null;
-      tLabel.textContent = `${ws.T >= 0 ? '+' : '−'}${Math.abs(Math.round(ws.T * 1000))} ms${hit ? ` · ${hit.short}` : ''}`;
-      // the rail marks the position the frame is in (the last one passed), so you can see where you are
-      const passed = posList.filter((p) => isNum(p.t) && p.t <= ws.T + 0.002).pop()?.id || null;
-      if (passed !== atPos) { atPos = passed; drawRail(); }
-      for (const d of drawers) {
-        const tv = d.v.tmap ? d.v.tmap(ws.T) : ws.T;
-        request(d, nearestIndex(d.v.t, tv));
-      }
-      if (R.fused) {
-        const kf = nearestIndex(R.fused.t, ws.T);
-        if (viewer) viewer.setFrame(kf);
-        if (strip) drawStrip(kf);
-      }
-    }
-    const stepFrame = (dir) => { stop(); const k = nearestIndex(M.t, ws.T); setT(M.t[clamp(k + dir, 0, M.t.length - 1)]); };
-    function selectPos(id) {
-      ws.sel = id;
-      drawRail();
-      const p = posList.find((q) => q.id === id);
-      if (p && isNum(p.t)) { stop(); setT(p.t); }
-    }
-    // jump target for the findings list
-    jumpTo = (P) => {
-      showTab('analysis');
-      selectPos(P);
-      const pl = document.getElementById('player');
-      if (pl && getComputedStyle(pl.parentElement).position !== 'sticky') pl.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
-      // a gold ring breathes once round the video when you arrive, so the eye lands where the tap took it
-      setTimeout(() => { media.classList.remove('landed'); void media.offsetWidth; media.classList.add('landed'); }, reduced() ? 0 : 450);
+    // from the lesson to the studio: a position, or a fix on the golfer's own swing in 3D
+    const land = () => {
+      if (getComputedStyle(videoCol).position !== 'sticky') videoCol.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+      // a gold ring breathes once round the stage when you arrive, so the eye lands where the tap took it
+      setTimeout(() => { studio.el.classList.remove('landed'); void studio.el.offsetWidth; studio.el.classList.add('landed'); }, reduced() ? 0 : 450);
     };
-
-    let playing = false, raf = 0, last = 0;
-    const tick = (now) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      const T = ws.T + dt * ws.speed;
-      if (T >= t1) { setT(t1); stop(); return; }
-      setT(T);
-      raf = requestAnimationFrame(tick);
-    };
-    const play = () => {
-      if (playing) return;
-      if (ws.T >= t1 - 1e-6) ws.T = t0;
-      playing = true;
-      playBtn.replaceChildren(icon('pause')); playBtn.setAttribute('aria-label', 'Pause');
-      last = performance.now();
-      raf = requestAnimationFrame(tick);
-    };
-    stop = () => {
-      if (!playing) return;
-      playing = false;
-      cancelAnimationFrame(raf);
-      playBtn.replaceChildren(icon('play')); playBtn.setAttribute('aria-label', 'Play');
-    };
-    playBtn.addEventListener('click', () => (playing ? stop() : play()));
-    prevBtn.addEventListener('click', () => stepFrame(-1));
-    nextBtn.addEventListener('click', () => stepFrame(+1));
-    range.addEventListener('input', () => { stop(); setT(+range.value); });
-    const onKey = (e) => {
-      if (ws.tab !== 'analysis' || e.target.closest('input, select, textarea, [contenteditable]')) return;
-      if (e.key === ' ') { e.preventDefault(); playing ? stop() : play(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); stepFrame(e.shiftKey ? -10 : -1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); stepFrame(e.shiftKey ? 10 : 1); }
-    };
-    document.addEventListener('keydown', onKey);
-    disposers.push(() => { document.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); });
-    const ro = new ResizeObserver(() => { for (const d of drawers) { d.shown = -1; request(d, d.want); } });
-    for (const d of drawers) ro.observe(d.cv);
-    disposers.push(() => ro.disconnect());
-
-    // ---------- live strip ----------
-    const kAf = kind === 'swing' ? R.P.P1.k : (R.phases.address?.k ?? 0);
-    function drawStrip(k) {
-      const m = frameMetrics(R.fused, k, kAf, R.hand);
-      // one camera face on: the turn is read off how much narrower the hip and shoulder lines look, as
-      // the lesson's turn findings are. The body model's own depth is a guess, and on some clips it put
-      // the chest 150° round at the top
-      const ft = R.fused.mode !== 'two-view' && R.series?.foTurn;
-      if (ft) {
-        if (ft.pelvis) m.pelvisRot = ft.pelvis[k];
-        if (ft.thorax) m.thoraxRot = ft.thorax[k];
-        m.xFactor = m.thoraxRot - m.pelvisRot;
-      }
-      // a turn no body makes is a misread frame: shown as not read, not as a number
-      if (!(m.pelvisRot >= -130 && m.pelvisRot <= 95)) m.pelvisRot = NaN;
-      if (!(m.thoraxRot >= -150 && m.thoraxRot <= 135)) m.thoraxRot = NaN;
-      if (!(m.xFactor >= -70 && m.xFactor <= 100)) m.xFactor = NaN;
-      const f = R.fused.frames[k], a = R.fused.frames[kAf];
-      const items = [];
-      const dir = (v, pos, neg, eps = 0.05) => (!Number.isFinite(v) || Math.abs(v) < eps ? '' : v > 0 ? pos : neg);
-      // one camera cannot see movement along its own line of sight: the body model is centred on the hips
-      const noFO = !R.views.fo, noDTL = !R.views.dtl;
-      const na = (need) => [NaN, '', need];
-      const missing = [];
-      if (kind === 'swing') {
-        items.push(['X-factor', m.xFactor, '°', ''],
-          ['Pelvis turn', m.pelvisRot, '°', dir(m.pelvisRot, 'closed', 'open', 0.5)],
-          ['Pelvis sway', ...(noFO ? na('needs face on') : [m.pelvisSway, 'in', dir(m.pelvisSway, 'to target', 'away')])],
-          ['Pelvis thrust', ...(noDTL ? na('needs down the line') : [m.pelvisThrust, 'in', dir(m.pelvisThrust, 'to ball', 'away')])],
-          ['Pelvis lift', m.pelvisLift, 'in', dir(m.pelvisLift, 'up', 'down')],
-          ['Chest turn', m.thoraxRot, '°', dir(m.thoraxRot, 'closed', 'open', 0.5)],
-          ['Chest sway', ...(noFO ? na('needs face on') : [m.thoraxSway, 'in', dir(m.thoraxSway, 'to target', 'away')])],
-          ['Chest thrust', ...(noDTL ? na('needs down the line') : [m.thoraxThrust, 'in', dir(m.thoraxThrust, 'to ball', 'away')])],
-          ['Chest lift', m.thoraxLift, 'in', dir(m.thoraxLift, 'up', 'down')],
-          ['Forward bend', m.thoraxBend, '°', ''],
-          ['Side bend', m.spineTilt, '°', dir(m.spineTilt, 'to trail', 'to lead', 0.5)]);
-      } else {
-        const tilt = (F) => Math.atan2(F[S.leadSh][2] - F[S.trailSh][2], Math.hypot(F[S.leadSh][0] - F[S.trailSh][0], F[S.leadSh][1] - F[S.trailSh][1])) * DEG;
-        const dTilt = -(tilt(f) - tilt(a));
-        const dTurn = m.thoraxRot - frameMetrics(R.fused, kAf, kAf, R.hand).thoraxRot;
-        items.push(['Shoulder tilt', dTilt, '°', dir(dTilt, 'lead down', 'lead up', 0.2)],
-          ['Shoulder turn', dTurn, '°', dir(dTurn, 'closed', 'open', 0.2)],
-          ['Head sway', ...(noFO ? na('needs face on') : [m.headSway, 'in', dir(m.headSway, 'to target', 'away')])],
-          ['Head height', m.headLift, 'in', dir(m.headLift, 'up', 'down')],
-          ['Pelvis sway', ...(noFO ? na('needs face on') : [m.pelvisSway, 'in', dir(m.pelvisSway, 'to target', 'away')])],
-          ['Pelvis turn', m.pelvisRot - frameMetrics(R.fused, kAf, kAf, R.hand).pelvisRot, '°', ''],
-          ['Forward bend', m.thoraxBend, '°', '']);
-      }
-      clear(strip);
-      // a value this video cannot measure is named once below, not shown as a dash
-      for (const [k2, v, u, d2] of items) {
-        if (!Number.isFinite(v) && /^needs /.test(d2)) { missing.push(k2.toLowerCase()); continue; }
-        strip.append(h('div', {}, h('div', { class: 'k' }, k2), h('div', { class: 'v' }, fmtVal(v, u)), h('div', { class: 'd' }, d2 || ' ')));
-      }
-      // balanced rows: as many columns as fit, then spread so the last row is not one value on its own
-      const nItems = strip.childElementCount;
-      const rowsN = Math.ceil(nItems / Math.max(2, Math.floor((main.clientWidth || 600) / 112)));
-      strip.style.setProperty('--cols', String(Math.max(1, Math.ceil(nItems / rowsN))));
-      const parts = [];
-      if (missing.length) parts.push(`${missing.join(', ').replace(/^./, (c) => c.toUpperCase())} need${missing.length === 1 ? 's' : ''} the ${noFO ? 'face-on' : 'down-the-line'} camera too.`);
-      if (!has3D) parts.push(R.series?.foTurn ? 'With one camera, the turn is read from the face-on video and is a guide; bend is the body model’s estimate.' : 'With one camera, turn and bend are the body model’s estimate.');
-      stripNote.textContent = parts.join(' ');
-      stripNote.hidden = !parts.length;
-    }
-
-    // first paint once layout exists
-    requestAnimationFrame(() => setT(ws.T));
+    jumpTo = (P) => { showTab('analysis'); ws.sel = P; studio.selectPos(P); land(); };
+    show3D = (a) => { showTab('analysis'); studio.showFix(a); land(); };
     return panel;
   };
+
+  /** what the studio keeps for Pro: a credit is the golfer's to spend, so it only points at the button for it */
+  async function unlock() {
+    if (!lesson) return;
+    if (bestUnlock(lesson, 'indepth')) { studio?.shrink(); showTab('analysis'); document.querySelector('.strip-actions')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }); return; }
+    const l = await purchaseUnlock(lesson, 'indepth', { views, reason: 'Pro opens this lesson in full, and every lesson after it.' });
+    if (l) setTimeout(() => go('workspace'), reduced() ? 0 : 700);
+  }
 
   let jumpTo = () => {};
 
@@ -900,7 +493,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       out.push(`${VIEW_NAMES[k]}: ${v.tr.idx.length} frames tracked at ${Math.round(v.fs)} frames per real second${v.vs.timeReason ? ` (${v.vs.timeReason})` : ''}.`);
       if (v.sync) out.push(v.sync.method === 'offset' ? `${VIEW_NAMES[k]} synced to ${VIEW_NAMES[R.master].toLowerCase()} by motion (offset ${Math.round(v.sync.offset * 1000)} ms).` : `${VIEW_NAMES[k]} matched to ${VIEW_NAMES[R.master].toLowerCase()} position by position (separate recordings).`);
     }
-    if (R.fused) out.push(has3D ? '3D model built from both cameras.' : `One camera (${R.fused.mode}): no 3D model, and rotation is ${R.series?.foTurn ? 'read from the face-on video, as a guide' : 'the body model’s estimate'}.`);
+    if (R.fused) out.push(R.fused.mode === 'two-view' ? '3D golfer built from both cameras.' : R.fused.solved ? '3D golfer worked out from one camera: turns and tilts are typically 6 to 8 degrees off. Both cameras together come closer.' : `One camera (${R.fused.mode}): no 3D golfer, and rotation is ${R.series?.foTurn ? 'read from the face-on video, as a guide' : 'the body model’s estimate'}.`);
     if (kind === 'swing') out.push(`The score judges each measurement against the tour range for the club you picked (${clubLabel(R.club || '7i').toLowerCase()}), allowing for what video can measure. Values the camera cannot pin down are shown in grey and left out of the score.`);
     out.push('Tour ranges come from published biomechanics and launch-monitor research; model swing values are estimated from tour footage and are approximate.');
     return out;

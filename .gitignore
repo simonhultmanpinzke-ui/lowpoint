@@ -73,3 +73,7 @@ scratchpad/bench/*.pgm
 
 # club track read off the GolfDB test clip: kept local like the pose data above
 scratchpad/r17/pv2_dtl.json
+
+# the studio harness: its copy of the app and kept analyses (scratchpad/studio/build.mjs, run.cjs)
+scratchpad/studio/www/
+scratchpad/studio/results/

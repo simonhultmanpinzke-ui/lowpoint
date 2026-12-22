@@ -1,0 +1,342 @@
+// The swing studio: the golfer's video, the 3D golfer and the sequence chart on one black stage, one to three of them at a time
+// and all on one clock. The bar over the stage holds the overlays, the fixes, the comparison and sharing; under it sit the
+// timeline with its frames, the transport and the layout, and below the stage the numbers at the frame shown. It lives in the
+// lesson and opens to the whole screen.
+import { h, s, clear } from './dom.js';
+import { Viewer3D } from './viewer3d.js';
+import { drawOverlay, startIndex, swingBox } from './overlay.js';
+import { createNumbers } from './numbers.js';
+import { seqChart } from './seqchart.js';
+import { createInk } from './ink.js';
+import { createFilm } from './film.js';
+import { popMenu, closeMenu } from './menu.js';
+import { lock } from './sheet.js';
+import { play as beep, haptic } from './sound.js';
+import { VIEW_NAMES } from '../engine/analysis.js';
+import { nearestIndex, clamp, isNum } from '../util/math.js';
+
+const KEY = 'lowpoint:studio';
+const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* private mode */ } };
+
+const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.125, '⅛×']];
+const I = {
+  x: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
+  grow: ['M14.5 4.5h5v5M9.5 19.5h-5v-5M19.2 4.8l-5.7 5.7M4.8 19.2l5.7-5.7'],
+  person: ['M12 2.6a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8z', 'M4.8 9.2c4.7 1 9.7 1 14.4 0M9.9 10v4.4L8.4 21.2M14.1 10v4.4l1.5 6.8M9.9 14.4h4.2'],
+  spark: ['M10 3.8c.7 4.3 2.3 5.9 6.6 6.6-4.3.7-5.9 2.3-6.6 6.6-.7-4.3-2.3-5.9-6.6-6.6 4.3-.7 5.9-2.3 6.6-6.6z', 'M18 15c.3 2 1 2.7 3 3-2 .3-2.7 1-3 3-.3-2-1-2.7-3-3 2-.3 2.7-1 3-3z'],
+  share: ['M12 14.5V3.6M8.2 7L12 3.4 15.8 7M7.5 10.5H5.5v9.5h13v-9.5h-2'],
+  updown: ['M8 9.6L12 5.6l4 4M8 14.4l4 4 4-4'],
+  body: ['M12 2.5a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM8.6 8.2h6.8c.9 0 1.5.7 1.5 1.6v4.4c0 1.3-1.7 1.3-1.7 0V11h-.4v10c0 1.2-1.9 1.2-1.9 0v-5.6h-1.8V21c0 1.2-1.9 1.2-1.9 0V11h-.4v3.2c0 1.3-1.7 1.3-1.7 0V9.8c0-.9.6-1.6 1.5-1.6z'],
+  skeleton: ['M12 2.8a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4z', 'M7.4 9h9.2l-1.6 5.6H9L7.4 9zM7.4 9L6 14M16.6 9l1.4 5M9.2 14.6L8 21M14.8 14.6L16 21'],
+  xray: ['M12 2.8a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8z', 'M8.3 8.6h7.4c.7 0 1.2.5 1.2 1.2v4.8M7.1 14.6V9.8c0-.7.5-1.2 1.2-1.2M9.2 11.5V21M14.8 11.5V21M12 9v6M12 15v5.5'],
+  eye: ['M2.8 12c2.4-4.2 5.6-6.2 9.2-6.2s6.8 2 9.2 6.2c-2.4 4.2-5.6 6.2-9.2 6.2S5.2 16.2 2.8 12z', 'M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6z'],
+  golfer: ['M13.4 3a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4z', 'M12.8 8.4l-1.5 5.8 2.7 2.9v4M11.3 14.2L9 21.1M12.6 8.8L7.6 7.4M7.6 7.4l-4.2 4.4'],
+  film: ['M3.6 6h16.8v12H3.6zM9.2 6v12M14.8 6v12'],
+  loop: ['M16.8 3.4l2.9 2.9-2.9 2.9M4.2 11.6v-1.5a3.8 3.8 0 0 1 3.8-3.8h11.4M7.2 20.6l-2.9-2.9 2.9-2.9M19.8 12.4v1.5a3.8 3.8 0 0 1-3.8 3.8H4.6'],
+  prev: ['M15 6v12l-9.5-6zM19 6v12'], next: ['M9 6v12l9.5-6zM5 6v12'],
+  play: ['M7.5 5.2v13.6c0 .7.7 1.1 1.3.7l10.4-6.8a.8.8 0 0 0 0-1.4L8.8 4.5c-.6-.4-1.3 0-1.3.7z'], pause: ['M7.2 5h3v14h-3zM13.8 5h3v14h-3z'],
+  one: ['M4 5h16v14H4z'], two: ['M4 5h16v14H4zM12 5v14'], three: ['M4 5h16v14H4zM12 5v14M4 12h8'],
+};
+const FILLED = /^(spark|body|play|pause)$/;
+const ic = (n) => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: FILLED.test(n) ? 'solid' : null }, I[n].map((d) => s('path', { d })));
+const btn = (cls, name, label, act, ...kids) => h('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick: act }, name ? ic(name) : null, ...kids);
+
+/** y at x on a rising table of points */
+function along(xs, ys, x) {
+  let a = 0, b = xs.length - 1; if (x <= xs[a]) return ys[a]; if (x >= xs[b]) return ys[b];
+  while (b - a > 1) { const m = (a + b) >> 1; if (xs[m] <= x) a = m; else b = m; }
+  return ys[a] + ((ys[b] - ys[a]) * (x - xs[a])) / (xs[b] - xs[a] || 1);
+}
+
+/**
+ * @param o { R: the analysis, ws: what the lesson remembers ({ T, layers, compare, speed, studio }), S: lead and trail landmarks,
+ *   posList: [{ id, short, name, t }], ideal: the fixed swing or null, fixes: [{ title, P, a }], title, sub, clubName,
+ *   locked: the chart and most numbers need Pro, onUnlock(), onPos(id) }
+ * @returns { el, setT, selectPos, showFix, stop, grow, dispose }
+ */
+export function createStudio(o) {
+  const { R, ws, S, posList, ideal, fixes = [], title = '', sub = '', clubName = '', locked = false, onUnlock, onPos } = o, kind = R.kind;
+  const M = R.views[R.master], t0 = M.t[0], t1 = M.t[M.t.length - 1], cams = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
+  const solid = !!R.fused && (!!R.fused.solved || R.fused.mode === 'two-view'), seq = !!R.sequence?.t?.length, kinds = [...cams, ...(solid ? ['3d'] : []), ...(seq ? ['ks'] : [])];
+  const NAME = { '3d': '3D golfer', ks: 'Kinematic sequence' }, SHORT = { '3d': '3D', ks: 'KS' }; cams.forEach((k, i) => { NAME[k] = VIEW_NAMES[k]; SHORT[k] = cams.length > 1 ? `CAM ${i + 1}` : 'CAM'; });
+  const was = saved(), L = (ws.layers = { skeleton: true, lines: true, club: true, hands: true, clubPath: true, plane: false, sway: false, ...(was.layers || {}), ...(ws.layers || {}) });
+  const order = [cams[0], ...(solid ? ['3d'] : []), ...(cams.length > 1 ? cams.slice(1) : []), ...kinds].filter((k, i, a) => k && a.indexOf(k) === i);
+  const st = ws.studio || (ws.studio = { n: clamp(was.n || 2, 1, Math.min(3, kinds.length)), ids: order.slice(), style: was.style || 'body', cam: null });
+  if (!isNum(ws.T)) ws.T = t0; if (!SPEEDS.some(([v]) => v === ws.speed)) ws.speed = was.speed || 0.25; if (ws.loop === undefined) ws.loop = was.loop !== false;
+  const on = (id) => st.ids.slice(0, st.n).includes(id), marks = posList.filter((p) => isNum(p.t)), KEYS = kind === 'swing' ? ['P1', 'P4', 'P7'] : ['address', 'top', 'impact'];
+  let playing = false, turn = 0, kF = 0, lastAsk = 0, viewer = null, film = null, full = null, flat = false;
+
+  // ---------- the parts of the stage ----------
+  const surf = {}, pane = {};
+  const own = (d, T) => (d.v.tmap ? d.v.tmap(T) : T);
+
+  function camera(key) {
+    const v = R.views[key], W = v.tr.W, H = v.tr.H, src = v.vs.src, cv = h('canvas', { class: 'st-cv', role: 'img', 'aria-label': `${VIEW_NAMES[key]} video with the tracking` }), ctx = cv.getContext('2d'), el = h('div', { class: 'st-video' }, cv);
+    const big = Math.min(1, 1600 / Math.max(src.width || W, src.height || H)), still = document.createElement('canvas'); still.width = Math.round((src.width || W) * big); still.height = Math.round((src.height || H) * big); const sctx = still.getContext('2d');
+    const box = swingBox(v), d = { key, v, ctx, k0: startIndex(v), want: -1, shown: -1, live: false }, files = src.times, idx = v.tr.idx;
+    // the time in the file for a moment on the clock, and back
+    const rows = M.t.map((T) => along(v.t, idx.map((i) => files[i]), own(d, T))); d.toFile = (T) => along(M.t, rows, T); d.toClock = (f) => along(rows, M.t, f);
+    let w = 0, ht = 0, a = 0, b = 0, dpr = 1, base = { s: 1, x: 0, y: 0 }, own2 = null, busy = false, whole = false;
+    const settle = (q) => {
+      const rh = Math.max(40, ht - a - b), vw = W * q.s, vh = H * q.s;
+      return { s: q.s, x: vw <= w ? (w - vw) / 2 : clamp(q.x, w - vw, 0), y: vh <= rh ? a + (rh - vh) / 2 : clamp(q.y, ht - b - vh, a) };
+    };
+    // the golfer as large as the pane allows with the clubhead's path in view, never smaller than the whole picture
+    const fit = () => {
+      const rh = Math.max(40, ht - a - b), c = Math.min(w / W, rh / H); if (!box || whole) return (base = settle({ s: c, x: 0, y: 0 }));
+      const f = (q) => Math.min(w / (q[2] - q[0]), rh / (q[3] - q[1])), far = f(box.all), z = clamp(Math.max(far, 0.75 * f(box.body)), c, 4 * c), q = z > far * 1.02 ? box.body : box.all;
+      base = settle({ s: z, x: w / 2 - (z * (q[0] + q[2])) / 2, y: a + rh / 2 - (z * (q[1] + q[3])) / 2 }); return base;
+    };
+    const compose = (img = still) => {
+      const q = own2 || base; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#050506'; ctx.fillRect(0, 0, cv.width, cv.height); if (d.shown < 0) return;
+      ctx.setTransform(dpr * q.s, 0, 0, dpr * q.s, dpr * q.x, dpr * q.y); try { ctx.drawImage(img, 0, 0, W, H); } catch { /* not ready */ }
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); drawOverlay(d, d.shown, { layers: L, S, kind, shownW: W * q.s }); ctx.restore(); // nothing is drawn past the edge of the picture
+    };
+    const request = (k) => {
+      d.want = k; lastAsk = performance.now(); if (busy || d.live || !on(key) || k < 0) return; busy = true;
+      (async () => { while (d.want !== d.shown && !d.live && on(key)) { const kk = d.want; try { await src.drawFrame(idx[kk], sctx, still.width, still.height); } catch { /* keep the last one */ } if (d.live) break; d.shown = kk; compose(); } busy = false; })();
+    };
+
+    // one finger scrubs, two move and enlarge the picture, two quick taps go between the golfer and the whole picture
+    const fing = new Map(), at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let g = null, moved = false, tap = null;
+    const zoom = (z, m, q) => { const c = Math.min(w / W, Math.max(40, ht - a - b) / H), k = clamp(z, c, 8 * c); own2 = settle({ s: k, x: m[0] - ((g?.m?.[0] ?? m[0]) - q.x) * (k / q.s), y: m[1] - ((g?.m?.[1] ?? m[1]) - q.y) * (k / q.s) }); if (!d.live) compose(); };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button) return; el.setPointerCapture?.(e.pointerId); fing.set(e.pointerId, at(e));
+      if (fing.size === 1) { g = { x: e.clientX, T: ws.T }; moved = false; } else if (fing.size === 2) { const [p, q] = [...fing.values()]; g = { d: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], q: { ...(own2 || base) } }; moved = true; }
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!fing.has(e.pointerId)) return; fing.set(e.pointerId, at(e));
+      if (g?.d && fing.size >= 2) { const [p, q] = [...fing.values()]; zoom((g.q.s * Math.hypot(p[0] - q[0], p[1] - q[1])) / g.d, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], g.q); }
+      else if (g && !g.d) { const dx = e.clientX - g.x; if (!moved && Math.abs(dx) > 5) { moved = true; stop(); g.x = e.clientX; g.T = ws.T; return; } if (moved) setT(M.t[nearestIndex(M.t, clamp(g.T + (dx / (w || 300)) * (t1 - t0) * 0.5, t0, t1))]); }
+    });
+    const up = (e) => {
+      if (!fing.delete(e.pointerId)) return; if (fing.size) return;
+      if (!moved && e.type === 'pointerup') { const n = performance.now(); if (tap && n - tap.t < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) { tap = null; if (own2) own2 = null; else whole = !whole; fit(); if (!d.live) compose(); haptic('select'); } else tap = { t: n, x: e.clientX, y: e.clientY }; }
+      g = null;
+    };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', (e) => { if (!full && !e.ctrlKey) return; e.preventDefault(); const m = at(e), q = own2 || base; g = { m }; zoom(q.s * Math.exp(-e.deltaY * 0.0022), m, q); g = null; }, { passive: false });
+
+    return {
+      el, d, box, request, compose, canvas: cv,
+      size(nw, nh, na, nb) {
+        const r = Math.min(3, window.devicePixelRatio || 1); if (nw === w && nh === ht && na === a && nb === b && r === dpr) return; if (nw !== w || nh !== ht) own2 = null; w = nw; ht = nh; a = na; b = nb; dpr = r;
+        cv.width = Math.round(w * dpr); cv.height = Math.round(ht * dpr); fit(); compose();
+      },
+      setT(T) { if (!d.live) request(nearestIndex(v.t, own(d, T))); },
+      redraw() { if (!d.live) compose(); },
+    };
+  }
+
+  function golfer3D() {
+    const el = h('div', { class: 'st-3d' }); viewer = new Viewer3D(el, { hand: R.hand, kind, heightM: R.heightM });
+    if (!viewer.failed) {
+      viewer.setData(R); if (ideal?.applied?.length) viewer.setIdeal(ideal); viewer.setCompare(ws.compare && ideal?.applied?.length ? ws.compare : 'you'); viewer.setLayers(L); viewer.setStyle(st.style);
+      viewer.setPreset(st.cam || (kind === 'putt' || R.master === 'fo' ? 'fo' : 'dtl'), false);
+    }
+    return { el, size: (w, ht, a, b) => { viewer.setPad?.(a, b); }, setT(T) { if (!viewer.failed) viewer.setFrame(playing ? along(R.fused.t, R.fused.t.map((_, i) => i), T) : nearestIndex(R.fused.t, T)); }, redraw() { if (!viewer.failed) viewer.setLayers(L); } };
+  }
+
+  function chart() {
+    if (locked) {
+      const el = h('div', { class: 'st-shut' }, h('span', {}, lock()), h('b', {}, 'Your kinematic sequence'), h('p', {}, 'How fast your hips, torso, arm and club turn, and the order they peak in.'), h('button', { type: 'button', class: 'st-pill st-gold', onclick: () => onUnlock?.() }, 'See it with Pro'));
+      return { el, size(w, ht, a, b) { el.style.padding = `${a + 8}px 14px ${b + 8}px`; }, setT() {}, redraw() {} };
+    }
+    const c = seqChart(R, { onScrub: (T) => { stop(); setT(M.t[nearestIndex(M.t, T)]); } });
+    return { el: c.el, size: (w, ht, a, b) => c.setPad(a, b), setT: c.setT, redraw() {}, svg: () => c.el.querySelector('svg'), dispose: c.dispose };
+  }
+
+  const surface = (id) => {
+    if (surf[id]) return surf[id];
+    const f = (surf[id] = id === '3d' ? golfer3D() : id === 'ks' ? chart() : camera(id)), sel = h('div', { class: 'st-sel' });
+    pane[id] = h('div', { class: 'st-pane', 'data-kind': cams.includes(id) ? 'cam' : id }, f.el, sel); panes.append(pane[id]);
+    sel.append(btn('st-pick-b', null, `Showing ${NAME[id]}. Change it`, (e) => pickKind(id, e.currentTarget), h('b', {}, SHORT[id]), ic('updown')));
+    if (id === '3d' && !viewer.failed) {
+      const look = btn('st-pick-b', null, 'How the golfer is drawn', (e) => popMenu(e.currentTarget, [['body', 'Figure'], ['skeleton', 'Skeleton'], ['xray', 'See-through']].map(([k, label]) => ({ label, icon: ic(k), on: st.style === k, act: () => { st.style = k; save({ style: k }); viewer.setStyle(k); look.replaceChildren(ic(k), ic('updown')); } })), { label: 'How the golfer is drawn' }), ic(st.style), ic('updown'));
+      const cam = btn('st-pick-b', null, 'Where to look from', (e) => popMenu(e.currentTarget, [['fo', 'Face on'], ['dtl', 'Down the line'], ['tgt', 'From the target'], ['back', 'From behind you'], ['top', 'From above']].map(([k, label]) => ({ label, on: viewer.preset === k, act: () => { st.cam = k; viewer.setPreset(k); } })), { label: 'Where to look from' }), ic('eye'), ic('updown'));
+      sel.append(look, cam);
+    }
+    return f;
+  };
+  const pickKind = (id, b) => popMenu(b, kinds.map((k) => ({ label: NAME[k], sub: SHORT[k] === NAME[k] ? null : cams.includes(k) && cams.length > 1 ? SHORT[k].replace('CAM', 'Camera') : null, on: k === id, act: () => swap(id, k) })), { label: 'What this part shows' });
+  function swap(a, b) { if (a === b) return; const i = st.ids.indexOf(a), j = st.ids.indexOf(b); if (j >= 0) st.ids[j] = a; else st.ids.push(a); st.ids[i] = b; stop(); place(); }
+  /** bring a part of the stage in, or take it away */
+  function show(id, want = true) {
+    if (!kinds.includes(id) || on(id) === want) return; stop();
+    st.ids = st.ids.filter((k) => k !== id);
+    if (want) { if (st.n < Math.min(3, kinds.length)) st.n++; st.ids.splice(st.n - 1, 0, id); } else { st.ids.push(id); if (st.n > 1) st.n--; }
+    save({ n: st.n }); place();
+  }
+
+  // ---------- where they stand ----------
+  const shape = (id) => { if (id === 'ks') return 1.7; if (id === '3d') return 0.74; const b = surf[id]?.box?.body; return b ? clamp((b[2] - b[0]) / (b[3] - b[1]), 0.5, 1.1) : 0.75; };
+  function cells(ids, W, H, a, b) {
+    const U = Math.max(60, H - a - b), half = Math.floor(W / 2), all = (x, w) => ({ x, y: 0, w, h: H, a, b }), up = (x, w, u) => ({ x, y: 0, w, h: a + u, a, b: 0 }), low = (x, w, u) => ({ x, y: a + u, w, h: H - a - u, a: 0, b }), opts = [];
+    if (ids.length === 1) return [all(0, W)];
+    const good = (cs) => ids.reduce((q, id, i) => { const c = cs[i], r = shape(id), w = Math.min(c.w, (c.h - c.a - c.b) * r); return q + (w / Math.sqrt(r)) * (id === 'ks' ? (c.w < 260 ? 0.3 : 0.75) : 1); }, 0);
+    if (ids.length === 2) { const u = Math.round(U * (ids[1] === 'ks' ? 0.6 : ids[0] === 'ks' ? 0.4 : 0.5)); opts.push([all(0, half), all(half, W - half)], [up(0, W, u), low(0, W, u)]); } else if (U < 330) { // too low for two rows
+      const w = Math.floor(W / 3); return ids.map((_, i) => all(i * w, i < 2 ? w : W - 2 * w));
+    } else {
+      const wide = ids.includes('ks') ? ids.indexOf('ks') : 2, tall = ids.includes('3d') ? ids.indexOf('3d') : 2, u = Math.round(U * 0.58), m = Math.round(U * 0.5), A = [], B = []; let j = 0, k = 0;
+      ids.forEach((_, i) => { A[i] = i === wide ? low(0, W, u) : j++ ? up(half, W - half, u) : up(0, half, u); B[i] = i === tall ? all(half, W - half) : k++ ? low(0, half, m) : up(0, half, m); }); opts.push(A, B);
+    }
+    return opts.reduce((x, y) => (good(y) > good(x) ? y : x));
+  }
+  function place() {
+    const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
+    const low = W > 620 && H < 480; if (low !== flat) { flat = low; el.classList.toggle('flat', flat); spots.hidden = flat ? !saved().spotsFlat : saved().spots === false; drawTogs(); } el.classList.toggle('slim', W < 520);
+    const ids = st.ids.slice(0, st.n); for (const id of ids) surface(id);
+    const cs = cells(ids, W, H, bar.offsetHeight, ctl.offsetHeight);
+    for (const id of Object.keys(pane)) pane[id].hidden = !ids.includes(id);
+    ids.forEach((id, i) => { const c = cs[i], p = pane[id]; Object.assign(p.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.w}px`, height: `${c.h}px` }); p.style.setProperty('--a', `${c.a}px`); p.style.setProperty('--b', `${c.b}px`); p.classList.toggle('left', c.x > 0); p.classList.toggle('under', c.y > 0); p.classList.toggle('tight', c.w < 240); surf[id].size(c.w, c.h, c.a, c.b); });
+    drawLayout(); setT(ws.T);
+  }
+
+  // ---------- the bar over the stage ----------
+  const redraw = () => { save({ layers: { ...L } }); for (const id of Object.keys(surf)) surf[id].redraw(); };
+  const layer = (id, name, why = null) => ({ label: `${L[id] && !why ? 'Hide' : 'Show'} ${name}`, off: !!why, sub: why, act: () => { L[id] = !L[id]; if (id === 'plane' && L.plane && !on('3d') && !on('dtl') && kinds.includes('dtl')) show('dtl'); redraw(); } });
+  const overlays = (e) => popMenu(e.currentTarget, [
+    solid ? { label: on('3d') ? 'Hide 3D' : 'Show 3D', act: () => show('3d', !on('3d')) } : null,
+    seq ? { label: on('ks') ? 'Hide kinematic sequence' : 'Show kinematic sequence', act: () => show('ks', !on('ks')) } : null,
+    solid || seq ? '-' : null,
+    layer('clubPath', kind === 'swing' ? 'club path' : 'putter path'), layer('hands', 'hand path'),
+    layer('sway', 'slide and sway', cams.includes('fo') ? null : 'Face-on video only'), layer('plane', 'swing plane', cams.includes('dtl') || solid ? null : 'Down-the-line video only'), '-',
+    layer('skeleton', 'skeleton on the video'), layer('lines', 'shoulder and hip lines'), layer('club', kind === 'swing' ? 'club' : 'putter')], { label: 'What is drawn on the swing' });
+  const coach = (e) => popMenu(e.currentTarget, [...fixes.map((f) => ({ label: f.title, sub: f.a ? `${posOf(f.P)} · ${f.a.label}` : posOf(f.P), act: () => (f.a ? showFix(f.a) : selectPos(f.P)) })), fixes.length ? null : { label: 'Nothing major to fix', off: true }], { label: 'Your fixes on the swing' });
+  const posOf = (P) => { const p = posList.find((q) => q.id === P); return p ? (kind === 'swing' ? `${p.id} ${p.name}` : p.name) : ''; };
+  const SAY = { you: 'Your swing as filmed', both: 'Orange is your own swing with the fix', fixed: 'Your own swing with the fix' };
+  const setCompare = (m) => { ws.compare = m; if (!on('3d')) show('3d'); surface('3d'); viewer.setCompare(m); cmp.classList.toggle('lit', m !== 'you'); say(SAY[m]); };
+  const compare = (e) => popMenu(e.currentTarget, [['you', 'Your swing'], ['both', 'The fix over your swing'], ['fixed', 'Only the fixed swing']].map(([m, label]) => ({ label, on: (ws.compare || 'you') === m, act: () => setCompare(m) })), { label: 'Compare' });
+  const cmp = h('button', { type: 'button', class: 'st-pill st-cmp', onclick: compare }, 'Compare'), out = btn('st-round st-out', 'grow', 'Open on the whole screen', () => (full ? shrink() : grow()));
+  const bar = h('div', { class: 'st-bar' }, h('div', { class: 'st-lead' }, out, h('div', { class: 'st-title' }, h('b', {}, title), h('span', {}, sub))),
+    h('div', { class: 'st-pill st-icons' }, btn('', 'person', 'What is drawn on the swing', overlays), btn('st-spark', 'spark', 'Your fixes on the swing', coach)),
+    h('div', { class: 'st-tail' }, solid && ideal?.applied?.length ? cmp : null, btn('st-round', 'share', 'Share a picture of this', () => share())));
+  cmp.classList.toggle('lit', !!ws.compare && ws.compare !== 'you');
+  const chip = h('p', { class: 'st-say', role: 'status' }); let sayT = 0;
+  const say = (text) => { chip.textContent = text; chip.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => chip.classList.remove('on'), 2600); };
+
+  // ---------- the timeline, the transport and the layout ----------
+  const pct = (T) => ((T - t0) / (t1 - t0 || 1)) * 100, clock = h('span', { class: 'st-clock' }, '0.000'), fill = h('i', { class: 'fill' }), thumb = h('i', { class: 'thumb' });
+  const range = h('input', { type: 'range', min: t0, max: t1, step: 'any', value: ws.T, 'aria-label': 'Time in the swing' }), track = h('div', { class: 'st-track' }, h('i', { class: 'rail' }), fill, marks.map((p) => h('i', { class: 'mk' + (KEYS.includes(p.id) ? ' key' : ''), style: { left: `${pct(p.t)}%` } })), thumb, range);
+  // the thumb is drawn to a position when it comes near one: those are the frames the tour ranges are for
+  let near = null;
+  range.addEventListener('input', () => {
+    stop(); const T = +range.value, reach = (7 / (track.clientWidth || 300)) * (t1 - t0), p = marks.reduce((a, q) => (Math.abs(q.t - T) < Math.abs((a?.t ?? Infinity) - T) ? q : a), null), hit = p && Math.abs(p.t - T) < reach ? p : null;
+    if (hit && hit.id !== near) haptic('select'); near = hit?.id || null; setT(hit ? hit.t : M.t[nearestIndex(M.t, T)]);
+  });
+  const spots = h('div', { class: 'st-spots', role: 'group', 'aria-label': kind === 'swing' ? 'Swing positions' : 'Stroke phases' }, marks.map((p) => h('button', { type: 'button', 'data-p': p.id, 'aria-label': kind === 'swing' ? `${p.id}, ${p.name}` : p.name, title: p.name, onclick: () => { beep('tap'); haptic('select'); selectPos(p.id); } }, p.short)));
+  const spotsB = btn('st-tog', 'golfer', 'Swing positions', () => { const v = spots.hidden; spots.hidden = !v; save(flat ? { spotsFlat: v } : { spots: v }); drawTogs(); place(); }), filmB = btn('st-tog', 'film', 'Frames of the swing', () => { const v = !film || film.el.hidden; showFilm(v); save({ film: v }); place(); });
+  spots.hidden = was.spots === false; const strip = h('div', { class: 'st-strip' });
+  const showFilm = (v) => { if (v && !film) { film = createFilm({ v: M, t0, t1, idle: () => !playing && performance.now() - lastAsk > 260, onGrab: () => stop(), onScrub: (T) => setT(M.t[nearestIndex(M.t, T)]) }); strip.append(film.el); film.setT(ws.T); } film?.show(v); drawTogs(); };
+  const drawTogs = () => { spotsB.setAttribute('aria-pressed', String(!spots.hidden)); filmB.setAttribute('aria-pressed', String(!!film && !film.el.hidden)); };
+  const speedB = h('button', { type: 'button', class: 'st-speed', 'aria-label': 'Playing speed', onclick: () => { const i = SPEEDS.findIndex(([v]) => v === ws.speed); ws.speed = SPEEDS[(i + 1) % SPEEDS.length][0]; save({ speed: ws.speed }); drawSpeed(); beep('tap'); haptic('select'); if (playing) { stop(); start(); } } });
+  const loopB = btn('st-tog', 'loop', 'Play again and again', () => { ws.loop = !ws.loop; save({ loop: ws.loop }); drawSpeed(); beep('tap'); haptic('select'); });
+  const drawSpeed = () => { speedB.textContent = SPEEDS.find(([v]) => v === ws.speed)[1]; loopB.setAttribute('aria-pressed', String(ws.loop)); };
+  const playB = btn('st-play', 'play', 'Play', () => (playing ? stop() : start())), prevB = btn('', 'prev', 'Previous frame', () => {}), nextB = btn('', 'next', 'Next frame', () => {});
+  const step = (n) => { stop(); setT(M.t[clamp(nearestIndex(M.t, ws.T) + n, 0, M.t.length - 1)]); };
+  for (const [b, n] of [[prevB, -1], [nextB, 1]]) { // a press steps one frame, holding runs through them
+    let t = 0; const end = () => { clearTimeout(t); t = 0; };
+    b.addEventListener('pointerdown', (e) => { if (e.button) return; step(n); haptic('select'); const go = () => { step(n); t = setTimeout(go, 70); }; t = setTimeout(go, 380); }); for (const q of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(q, end); b.addEventListener('click', (e) => { if (!e.detail) step(n); });
+  }
+  const layB = h('button', { type: 'button', class: 'st-pill st-lay', onclick: (e) => popMenu(e.currentTarget, [[1, 'one', 'One'], [2, 'two', 'Two'], [3, 'three', 'Three']].filter(([n]) => n <= kinds.length).map(([n, i, label]) => ({ label, icon: ic(i), on: st.n === n, act: () => { stop(); st.n = n; save({ n }); place(); } })), { label: 'Layout' }) }, 'Layout'), drawLayout = () => layB.setAttribute('data-n', st.n);
+  const ctl = h('div', { class: 'st-ctl' }, h('div', { class: 'st-time' }, strip, spots, h('div', { class: 'st-line' }, clock, track, spotsB, filmB)), h('div', { class: 'st-row' }, h('div', { class: 'st-pill st-pace' }, speedB, loopB), h('div', { class: 'st-pill st-go' }, prevB, playB, nextB), layB));
+
+  const panes = h('div', { class: 'st-panes' }), stage = h('div', { class: 'st-stage' }, panes), ink = createInk(stage, { onOpen: (v) => { el.classList.toggle('inking', v); if (v) stop(); } });
+  stage.append(ink.canvas, bar, chip, ink.tools, ctl);
+  const nums = createNumbers({ R, clubName, heightCm: Math.round((R.heightM || 0) * 100), go: (k) => { stop(); setT(R.fused.t[k]); }, free: locked ? ['pelvisTurn', 'pelvisSway'] : null, onLocked: () => onUnlock?.() });
+  const el = h('section', { class: 'st', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' }, stage, nums.ok ? nums.el : null), slot = h('div', { class: 'st-slot', id: 'player' }, el);
+
+  // ---------- the clock ----------
+  let atPos;
+  function setT(T) {
+    ws.T = clamp(T, t0, t1); const x = pct(ws.T); fill.style.width = thumb.style.left = `${x}%`; range.value = ws.T; clock.textContent = (ws.T - t0).toFixed(3);
+    for (const id of Object.keys(surf)) if (on(id)) surf[id].setT(ws.T);
+    if (R.fused) { kF = nearestIndex(R.fused.t, ws.T); nums.setFrame(kF); } film?.setT(ws.T);
+    const hit = marks.find((p) => Math.abs(p.t - ws.T) < 0.004)?.id || '', last = marks.filter((p) => p.t <= ws.T + 0.004).pop()?.id || '', now = `${hit}|${last}`;
+    if (now !== atPos) { atPos = now; for (const b of spots.children) { b.setAttribute('aria-pressed', String(b.dataset.p === hit)); b.classList.toggle('at', b.dataset.p === last); } if (hit) onPos?.(hit); }
+  }
+  function selectPos(id) { const p = marks.find((q) => q.id === id); if (!p) return; stop(); setT(p.t); }
+
+  // The videos play themselves, so they run smoothly at any speed, and the clock follows the first of them; the overlays, the
+  // figure, the chart and the numbers follow the clock. Where a browser cannot say which frame it shows, every frame is sought.
+  let runs = [], raf = 0, last = 0;
+  function follow(d, my) {
+    const src = d.v.vs.src, vid = src.video; if (typeof vid.requestVideoFrameCallback !== 'function' || !src.times?.length) return false;
+    d.live = true; const run = { d, T: null, at: 0, born: performance.now(), end: null }; runs.push(run);
+    run.pace = () => { const e = 0.03, slope = (d.toFile(Math.min(t1, ws.T + e)) - d.toFile(Math.max(t0, ws.T - e))) / (Math.min(t1, ws.T + e) - Math.max(t0, ws.T - e) || 1); return clamp(ws.speed * (slope > 0 ? slope : 1), 0.0625, 8); };
+    run.seek = (T) => { run.T = null; run.born = performance.now(); vid.currentTime = d.toFile(T) + src.dt * 0.35; };
+    run.stop = () => { if (run.over) return; run.over = true; runs = runs.filter((r) => r !== run); try { vid.pause(); vid.cancelVideoFrameCallback(run.cb); } catch { /* already gone */ } d.live = false; d.shown = d.shown < 0 ? d.shown : -2; run.end?.(); };
+    src.exclusive(() => new Promise((done) => {
+      if (run.over || my !== turn) return done(); run.end = done;
+      const frame = (now, md) => { if (run.over) return; run.T = d.toClock(md.mediaTime); run.at = performance.now(); d.shown = d.want = nearestIndex(d.v.t, own(d, run.T)); surf[d.key].compose(vid); run.cb = vid.requestVideoFrameCallback(frame); };
+      run.seek(ws.T); vid.playbackRate = run.rate = run.pace(); run.cb = vid.requestVideoFrameCallback(frame); Promise.resolve(vid.play()).catch(() => run.stop());
+    }));
+    return true;
+  }
+  function tick(now) {
+    if (!playing) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; let T = ws.T; const lead = runs[0];
+    for (const r of runs.slice()) if (r.T == null && performance.now() - r.born > 1500) r.stop(); // no frames came: it is sought instead
+    if (lead && lead.T == null) { raf = requestAnimationFrame(tick); return; } // the picture is on its way
+    T += dt * ws.speed;
+    if (lead?.T != null) { const seen = lead.T + Math.min(0.12, (performance.now() - lead.at) / 1000) * ws.speed, e = seen - T; T += Math.abs(e) > 0.2 ? e : e * 0.2; T = Math.max(T, ws.T); }
+    for (const r of runs) if (r !== lead && r.T != null) { const e = T - (r.T + ((performance.now() - r.at) / 1000) * ws.speed), want = r.pace() * (1 + clamp(e * 3, -0.4, 0.4)); if (Math.abs(want / r.rate - 1) > 0.08) r.d.v.vs.src.video.playbackRate = r.rate = clamp(want, 0.0625, 8); }
+    if (T >= t1 - 1e-4) { if (!ws.loop) { setT(t1); stop(); return; } setT(t0); for (const r of runs) { r.seek(t0); const v = r.d.v.vs.src.video; if (v.paused) Promise.resolve(v.play()).catch(() => r.stop()); } } else setT(T);
+    raf = requestAnimationFrame(tick);
+  }
+  function start() {
+    if (playing) return; if (ws.T >= t1 - 0.02) setT(t0); playing = true; const my = ++turn; playB.replaceChildren(ic('pause')); playB.setAttribute('aria-label', 'Pause');
+    for (const id of st.ids.slice(0, st.n)) if (cams.includes(id)) follow(surf[id].d, my);
+    last = performance.now(); raf = requestAnimationFrame(tick);
+  }
+  function stop() {
+    if (!playing) return; playing = false; turn++; cancelAnimationFrame(raf); for (const r of runs.slice()) r.stop(); playB.replaceChildren(ic('play')); playB.setAttribute('aria-label', 'Play'); setT(M.t[nearestIndex(M.t, ws.T)]);
+  }
+
+  /** a fix from the lesson: the fixed swing over the golfer's own, from the side that shows it, at its position */
+  function showFix(a) { if (!on('3d')) show('3d'); setCompare('both'); st.cam = a.cam; viewer.setPreset(a.cam); selectPos(a.at); say(a.label); }
+
+  // ---------- the whole screen ----------
+  function grow() {
+    if (full) return; closeMenu(); slot.style.height = `${slot.offsetHeight}px`; full = h('div', { class: 'st-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Swing studio' }); document.body.append(full); full.append(el); el.classList.add('full'); document.documentElement.classList.add('st-lock');
+    out.replaceChildren(ic('x')); out.setAttribute('aria-label', 'Back to the lesson'); out.title = 'Back to the lesson'; beep('tap'); haptic('select'); touch(); place();
+  }
+  function shrink() {
+    if (!full) return; closeMenu(); ink.setOpen(false); el.classList.remove('full'); slot.append(el); full.remove(); full = null; slot.style.height = ''; document.documentElement.classList.remove('st-lock');
+    out.replaceChildren(ic('grow')); out.setAttribute('aria-label', 'Open on the whole screen'); out.title = 'Open on the whole screen'; touch(); place();
+  }
+  // in the lesson a finger moving up or down scrolls the page; on the whole screen every move is the studio's
+  const touch = () => { const v = viewer && !viewer.failed ? viewer.renderer.domElement : null; if (v) v.style.touchAction = full ? 'none' : 'pan-y'; };
+
+  // ---------- a picture to share ----------
+  async function share() {
+    stop(); closeMenu(); const W = stage.clientWidth, H = stage.clientHeight, foot = nums.ok ? 92 : 30, k = 3, cv = document.createElement('canvas'), g = cv.getContext('2d'), r0 = stage.getBoundingClientRect(); cv.width = W * k; cv.height = (H + foot) * k; g.scale(k, k); g.fillStyle = '#050506'; g.fillRect(0, 0, W, H + foot);
+    for (const id of st.ids.slice(0, st.n)) {
+      const r = pane[id].getBoundingClientRect(), x = r.left - r0.left, y = r.top - r0.top; g.save(); g.beginPath(); g.rect(x, y, r.width, r.height); g.clip();
+      try {
+        if (id === '3d') g.drawImage(viewer.snapshot(), x, y, r.width, r.height); else if (surf[id].canvas) g.drawImage(surf[id].canvas, x, y, r.width, r.height);
+        else if (surf[id].svg) { const v = surf[id].svg(), q = v.getBoundingClientRect(), c = v.cloneNode(true); c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', q.width * k); c.setAttribute('height', q.height * k); c.setAttribute('font-family', 'system-ui, sans-serif'); const im = new Image(); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(c))}`; await im.decode(); g.drawImage(im, q.left - r0.left, q.top - r0.top, q.width, q.height); }
+      } catch { /* the rest still makes a picture */ }
+      g.restore();
+    }
+    g.save(); ink.paint(g, 1); g.restore(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const tiles = nums.ok ? nums.read() : [], per = Math.max(1, Math.floor(W / 92)), few = tiles.slice(0, per), F = getComputedStyle(el).fontFamily, C = { 0: '#3DD968', 1: '#FF9F2E', 2: '#FF4D4D' };
+    few.forEach((q, i) => { const x = (W * (i + 0.5)) / few.length; g.fillStyle = '#EDEDEF'; g.font = `600 9.5px ${F}`; g.fillText(q.name.toUpperCase(), x, H + 22); g.fillStyle = C[q.level] || '#EDEDEF'; g.font = `700 19px ${F}`; g.fillText(q.value, x, H + 45); g.fillStyle = '#A1A1A6'; g.font = `500 9px ${F}`; g.fillText(q.word.toUpperCase(), x, H + 60); });
+    g.fillStyle = 'rgba(237,237,239,.7)'; g.font = `650 12px ${F}`; g.fillText('Lowpoint', W / 2, H + foot - 10);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) return; const f = new File([blob], 'lowpoint-swing.jpg', { type: 'image/jpeg' });
+    try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+    const url = URL.createObjectURL(blob), a = h('a', { href: url, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); say('Picture saved');
+  }
+
+  const onKey = (e) => {
+    if (!el.isConnected || !el.offsetParent && !full || document.querySelector('.scrim:not(.out), .st-menu-back:not(.out)') || e.target.closest?.('input:not([type="range"]), select, textarea, [contenteditable]')) return;
+    if (e.key === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); playing ? stop() : start(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(e.shiftKey ? -10 : -1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(e.shiftKey ? 10 : 1); } else if (e.key === 'Escape' && full) { e.preventDefault(); shrink(); }
+  };
+  document.addEventListener('keydown', onKey);
+  let q = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(() => { place(); touch(); }); }); ro.observe(stage);
+  drawSpeed(); drawTogs(); if (was.film) showFilm(true);
+  return {
+    el: slot, setT, selectPos, showFix, stop, grow, shrink, place, isFull: () => !!full,
+    dispose() { stop(); shrink(); closeMenu(); clearTimeout(sayT); document.removeEventListener('keydown', onKey); ro.disconnect(); ink.dispose(); film?.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(slot); },
+  };
+}
