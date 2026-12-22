@@ -1,4 +1,5 @@
-// The clubhead drawn only where the club was tracked, straight lines across the rest (Simon, 2026-12-17).
+// The clubhead drawn only where the club was tracked, and straight lines across the rest (Simon, 2026-12-17). `curve` bends them round
+// the hands face on; it is off until he says so.
 //   node test/clubpath.test.mjs
 import { clubSeenPath } from '../src/engine/smooth.js';
 
@@ -38,6 +39,28 @@ check(!clubSeenPath(faint, null, { view: 'dtl' })[2]?.seen, 'down the line it do
   check(near(sp2[3].head, [(20 + 40) / 2, 100]) && near(sp2[6].head, [40 + (80 - 40) / 2, 100]), 'the path runs straight down to the ball and straight up from it');
   const seenImp = cl.map((c, k) => (k === 4 ? { ...c, conf: 0.9 } : k === 5 ? { ...c, conf: 0.9 } : c));
   check(near(clubSeenPath(seenImp, null, { impact: { k: 4, head: ballAt } })[4].head, hd(4)), 'a tracked impact frame keeps its own reading');
+}
+
+// face on the club goes round the hands: between two sightings, in an even arc round them, whatever the tracker made up in between
+{
+  const D = Math.PI / 180, hands = (k) => [300 + 2 * k, 300 - k], on = (k, deg, r) => { const h = hands(k); return [h[0] + Math.cos(deg * D) * r, h[1] + Math.sin(deg * D) * r]; };
+  // it turns 15 degrees a frame and shows 100 to 109 long; frames 3-7 are not seen, and there the tracker's own club wobbles
+  const deg = (k) => 40 + 15 * k, long = (k) => 100 + k, un = (k) => k >= 3 && k <= 7, own = (k) => on(k, deg(k) + (un(k) ? [8, 25, 30, 22, 5][k - 3] : 0), un(k) ? 70 : long(k));
+  const mk = (turn = own, hid = un) => Array.from({ length: 10 }, (_, k) => ({ grip: hands(k), hands: hands(k), head: turn(k), conf: hid(k) ? 0.1 : 0.9, seen: !hid(k) })), cl = mk();
+  const fo = clubSeenPath(cl, cl, { view: 'fo', fs: 120, curve: true }), gap = [3, 4, 5, 6, 7];
+  check(gap.every((k) => near(fo[k].head, on(k, deg(k), long(k)))), 'with the curve on, an unseen stretch face on is joined by an even arc round the hands');
+  check(gap.every((k) => !fo[k].seen && fo[k].arc) && [2, 8].every((k) => fo[k].seen && !fo[k].arc), 'it is still marked as not seen');
+  const chord = (p) => gap.every((k) => { const s = (k - 2) / 6, a = own(2), b = own(8); return near(p[k].head, [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]) && !p[k].arc; });
+  check(chord(clubSeenPath(cl, cl, { view: 'fo', fs: 120 })), 'unless asked for a curve, it is joined by a straight line, as Simon said');
+  check(chord(clubSeenPath(cl, cl, { view: 'dtl', fs: 120, curve: true })), 'from behind the swing is seen edge on: straight across');
+  check(chord(clubSeenPath(cl, cl, { view: 'fo', fs: 20, curve: true })), 'out of sight for longer than a quarter of a second: straight across');
+  check(chord(clubSeenPath(cl, cl.map((c) => ({ grip: c.grip, head: c.head })), { view: 'fo', fs: 120, curve: true })), 'and where the hands are not known (swings saved before)');
+  // two frames: the tracker's own guess is not drawn there either
+  const two = mk(own, (k) => k === 4 || k === 5), a = own(3), b = on(6, deg(6) + 22, 70);
+  check(['fo', 'dtl'].every((view) => near(clubSeenPath(two, two, { view, fs: 120 })[4].head, [a[0] + (b[0] - a[0]) / 3, a[1] + (b[1] - a[1]) / 3])), 'a short stretch runs straight as well, from either side');
+  // the way round is the way the club was going, the long way too: 190 degrees under the hands, not 170 over them
+  const under = (k) => on(k, 20 + (190 * Math.max(0, Math.min(6, k - 2))) / 6, 100), cu = mk(under);
+  check(gap.every((k) => near(clubSeenPath(cu, cu, { view: 'fo', fs: 120, curve: true })[k].head, under(k))), 'the curve goes round the way the club was turning');
 }
 
 console.log(failed ? `${failed} failed` : 'all passed');

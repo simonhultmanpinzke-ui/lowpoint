@@ -178,10 +178,16 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
 // make up what it did, just connect the last points where it was. So a frame counts as seen when the tracker
 // found the shaft clearly (conf at least CLUB_SEEN, and not a down-the-line flip, which is built through the
 // hands, not seen); a lone clear frame among unclear ones is a stray line and counts as unseen, unless it is
-// the top the golfer marked. Across a stretch
-// of unseen frames the head runs in a straight line, evenly in time, from the last seen frame to the next one.
+// the top the golfer marked. Across a stretch of unseen frames the head runs in a straight line, evenly in time,
+// from the last seen frame to the next one, however short the stretch.
+// `curve` joins the two sightings by an even arc round the hands instead, face on, where the club was out of sight
+// for no more than ARC seconds. It is off (CURVE): a straight line is what Simon asked for, and whether to bend it is
+// his to say. (2026-12-22, 231 such stretches in 52 films of the computer-made golfer, on average off the true curve
+// face on: straight 22 cm, the tracker's own guess 9, the arc 6; from behind, where the swing is seen edge on:
+// straight 5, own guess 6, arc 10. Nearly all of it is the club out of the picture past the ball: on the frames
+// where the head is in the picture the two are alike.)
 // Before the first seen frame and after the last there is no clubhead at all: no guessed follow-through.
-// Returns per frame null or { head, seen } (head from `disp`, the smoothed club, where it has the frame).
+// Returns per frame null or { head, seen, arc } (head from `disp`, the smoothed club, where it has the frame; arc: joined by one).
 // Face on, a fainter shaft counts too (CLUB_SEEN_FO): seen side on, its whole length gives the direction even when
 // the blur of the downswing thins it, and frames down to 0.3 put the clubhead as near as the clear ones (2026-12-17:
 // a median 12 px off on the scoreboard, under 3% of the club on the intro figure's clip). Down the line the shaft
@@ -196,10 +202,21 @@ export const CLUB_SEEN = 0.45, CLUB_SEEN_FO = 0.25;
 // address (`impact`: { k, head }). Through impact the shaft is a blur the tracker rarely reads, and the straight
 // line from the top to the finish ran over the golfer's head; Simon chose (2026-12-17) to have the path run down
 // to the ball and up again instead. Where the impact frame was seen, its own reading stands.
-const SHORT = 4;
-export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' ? CLUB_SEEN_FO : CLUB_SEEN, impact = null } = {}) {
+export const CURVE = false;
+const ARC = 0.25, ROUND = (200 * Math.PI) / 180; // seconds, and how far round at most
+export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' ? CLUB_SEEN_FO : CLUB_SEEN, impact = null, fs = 60, curve = CURVE } = {}) {
   const n = club?.length || 0;
   const fin2 = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  // from A in frame a to B in frame b round the hands, as (frame) => point, or null where it is to be straight. The way round is
+  // the way the club was turning; how far out the head is goes evenly from the one to the other
+  const arcOf = (a, b, A, B) => {
+    if (!curve || view !== 'fo' || !disp || (b - a) / fs > ARC) return null;
+    for (let j = a; j <= b; j++) if (!fin2(disp[j]?.hands) || !fin2(disp[j].head)) return null;
+    const polar = (p, j) => { const h = disp[j].hands, x = p[0] - h[0], y = p[1] - h[1]; return [Math.atan2(y, x), Math.hypot(x, y)]; }, [t0, r0] = polar(A, a), [t1, r1] = polar(B, b);
+    let turn = 0; for (let j = a + 1, last = t0; j <= b; j++) { const t = j === b ? t1 : polar(disp[j].head, j)[0], d = t - last; turn += d - 2 * Math.PI * Math.round(d / (2 * Math.PI)); last = t; }
+    if (Math.abs(turn) > ROUND) return null;
+    return (j) => { const s = (j - a) / (b - a), t = t0 + turn * s, r = r0 + (r1 - r0) * s, h = disp[j].hands; return [h[0] + Math.cos(t) * r, h[1] + Math.sin(t) * r]; };
+  };
   const ki = impact && Number.isInteger(impact.k) && impact.k >= 0 && impact.k < n && fin2(impact.head) ? impact.k : -1;
   const headOf = (k) => (fin2(disp?.[k]?.head) ? disp[k].head : club[k]?.head);
   const clear = club ? club.map((c, k) => !!c && !c.flip && (c.seen ?? (c.conf ?? 0) >= minConf) && fin2(headOf(k))) : [];
@@ -214,12 +231,10 @@ export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' 
     const h = ball && k === ki ? impact.head : headOf(k);
     out[k] = { head: [h[0], h[1]], seen: true };
     if (a >= 0 && k - a > 1) {
-      const A = out[a].head;
+      const A = out[a].head, arc = arcOf(a, k, A, h);
       for (let j = a + 1; j < k; j++) {
         const s = (j - a) / (k - a);
-        // a frame or two between two sightings: the club turned evenly through them
-        if (k - a <= SHORT && club[j]?.seen === false && fin2(disp?.[j]?.head)) { out[j] = { head: disp[j].head.slice(0, 2), seen: false }; continue; }
-        out[j] = { head: [A[0] + (h[0] - A[0]) * s, A[1] + (h[1] - A[1]) * s], seen: false };
+        out[j] = arc ? { head: arc(j), seen: false, arc: true } : { head: [A[0] + (h[0] - A[0]) * s, A[1] + (h[1] - A[1]) * s], seen: false };
       }
     }
     a = k;

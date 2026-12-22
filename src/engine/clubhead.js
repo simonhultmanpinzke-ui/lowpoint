@@ -47,7 +47,7 @@ export function localRange(plate, W, H, r = 2) {
 // polar grid round the hands: directions every 3 degrees, distances in club lengths
 export const TH = 120, RN = 40, RMIN = 0.1, RSTEP = 0.034;
 const LTH = 360, LB = 7, LBS = 0.022, LR = 44, LR0 = 0.14, LRS = 0.029; // lines: every degree, 7 offsets beside the hands
-export const NF = 19;
+export const NF = 28;
 
 /** Finds what is new in each frame and scores every place round the hands the clubhead could be. */
 export class HeadField {
@@ -61,6 +61,7 @@ export class HeadField {
     this.sm = new Uint8Array(w2 * h2); // new and no bigger than a clubhead
     this.ii = new Uint32Array((w2 + 1) * (h2 + 1)); this.is = new Uint32Array((w2 + 1) * (h2 + 1));
     this.sh = new Uint8Array(w2 * h2); this.ih = new Uint32Array((w2 + 1) * (h2 + 1)); // what could be a shadow on the ground
+    this.big = new Uint8Array(w2 * h2); this.ib = new Uint32Array((w2 + 1) * (h2 + 1)); this.s3 = new Uint8Array(w2 * h2); // new and bigger than any clubhead: the golfer
     this.G0 = new Uint8Array(w2 * h2); const g = range.plate; if (g) for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = 2 * y * W + 2 * x; this.G0[y * w2 + x] = (g[i] + g[i + 1] + g[i + W] + g[i + W + 1]) / 4; }
     this.t0 = 5; this.t1 = 26;
   }
@@ -82,7 +83,7 @@ export class HeadField {
    * body has hardly moved: only what was not there at either moment counts, by weight w (0 while the club stands still).
    */
   load(F, P = null, N = null, w = 0, L = 200) {
-    const { w2, h2, ch, on, ii, thin, sm, is, sh, ih, G0 } = this, n = w2 * h2;
+    const { w2, h2, ch, on, ii, thin, sm, is, sh, ih, big, ib, G0 } = this, n = w2 * h2; this.G = F.G;
     if (P && N && w > 0) {
       const g = F.G, k = 255 / 10;
       for (let i = 0; i < n; i++) {
@@ -94,10 +95,11 @@ export class HeadField {
     } else { ch.set(F.A); on.set(F.M); }
     // the golfer is new against the scene as a whole, so over the body only what is small in the picture itself can be the club
     smallThings(F.G, w2, h2, Math.max(2, Math.round(0.013 * L)), thin, (this.s1 = this.s1 || {})); smallThings(F.G, w2, h2, Math.max(4, Math.round(0.042 * L)), sm, (this.s2 = this.s2 || {}));
+    const R = Math.max(3, Math.round(0.035 * L)); sweep(sweep(F.A, this.s3, w2, h2, R, false), big, w2, h2, R, true);
     for (let i = 0; i < n; i++) { const m = F.M[i]; if (!m) { thin[i] = 0; sm[i] = 0; sh[i] = 0; continue; }
       const z = (F.G[i] + 6) / (G0[i] + 6); sh[i] = z > 0.94 || z < 0.3 ? 0 : z > 0.88 ? ((0.94 - z) / 0.06) * 255 : z < 0.42 ? ((z - 0.3) / 0.12) * 255 : 255; // a shadow dims the ground, it does not black it out
       const a = thin[i], b = sm[i]; thin[i] = a <= 4 ? 0 : a >= 24 ? 255 : (a - 4) * 12.75; const q = b <= 6 ? 0 : b >= 46 ? 255 : (b - 6) * 6.375, c = F.A[i]; sm[i] = q < c ? q : c; }
-    for (let y = 0; y < h2; y++) { let row = 0, r2 = 0, r3 = 0; const o = (y + 1) * (w2 + 1), up = y * (w2 + 1); for (let x = 0; x < w2; x++) { row += ch[y * w2 + x]; ii[o + x + 1] = ii[up + x + 1] + row; r2 += sm[y * w2 + x]; is[o + x + 1] = is[up + x + 1] + r2; r3 += sh[y * w2 + x]; ih[o + x + 1] = ih[up + x + 1] + r3; } }
+    for (let y = 0; y < h2; y++) { let row = 0, r2 = 0, r3 = 0, r4 = 0; const o = (y + 1) * (w2 + 1), up = y * (w2 + 1); for (let x = 0; x < w2; x++) { row += ch[y * w2 + x]; ii[o + x + 1] = ii[up + x + 1] + row; r2 += sm[y * w2 + x]; is[o + x + 1] = is[up + x + 1] + r2; r3 += sh[y * w2 + x]; ih[o + x + 1] = ih[up + x + 1] + r3; r4 += big[y * w2 + x]; ib[o + x + 1] = ib[up + x + 1] + r4; } }
   }
 
   /** mean change (0-1) in a square of half-size r about (x, y) (full-size pixels); NaN off the picture */
@@ -139,42 +141,49 @@ export class HeadField {
    * 8 the place is off the picture; then the same from what is small in the picture itself, which also holds in front of the
    * body, as when the club hangs behind the back in the finish: 9 share of the line, 10 near the head, 11 patch, 12 round it, 13 line past the head,
    * 14 how much of the patch could be a shadow, 15 the last stretch of the line, just before the head,
-   * 16 near an elbow, 17 near the golfer's own head, 18 near a foot: round things at the end of a line, too
+   * 16 near an elbow, 17 near the golfer's own head, 18 near a foot: round things at the end of a line, too,
+   * 19-22 the line as a ridge in the picture, lighter or darker than both its sides (the edge of a shirt is not): share of it, near the
+   * head, all of it lighter or all darker, past the head; 23 how much of the patch is the golfer (new and bigger than any clubhead); 24, 25 whether the club goes on from the forearms
+   * (1) or folds back over them (-1), which no wrist does: the straighter and the more bent of the two (0 for one pointing at the lens);
+   * 26, 27 how far beside the hands the lines of 9 and 19 start
    */
   score(hands, L, lm = null) {
-    const { on, mask, thin, w2, h2 } = this, [hx, hy] = hands;
+    const { on, mask, thin, w2, h2, G } = this, [hx, hy] = hands;
     // every straight line near the hands: running counts of samples in view and samples lit
     const S = 2 * LB + 1; const N = LTH * S * (LR + 1);
-    if (!this.cv || this.cv.length !== N) { this.cv = new Float32Array(N); this.cl = new Float32Array(N); this.av = new Float32Array(N); this.al = new Float32Array(N); }
-    const cv = this.cv, cl = this.cl, av = this.av, al = this.al, side = Math.max(2.2, 0.013 * L) / 2 + 1.2;
+    if (!this.cv || this.cv.length !== N) { this.cv = new Float32Array(N); this.cl = new Float32Array(N); this.av = new Float32Array(N); this.al = new Float32Array(N); this.rl = new Float32Array(N); this.rd = new Float32Array(N); }
+    const cv = this.cv, cl = this.cl, av = this.av, al = this.al, rl = this.rl, rd = this.rd, side = Math.max(2.2, 0.013 * L) / 2 + 1.2;
     for (let a = 0; a < LTH; a++) {
       const c = Math.cos(a * D2R), s = Math.sin(a * D2R), nx = -s, ny = c;
       for (let b = 0; b < S; b++) {
-        const ob = (b - LB) * LBS * L, ox = (hx + nx * ob) / 2, oy = (hy + ny * ob) / 2; let vis = 0, lit = 0, avis = 0, alit = 0, o = (a * S + b) * (LR + 1);
-        cv[o] = 0; cl[o] = 0; av[o] = 0; al[o] = 0;
+        const ob = (b - LB) * LBS * L, ox = (hx + nx * ob) / 2, oy = (hy + ny * ob) / 2; let vis = 0, lit = 0, avis = 0, alit = 0, light = 0, dark = 0, o = (a * S + b) * (LR + 1);
+        cv[o] = 0; cl[o] = 0; av[o] = 0; al[o] = 0; rl[o] = 0; rd[o] = 0;
         for (let q = 0; q < LR; q++) {
           const r = ((LR0 + q * LRS) * L) / 2, x = ox + c * r, y = oy + s * r, xi = Math.round(x), yi = Math.round(y);
           if (xi >= 3 && yi >= 3 && xi < w2 - 3 && yi < h2 - 3) {
-            const m = on[yi * w2 + xi], p = on[Math.round(y + ny) * w2 + Math.round(x + nx)], n = on[Math.round(y - ny) * w2 + Math.round(x - nx)], open = !mask[yi * w2 + xi];
+            const i0 = yi * w2 + xi, ip = Math.round(y + ny) * w2 + Math.round(x + nx), iq = Math.round(y - ny) * w2 + Math.round(x - nx), m = on[i0], p = on[ip], n = on[iq], open = !mask[i0];
             avis++; if (open) vis++;
             if (m > 25 || p > 25 || n > 25) { // most of the picture is as it was
-              const e = on[Math.round(y + ny * side) * w2 + Math.round(x + nx * side)], g = on[Math.round(y - ny * side) * w2 + Math.round(x - nx * side)];
+              const ie = Math.round(y + ny * side) * w2 + Math.round(x + nx * side), ig = Math.round(y - ny * side) * w2 + Math.round(x - nx * side), e = on[ie], g = on[ig];
+              const c0 = G[i0], c1 = G[ip], c2 = G[iq], s1 = G[ie], s2 = G[ig], up = Math.max(c0, c1, c2) - Math.max(s1, s2), dn = Math.min(s1, s2) - Math.min(c0, c1, c2);
+              if (up > 2 && up >= dn) light += up > 12 ? 1 : (up - 2) / 10; else if (dn > 2) dark += dn > 12 ? 1 : (dn - 2) / 10;
               const line = Math.max(m, p, n) - 0.75 * Math.min(e, g) - 0.25 * Math.max(e, g), v = line > 90 ? 1 : line > 25 ? (line - 25) / 65 : 0;
               if (open) lit += v;
               alit += Math.max(thin[yi * w2 + xi], thin[Math.round(y + ny * 0.8) * w2 + Math.round(x + nx * 0.8)], thin[Math.round(y - ny * 0.8) * w2 + Math.round(x - nx * 0.8)]) / 255;
             }
           }
-          o++; cv[o] = vis; cl[o] = lit; av[o] = avis; al[o] = alit;
+          o++; cv[o] = vis; cl[o] = lit; av[o] = avis; al[o] = alit; rl[o] = light; rd[o] = dark;
         }
       }
     }
     const el = lm ? [lm[13], lm[14]] : [], hd = lm ? [[(lm[7][0] + lm[8][0]) / 2, (lm[7][1] + lm[8][1]) / 2]] : [], ft = lm ? [27, 28, 31, 32].map((j) => lm[j]) : [];
+    const arms = lm ? [[13, 15], [14, 16]].map(([a, b]) => { const dx = lm[b][0] - lm[a][0], dy = lm[b][1] - lm[a][1], l = Math.hypot(dx, dy) || 1, q = Math.min(1, l / (0.2 * L)) / l; return [dx * q, dy * q]; }) : [[0, 0], [0, 0]];
     const by = (x, y, P, r) => { let m = 0; for (const p of P) { const d2 = ((x - p[0]) ** 2 + (y - p[1]) ** 2) / (r * r); if (d2 < 6) { const v = Math.exp(-d2); if (v > m) m = v; } } return m; };
     const F = new Float32Array(TH * RN * NF), rho = 0.042 * L, LA = new Int16Array(TH * RN), LO = new Float32Array(TH * RN);
     for (let t = 0; t < TH; t++) {
-      const th = t * 3 * D2R, c = Math.cos(th), s = Math.sin(th);
+      const th = t * 3 * D2R, c = Math.cos(th), s = Math.sin(th), fa = arms[0][0] * c + arms[0][1] * s, fb = arms[1][0] * c + arms[1][1] * s;
       for (let ri = 0; ri < RN; ri++) {
-        const rr = RMIN + ri * RSTEP, r = rr * L, x = hx + c * r, y = hy + s * r, o = (t * RN + ri) * NF;
+        const rr = RMIN + ri * RSTEP, r = rr * L, x = hx + c * r, y = hy + s * r, o = (t * RN + ri) * NF; F[o + 24] = Math.max(fa, fb); F[o + 25] = Math.min(fa, fb);
         F[o + 16] = by(x, y, el, 0.08 * L); F[o + 17] = by(x, y, hd, 0.13 * L); F[o + 18] = by(x, y, ft, 0.1 * L);
         const xi = Math.round(x / 2), yi = Math.round(y / 2), inn = xi >= 0 && yi >= 0 && xi < w2 && yi < h2;
         const B = this.box(x, y, rho);
@@ -182,17 +191,19 @@ export class HeadField {
         const b0 = outside ? 0 : B; F[o] = b0;
         const B2 = this.box(x, y, 2.3 * rho); F[o + 1] = B2 === B2 ? Math.max(0, (B2 * 5.29 - b0) / 4.29) : 0;
         const P = this.box(x + c * 2.6 * rho, y + s * 2.6 * rho, rho); F[o + 5] = P === P ? P : b0; // at the edge of the picture the club may well go on
-        if (!outside) { const T = this.box(x, y, rho, this.is), T2 = this.box(x, y, 2.3 * rho, this.is); F[o + 11] = T; F[o + 12] = T2 === T2 ? Math.max(0, (T2 * 5.29 - T) / 4.29) : 0; F[o + 14] = this.box(x, y, rho, this.ih); }
+        if (!outside) { const T = this.box(x, y, rho, this.is), T2 = this.box(x, y, 2.3 * rho, this.is); F[o + 11] = T; F[o + 12] = T2 === T2 ? Math.max(0, (T2 * 5.29 - T) / 4.29) : 0; F[o + 14] = this.box(x, y, rho, this.ih); F[o + 23] = this.box(x, y, rho, this.ib); }
         // the best line from beside the hands to this place, which may enter the head off its middle
         const q1 = Math.max(0, Math.min(LR, Math.floor((rr - 0.045 - LR0) / LRS) + 1)), q0 = Math.max(0, Math.floor(q1 * 0.62));
-        let best = -1, bV = 0, bE = 0, bO = 0, bA = t * 3, besA = -1;
+        let best = -1, bV = 0, bE = 0, bO = 0, bA = t * 3, besA = -1, besR = -1;
         if (q1 >= 2) for (let b = 0; b < S; b++) for (let e = -1; e <= 1; e++) {
           const ob = (b - LB) * LBS, off = ob + e * 0.035; if (Math.abs(off) > 0.7 * rr) continue;
           const a = ((Math.round((th - Math.asin(off / rr)) / D2R) % LTH) + LTH) % LTH, i0 = (a * S + b) * (LR + 1);
           const w = av[i0 + q1];
           if (w >= 0.25 * q1 && w >= 2) {
             const cov = al[i0 + q1] / w, we = w - av[i0 + q0], en = we >= 1 ? (al[i0 + q1] - al[i0 + q0]) / we : cov, sc = cov + 0.35 * en - 0.05 * Math.abs(b - LB) / LB;
-            if (sc > besA) { besA = sc; F[o + 9] = cov; F[o + 10] = en; const qa = Math.min(LR, q1 + 3), qb = Math.min(LR, q1 + 8), wa = av[i0 + qb] - av[i0 + qa]; F[o + 13] = wa >= 1 ? (al[i0 + qb] - al[i0 + qa]) / wa : 0; const qc = Math.max(0, q1 - 5), wc = w - av[i0 + qc]; F[o + 15] = wc >= 1 ? (al[i0 + q1] - al[i0 + qc]) / wc : en; }
+            if (sc > besA) { besA = sc; F[o + 26] = Math.abs(ob) * 10; F[o + 9] = cov; F[o + 10] = en; const qa = Math.min(LR, q1 + 3), qb = Math.min(LR, q1 + 8), wa = av[i0 + qb] - av[i0 + qa]; F[o + 13] = wa >= 1 ? (al[i0 + qb] - al[i0 + qa]) / wa : 0; const qc = Math.max(0, q1 - 5), wc = w - av[i0 + qc]; F[o + 15] = wc >= 1 ? (al[i0 + q1] - al[i0 + qc]) / wc : en; }
+            const lt = rl[i0 + q1], dk = rd[i0 + q1], rc = (lt + dk) / w, re = we >= 1 ? (lt + dk - rl[i0 + q0] - rd[i0 + q0]) / we : rc, rs = rc + 0.35 * re - 0.05 * Math.abs(b - LB) / LB;
+            if (rs > besR) { besR = rs; F[o + 27] = Math.abs(ob) * 10; F[o + 19] = rc; F[o + 20] = re; F[o + 21] = Math.max(lt, dk) / w; const qa = Math.min(LR, q1 + 3), qb = Math.min(LR, q1 + 8), wa = av[i0 + qb] - av[i0 + qa]; F[o + 22] = wa >= 1 ? (rl[i0 + qb] + rd[i0 + qb] - rl[i0 + qa] - rd[i0 + qa]) / wa : 0; }
           }
           const v = cv[i0 + q1]; if (v < 0.25 * q1 || v < 2) continue;
           const cov = cl[i0 + q1] / v, ve = v - cv[i0 + q0], en = ve >= 1 ? (cl[i0 + q1] - cl[i0 + q0]) / ve : cov, sc = cov + 0.35 * en - 0.05 * Math.abs(b - LB) / LB;
@@ -251,17 +262,22 @@ export class HeadField {
 
 // ---------- how likely the clubhead is at each place ----------
 
-/** log-probability of the clubhead being at each place of one frame's grid, and of it being nowhere to be seen */
-export function headEvidence(F, moving = 1) {
-  const n = TH * RN, out = new Float32Array(n), { W, b, v, c, none } = HEAD_NET, NX = 39, x = new Float32Array(NX);
-  x[17] = moving;
+/**
+ * log-probability of the clubhead being at each place of one frame's grid, and of it being nowhere to be seen.
+ * behind: filmed from behind (down the line), high: how high the hands are (handsHigh)
+ */
+export function headEvidence(F, moving = 1, behind = false, high = 0) {
+  const n = TH * RN, out = new Float32Array(n), { W, b, v, c, none } = HEAD_NET, NX = W[0].length, x = new Float32Array(62);
+  x[17] = moving; x[39] = behind ? 1 : 0; x[40] = high; x[41] = x[39] * high;
   let mx = none;
   for (let i = 0; i < n; i++) {
-    const o = i * NF, B = F[o], Bo = F[o + 1], cov = F[o + 2], cE = F[o + 3], cN = F[o + 4], bey = F[o + 5], mk = F[o + 6], q = Math.sqrt(cN);
+    const o = i * NF, B = F[o]; if (B < 0.02 && F[o + 11] < 0.02 && !F[o + 8]) { out[i] = none - 12; continue; } // nothing new there: most of the picture, and never the head
+    const Bo = F[o + 1], cov = F[o + 2], cE = F[o + 3], cN = F[o + 4], bey = F[o + 5], mk = F[o + 6], q = Math.sqrt(cN);
     x[0] = B; x[1] = Bo; x[2] = cov * q; x[3] = cE * q; x[4] = cN; x[5] = bey; x[6] = B * (1 - mk); x[7] = Math.min(B, cov); x[8] = mk; x[9] = Math.abs(F[o + 7]) * 10; x[10] = B * bey; x[11] = RMIN + (i % RN) * RSTEP; x[12] = cov * cE; x[13] = B * Bo; x[14] = B - bey; x[15] = Math.sqrt(B); x[16] = F[o + 8];
     x[18] = F[o + 9]; x[19] = F[o + 10]; x[20] = mk * x[18] * x[19]; x[21] = mk * B;
     const T = F[o + 11], pa = F[o + 13]; x[22] = T; x[23] = F[o + 12]; x[24] = pa; x[25] = T * x[18]; x[26] = T * x[19]; x[27] = x[18] * (1 - pa); x[28] = Math.sqrt(T);
     const sh = F[o + 14], la = F[o + 15]; x[29] = sh; x[30] = la; x[31] = sh * B; x[32] = la * B; x[33] = la * T; x[34] = F[o + 16]; x[35] = F[o + 17]; x[36] = F[o + 18]; x[37] = F[o + 16] * (1 - x[19]); x[38] = F[o + 18] * sh;
+    const R = F[o + 19], Re = F[o + 20], Rp = F[o + 22], O = F[o + 23]; x[42] = R; x[43] = Re; x[44] = F[o + 21]; x[45] = Rp; x[46] = O; x[47] = 4 * O * (1 - O); x[48] = R * T; x[49] = Re * T; x[50] = mk * R; x[51] = O * (1 - T); x[52] = R * (1 - Rp); x[53] = O * R; x[54] = F[o + 24]; x[55] = F[o + 25]; x[56] = F[o + 26]; x[57] = F[o + 27]; x[58] = x[56] * x[18]; x[59] = x[57] * R; x[60] = x[56] * mk; x[61] = x[57] * mk;
     let y = c;
     for (let h = 0; h < W.length; h++) { const w = W[h]; let a = b[h]; for (let j = 0; j < NX; j++) a += w[j] * x[j]; y += v[h] * Math.tanh(a); }
     out[i] = y; if (y > mx) mx = y;
@@ -320,7 +336,7 @@ export class HeadFinder {
     const w = a >= 0 ? Math.max(0, Math.min(1, (m - 0.008) / 0.015)) : 0;
     hf.load(this.prep[k], a >= 0 ? this.prep[a] : null, b >= 0 ? this.prep[b] : null, w, L);
     hf.body(this.lm[k], this.S);
-    const s = hf.score(h, L, this.lm[k]), e = headEvidence(s.F, w);
+    const s = hf.score(h, L, this.lm[k]), e = headEvidence(s.F, w, this.view === 'dtl', handsHigh(this.lm[k]));
     // the likeliest places, each moved to the middle of its patch
     const c = [], lp = e.lp, used = new Uint8Array(TH * RN);
     for (let q = 0; q < 8; q++) {
@@ -338,6 +354,8 @@ export class HeadFinder {
 
 /** the golfer's height on screen, from hip to ankle as the body model places them (measured on rendered golfers of known height) */
 export const golferPx = (f, view = 'fo') => Math.max(Math.hypot(f[23][0] - f[27][0], f[23][1] - f[27][1]), Math.hypot(f[24][0] - f[28][0], f[24][1] - f[28][1])) / (view === 'dtl' ? 0.457 : 0.427);
+/** how high the hands are: 0 at the hips, 1 at the shoulders */
+export const handsHigh = (f) => { const y = (a, b) => (f[a][1] + f[b][1]) / 2, hip = y(23, 24); return Math.max(-1, Math.min(2, (hip - y(15, 16)) / Math.max(1e-3, hip - y(11, 12)))); };
 /** the size the finder works at: the long side at most 960 pixels, both sides even */
 export const finderSize = (W, H) => { const r = Math.min(1, 960 / Math.max(W, H)); return { W: 2 * Math.round((W * r) / 2), H: 2 * Math.round((H * r) / 2) }; };
 export const handsOf = (f) => { const a = f[15], b = f[16], wa = Math.max(0.05, a[3] ?? 1), wb = Math.max(0.05, b[3] ?? 1); return [(a[0] * wa + b[0] * wb) / (wa + wb), (a[1] * wa + b[1] * wb) / (wa + wb)]; };

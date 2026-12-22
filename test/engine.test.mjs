@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { fuse3D } from '../src/engine/geometry.js';
 import { computeSwingMetrics, topOfHill } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
-import { detectSwingEvents, _ballLeavesSpot, _clubLeaves } from '../src/engine/events.js';
+import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
@@ -1009,6 +1009,18 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   const wag = (k) => { const t = k / fs, w = t > 0.3 && t < 0.7 ? 0.12 * Math.sin(((t - 0.3) / 0.4) * Math.PI) : 0, u = Math.max(0, t - 1); return [-w - 5.5 * u * u, NaN, 0.03]; };
   const at = _clubLeaves(wag, 3, 87, fs) / fs; ok(Math.abs(at - 1) < 0.035, `a waggle first: ${at.toFixed(3)} s, true 1.000 s`);
 }
+
+// ---------- when the club turns at the top (tempo is timed to it) ----------
+for (const fs of [30, 60, 240]) for (const [name, N] of [['face on', (x, z) => [x, NaN, z]], ['down the line', (y, z) => [NaN, y, z]]]) {
+  // it slows down to a standstill at 1.013 s and comes down twice as hard as it slowed, round the hands on an arc; read 4 mm off
+  const t0 = 1.013, jit = (k, a) => 0.004 * Math.sin(k * a), read = (k) => { const u = k / fs - t0, a = (u < 0 ? -9 : -18) * u * u; return N(0.2 + 1.05 * Math.sin(a) + jit(k, 7.3), 1.8 + 1.05 * Math.cos(a) + jit(k, 3.1)); };
+  const club = (k) => ({ head: read(k), conf: 0.9 }), at = _clubTurns(club, Math.round((t0 - 0.045) * fs), Math.round(1.4 * fs), fs) / fs;
+  ok(Math.abs(at - t0) < 0.009, `${fs} fps, ${name}: the club turns at ${at.toFixed(3)} s, true ${t0.toFixed(3)} s`);
+  // faint frames that are somewhere else altogether count for next to nothing
+  const odd = (k) => (k % 4 === 1 ? { head: N(-0.4, 0.9), conf: 0.02 } : club(k)), z = _clubTurns(odd, Math.round((t0 - 0.045) * fs), Math.round(1.4 * fs), fs) / fs;
+  ok(Math.abs(z - t0) < Math.max(0.015, 1 / fs), `${fs} fps, ${name}, with stray faint frames: ${z.toFixed(3)} s`);
+}
+ok(_clubTurns(() => null, 40, 80, 60) === null, 'a club that was not seen gives no turn');
 
 // ---------- the kinematic sequence: where a part's speed peaks ----------
 {

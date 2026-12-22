@@ -5,7 +5,7 @@
 // Three things together settle it: a thin line that runs from the hands the whole way to the ground, of a length that fits the
 // club and the golfer, with something the size of a clubhead at the end of it that is gone a second later, when the club is up.
 import { clubSpec, HEAD_CENTRE } from './club3d.js';
-import { HeadField, headEvidence, golferPx, handsOf, localRange, TH, RN, RMIN, RSTEP } from './clubhead.js';
+import { HeadField, headEvidence, golferPx, handsHigh, handsOf, localRange, TH, RN, RMIN, RSTEP } from './clubhead.js';
 import { scenePlate } from './clubsolve.js';
 
 const D2R = Math.PI / 180, HANDS = 0.02; // the middle of the wrists from the top of the grip, along the shaft (m)
@@ -61,7 +61,7 @@ export function findClub(gray, plates, W, H, lm, o = {}) {
   // how long the club looks: face on it comes toward the lens, more so the more the camera looks down, and the shoes show how much that is
   const tilt = clamp((lm[31][1] + lm[32][1] - lm[29][1] - lm[30][1]) / 2 / S, 0.01, 0.07), Lx = real * s * (fo ? Math.exp(4.1 * tilt - 0.153) : 1), hf = new HeadField(W, H, localRange(scenePlate(plates), W, H, 2)), F = hf.prepare(gray), feet = Math.max(...[27, 28, 29, 30, 31, 32].map((j) => lm[j][1]));
   hf.load(F, null, null, 0, Lx); hf.body(lm, S);
-  const e = headEvidence(hf.score(hands, Lx, lm).F, 0), lpAt = (x, y) => { const dx = (x - hands[0]) / Lx, dy = (y - hands[1]) / Lx, r = (Math.hypot(dx, dy) - RMIN) / RSTEP, t = ((Math.atan2(dy, dx) / D2R + 360) % 360) / 3, t0 = Math.floor(t) % TH, r0 = clamp(Math.floor(r), 0, RN - 2), ft = t - Math.floor(t), fr = clamp(r - r0, 0, 1), v = e.lp, i = t0 * RN + r0, j = ((t0 + 1) % TH) * RN + r0; return (v[i] * (1 - fr) + v[i + 1] * fr) * (1 - ft) + (v[j] * (1 - fr) + v[j + 1] * fr) * ft - e.none; };
+  const e = headEvidence(hf.score(hands, Lx, lm).F, 0, !fo, handsHigh(lm)), lpAt = (x, y) => { const dx = (x - hands[0]) / Lx, dy = (y - hands[1]) / Lx, r = (Math.hypot(dx, dy) - RMIN) / RSTEP, t = ((Math.atan2(dy, dx) / D2R + 360) % 360) / 3, t0 = Math.floor(t) % TH, r0 = clamp(Math.floor(r), 0, RN - 2), ft = t - Math.floor(t), fr = clamp(r - r0, 0, 1), v = e.lp, i = t0 * RN + r0, j = ((t0 + 1) % TH) * RN + r0; return (v[i] * (1 - fr) + v[i + 1] * fr) * (1 - ft) + (v[j] * (1 - fr) + v[j + 1] * fr) * ft - e.none; };
   // the head sits a little to one side or the other as the club is turned and leaned: the best place near where it should be
   const NEAR = [[0, 0, 0], [0.035, 0, 0.3], [-0.035, 0, 0.3], [0, 0.035, 0.3], [0, -0.03, 0.6], [0.025, 0.03, 0.4], [-0.025, 0.03, 0.4]], headAt = (x, y) => { let m = -99; for (const [dx, dy, p] of NEAR) { const v = lpAt(x + dx * Lx, y + dy * Lx) - p; if (v > m) m = v; } return clamp(m, -8, 6); };
   const [a0, a1] = fo ? [48, 132] : face > 0 ? [18, 78] : [102, 162], mid = fo ? 90 : face > 0 ? 47 : 133, sg = fo ? 14 : 12, R = rays(gray, W, H, hands, Lx, S, a0, a1, 1, 13, 0.01);

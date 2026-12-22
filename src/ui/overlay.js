@@ -5,14 +5,14 @@ import { nearestIndex, isNum } from '../util/math.js';
 import { clubSeenPath, turnFrame } from '../engine/smooth.js';
 import { LOOK } from './look.js';
 
-// the clubhead where the shaft was seen, straight lines across the rest (engine/smooth.js), worked out once a track
+// the clubhead where it was seen, the sightings joined up across the rest (engine/smooth.js), worked out once a track
 const seenCache = new WeakMap();
-const seenPath = (tr) => {
-  if (!tr.club) return null;
+const seenPath = (v) => {
+  const tr = v.tr; if (!tr.club) return null;
   let p = seenCache.get(tr);
   if (!p) {
     const impact = tr.kImp >= 0 && tr.shaft?.head ? { k: tr.kImp, head: tr.shaft.head } : null;
-    p = clubSeenPath(tr.club, tr.clubDisp, { view: tr.view, impact });
+    p = clubSeenPath(tr.club, tr.clubDisp, { view: tr.view, impact, fs: v.fs || 60 });
     seenCache.set(tr, p);
   }
   return p;
@@ -21,7 +21,7 @@ const seenPath = (tr) => {
 /** The frame the club turns at the top in a view, where its path changes colour; worked out once a track. */
 const turnCache = new WeakMap();
 const turnOf = (v) => {
-  const tr = v.tr; if (!turnCache.has(tr)) { const kT = v.events?.P?.P4?.k ?? v.events?.phases?.top?.k, sp = seenPath(tr); turnCache.set(tr, turnFrame(sp && sp.map((q) => q?.head || null), kT, v.fs || 60)); }
+  const tr = v.tr; if (!turnCache.has(tr)) { const kT = v.events?.P?.P4?.k ?? v.events?.phases?.top?.k, sp = seenPath(v); turnCache.set(tr, turnFrame(sp && sp.map((q) => q?.head || null), kT, v.fs || 60)); }
   return turnCache.get(tr);
 };
 
@@ -42,7 +42,7 @@ export function swingBox(v) {
   const E = v.events, a = E?.P ? E.P.P1.k : (E?.phases?.address?.k ?? 0), z = E?.P ? E.P.P10.k : (E?.phases?.finish?.k ?? tr.idx.length - 1), body = [Infinity, Infinity, -Infinity, -Infinity];
   if (tr.lm) for (let k = Math.max(0, Math.round(a)); k <= Math.min(tr.lm.length - 1, Math.round(z)); k++) for (const p of tr.lm[k] || []) if (p && !(p[3] < 0.3)) put(body, p[0], p[1]);
   if (!isFinite(body[0])) { if (!tr.club) return null; for (const c of tr.club) if (c) for (const p of [c.heel, c.toe, c.ball, c.grip, c.head]) if (p) put(body, p[0], p[1]); if (!isFinite(body[0])) return null; }
-  const all = body.slice(), sp = tr.view === 'oh' || v.view === 'oh' ? null : seenPath(tr);
+  const all = body.slice(), sp = tr.view === 'oh' || v.view === 'oh' ? null : seenPath(v);
   if (sp) for (let k = Math.max(0, Math.round(a)); k <= Math.min(sp.length - 1, Math.round(z)); k++) if (sp[k]?.head) put(all, sp[k].head[0], sp[k].head[1]);
   const grow = (b, m) => [Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(W, b[2] + m), Math.min(H, b[3] + m)], m = 0.035 * (body[3] - body[1]);
   return { body: grow(body, m), all: grow(all, m) };
@@ -130,9 +130,9 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   // not the tracker's frame-to-frame jitter; older saved results fall back to the raw track
   const cd = tr.clubDisp, hd = tr.handDisp;
   const gripAt = (j) => (cd && cd[j] ? cd[j].hands || cd[j].grip : club && club[j] ? club[j].grip : hd && hd[j] ? hd[j] : hands(lm[j]));
-  // the clubhead only where the club was tracked; across a stretch it was not, a straight line between the
-  // frames either side where it was; none before the first or after the last such frame
-  const sp = club ? seenPath(tr) : null;
+  // the clubhead only where the club was tracked; across a stretch it was not, the frames either side joined
+  // up; none before the first or after the last such frame
+  const sp = club ? seenPath(v) : null;
   const headAt = (j) => sp?.[j]?.head || null;
   if (L.hands) {
     const pts = [], kT = turnOf(v); let m = 0;
@@ -142,12 +142,12 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   }
   if (L.clubPath && club) {
     // through the frames it was seen in, one curved piece per frame, each as solid as the shaft was clear in its
-    // two frames; across a stretch it was not seen, a straight line between the seen frames either side
-    const pts = [], cf = [], fl = [], js = [];
-    for (let j = k0; j <= k; j++) { const q = sp?.[j]; if (q) { pts.push(q.head); cf.push(seen(club[j])); fl.push(q.seen); js.push(j); } }
-    const inRun = (i, h) => h >= 0 && h < pts.length && fl[h] && Math.abs(js[h] - js[i]) === 1;
+    // two frames; across a stretch it was not seen, paler, the arc or the straight line that joins the frames either side
+    const pts = [], cf = [], fl = [], js = [], cv = [];
+    for (let j = k0; j <= k; j++) { const q = sp?.[j]; if (q) { pts.push(q.head); cf.push(seen(club[j])); fl.push(q.seen); cv.push(q.seen || !!q.arc); js.push(j); } }
+    const inRun = (i, h) => h >= 0 && h < pts.length && cv[h] && Math.abs(js[h] - js[i]) === 1;
     const step = (i) => {
-      if (fl[i - 1] && fl[i] && js[i] - js[i - 1] === 1) { const [c1, c2] = ctrl(pts[inRun(i - 1, i - 2) ? i - 2 : i - 1], pts[i - 1], pts[i], pts[inRun(i, i + 1) ? i + 1 : i]); ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], pts[i][0], pts[i][1]); } else ctx.lineTo(pts[i][0], pts[i][1]);
+      if (cv[i - 1] && cv[i] && js[i] - js[i - 1] === 1) { const [c1, c2] = ctrl(pts[inRun(i - 1, i - 2) ? i - 2 : i - 1], pts[i - 1], pts[i], pts[inRun(i, i + 1) ? i + 1 : i]); ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], pts[i][0], pts[i][1]); } else ctx.lineTo(pts[i][0], pts[i][1]);
     };
     // the dark edge first and in one piece, then the line itself
     if (pts.length > 1) { ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = lw * 2.7; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) step(i); ctx.stroke(); }
@@ -187,7 +187,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   }
   if (L.club && club && club[k] && sp?.[k]) {
     const c = { grip: cd?.[k]?.grip || gripAt(k), head: sp[k].head };
-    // seen, the club is drawn plainly; where it was not, from the hands to the straight-line head, fainter
+    // seen, the club is drawn plainly; where it was not, from the hands to the joined-up head, fainter
     ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : 0.55;
     // along the shaft itself where it was seen, then across the head to its middle
     const neck = sp[k].seen && cd?.[k]?.neck, legs = neck ? [[c.grip, neck], [neck, c.head]] : [[c.grip, c.head]];

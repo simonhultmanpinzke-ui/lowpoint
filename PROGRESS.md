@@ -1321,6 +1321,18 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The sample swing (`src/ui/sample.js`, Library): the computer-made golfer filmed from both sides at 240 fps and
   analysed by the app itself, so everything can be tried before filming (`tools/sample`). No person's swing is in it.
 - `tools/walkthrough`: films a walk through the app by itself.
-- Last pass (2026-12-22): the drawn line still strays on some tops filmed from behind (four of 23 films), where the head lies
-  close to the hands over the arms. Five ideas tried and taken out again (`bench/track/LOOP.md`, row 44). What it needs is the
-  finder's net trained on such tops, after the test golfer's broken finishes and buried clubheads are fixed (listed there).
+- Second pass on the clubhead (2026-12-22 afternoon). The finder took the edge of a moved shirt, a belt or an arm for the
+  shaft, because each is a long new line. It now also reads whether a line is a ridge (lighter or darker than both its sides,
+  as a shaft is and an edge is not), how much of the place is the golfer, and whether the club would fold back over the
+  forearms; its net was trained again on 72 films, tops from behind among them. On the 16 films neither the old net nor the
+  new one has seen, the drawn line from behind is off the true curve by 3.8 cm in the worst tenth of a film, was 8.6: two bad
+  films became good ones and the other six stayed as they were. Face on nothing changed.
+- The top, which tempo is timed to, is the moment the clubhead is slowest, read between frames (`clubTurns` in `events.js`):
+  17 -> 7 ms off in the middle case over 52 films.
+- Where the club is out of sight the line is straight between the last two tracked points, as Simon asked on 2026-12-17. For a
+  day the rebuild had drawn the tracker's own guess across stretches of up to 4 frames; that is out. An arc round the hands comes
+  closer face on where the club swings out of the picture (worst spot of a film 17 cm off against 49) and is built but off
+  (`curve` in `smooth.js`): his to choose.
+- Still open: from behind, where the head passes close to the hands over the arms (the top, and the finish), the line can lie
+  20 to 40 cm off for up to a tenth of a second. The sample swing has one such spot in its finish. Tempo face on reads 2.1 on the
+  sample swing against a true 2.4: there the club moves toward the lens as it turns, and the turn is read 18 ms early.
