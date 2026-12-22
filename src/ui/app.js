@@ -573,7 +573,7 @@ async function markScreen(r, idx) {
     if (!col) return;
     // on a phone the steps sit above the frame, so leave room for them and the button below
     const narrow = window.innerWidth <= 960;
-    const maxW = col.clientWidth, maxH = Math.max(320, window.innerHeight * (narrow ? 0.62 : 0.74));
+    const maxW = col.clientWidth, low = window.innerHeight < 500 && window.innerWidth > window.innerHeight, maxH = low ? Math.max(200, window.innerHeight - 142) : Math.max(320, window.innerHeight * (narrow ? 0.62 : 0.74)); // on its side: the frame and its slider in one view
     const k = Math.min(maxW / w, maxH / hgt);
     cv.style.width = Math.floor(w * k) + 'px';
     cv.style.height = Math.floor(hgt * k) + 'px';

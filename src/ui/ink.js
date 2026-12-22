@@ -1,5 +1,5 @@
 // Drawing on the swing viewer: arrows, boxes, curved arrows, circles and words over whatever it shows, 3D included. The
-// round button opens the tools; with them open a finger draws, with them shut it turns the figure or scrubs the video again.
+// compass opens the tools; with them open a finger draws, with them shut it turns the figure or scrubs the video again.
 // A drawing can be tapped afterwards: its ends drag to new places, its body drags the whole thing.
 import { density } from '../util/device.js';
 import { h, s } from './dom.js';
@@ -76,9 +76,9 @@ export function createInk(stage, { onOpen } = {}) {
   const undo = h('button', { type: 'button', class: 'st-tool st-word', onclick: () => { if (back.length) { shapes = back.pop(); sel = null; paint(); } } }, 'Undo');
   const wipe = h('button', { type: 'button', class: 'st-tool st-word', onclick: () => { if (shapes.length) { keep(); shapes = []; sel = null; paint(); } } }, 'Clear');
   const rail = h('div', { class: 'st-rail', role: 'toolbar', 'aria-label': 'Drawing tools', 'aria-orientation': 'vertical', hidden: true }, tools, undo, wipe);
-  const btn = h('button', { type: 'button', class: 'st-round st-compass', 'aria-label': 'Draw on the swing', title: 'Draw', 'aria-pressed': 'false', onclick: () => setOpen(!open) }, svg(COMPASS));
+  const btn = h('button', { type: 'button', class: 'st-ib st-compass', 'aria-label': 'Draw on the swing', title: 'Draw', 'aria-pressed': 'false', onclick: () => setOpen(!open) }, svg(COMPASS));
   const sync = () => { for (const b of tools) b.setAttribute('aria-pressed', String(b.dataset.tool === tool)); };
   function setOpen(on) { open = on; sel = null; rail.hidden = !on; btn.setAttribute('aria-pressed', String(on)); cv.classList.toggle('on', on); sync(); paint(); onOpen?.(on); }
   const ro = new ResizeObserver(() => paint()); ro.observe(stage); sync();
-  return { canvas: cv, tools: h('div', { class: 'st-draw' }, btn, rail), setOpen, paint, isOpen: () => open, any: () => shapes.length > 0, clear: () => { keep(); shapes = []; sel = null; paint(); }, dispose: () => ro.disconnect() };
+  return { canvas: cv, btn, rail, setOpen, paint, isOpen: () => open, any: () => shapes.length > 0, clear: () => { keep(); shapes = []; sel = null; paint(); }, dispose: () => ro.disconnect() };
 }

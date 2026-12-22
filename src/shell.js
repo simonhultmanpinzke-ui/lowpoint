@@ -2,8 +2,8 @@
 // body with its Dynamic Island, status bar and home bar, round a screen the size of an iPhone 15's (393 x 852
 // points). The app is loaded again inside that screen, so it gets the phone's layout, the phone's safe areas
 // and the phone's behaviour (src/util/device.js phoneSim). A window too short for the phone scales it down;
-// the app inside keeps its 393 x 852 either way. When the swing studio takes the whole screen the phone is turned
-// on its side, as a golfer would hold it to see the swing large, and a button beside it turns it back.
+// the app inside keeps its 393 x 852 either way. A button beside it turns the phone on its side and back, on any
+// screen. When the swing studio takes the whole screen the phone is turned by itself, as a golfer would hold it.
 const W = 393, H = 852, B = 13, PW = W + 2 * B, PH = H + 2 * B;
 
 const css = `
@@ -32,7 +32,7 @@ html.lp-shell, html.lp-shell body { margin: 0; height: 100%; overflow: hidden; b
 .side .lp-status { display: none; } .side .lp-island { top: 50%; left: 11px; width: 37px; height: 126px; margin: -63px 0 0; }
 .lp-turn { position: absolute; z-index: 5; right: 22px; bottom: 22px; display: flex; align-items: center; gap: 9px; height: 44px; margin: 0; padding: 0 18px 0 14px; border: 0; border-radius: 22px;
   background: #0E0D10; color: #fff; font: 600 14px/1 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif; cursor: pointer; box-shadow: 0 8px 22px -8px rgba(24, 20, 16, 0.5); }
-.lp-turn[hidden] { display: none; } .lp-turn:hover { background: #2B2930; } .lp-turn:focus-visible { outline: 3px solid #7B86F4; outline-offset: 3px; }
+.lp-turn:hover { background: #2B2930; } .lp-turn:focus-visible { outline: 3px solid #7B86F4; outline-offset: 3px; }
 .lp-turn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 `;
 
@@ -69,7 +69,7 @@ for (const [side, top, h] of [['l', 122, 32], ['l', 186, 62], ['l', 262, 62], ['
 phone.append(screen);
 const stage = el('div', 'lp-stage');
 const turnB = el('button', 'lp-turn', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.2" y="3.4" width="8" height="13.4" rx="2"/><path d="M4 12.6a8.4 8.4 0 0 0 7.4 8M2 15l2-2.4L6.4 14.4"/></svg><span>Turn the phone</span>');
-turnB.type = 'button'; turnB.hidden = true;
+turnB.type = 'button';
 stage.append(phone, turnB);
 document.body.replaceChildren(stage);
 
@@ -97,9 +97,10 @@ const turn = (v) => {
   fit();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) phone.animate([{ transform: `${was} rotate(${v ? 90 : -90}deg)` }, { transform: `${phone.style.transform} rotate(0deg)` }], { duration: 460, easing: 'cubic-bezier(0.3, 0.75, 0.2, 1)' });
 };
-turnB.addEventListener('click', () => turn(!side));
+let byStudio = false;
+turnB.addEventListener('click', () => { byStudio = false; turn(!side); });
 // the studio (src/ui/studio.js) says when it opens on the whole screen and when it closes
-window.lpStudio = (open) => { turnB.hidden = !open; turn(!!open && innerWidth > innerHeight); };
+window.lpStudio = (open) => { if (open) { if (!side && innerWidth > innerHeight) { byStudio = true; turn(true); } } else if (byStudio) { byStudio = false; turn(false); } };
 // The status bar and the home bar are black on a light screen and white on a dark one, as a well-made app
 // sets them: the colour behind them is read from the app (its backgrounds at that point, front to back).
 const rgba = (c) => {

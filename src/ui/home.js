@@ -712,14 +712,15 @@ export function tabBar(active, { go, openMe, plus }) {
   // hold and slide along the bar: the marker follows the finger tab by tab, with a tick at each, and
   // letting go opens the tab under the finger
   let down = null, over = idx;
-  const tabAt = (x) => { const r = inner.getBoundingClientRect(); return Math.max(0, Math.min(tabs.length - 1, Math.floor(((x - r.left) / r.width) * tabs.length))); };
+  // the bar stands on end with the phone on its side
+  const tall = () => inner.offsetHeight > inner.offsetWidth, tabAt = (e) => { const r = inner.getBoundingClientRect(), u = tall() ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width; return Math.max(0, Math.min(tabs.length - 1, Math.floor(u * tabs.length))); };
   const mark = (i) => { tabs.forEach((t, k) => t.classList.toggle('hover', k === i && k !== idx)); ind.style.setProperty('--i', i); };
-  inner.addEventListener('pointerdown', (e) => { down = { x: e.clientX, id: e.pointerId }; over = tabAt(e.clientX); dragged = false; });
+  inner.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId }; over = tabAt(e); dragged = false; });
   inner.addEventListener('pointermove', (e) => {
     if (!down || e.pointerId !== down.id) return;
-    if (!dragged && Math.abs(e.clientX - down.x) > 8) { dragged = true; inner.classList.add('dragging'); try { inner.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
+    if (!dragged && Math.abs(tall() ? e.clientY - down.y : e.clientX - down.x) > 8) { dragged = true; inner.classList.add('dragging'); try { inner.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
     if (!dragged) return;
-    const i = tabAt(e.clientX);
+    const i = tabAt(e);
     if (i !== over) { over = i; haptic('select'); }
     mark(i);
   });
@@ -966,7 +967,7 @@ export function libraryScreen({ topBar, go, analyse, sample }) {
     if (gone) return;
     clear(grid);
     if (!clips.length) {
-      grid.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Film a swing with the plus below, or analyse one, and its video lands here.'),
+      grid.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Film a swing with the plus, or analyse one, and its video lands here.'),
         h('button', { class: 'btn primary', onclick: () => go('home') }, 'Analyse a swing')));
       return;
     }

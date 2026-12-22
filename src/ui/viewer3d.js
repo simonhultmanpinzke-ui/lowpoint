@@ -371,7 +371,7 @@ export class Viewer3D {
   /** 'fo', 'dtl', 'top', 'tgt' (from the target) or 'back'; the camera glides there unless told not to */
   setPreset(name, glide = true) {
     if (this.failed) return;
-    this.preset = name; const s = this.spot(name), hs = this.hs;
+    this.preset = name; this.onPreset?.(); const s = this.spot(name), hs = this.hs;
     const cur = this.camera.position.clone().sub(this.controls.target), r = cur.length() || 1, from = { az: Math.atan2(cur.x, cur.z * hs), el: Math.asin(Math.max(-1, Math.min(1, cur.y / r))), far: r, at: this.controls.target.clone() };
     let d = s.az - from.az; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); from.az = s.az - d;
     const still = !glide || matchMedia('(prefers-reduced-motion: reduce)').matches; this.fly = { from, to: s, t0: performance.now(), ms: still ? 0 : 520 }; if (still) this.flyStep();
