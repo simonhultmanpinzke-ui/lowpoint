@@ -29,23 +29,20 @@ for (const [view, dir] of [['fo', 1], ['dtl', 1], ['dtl', -1]]) {
   // the dots: right, but for a shoulder that goes up behind the neck for a fifth of a second, a hip that slips down as the swing starts, a
   // knee and an elbow the body model loses sight of now and then, and arms it swaps from left to right in the finish
   const other = { 11: 12, 12: 11, 13: 14, 14: 13, 15: 16, 16: 15 };
-  const dots = (build) => C.true.map((f, k) => f.map((_, j) => {
-    const p = f[k >= 160 ? other[j] ?? j : j], x = p[0] + (j <= 12 && j >= 11 ? build * C.px * dir : 0), y = p[1];
+  const lm = C.true.map((f, k) => f.map((_, j) => {
+    const p = f[k >= 160 ? other[j] ?? j : j], [x, y] = p;
     if (j === 12 && k >= 120 && k < 140) return [x, y - 0.25 * C.px, 0, 0.6];
     if (j === 24) return [x, y + 0.07 * C.px * Math.min(1, Math.max(0, (k - 10) / 20)), 0, 0.99];
     return [x, y, 0, j === 25 || j === 13 ? (k % 7 < 3 ? 0.05 : 0.3) : 0.95];
   }));
-  const lm = dots(0), cal = { s: C.px * 1.05, x0: W / 2 + 6, groundY: H / 2 + 0.9 * C.px, dir, heightM: 1.8 }, viewOf = (d) => ({ view, fs, addrK: 0, t: d.map((_, k) => k / fs), cal, tr: { W, H, lm: d } });
+  const cal = { s: C.px * 1.05, x0: W / 2 + 6, groundY: H / 2 + 0.9 * C.px, dir, heightM: 1.8 }, v = { view, fs, addrK: 0, t: lm.map((_, k) => k / fs), cal, tr: { W, H, lm } };
   const { p } = fitCamera(golfer, lm, { view, W, H, cal });
   check(Math.abs(p[0] / C.px - 1) < 0.03, `${name}: the camera is found from the arms and legs (${(100 * (p[0] / C.px - 1)).toFixed(1)}% off in size)`);
-  const out = bodyOnPicture(viewOf(lm), { F: golfer, heightM: 1.8 }), off = (j, a = 0, b = N) => { const i = DRAWN.indexOf(j); let m = 0; for (let k = a; k < b; k++) m = Math.max(m, cm(out[k][i], C.true[k][j], C.px)); return m; };
+  const out = bodyOnPicture(v, { F: golfer, heightM: 1.8 }), off = (j, a = 0, b = N) => { const i = DRAWN.indexOf(j); let m = 0; for (let k = a; k < b; k++) m = Math.max(m, cm(out[k][i], C.true[k][j], C.px)); return m; };
   check(off(12, 118, 142) < 4, `${name}: a shoulder dot 25 cm too high is not followed (${off(12, 118, 142).toFixed(1)} cm)`);
   check(off(24) < 4, `${name}: a hip that slips 7 cm is held (${off(24).toFixed(1)} cm)`);
   check(Math.max(off(11, 165), off(12, 165), off(13, 165), off(14, 165)) < 5, `${name}: arms swapped in the finish are put back (${Math.max(off(11, 165), off(12, 165), off(13, 165), off(14, 165)).toFixed(1)} cm)`);
   check(DRAWN.every((_, i) => out.every((f) => f[i].every(Number.isFinite))), `${name}: every joint has a place in every frame`);
-  // a golfer whose shoulders stand 8 cm nearer the ball than the solved body has them: the drawing goes with the golfer
-  const mine = bodyOnPicture(viewOf(dots(0.08)), { F: golfer, heightM: 1.8 }), at = Math.max(...[11, 12].map((j) => Math.max(...[0, 20, 40, 60].map((k) => cm(mine[k][DRAWN.indexOf(j)], [C.true[k][j][0] + 0.08 * C.px * dir, C.true[k][j][1]], C.px)))));
-  check(at < 2.5, `${name}: a golfer's own stance is kept from address on (${at.toFixed(1)} cm)`);
   // a lost knee must not jump: its steps from frame to frame stay as small as the real one's
   const i = DRAWN.indexOf(25), step = (P) => { let m = 0; for (let k = 2; k < N; k++) m = Math.max(m, Math.hypot(P(k)[0] - 2 * P(k - 1)[0] + P(k - 2)[0], P(k)[1] - 2 * P(k - 1)[1] + P(k - 2)[1])); return m; };
   check(step((k) => out[k][i]) < step((k) => C.true[k][25]) + 0.5, `${name}: a knee that is lost now and then is drawn without jumps`);

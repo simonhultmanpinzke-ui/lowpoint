@@ -1342,8 +1342,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   10 new films no setting had seen the line jumped at the top in three, now in one (filmed at 30 fps).
 - The skeleton on the video is drawn from the solved body put back on the picture (`src/engine/onpicture.js`), no longer from the body
   model's own dots: those lost the trail shoulder behind the neck just after the ball, swapped left and right in the finish, kept the
-  shoulder line wide at the top, and let hidden arms and legs blink. 80 films, 9 in 10 shoulder dots from behind within 11 cm (was 18),
-  face on 10 (was 14); hips 8 and 7 (were 10). Checked by eye on one real golfer from both sides.
+  shoulder line wide at the top, and let hidden arms and legs blink. Where the phone stood (distance, height, tilt, how far round to one
+  side) is worked out from the swing itself. 80 films, 9 in 10 shoulder dots from behind within 7 cm (was 18), face on 8 (was 14); hips
+  5 and 5 (were 10). Checked by eye on one real golfer.
 - Still open: from behind, where the golfer hides the club at the top, the straight line across can lie 30 cm off the way the club
   really went. Tempo face on reads 2.1 on the sample swing against a true 2.4: there the club moves toward the lens as it turns,
   and the turn is read 18 ms early.
