@@ -348,7 +348,7 @@ export class HeadFinder {
       const ln = c.length < 4 ? hf.line(h, L, s.LA[bi], s.LO[bi], z) : null;
       c.push({ x: z.x, y: z.y, fill: z.fill, lp: bv, a: ln?.q ? ln.a : s.LA[bi], b: ln?.q ? ln.b : s.LO[bi], lq: ln?.q || 0, line: s.F[bi * NF + 2] });
     }
-    this.out[k] = { hands: h, lp, none: e.none, cand: c };
+    this.out[k] = { hands: h, lp, none: e.none, cand: c, body: this.view === 'dtl' && this.lm[k] ? outline(this.lm[k], this.S) : null };
   }
 }
 
@@ -358,6 +358,22 @@ export const golferPx = (f, view = 'fo') => Math.max(Math.hypot(f[23][0] - f[27]
 export const handsHigh = (f) => { const y = (a, b) => (f[a][1] + f[b][1]) / 2, hip = y(23, 24); return Math.max(-1, Math.min(2, (hip - y(15, 16)) / Math.max(1e-3, hip - y(11, 12)))); };
 /** the size the finder works at: the long side at most 960 pixels, both sides even */
 export const finderSize = (W, H) => { const r = Math.min(1, 960 / Math.max(W, H)); return { W: 2 * Math.round((W * r) / 2), H: 2 * Math.round((H * r) / 2) }; };
+/** The golfer's outline as bars with round ends between the joints: [x, y, dx, dy, radius, how much wider at the other end], radii in shares of the height S */
+export function outline(f, S) {
+  const mid = (a, b) => [(f[a][0] + f[b][0]) / 2, (f[a][1] + f[b][1]) / 2], on = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], bars = [], bar = (a, b, r, q) => bars.push([a[0], a[1], b[0] - a[0], b[1] - a[1], r, q - r]);
+  const neck = mid(11, 12), ears = mid(7, 8);
+  bar(neck, mid(23, 24), 0.09, 0.09); bar(f[11], f[23], 0.055, 0.065); bar(f[12], f[24], 0.055, 0.065); bar(f[11], f[12], 0.05, 0.05); bar(f[23], f[24], 0.075, 0.075);
+  bar(ears, neck, 0.045, 0.05); bar(ears, on(ears, f[0], 1.15), 0.066, 0.05); // the back of the head, and the brim of a cap
+  for (const [hip, knee, ankle, toe] of [[23, 25, 27, 31], [24, 26, 28, 32]]) { bar(f[hip], f[knee], 0.065, 0.045); bar(f[knee], f[ankle], 0.045, 0.03); bar(f[ankle], f[toe], 0.03, 0.025); }
+  for (const [sh, el, wr] of [[11, 13, 15], [12, 14, 16]]) { bar(f[sh], f[el], 0.045, 0.036); bar(f[el], on(f[el], f[wr], 0.8), 0.036, 0.026); }
+  return { S, bars };
+}
+/** how far outside it a point lies, in shares of the golfer's height; less than 0 on the golfer */
+export function beside({ S, bars }, x, y) {
+  let m = Infinity;
+  for (const [ax, ay, dx, dy, r, q] of bars) { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(ax + dx * t - x, ay + dy * t - y) / S - r - q * t; if (d < m) m = d; }
+  return m;
+}
 export const handsOf = (f) => { const a = f[15], b = f[16], wa = Math.max(0.05, a[3] ?? 1), wb = Math.max(0.05, b[3] ?? 1); return [(a[0] * wa + b[0] * wb) / (wa + wb), (a[1] * wa + b[1] * wb) / (wa + wb)]; };
 
 // ---------- the path through the whole swing ----------
@@ -466,6 +482,13 @@ function pathFor(E, o, longer) {
   // past the end of its reach the head still counts, for less
   const LONG = [[1, 0], [1.1, 0.8], [1.2, 1.6]], reachOut = (h, p, q) => [h[0] + (p[0] - h[0]) * q, h[1] + (p[1] - h[1]) * q];
   const sees = (e, h, p) => { let v = at(e, p[0], p[1]), f = 1; if (Math.hypot(p[0] - h[0], p[1] - h[1]) > 0.85 * L) for (let i = 1; i < LONG.length; i++) { const z = reachOut(h, p, LONG[i][0]), w = at(e, z[0], z[1]) - LONG[i][1]; if (w > v) { v = w; f = LONG[i][0]; } } return [v, f]; };
+  // From behind, the club at the top points away from the lens, so its head is further off than the golfer, who hides it. What looks like
+  // a clubhead there, on the golfer or close beside, is an elbow, the brim of a cap or the hem of a shirt. From half way up to half way
+  // down only: past the ball the hands are too fast to say how far off they are. `edge`: how far beside the golfer it still counts
+  const hidden = (k, p, d, edge) => {
+    const B = E[k]?.body; if (fo || !B || !(k >= o.P.P2 && k <= o.P.P6)) return 0;
+    const far = Math.min(1, (Lm * d[0] - depth(k) - 0.15) / 0.3); return far > 0 ? far * Math.max(0, Math.min(1, 1 - beside(B, p[0], p[1]) / edge)) : 0;
+  };
   // round the mark, as long as the hands stay where they were, so does the club (a waggle moves them)
   const still = new Float32Array(n).fill(1); for (const st of [-1, 1]) for (let k = o.seedK, far = 0; k >= 0 && k < n; k += st) { const h = hands[k]; far = Math.max(far, Math.hypot(h[0] - h0[0], h[1] - h0[1]) / L); still[k] = Math.min(1, Math.max(0, (far - 0.012) / 0.03)); if (still[k] >= 1) break; }
   // the ball is met once, at about kImp: when exactly is settled with the rest, as the step where the path goes by the mark.
@@ -474,7 +497,7 @@ function pathFor(E, o, longer) {
   const un = (k) => {
     const U = new Float32Array(NS), e = E[k]?.lp ? E[k] : null, g = guide(k), h = hands[k], zk = depth(k);
     for (let i = 0; i < NS; i++) {
-      const p = proj(h, S[i], Lm, zk); let u = e ? -sees(e, h, p)[0] : 0;
+      const p = proj(h, S[i], Lm, zk); let u = e ? -sees(e, h, p)[0] : 0; if (u < 0) u *= 1 - hidden(k, p, S[i], 0.08);
       const off = Math.acos(Math.max(-1, Math.min(1, dot3(S[i], g)))) / D2R; u += Math.min(4, 0.5 * (off / 50) ** 2);
       const dm = Math.hypot(p[0] - mk[0], p[1] - mk[1]) / L;
       if (k === o.seedK) u += Math.min(60, 0.5 * (dm / 0.03) ** 2); else if (still[k] < 1) u += (1 - still[k]) * Math.min(12, 0.5 * (dm / 0.06) ** 2);
@@ -521,7 +544,7 @@ function pathFor(E, o, longer) {
     const move = q < last ? (Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))) * m) / (ks[q + 1] - ks[q]) : 0, gate = Math.min(0.3, 0.12 + 0.2 * move);
     let best = null, bs = -Infinity;
     if (ev) for (const c of ev.cand) { const dd = Math.hypot(c.x - p[0], c.y - p[1]) / L; if (dd > gate) continue; const sc = c.lp - 3 * (dd / gate) ** 2; if (sc > bs) { bs = sc; best = c; } }
-    const conf = best ? Math.max(0, Math.min(1, (best.lp - ev.none + 3) / 5)) * Math.max(0, Math.min(1, best.fill / 0.15)) : 0;
+    const conf = best ? Math.max(0, Math.min(1, (best.lp - ev.none + 3) / 5)) * Math.max(0, Math.min(1, best.fill / 0.15)) * (1 - hidden(k, [best.x, best.y], d, 0.03)) : 0;
     out[k] = { x: best && conf > 0.2 ? best.x : p[0], y: best && conf > 0.2 ? best.y : p[1], px: p, d, seen: conf > 0.2, conf, a: best ? best.a : null, b: best ? best.b : 0, lq: best && conf > 0.2 ? best.lq || 0 : 0, line: best ? best.line : 0 };
   }
   for (let k = 1, a = 0; k < n; k++) {
@@ -562,30 +585,42 @@ export function takeHeads(tr, R, q) {
 
 /**
  * The club as drawn on the video. The offset from the hands to the head is smoothed, not the head itself: the hands move slowly
- * and the club turns about them. In the fast part every frame stands where it was found, there a jitter of a centimetre does not show.
+ * and the club turns about them.
+ * In an ordinary film the fast part stands frame by frame where it was found: a smooth curve would cut the corner, and a jitter of a
+ * centimetre does not show there. In slow motion a frame is so short that reading by reading is mostly jitter, and the line came out
+ * wobbly. There one curve goes through the whole swing, stiffer the slower the club moves, and a find far off it is left out as wrong.
+ * Round the hit nearly every frame is far off a stiff curve, so there it takes much more to be left out (`hit`: that frame).
+ * (2026-12-22, 14 slow-motion films of the computer-made golfer, against two curves mixed by speed: the drawn line bent 1400 degrees
+ * more than the true one from behind and 455 face on, now 260 and 4; 9 in 10 frames within 9.9 -> 7.9 cm and 4.7 -> 4.7.)
  */
-export function smoothHeads(club, fs, { anchors = [] } = {}) {
+export function smoothHeads(club, fs, { anchors = [], hit = null } = {}) {
   const n = club.length, ok = (c) => c && c.hands && Number.isFinite(c.head[0]), off = club.map((c) => (ok(c) ? [c.head[0] - c.hands[0], c.head[1] - c.hands[1]] : null)), w = club.map((c) => (ok(c) ? (c.seen ? Math.max(0.3, c.conf) : 0.12) : 0));
-  const H = robustSmooth(club.map((c) => (ok(c) ? c.hands.slice(0, 2) : null)), w.map((v) => (v ? 1 : 0)), lambdaFor(fs, 10), { anchors, floor: 1 }), O = robustSmooth(off, w, lambdaFor(fs, 9), { anchors, floor: 1.5 });
-  const len = club.map((c, k) => (off[k] ? Math.hypot(...off[k]) : 0)).sort((a, b) => a - b), L = len[Math.floor(0.9 * (n - 1))] || 1;
+  const hands = club.map((c) => (ok(c) ? c.hands.slice(0, 2) : null)), one = w.map((v) => (v ? 1 : 0)), len = club.map((c, k) => (off[k] ? Math.hypot(...off[k]) : 0)).sort((a, b) => a - b), L = len[Math.floor(0.9 * (n - 1))] || 1;
   // how far to the side of the straight line from the hands to the head the shaft runs, at its top and level with the head
   const side = club.map((c, k) => { if (!off[k] || !c.line) return null; const m = Math.hypot(...off[k]) || 1, v = [-off[k][1] / m, off[k][0] / m], f = (p) => (p[0] - c.hands[0]) * v[0] + (p[1] - c.hands[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
-  const E = side.some(Boolean) ? robustSmooth(side, side.map((e, k) => (e ? club[k].line.q : 0)), lambdaFor(fs, 7), { floor: 1 }) : null, gap = new Array(n).fill(1e9);
+  const lines = side.some(Boolean), clear = side.map((e, k) => (e ? club[k].line.q : 0)), gap = new Array(n).fill(1e9);
   for (let k = 0, a = -1e9; k < n; k++) { if (side[k]) a = k; gap[k] = k - a; } for (let k = n - 1, a = 1e9; k >= 0; k--) { if (side[k]) a = k; gap[k] = Math.min(gap[k], a - k); }
-  // where the club moves fast the smooth curve would cut the corner: there, as it was read, frame by frame. In slow motion
-  // a frame is so short that reading by reading is mostly jitter, so the fast parts follow a quicker curve instead, and how
-  // fast it moves is taken over a sixtieth of a second
-  const slow = fs > 90, wide = Math.max(1, Math.round(fs / 60)), quick = (p, v, hz, f) => (slow ? robustSmooth(p, v, lambdaFor(fs, hz), { anchors, floor: f * L }) : p);
-  const Hq = quick(club.map((c) => (ok(c) ? c.hands.slice(0, 2) : null)), w.map((v) => (v ? 1 : 0)), 30, 0.008), Oq = quick(off, w, 45, 0.02), Eq = side.some(Boolean) ? quick(side, side.map((e, k) => (e ? club[k].line.q : 0)), 30, 0.01) : side;
+  let H, O, E = null, fast = () => 0;
+  if (fs > 90) {
+    const v = speeds(robustSmooth(off, w, lambdaFor(fs, 15), { anchors, floor: 0.02 * L }), fs, L), lam = v.map((x) => lambdaFor(fs, Math.min(30, 7 + 1.5 * x))), slack = v.map((_, k) => (isNum(hit) ? 1 + 10 * Math.max(0, 1 - Math.abs(k - hit) / (0.15 * fs)) : 1));
+    H = robustSmooth(hands, one, lam, { anchors, floor: 0.005 * L, slack }); O = robustSmooth(off, w, lam, { anchors, floor: 0.015 * L, slack }); if (lines) E = robustSmooth(side, clear, lam, { floor: 1 });
+  } else {
+    H = robustSmooth(hands, one, lambdaFor(fs, 10), { anchors, floor: 1 }); O = robustSmooth(off, w, lambdaFor(fs, 9), { anchors, floor: 1.5 }); if (lines) E = robustSmooth(side, clear, lambdaFor(fs, 7), { floor: 1 });
+    fast = (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = off[k + i], b = off[k + i + 1]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1])); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };
+  }
   return club.map((c, k) => {
     if (!ok(c) || !H[k] || !O[k]) return null;
-    let step = 0; for (const i of [-2, -1, 0, 1]) { const a = off[k + i * wide], b = off[k + (i + 1) * wide]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1]) / wide); }
-    const u = Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)), mix = (p, q) => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])];
-    const hd = mix(H[k], Hq[k]), o = mix(O[k], Oq[k]), m = Math.hypot(o[0], o[1]) || 1;
+    const u = fast(k), mix = (p, q) => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])], hd = mix(H[k], hands[k]), o = mix(O[k], off[k]), m = Math.hypot(o[0], o[1]) || 1;
     const g = Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]) * Math.sign((c.hands[0] - c.grip[0]) * off[k][0] + (c.hands[1] - c.grip[1]) * off[k][1] || 1);
     const out = { grip: [hd[0] - (o[0] / m) * g, hd[1] - (o[1] / m) * g], head: [hd[0] + o[0], hd[1] + o[1]], hands: hd };
     const near = E?.[k] ? Math.max(0, Math.min(1, 2 - gap[k] / (0.06 * fs))) : 0; // where the shaft was not seen for a while, straight from the hands to the head
-    if (near > 0) { const e = [0, 1].map((i) => near * (side[k] ? E[k][i] + u * (Eq[k][i] - E[k][i]) : E[k][i])), v = [-o[1] / m, o[0] / m]; out.grip = [out.grip[0] + v[0] * e[0], out.grip[1] + v[1] * e[0]]; out.neck = [out.head[0] + v[0] * e[1], out.head[1] + v[1] * e[1]]; }
+    if (near > 0) { const e = [0, 1].map((i) => near * (side[k] ? E[k][i] + u * (side[k][i] - E[k][i]) : E[k][i])), v = [-o[1] / m, o[0] / m]; out.grip = [out.grip[0] + v[0] * e[0], out.grip[1] + v[1] * e[0]]; out.neck = [out.head[0] + v[0] * e[1], out.head[1] + v[1] * e[1]]; }
     return out;
   });
+}
+
+/** how fast the head goes about the hands in each frame, in clubs a second: the fastest within a sixtieth of a second either way */
+function speeds(P, fs, L) {
+  const n = P.length, r = Math.round(fs / 60), v = P.map((_, k) => { const i = Math.max(0, k - 1), j = Math.min(n - 1, k + 1), a = P[i], b = P[j]; return a && b && j > i ? (Math.hypot(b[0] - a[0], b[1] - a[1]) / (j - i) / L) * fs : 0; });
+  return v.map((_, k) => { let m = 0; for (let j = Math.max(0, k - r); j <= Math.min(n - 1, k + r); j++) if (v[j] > m) m = v[j]; return m; });
 }

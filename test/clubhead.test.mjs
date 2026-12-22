@@ -1,5 +1,6 @@
-// The clubhead found in the picture itself (src/engine/clubhead.js): a shaft with its head against the edge of a shirt.
-import { HeadField, headEvidence, handsHigh, localRange, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
+// The clubhead found in the picture itself (src/engine/clubhead.js): a shaft with its head against the edge of a shirt, and the line
+// that is drawn through what was found.
+import { HeadField, headEvidence, headPath, handsHigh, localRange, outline, smoothHeads, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
 
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
@@ -38,6 +39,41 @@ const at = (deg, reach) => (Math.round(deg / 3) % TH) * RN + Math.round((reach -
   check(e.none > -0.05 && m < -4, `with nothing new in the picture the clubhead is nowhere to be seen (${Math.exp(e.none).toFixed(3)})`);
 }
 check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the hands are goes by the hips and the shoulders');
+
+// The way through the swing, from behind: for a third of a second at the top the golfer hides the clubhead, and a fold of the shirt
+// looks like one. The club points away from the lens there, so what is seen on the golfer cannot be its head.
+{
+  const P = { P1: 6, P2: 30, P3: 38, P4: 52, P5: 62, P6: 67, P7: 71, P8: 75, P9: 79, P10: 100 }, n = 105, fold = [306, 398], from = 42, to = 61, o = { view: 'dtl', dir: 1, W, H, L, s: 230, fs: 60, seedK: 2, mark: [462, 689], kImp: 71, P, club: '7i', handDepth: null, fore: null, pin: null };
+  const ease = (k, a, b) => { const u = Math.max(0, Math.min(1, (k - a) / (b - a))); return u * u * (3 - 2 * u); }, up = (k) => ease(k, 6, 40) - ease(k, 60, 71) + ease(k, 71, 90), at2 = (k) => [340 + (hands[0] - 340) * up(k), 500 + (hands[1] - 500) * up(k)];
+  const empty = (body) => Array.from({ length: n }, (_, k) => ({ hands: at2(k), lp: new Float32Array(TH * RN).fill(-12), none: -0.05, cand: [], body })), way = headPath(empty(null), o), real = (k) => way.proj(k, way.guide(k));
+  const show = (e, p, v) => { for (let t = 0; t < TH; t++) for (let r = 0; r < RN; r++) { const R = (RMIN + r * RSTEP) * L, d = Math.hypot(e.hands[0] + Math.cos(t * 3 * D2R) * R - p[0], e.hands[1] + Math.sin(t * 3 * D2R) * R - p[1]) / L, i = t * RN + r; if (d < 0.12) e.lp[i] = Math.max(e.lp[i], v - (d / 0.05) ** 2); } e.cand.push({ x: p[0], y: p[1], lp: v, fill: 0.6, a: 0, b: 0, lq: 0, line: 0 }); };
+  const run = (body) => { const E = empty(body); E.forEach((e, k) => (k >= from && k < to ? show(e, fold, 0.6) : show(e, real(k), 2.5))); return headPath(E, o).path; }, atFold = (p) => p.seen && Math.hypot(p.x - fold[0], p.y - fold[1]) < 10;
+  const blind = run(null), knows = run(outline(lm, 520)), top = (R) => R.slice(from, to).filter(atFold).length, rest = knows.filter((p, k) => (k < from - 2 || k >= to + 2) && k >= P.P1 && Math.hypot(p.x - real(k)[0], p.y - real(k)[1]) < 12 && p.seen).length;
+  check(top(blind) > 10, `a fold of the shirt can pass for the clubhead at the top (${top(blind)} of ${to - from} frames when nothing is known of the golfer)`);
+  check(top(knows) === 0, `but not on the golfer, with the club pointing away (${top(knows)} frames)`);
+  check(rest > 70, `and the rest of the swing is followed as before (${rest} of 76 frames)`);
+}
+
+// The drawn line: the club goes back, turns and comes through the ball, read a few pixels off in every frame.
+{
+  const R = 230, swing = (fs) => { // back in three quarters of a second, down in 0.3, 34 radians a second at the ball, and out of speed after it
+    const n = Math.round(1.7 * fs), hit = Math.round(1.05 * fs), at = (t) => { const u = Math.min(1, t / 0.75); return t <= 0.75 ? -4.2 * (u * u * (3 - 2 * u)) : t <= 1.05 ? -4.2 + 4.2 * ((t - 0.75) / 0.3) ** 2.4 : 33.6 * 0.12 * (1 - Math.exp(-(t - 1.05) / 0.12)); };
+    const hands = (k) => [300 + 30 * Math.sin(k / fs * 3), 300 - 40 * Math.cos(k / fs * 2.5)], head = (k) => { const a = 1.45 - at(k / fs), h = hands(k), r = R * (0.75 + 0.25 * Math.cos(2.2 * a)); return [h[0] + Math.cos(a) * r, h[1] + Math.sin(a) * r]; };
+    return { n, hit, hands, head };
+  };
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2, off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const read = (S, wrong = () => null) => Array.from({ length: S.n }, (_, k) => { const h = S.hands(k), p = wrong(k) || S.head(k).map((v) => v + 3.5 * rnd()); return { hands: h, grip: h, head: p, seen: true, conf: 0.8 }; });
+  const bend = (P) => { const E = [P[0]]; for (const p of P) if (off(p, E[E.length - 1]) >= 6) E.push(p); let s = 0; for (let i = 1; i < E.length - 1; i++) { const a = [E[i][0] - E[i - 1][0], E[i][1] - E[i - 1][1]], b = [E[i + 1][0] - E[i][0], E[i + 1][1] - E[i][1]]; s += Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])) / D2R; } return s; };
+  const S = swing(240), club = read(S), drawn = smoothHeads(club, 240, { anchors: [0], hit: S.hit }), upTo = (f) => Array.from({ length: S.n - 30 }, (_, k) => f(k));
+  const e = upTo((k) => off(drawn[k].head, S.head(k))), t = bend(upTo(S.head)), raw = bend(upTo((k) => club[k].head)), line = bend(upTo((k) => drawn[k].head));
+  check(Math.max(...e) < 5, `in slow motion the line stays on the club, at the ball too (at most ${Math.max(...e).toFixed(1)} pixels off, of a club of ${R})`);
+  check(line - t < 0.12 * (raw - t), `and it is smooth: it bends ${(line - t).toFixed(0)} degrees more than the real one, the readings ${(raw - t).toFixed(0)}`);
+  // seven frames at the top where the finder took a sleeve for the club
+  const top = Math.round(0.75 * 240), bad = (k) => (Math.abs(k - top) <= 3 ? [S.head(top)[0] + 45, S.head(top)[1] + 30] : null), w = smoothHeads(read(S, bad), 240, { anchors: [0], hit: S.hit });
+  let m = 0; for (let k = top - 12; k <= top + 12; k++) m = Math.max(m, off(w[k].head, S.head(k))); check(m < 6, `a wrong find for a few frames is left out (${m.toFixed(1)} pixels off, the find was 54)`);
+  const F = swing(60), c60 = read(F), d60 = smoothHeads(c60, 60, { anchors: [0], hit: F.hit }); let same = 0; for (let k = F.hit - 4; k <= F.hit + 4; k++) same = Math.max(same, off(d60[k].head, c60[k].head));
+  check(same < 1e-6, 'in an ordinary film the club stands where it was found while it is fast');
+}
 
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('all passed');

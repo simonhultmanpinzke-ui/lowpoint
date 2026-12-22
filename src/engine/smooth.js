@@ -17,7 +17,7 @@ export function lambdaFor(fs, fc) {
   return 1 / s ** 4;
 }
 
-/** Weighted Whittaker smoother of one series (second differences), solved as a banded system. */
+/** Weighted Whittaker smoother of one series (second differences), solved as a banded system. lambda: one number, or one per frame. */
 export function whittaker(y, w, lambda) {
   const n = y.length;
   if (n < 3) return Float64Array.from(y);
@@ -25,10 +25,12 @@ export function whittaker(y, w, lambda) {
   for (let i = 0; i < n; i++) { const wi = Math.max(1e-6, w[i] || 0); a0[i] = wi; b[i] = wi * (Number.isFinite(y[i]) ? y[i] : 0); }
   // lambda * D'D, D the second-difference operator: each row adds [1, -2, 1] (x) [1, -2, 1]
   const c = [1, -2, 1];
+  const each = typeof lambda !== 'number';
   for (let r = 0; r < n - 2; r++) {
+    const lam = each ? lambda[r + 1] : lambda;
     for (let p = 0; p < 3; p++) {
       for (let q = p; q < 3; q++) {
-        const v = lambda * c[p] * c[q], i = r + p, j = r + q;
+        const v = lam * c[p] * c[q], i = r + p, j = r + q;
         if (j === i) a0[i] += v; else if (j === i + 1) a1[i] += v; else a2[i] += v;
       }
     }
@@ -68,9 +70,10 @@ const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) =>
  * Robust smoothing of a series of points (each an array of `dims` numbers, or null where unseen).
  * conf: per-point weight 0..1 (unseen points weigh 0 and are filled by the curve).
  * anchors: indices the curve must pass through (address, impact).
+ * slack: per point, how many times further off the curve than usual it may lie before it is taken for a wrong one.
  * Returns an array of points (arrays) of the same length.
  */
-export function robustSmooth(pts, conf, lambda, { anchors = [], iters = 3, floor = 0 } = {}) {
+export function robustSmooth(pts, conf, lambda, { anchors = [], iters = 3, floor = 0, slack = null } = {}) {
   const n = pts.length;
   const first = pts.find(Boolean);
   if (!first || n < 3) return pts.map((p) => (p ? p.slice() : null));
@@ -91,7 +94,7 @@ export function robustSmooth(pts, conf, lambda, { anchors = [], iters = 3, floor
     w = w0.map((x, i) => {
       if (anch.has(i)) return big;
       if (!(x > 0)) return 0;
-      const u = res[i] / (4.685 * s);
+      const u = res[i] / (4.685 * s * (slack ? slack[i] : 1));
       return u >= 1 ? 0 : x * (1 - u * u) ** 2;
     });
   }

@@ -272,7 +272,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       }
       // the club and hands as drawn on this video: smoothed so the paths follow the motion, not the jitter
       // (held exactly as tracked at address and at impact, where it matters most)
-      if (tr.club) tr.clubDisp = tr.headCentred ? smoothHeads(tr.club, fs, { anchors: [addrK] }) : smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
+      if (tr.club) tr.clubDisp = tr.headCentred ? smoothHeads(tr.club, fs, { anchors: [addrK], hit: kImp >= 0 ? kImp : null }) : smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
       tr.handDisp = smoothHands2D(tr, hand, fs);
     }
     V[key] = v;

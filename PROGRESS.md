@@ -1333,6 +1333,13 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   day the rebuild had drawn the tracker's own guess across stretches of up to 4 frames; that is out. An arc round the hands comes
   closer face on where the club swings out of the picture (worst spot of a film 17 cm off against 49) and is built but off
   (`curve` in `smooth.js`): his to choose.
-- Still open: from behind, where the head passes close to the hands over the arms (the top, and the finish), the line can lie
-  20 to 40 cm off for up to a tenth of a second. The sample swing has one such spot in its finish. Tempo face on reads 2.1 on the
-  sample swing against a true 2.4: there the club moves toward the lens as it turns, and the turn is read 18 ms early.
+- The line in slow motion no longer wobbles: one curve for the whole swing, stiffer the slower the club moves (`smoothHeads`). On
+  8 new films at 240 fps the drawn line bent 937 degrees more than the real one from behind and 491 face on; now 41 and -12, as
+  close to the club as before.
+- At the top from behind the golfer hides the clubhead, and the finder could take an elbow, a cap or the hem of a shirt for it. The
+  path now knows that a club pointing away from the lens cannot be seen on the golfer (`hidden` in `clubhead.js`). Whole app, 27
+  films from behind: 9 in 10 points of a film within 4.8 cm of the true curve, were 6.6; frames with a wrong find 3.8 -> 2.4%. On
+  10 new films no setting had seen the line jumped at the top in three, now in one (filmed at 30 fps).
+- Still open: from behind, where the golfer hides the club at the top, the straight line across can lie 30 cm off the way the club
+  really went. Tempo face on reads 2.1 on the sample swing against a true 2.4: there the club moves toward the lens as it turns,
+  and the turn is read 18 ms early.
