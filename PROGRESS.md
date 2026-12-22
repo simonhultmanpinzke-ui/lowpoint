@@ -1321,3 +1321,6 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The sample swing (`src/ui/sample.js`, Library): the computer-made golfer filmed from both sides at 240 fps and
   analysed by the app itself, so everything can be tried before filming (`tools/sample`). No person's swing is in it.
 - `tools/walkthrough`: films a walk through the app by itself.
+- Last pass (2026-12-22): the drawn line still strays on some tops filmed from behind (four of 23 films), where the head lies
+  close to the hands over the arms. Five ideas tried and taken out again (`bench/track/LOOP.md`, row 44). What it needs is the
+  finder's net trained on such tops, after the test golfer's broken finishes and buried clubheads are fixed (listed there).
