@@ -69,7 +69,7 @@ export function slerp(a, b, u) {
   if (w < 1e-4) return norm(add(scl(a, 1 - u), b, u));
   if (w > Math.PI - 0.06) {
     // nearly opposite: pass through a direction perpendicular to both, tilted up
-    const mid = perpTo([0, 0, 1], a);
+    const mid = perpTo(Math.abs(a[2]) > .99 ? [1, 0, 0] : [0, 0, 1], a);
     return u < 0.5 ? slerp(a, mid, u * 2) : slerp(mid, b, (u - 0.5) * 2);
   }
   const s = Math.sin(w);
@@ -137,7 +137,9 @@ function smoothDirs(dirs, passes) {
     d = d.map((v, k) => {
       if (!v) return v;
       const a = d[k - 1] || v, b = d[k + 1] || v;
-      return norm(add(add(scl(a, 0.25), v, 0.5), b, 0.25));
+      const blend = add(add(scl(a, 0.25), v, 0.5), b, 0.25);
+      // Exact cancellation has no direction. Retain the central sample.
+      return len3(blend) < 1e-6 ? v : norm(blend);
     });
   }
   return d;
@@ -355,14 +357,19 @@ export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases,
   let dirs, conf, approx;
   if (solved) { dirs = solved.d.map((d) => scl(d, -1)); conf = solved.conf; approx = !(V.fo && V.dtl); }
   if (!dirs && club3 && club3.some(Boolean)) {
-    let raw = club3.map((c) => (c && c.conf >= 0.15 ? norm(add(c.grip, c.head, -1)) : null));
+    let raw = club3.map(c => {
+      if (!c?.grip || !c.head || !(c.conf >= .15)) return null;
+      const axis = add(c.grip, c.head, -1);
+      return axis.every(Number.isFinite) && len3(axis) > 1e-6 ? norm(axis) : null;
+    });
+    const observed = raw.map(Boolean);
     if (raw.filter(Boolean).length >= 3) {
       if (kind === 'swing' && P) {
         const kA0 = P.P1?.k ?? 0;
         raw = planeFill(raw, Object.fromEntries(Object.entries(P).map(([name, x]) => [name, x?.k])), kA0);
       }
       dirs = smoothDirs(fillGaps(raw), 1);
-      conf = club3.map((c) => (c ? c.conf : 0));
+      conf = club3.map((c,k) => observed[k] ? c.conf : 0);
       approx = false;
     }
   }

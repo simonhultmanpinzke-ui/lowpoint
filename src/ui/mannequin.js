@@ -109,6 +109,12 @@ export class Mannequin {
       ball(S.leadWr, 0.028, M.skin), ball(S.trailWr, 0.028, M.skin), ball(S.leadKnee, fit ? 0.061 : 0.055, M.pants), ball(S.trailKnee, fit ? 0.061 : 0.055, M.pants),
       ball(S.leadAnk, fit ? 0.045 : 0.034, M.pants), ball(S.trailAnk, fit ? 0.045 : 0.034, M.pants),
     ];
+    if(o.analysis){
+      const red=cloth('#257de0'),blue=cloth('#ee7fac');
+      this.balls.push(ball(S.leadHip,.064,red),ball(S.trailHip,.064,blue));
+      this.balls.forEach(({m},i)=>{m.material=i%2?blue:red;});
+      this.analysis=true;
+    }
     // short polo sleeves over the upper arm, a little looser than the arm
     this.sleeves = fit ? [[S.leadSh, S.leadEl], [S.trailSh, S.trailEl]].map(([a, b]) => ({ a, b, m: this.mesh(tube(0.066, 0.056), M.shirt) })) : [];
     this.neck = this.mesh(tube(0.056, 0.05), M.skin);
@@ -152,6 +158,13 @@ export class Mannequin {
   }
 
   set visible(v) { this.group.visible = v; }
+  showJoints(on){
+    if(!this.analysis)return;
+    for(const b of this.balls){
+      if(!b.side)b.side=b.m.material;
+      b.m.material=on?b.side:this.mat;
+    }
+  }
   get visible() { return this.group.visible; }
 
   /** f: 33 landmarks in golf coordinates (metres) */
@@ -216,10 +229,11 @@ export class Mannequin {
       d.subVectors(B, A);
       const len = d.length();
       l.m.position.copy(A);
-      l.m.scale.set(1, Math.max(1e-4, len), 1);
+      const r=this.analysis ? .91:1;
+      l.m.scale.set(r, Math.max(1e-4, len), r);
       l.m.quaternion.setFromUnitVectors(up, d.normalize());
     }
-    for (const b of this.balls) { b.m.position.copy(g(b.j)); b.m.scale.setScalar(b.r); }
+    for (const b of this.balls) { b.m.position.copy(g(b.j)); b.m.scale.setScalar(b.r*(this.analysis?1.09:1)); }
     for (const l of this.sleeves) {
       const A = g(l.a), B = g(l.b);
       d.subVectors(B, A);
@@ -251,6 +265,8 @@ export class Mannequin {
     for (const h of this.hands) {
       const W = g(h.wr), I = g(h.idx), P = g(h.pk);
       const tip = V().addVectors(I, P).multiplyScalar(0.5);
+      if(this.analysis && g(S.leadWr).distanceTo(g(S.trailWr))<.2*k)
+        tip.copy(g(S.leadWr)).lerp(g(S.trailWr),.5);
       const along = V().subVectors(tip, W);
       if (along.lengthSq() < 1e-8) along.set(0, -1, 0);
       along.normalize();

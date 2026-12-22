@@ -114,6 +114,7 @@ export function robustSmooth(pts, conf, lambda, { anchors = [], iters = 3, floor
  */
 export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14, fcLen = Math.max(3, Math.min(10, fs / 48)) } = {}) {
   const n = club.length;
+  anchors = anchors.concat(club.flatMap((c, k) => c?.pinned ? [k] : []));
   const conf = club.map((c) => (c ? Math.max(0.05, Math.min(1, c.conf ?? 0.5)) : 0));
   // the shaft is held in the hands, which the body model gives in every frame whether or not the shaft
   // shows: they are smoothed on their own (not weighted by how clearly the shaft was seen) and the drawn
@@ -161,18 +162,41 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
     // the track, and at the top down the line the shaft is both faint and at its shortest (it points at the
     // target), so weighting by clarity let the long, clear frames either side stretch it to twice its length
     // there, out past the clubhead. Nor is it smoothed slower than 5 Hz, for the same reason
-    const ls = robustSmooth(part.map((c) => (c ? [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1])] : null)), pc.map((v) => (v > 0 ? 1 : 0)), lambdaFor(fs, Math.max(5, fcLen)), { anchors: pa, floor: 1 });
+    // Smooth the original shaft length. Restore the grip-only offset
+    // afterwards so that correcting the butt never drags the hosel.
+    const ls = robustSmooth(part.map((c) => (c ? [Math.hypot(c.head[0] - c.grip[0], c.head[1] - c.grip[1]) - (c.buttExtension || 0)] : null)), pc.map((v) => (v > 0 ? 1 : 0)), lambdaFor(fs, Math.max(5, fcLen)), { anchors: pa, floor: 1 });
     for (let i = 0; i < part.length; i++) { th[a + i] = ts[i]; len[a + i] = ls[i]; }
     a = b + 1;
   }
   const k0 = club.findIndex(Boolean);
   const out = new Array(n).fill(null);
   for (let k = Math.max(0, k0); k < n; k++) {
+    if (club[k]?.pinned) {
+      out[k] = { grip: club[k].grip.slice(), head: club[k].head.slice() };
+      continue;
+    }
     if (!th[k] || !len[k]) continue;
-    const t = (th[k][0] * Math.PI) / 180, L = Math.max(0, len[k][0]), u = [Math.cos(t), Math.sin(t)];
+    const t = (th[k][0] * Math.PI) / 180, L = Math.max(club[k]?.minRun || 0, len[k][0]) + (club[k]?.buttExtension || 0), u = [Math.cos(t), Math.sin(t)];
     const h = club[k] && fin(club[k].hands) && fin(club[k].grip) ? sH[k] : sH[k0] || 0;
     const grip = [piv[k][0] - u[0] * h, piv[k][1] - u[1] * h];
     out[k] = { grip, head: [grip[0] + u[0] * L, grip[1] + u[1] * L] };
+  }
+  // At the first visible frame beside a shaft flip, a one-sided filter
+  // can stretch a short club past the observed head. Retain the solved
+  // endpoint only when it also reduces the jump from neighbouring frames.
+  const source = out.slice();
+  for (let k=1; k+1<n; k++) {
+    const c=club[k];
+    if (!c || c.flip || c.pinned || anchors.includes(k) || !(c.conf >= .6) ||
+        !(isFlip(club[k-1]) || isFlip(club[k+1]))) continue;
+    const a=source[k-1]?.head, b=source[k+1]?.head, frame=source[k];
+    if (!fin(a) || !fin(b) || !frame || !fin(c.head)) continue;
+    const length=(g,h)=>Math.hypot(h[0]-g[0],h[1]-g[1]);
+    const L=length(c.grip,c.head);
+    if (!(L>2 && length(frame.grip,frame.head)>1.1*L)) continue;
+    const residual=h=>Math.hypot(2*h[0]-a[0]-b[0],2*h[1]-a[1]-b[1]);
+    if (residual(c.head)<.75*residual(frame.head))
+      out[k]={grip:frame.grip,head:c.head.slice(0,2)};
   }
   return out;
 }

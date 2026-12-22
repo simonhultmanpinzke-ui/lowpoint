@@ -20,8 +20,9 @@ import { sides } from './geometry.js';
 const UPPER_OVER_FORE = 1.3; // shoulder-to-elbow over elbow-to-wrist, about, for an adult arm
 const SWITCH = 0.9;          // what a change of labels costs, in shoulder widths of evidence
 
-const ok = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
-const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const ok = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
+  (p.length<4 || (Number.isFinite(p[3]) && p[3]>.15 && p[3]<=1));
+const d2 = (a, b) => ok(a) && ok(b) ? Math.hypot(a[0] - b[0], a[1] - b[1]) : NaN;
 
 /**
  * Face-on swing: put each shoulder's label on the right point (tr.lm, and tr.world to match).
@@ -38,7 +39,7 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
   const k10 = Math.min(n - 1, kOf('P10') ?? k9 + Math.round(0.5 * fs));
 
   const around = [];
-  for (let k = Math.max(0, addrK - 3); k <= Math.min(n - 1, addrK + 3); k++) if (lm[k]) around.push(lm[k]);
+  for (let k = Math.max(0, addrK - 3); k <= Math.min(n - 1, addrK + 3); k++) if (ok(lm[k]?.[S.leadSh]) && ok(lm[k]?.[S.trailSh])) around.push(lm[k]);
   const med = (a) => { const q = a.filter(Number.isFinite).sort((x, y) => x - y); return q.length ? q[q.length >> 1] : NaN; };
   const w0 = med(around.map((f) => d2(f[S.leadSh], f[S.trailSh])));
   if (!(w0 > 4)) return 0;
@@ -154,6 +155,19 @@ export function placeShouldersFO(tr, hand, addrK, ev, fs) {
     if (state[i]) {
       L = B; T = A; swapped++;
       if (tr.world?.[k]) { const w = tr.world[k]; [w[S.leadSh], w[S.trailSh]] = [w[S.trailSh], w[S.leadSh]]; }
+    }
+    // A screen-space crossover need not exchange which shoulder is
+    // closer to the camera. Keep the continuous depth ordering where
+    // swapping the labels alone would reverse a clearly separated pair.
+    if (state[i] && tr.world?.[k] && tr.world[k-1]) {
+      const w = tr.world[k], prev = tr.world[k-1];
+      const a = w[S.leadSh], b = w[S.trailSh];
+      const before = prev[S.leadSh]?.[2] - prev[S.trailSh]?.[2];
+      const after = a?.[2] - b?.[2];
+      if (before * after < 0 && Math.min(Math.abs(before), Math.abs(after)) > .09) {
+        w[S.leadSh] = [a[0], a[1], b[2]];
+        w[S.trailSh] = [b[0], b[1], a[2]];
+      }
     }
     const near = switches.reduce((a, s) => Math.min(a, Math.abs(i - s)), Infinity);
     const g = Math.min(1, near / r);

@@ -74,6 +74,27 @@ export const inCaps = (caps, x, y) => {
   return false;
 };
 
+// A single frame tests hundreds of thousands of points against the
+// same arm segments. Prepare the bounds and projection once per frame.
+function prepareMask(caps) {
+  return caps.map(([x,y,u,v,r])=>{
+    const dx=u-x, dy=v-y;
+    return {x,y,dx,dy,den:dx*dx+dy*dy||1,r2:r*r,
+      left:Math.min(x,u)-r,right:Math.max(x,u)+r,
+      top:Math.min(y,v)-r,bottom:Math.max(y,v)+r};
+  });
+}
+function masked(caps,x,y) {
+  for(let i=0;i<caps.length;i++){
+    const a=caps[i];
+    if(x<a.left || x>a.right || y<a.top || y>a.bottom) continue;
+    const t=Math.max(0,Math.min(1,((x-a.x)*a.dx+(y-a.y)*a.dy)/a.den));
+    const ex=a.x+a.dx*t-x, ey=a.y+a.dy*t-y;
+    if(ex*ex+ey*ey<a.r2) return true;
+  }
+  return false;
+}
+
 /**
  * Score every shaft direction from the hands in one frame.
  * @param gray Float32Array (W*H), hands [x,y] in pixels, geo from shaftGeometry
@@ -85,6 +106,7 @@ export const inCaps = (caps, x, y) => {
  */
 export function shaftProfile(gray, W, H, hands, geo, refs = [], caps = []) {
   const S = sampler(gray, W, H);
+  caps = prepareMask(caps);
   const RS = refs.map((r) => ({ S: sampler(r.g, W, H), hands: r.hands }));
   const { L0, w } = geo;
   // the body model's wrists can be a few centimetres off in fast or crowded frames: search lines
@@ -152,7 +174,7 @@ export function shaftProfile(gray, W, H, hands, geo, refs = [], caps = []) {
         const r = r0 + q * dr, x = ox + c * r, y = oy + s * r;
         const vm = S(x, y), vl = S(x + nx * bw, y + ny * bw), vp = S(x - nx * bw, y - ny * bw);
         if (vm !== vm || vl !== vl || vp !== vp) break;
-        const v = caps.length && inCaps(caps, x, y) ? tau : Math.max(0, Math.abs(vm - (vl + vp) / 2) - 0.6 * Math.abs(vl - vp));
+        const v = caps.length && masked(caps, x, y) ? tau : Math.max(0, Math.abs(vm - (vl + vp) / 2) - 0.6 * Math.abs(vl - vp));
         acc += v - tau;
         if (acc > best) { best = acc; cut = q + 1; }
       }
@@ -175,7 +197,7 @@ function lineScore(Sx, hands, c, s, b, ww, caps, G, cs, ok) {
       const r = r0 + q * dr, x = ox + c * r, y = oy + s * r;
       const vm = Sx(x, y), vl = Sx(x + nx * ww, y + ny * ww), vp = Sx(x - nx * ww, y - ny * ww);
       if (vm !== vm || vl !== vl || vp !== vp) { out = true; break; }
-      if (caps.length && inCaps(caps, x, y)) continue;
+      if (caps.length && masked(caps, x, y)) continue;
       m += vm; l += vl; p += vp; n++;
     }
     let v = 0;
@@ -234,7 +256,7 @@ export function sceneCorrect(prof, plate, W, H, geo, capsOf, wt = 0.9) {
   for (let k = 0; k < prof.length; k++) {
     const p = prof[k];
     if (!p || !p.wid) continue;
-    const caps = capsOf(k) || [];
+    const caps = prepareMask(capsOf(k) || []);
     let mx = 0;
     for (let i = 0; i < NB; i++) mx = Math.max(mx, p.raw[i]);
     for (let i = 0; i < NB; i++) {
@@ -827,7 +849,7 @@ export function buildClub(prof, sol, o) {
   const bS = [], lnS = [];
   for (let k = 0; k < n; k++) {
     const p = prof[k], h = o.hands(k);
-    if (!keep(k) || !h) { bS.push(NaN); lnS.push(NaN); continue; }
+    if (!p || !keep(k) || !h) { bS.push(NaN); lnS.push(NaN); continue; }
     const t = sol.theta[k] * D2R, u = [Math.cos(t), Math.sin(t)], nn = [-u[1], u[0]];
     const ob = p.off[sol.bin[k]];
     const O = [p.hands[0] + nn[0] * ob, p.hands[1] + nn[1] * ob];
@@ -894,6 +916,16 @@ export function buildClub(prof, sol, o) {
       const w = [];
       for (let j = Math.max(0, k - W); j <= Math.min(n - 1, k + W); j++) if (isNum(raw[j])) w.push(raw[j]);
       w.sort((a, b) => a - b);
+      // For a single missing sample, trust a short reading only when
+      // the two neighbours on the visible side predict the same trend
+      // through the gap. Otherwise retain the robust upper median.
+      if (w.length === 2 && W === 1) {
+        const d = isNum(raw[k - 1]) ? 1 : -1;
+        const a = raw[k - 2*d], b = raw[k - d], c = raw[k], e = raw[k + 2*d];
+        if (isNum(a) && isNum(e) && c < b && e < c && a > b &&
+            Math.abs(c - (b + (e - b) / 3)) < 0.02 &&
+            Math.abs((a - b) - (b - c)) < 0.03) continue;
+      }
       lnS[k] = w[w.length >> 1];
     }
   }
@@ -969,6 +1001,7 @@ export function buildClub(prof, sol, o) {
       p = k;
     }
   }
+  const minRun = new Float32Array(n);
   const thS = new Array(n).fill(NaN), lF = new Array(n).fill(NaN), flip = new Array(n).fill(false);
   for (const [a, b] of segs) {
     const t = lowpass(fillGaps(th.slice(a, b + 1)), fcA, fs);
@@ -1017,6 +1050,30 @@ export function buildClub(prof, sol, o) {
     }
     const ref = faceOnLength(th0, tilt, near);
     for (let k = 0; k < n; k++) lF[k] = Math.max(0.5, Math.min(1.5, faceOnLength(thS[k], tilt, near) / ref));
+    // A clipped line can make the global plane fit too short. Only raise
+    // that estimate with repeated, nearby, high-quality longer readings.
+    const W = Math.max(2, Math.round(fs * 0.1));
+    const lower = new Array(n).fill(0);
+    for (let k = 0; k < n; k++) {
+      if (Math.abs(angDiff(thS[k], th0)) < 30 || k === o.kImp) continue;
+      const runs = [];
+      for (let j = Math.max(0, k-W); j <= Math.min(n-1, k+W); j++) {
+        if (sol.q[j] >= .75 && isNum(lnRaw[j]) && lnRaw[j] <= 1.25 &&
+            Math.abs(angDiff(thS[j], thS[k])) < 25) runs.push(lnRaw[j]);
+      }
+      runs.sort((a,b) => b-a);
+      if (runs.length >= 3 && runs[2] > lF[k] && runs[0]-runs[2] < .15)
+        lower[k] = runs[2] - lF[k];
+      else lower[k] = 0;
+    }
+    const lift = lowpass(lower, 5, fs);
+    for (let k = 0; k < n; k++) if (k !== sk && k !== o.kImp) {
+      lF[k] += Math.max(0, Math.min(.25, lift[k]));
+      // Length was already smoothed from repeated line support. Keep the
+      // display filter from trimming the supported portion a second time.
+      if (lower[k] > 0) minRun[k] = lF[k] * L0;
+    }
+
   }
   if (pin && mode !== 'putt') {
     // at the marked top the club is as long and as angled as marked; the frames around it ease from
@@ -1225,9 +1282,23 @@ export function buildClub(prof, sol, o) {
     out[k] = {
       grip, head: [grip[0] + u[0] * L, grip[1] + u[1] * L], hands: O,
       theta: thS[k], len: lF[k], conf: Math.max(0, Math.min(1, qOut[k])),
+      ...(minRun[k] && !pin ? { minRun: minRun[k] } : {}),
       ...(flip[k] ? { flip: true } : {}),
-      ...(pin && k === pin.k && mode !== 'putt' ? { pinned: true } : {}),
     };
+    // A user mark supplies position too. Recentring on an occluded wrist
+    // would move the entire shaft even with angle and length held fixed.
+    if (pin && k === pin.k && mode !== 'putt') {
+      const c = out[k];
+      c.pinned = true;
+      if ([pin.grip, pin.head].every((p) => p && isNum(p[0]) && isNum(p[1]))) {
+        c.grip = pin.grip.slice(0, 2);
+        c.head = pin.head.slice(0, 2);
+        c.hands = c.grip.map((v, i) => v + (c.head[i] - v) * (sH / L0));
+        c.theta += angDiff(pin.theta, c.theta);
+        c.len = pin.len;
+        c.conf = 1;
+      }
+    }
   }
   return out;
 }

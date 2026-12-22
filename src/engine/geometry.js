@@ -123,33 +123,30 @@ export function fuse3D(fo, dtl, offset, cams = {}) {
   const master = fo || dtl;
   const nJ = 33;
   const frames = [];
-  const at = (view, t, j) => {
-    // linear interpolation of a view's canonical point j at time t
-    const ts = view.t;
-    if (t <= ts[0]) return view.canon[0][j];
-    if (t >= ts[ts.length - 1]) return view.canon[ts.length - 1][j];
-    let lo = 0, hi = ts.length - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ts[m] <= t) lo = m; else hi = m; }
-    const u = (t - ts[lo]) / (ts[hi] - ts[lo] || 1);
+  const at = (view, sample, j) => {
+    const {lo, hi, u, outside} = sample;
     const A = view.canon[lo][j], B = view.canon[hi][j];
-    return [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, Math.min(A[2], B[2])];
+    return [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u,
+      outside ? 0 : Math.min(A[2], B[2])];
   };
-  const worldAt = (view, t) => {
-    const k = Math.max(0, Math.min(view.t.length - 1, nearest(view.t, t)));
-    return view.world[k];
+  const worldAt = (view, {lo, hi, u}) => {
+    const a = view.world[lo], b = view.world[hi];
+    if (lo === hi) return a;
+    return a.map((p,j) => p.map((v,i) => v + (b[j][i]-v)*u));
   };
   for (let k = 0; k < master.t.length; k++) {
     const t = master.t[k];
     const pts = new Array(nJ);
     if (fo && dtl) {
       const td = typeof offset === 'function' ? offset(t) : t + offset;
-      const wF = worldAt(fo, t), wD = worldAt(dtl, td);
+      const f = bracket(fo.t, t), d = bracket(dtl.t, td);
+      const wF = worldAt(fo, f), wD = worldAt(dtl, d);
       // hip centre from each view (for anchoring relative depth estimates)
-      const hipF = mid(at(fo, t, LM.lhip), at(fo, t, LM.rhip));
-      const hipD = mid(at(dtl, td, LM.lhip), at(dtl, td, LM.rhip));
+      const hipF = mid(at(fo, f, LM.lhip), at(fo, f, LM.rhip));
+      const hipD = mid(at(dtl, d, LM.lhip), at(dtl, d, LM.rhip));
       const hipWF = mid(wF[LM.lhip], wF[LM.rhip]), hipWD = mid(wD[LM.lhip], wD[LM.rhip]);
       for (let j = 0; j < nJ; j++) {
-        const F = at(fo, t, j), D = at(dtl, td, j);
+        const F = at(fo, f, j), D = at(dtl, d, j);
         const vf = Math.max(0.05, F[2]), vd = Math.max(0.05, D[2]);
         // depth estimates from the other camera's monocular 3D
         const yFromFo = hipD[0] + -(wF[j][2] - hipWF[2]);        // FO camera looks along -Y
@@ -190,10 +187,22 @@ export function fuse3D(fo, dtl, offset, cams = {}) {
   return { t: master.t.slice(), frames, mode: fo && dtl ? 'two-view' : fo ? 'face-on only' : 'down-the-line only' };
 }
 
-function nearest(ts, t) {
+// Use the same time interval for image, world and club coordinates.
+// An exact frame owns its confidence. Outside the overlap, hold the
+// endpoint with zero evidence instead of extrapolating a moving shaft.
+function bracket(ts, t) {
   let lo = 0, hi = ts.length - 1;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ts[m] <= t) lo = m; else hi = m; }
-  return Math.abs(ts[lo] - t) <= Math.abs(ts[hi] - t) ? lo : hi;
+  const eps = 1e-8;
+  const exact = k => ({lo:k, hi:k, u:0, outside:Math.abs(t-ts[k]) > eps});
+  if (t <= ts[lo] + eps) return exact(lo);
+  if (t >= ts[hi] - eps) return exact(hi);
+  while (hi-lo > 1) {
+    const m = (lo+hi) >> 1;
+    if (ts[m] <= t) lo=m; else hi=m;
+  }
+  if (t-ts[lo] <= eps) return exact(lo);
+  if (ts[hi]-t <= eps) return exact(hi);
+  return {lo, hi, u:(t-ts[lo])/(ts[hi]-ts[lo]), outside:false};
 }
 
 /** Fuse a 2D club (grip + head) from both views into 3D, same timeline as fuse3D. */
@@ -201,22 +210,18 @@ export function fuseClub(fo, dtl, offset, cams = {}) {
   const dFo = cams.dFo || 3.2, dDtl = cams.dDtl || 3.2, camH = cams.camH || 1.0;
   const master = fo || dtl;
   const out = [];
-  const at = (view, t, key) => {
-    const ts = view.t; const arr = view.club;
-    const k = Math.max(0, Math.min(ts.length - 1, nearest(ts, t)));
-    // interpolate between neighbours
-    let lo = k, hi = k;
-    if (ts[k] <= t && k < ts.length - 1) hi = k + 1; else if (k > 0) lo = k - 1;
-    const u = hi === lo ? 0 : (t - ts[lo]) / (ts[hi] - ts[lo]);
+  const at = (view, {lo, hi, u, outside}, key) => {
+    const arr = view.club;
     const A = arr[lo][key], B = arr[hi][key];
-    return [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, Math.min(arr[lo].conf, arr[hi].conf)];
+    return [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, outside ? 0 : Math.min(arr[lo].conf, arr[hi].conf)];
   };
   for (let k = 0; k < master.t.length; k++) {
     const t = master.t[k];
     if (fo && dtl && fo.club && dtl.club) {
       const r = {};
+      const f = bracket(fo.t, t), d = bracket(dtl.t, typeof offset === 'function' ? offset(t) : t + offset);
       for (const key of ['grip', 'head']) {
-        const F = at(fo, t, key), D = at(dtl, typeof offset === 'function' ? offset(t) : t + offset, key);
+        const F = at(fo, f, key), D = at(dtl, d, key);
         let X = F[0], Y = D[0], Z = (F[1] + D[1]) / 2;
         for (let it = 0; it < 2; it++) {
           const kF = (dFo - Y) / dFo, kD = (dDtl + X) / dDtl;

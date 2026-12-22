@@ -1,7 +1,7 @@
 // Face-on shoulders on the motion-capture swing (assets/demo-swing.json), seen by a face-on camera.
 //   node test/shoulders.test.mjs
 // The body model is played by keeping each shoulder's label on its address side of the picture, as it does on
-// real swings (Simon's Tiger frames, 2026-12-17), and by holding the shoulder line too wide. The swing is run as
+// real swings (private reference frames, 2026-12-17), and by holding the shoulder line too wide. The swing is run as
 // captured (about 86° of chest turn) and with the upper body turned a fifth further (about 103°: the shoulders
 // cross in the picture). placeShouldersFO must bring the dots back near the real shoulders and the face-on turn
 // near the real turn.
@@ -62,8 +62,19 @@ function run(extra, wide, o = {}) {
   });
   const before = lm.map((f) => [f[11].slice(), f[12].slice()]);
   const ev = { P: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { k: v }])) };
-  const tr = { lm };
+  // The screen model may keep labels by side even while its world
+  // depth estimate correctly tracks the anatomical pair.
+  const world = truth.map(f=>f.map(p=>[p[0],p[2],-p[1]]));
+  const depths = world.map(f=>f[11][2]-f[12][2]);
+  const tr = { lm, world };
   const changed = placeShouldersFO(tr, 'right', P.P1, ev, fs);
+  if (changed && fs >= 30) {
+    for(let k=1;k<world.length;k++) {
+      const now=world[k][11][2]-world[k][12][2];
+      if(Math.abs(depths[k]-depths[k-1])<.09 && Math.abs(depths[k])>.18 && Math.sign(now)!==Math.sign(depths[k]))
+        throw new Error('Lost shoulder depth ordering at frame '+k);
+    }
+  }
   // what the screen shows: the shoulders as tilted for the picture, where they are (tr.shDisp)
   const shown = lm.map((f, k) => (tr.shDisp?.[k] ? Object.assign(f.slice(), tr.shDisp[k]) : f));
   const err = (get, a, b) => {

@@ -406,7 +406,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     const k = idx.findIndex((i) => i >= seed.top.frame);
     const grip = seed.top.grip.map((v) => v * s), head = seed.top.head.map((v) => v * s);
     const L = Math.hypot(head[0] - grip[0], head[1] - grip[1]);
-    if (k >= 0 && L > 2) pin = { k, grip, head, theta: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, len: L / shaft.L0 };
+    if (k >= 0 && Number.isFinite(L) && L > 2) pin = { k, grip, head, theta: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, len: L / shaft.L0 };
   }
   return {
     view, W: w, H: h, scale: s, idx,
@@ -414,6 +414,31 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     lm, world, raw: { lm: lm.map((f) => f && f.map((p) => p.slice())), world: world.map((f) => f && f.map((p) => p.slice())) }, heads, club: isOH ? club : null, spot: seed && !isOH ? spot : null, prof: shaft ? prof : null, shaft,
     seedK, seedKind: seed?.kind || null, pin,
   };
+}
+
+// When the shaft points towards the lens, the wrist centres can sit a
+// full hand behind the grip. Use the paired index landmarks only where
+// they agree. Preserve the solved far end and its original uncertainty.
+export function refineShortGrip(club, lm, L0) {
+  for (let k = 0; k < club.length; k++) {
+    const c = club[k], f = lm[k];
+    if (!c || c.pinned || !(c.len < .45) || !f) continue;
+    const a = f[19], b = f[20];
+    if (!(a?.[3] > .5 && b?.[3] > .5) ||
+        Math.hypot(a[0]-b[0],a[1]-b[1]) > .08*L0) continue;
+    const p = [(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const d = Math.hypot(p[0]-c.grip[0],p[1]-c.grip[1])/L0;
+    if (!(d > 0 && d < .18)) continue;
+    const w = Math.min(1, (.45-c.len)/.2, (.18-d)/.05);
+    const grip = p.map((x,j)=>c.grip[j]+w*(x-c.grip[j]));
+    const dx = c.head[0]-grip[0], dy = c.head[1]-grip[1];
+    if (Math.hypot(dx,dy) < 2) continue;
+    const angle = Math.atan2(dy,dx)*180/Math.PI;
+    c.theta = angle + 360*Math.round((c.theta-angle)/360);
+    c.len = Math.hypot(dx,dy)/L0;
+    c.grip = grip;
+    c.hands = grip.slice();
+  }
 }
 
 /**
@@ -452,6 +477,7 @@ export function solveClubTrack(tr, { fs, mode = 'swing', kImp = -1, impTol = 40,
   tr.wristsFixed = wristsToGrip(tr.lm, tr.club, S, L0, fs);
   // face on, the top of the grip is read off the hand dots (the drawn wrists), see gripToHands
   if (tr.view === 'fo' && mode === 'swing') tr.gripAnchored = gripToHands(tr.lm, tr.club, S, L0, { seedK: tr.seedK, grip0: grip });
+  if (tr.view === 'dtl' && mode === 'swing') refineShortGrip(tr.club, lm, L0);
   tr.clubSolve = { theta: Array.from(sol.theta), q: Array.from(sol.q) };
   delete tr.prof; // large, and not needed once solved
   return tr;
@@ -555,7 +581,7 @@ export function gripToHands(lm, club, S, L0, { seedK = 0, grip0 = null } = {}) {
   let placed = 0;
   for (let k = 0; k < n; k++) {
     const c = club[k];
-    if (!c || !fin(c.grip) || !fin(c.head)) continue;
+    if (!c || c.pinned || !fin(c.grip) || !fin(c.head)) continue;
     const d = dirOf(c);
     if (!d) continue;
     const hp = handsAt(k, d.u);
@@ -570,6 +596,23 @@ export function gripToHands(lm, club, S, L0, { seedK = 0, grip0 = null } = {}) {
     const along = dot(sub(hp.A, O), u) - m;
     c.grip = [O[0] + u[0] * along, O[1] + u[1] * along];
     c.head = [c.grip[0] + u[0] * L, c.grip[1] + u[1] * L];
+    // When the wrists overlap or cross, the lead dot can be on the
+    // head side of the hands. The butt must still extend behind them.
+    // Infer a conservative overhang from the address wrist spacing,
+    // tapering in with wrist uncertainty. Do not move the solved hosel.
+    const a=lm[k][S.leadWr], bWr=lm[k][S.trailWr];
+    if (k !== k0 && fin(a) && fin(bWr) && Math.hypot(...sub(a,bWr)) < .22*L0) {
+      const weak = Math.max(0,Math.min(1,(.6-Math.min(a[3]??1,bWr[3]??1))/.3));
+      const shoulder = lm[k][S.leadSh];
+      const raised = fin(shoulder) ? Math.max(0,Math.min(1,(shoulder[1]-O[1])/(.15*L0))) : 0;
+      const behind = Math.min(.05*L, Math.max(.03*L, gap/2));
+      const extra = weak * raised * seen * Math.min(.1*L0, Math.max(0, along + behind));
+      if (extra > 0) {
+        c.grip = c.grip.map((v,j)=>v-u[j]*extra);
+        c.buttExtension = extra;
+        c.len = (L+extra)/L0;
+      }
+    }
     c.hands = O;
     placed++;
   }
@@ -601,6 +644,40 @@ function groupCost(a, b, pairs, swap) {
   return s;
 }
 
+// Look for a pair that reversed while the corresponding elbows or knees
+// continued on the same side. Require a second reversal closing the run.
+export function repairDetachedPairs(lm, world, fs) {
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const cost=(a,b,j,cross)=>dist(a[j],b[j+Number(cross)])+dist(a[j+1],b[j+Number(!cross)]);
+  for (const j of [11,23]) {
+    let start=null;
+    for(let k=1;k<lm.length;k++){
+      const a=lm[k-1], b=lm[k];
+      if(![a,b].every(f=>[j,j+1].every(i=>f[i]?.[3]>=.5))) { start=null; continue; }
+      if(!(cost(a,b,j,true)<.4*cost(a,b,j,false))) continue;
+      if(cost(a,b,j+2,true)<.6*cost(a,b,j+2,false)) { start=null;continue; }
+      if(start!==null && k-start<=fs*.25) {
+        let direct=0, flipped=0,seen=0;
+        for(let i=start;i<k;i++){
+          const f=lm[i];
+          for(const side of [0,1]) {
+            if(!(f[j+2+side]?.[3]>=.5)) continue;
+            direct+=dist(f[j+side],f[j+2+side]);
+            flipped+=dist(f[j+1-side],f[j+2+side]);
+            seen++;
+          }
+        }
+        if(seen>=(k-start)*.5 && flipped<direct*.85) {
+          for(let i=start;i<k;i++) for(const f of [lm[i],world[i]]) if(f) [f[j],f[j+1]]=[f[j+1],f[j]];
+          start=null;
+          continue;
+        }
+      }
+      start=k;
+    }
+  }
+}
+
 /** Repair sudden left/right swaps of arms or legs (a known failure in side views). */
 export function repairSwaps(lm, world) {
   for (let k = 1; k < lm.length; k++) {
@@ -609,6 +686,15 @@ export function repairSwaps(lm, world) {
       const keep = groupCost(lm[k - 1], lm[k], pairs, false);
       const swp = groupCost(lm[k - 1], lm[k], pairs, true);
       if (swp < keep * 0.45) {
+        // Fingers and toes may reverse together behind the body. If
+        // every distal pair is lost, require the two well-observed
+        // proximal pairs to support changing the entire limb identity.
+        const prev=lm[k-1],next=lm[k],core=pairs.slice(0,2);
+        const reliable=(f,i)=>Number.isFinite(f[i]?.[3])&&f[i][3]>=.5&&f[i][3]<=1;
+        const lost=(f,i)=>!Number.isFinite(f[i]?.[3])||f[i][3]<=.15||f[i][3]>1;
+        if(core.every(pair=>pair.every(i=>reliable(prev,i)&&reliable(next,i)))&&
+           pairs.slice(2).every(pair=>pair.every(i=>lost(prev,i)||lost(next,i)))&&
+           groupCost(prev,next,core,true)>=groupCost(prev,next,core,false))continue;
         for (const [l, r] of pairs) {
           [lm[k][l], lm[k][r]] = [lm[k][r], lm[k][l]];
           if (world[k]) [world[k][l], world[k][r]] = [world[k][r], world[k][l]];
@@ -625,14 +711,65 @@ export function repairSwaps(lm, world) {
  * taken, where a frame costs how far the pair moved from the frame before, and calling a frame swapped costs
  * more the further apart its two dots are. Frame 0, at address, is as read.
  */
-export function repairPairSwaps(lm, world, pair = [11, 12]) {
+export function repairPairSwaps(lm, world, pair = [11, 12], useDepth = false) {
   const n = lm.length;
   if (n < 3) return 0;
   const [l, r] = pair;
+  // A non-finite coordinate would poison both DP states for the
+  // remainder of the swing. Restart after a missing pair.
+  const valid=f=>[l,r].every(j=>Number.isFinite(f?.[j]?.[0])&&Number.isFinite(f[j][1]));
+  if(!lm.every(valid)){
+    let count=0,start=0;
+    for(let i=0;i<=n;i++)if(i===n||!valid(lm[i])){
+      // After a single missing pair the first reacquired frame can
+      // itself be swapped. Check both flanks before anchoring the DP.
+      if(start>=2&&i-start>=3&&valid(lm[start-2])){
+        const rows=[start-2,start,start+1,start+2].map(k=>lm[k]);
+        const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+        const span=Math.min(...rows.map(f=>d(f[l],f[r])));
+        const stable=span>0&&rows.every(f=>Math.min(f[l][3],f[r][3])>=.5);
+        if(stable&&rows.every((f,k)=>k===1||
+          (d(f[l],rows[1][r])<.4*span&&d(f[r],rows[1][l])<.4*span))){
+          for(const row of [lm[start],world[start]])if(row)[row[l],row[r]]=[row[r],row[l]];
+          count++;
+        }
+      }
+      if(i-start>=3)count+=repairPairSwaps(lm.slice(start,i),world.slice(start,i),pair,useDepth);
+      start=i+1;
+    }
+    return count;
+  }
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   // a swapped reading is only believable while the two dots are close together: the further apart, the dearer
+  // Coincident detections carry no left/right evidence. Skip a single
+  // collapsed pair for identity assignment only, keeping its raw slots.
+  const keep=[];
+
+  for(let k=0;k<n;k++){
+    const f=lm[k];
+    if(k>0&&k<n-1&&keep.at(-1)===k-1&&Math.min(f[l][3],f[r][3])<.3&&
+       [lm[k-1],lm[k+1]].every(q=>Math.min(q[l][3],q[r][3])>.5&&
+         d(f[l],f[r])<.1*d(q[l],q[r])))continue;
+    keep.push(k);
+  }
+  if(keep.length<n)return repairPairSwaps(keep.map(k=>lm[k]),keep.map(k=>world[k]),pair,useDepth);
   const unary = (k, st) => (st ? 0.05 * d(lm[k][l], lm[k][r]) : 0);
   const get = (k, st) => (st ? [lm[k][r], lm[k][l]] : [lm[k][l], lm[k][r]]);
+  // A pair can cross on screen while the nearer side remains nearer.
+  // Penalize a sudden depth reversal when both frames clearly separate
+  // the joints. Scale the cost to the image, never add metres to pixels.
+  const widths = lm.map(f => d(f[l],f[r])).filter(Number.isFinite).sort((a,b)=>a-b);
+  const width = widths[Math.floor(.85 * widths.length)] || 0;
+  const uncertain=new Uint8Array(n);
+  const collapsed=f=>Math.min(f[l][3],f[r][3])<.3&&d(f[l],f[r])<.1*width;
+  for(let i=1;i<n;i++)if(collapsed(lm[i])&&collapsed(lm[i-1]))
+    uncertain.fill(1,Math.max(1,i-3),Math.min(n,i+4));
+  const depth = useDepth ? lm.map((f,k) => {
+    const a=world[k]?.[l], b=world[k]?.[r];
+    if (!a || !b || Math.min(f[l][3],f[r][3]) < .5) return 0;
+    const z=a[2]-b[2];
+    return Math.abs(z) > .09 && Math.abs(z) > Math.hypot(a[0]-b[0],a[1]-b[1])*.6 ? Math.sign(z) : 0;
+  }) : null;
   const cost = [[0, Infinity]], back = [[0, 0]];
   for (let k = 1; k < n; k++) {
     cost.push([0, 0]); back.push([0, 0]);
@@ -642,7 +779,11 @@ export function repairPairSwaps(lm, world, pair = [11, 12]) {
       for (const pv of [0, 1]) {
         if (!Number.isFinite(cost[k - 1][pv])) continue;
         const [pa, pb] = get(k - 1, pv);
-        const c = cost[k - 1][pv] + d(a, pa) + d(b, pb);
+        const reversal = useDepth && depth[k] * depth[k-1] * (st === pv ? 1 : -1) < 0;
+        // Reduce identity evidence at a narrow crossing if this sequence
+        // has occlusions. Keep reliable depth order even at overlap.
+        const factor=uncertain[k]&&width>0?Math.min(1,Math.min(d(a,b),d(pa,pb))/(.6*width)):1;
+        const c = cost[k - 1][pv] + factor*d(a, pa) + factor*d(b, pb) + (reversal ? .5 * width : 0);
         if (c < best) { best = c; arg = pv; }
       }
       cost[k][st] = best + unary(k, st); back[k][st] = arg;
@@ -759,6 +900,29 @@ export function repairJoints(lm, world, fs = 30) {
       const a = lm[k - 1]?.[j], b = lm[k + 1]?.[j];
       return !(a && b && Math.min(dist(a, p), dist(p, b)) > thr + 1.35 * dist(a, b));
     });
+    // A pose detector can stick to the wrong feature for several frames.
+    // Require two abrupt, opposing jumps, a quiet opposite joint and a
+    // return close to the entry point. Leave sustained turns untouched.
+    if ([11, 12, 23, 24].includes(j)) {
+      const mate = j % 2 ? j + 1 : j - 1;
+      for (let a = 1; a < n - 2; a++) {
+        const L = lm[a - 1][j], A = lm[a][j];
+        if (!good[a - 1] || !good[a] || dist(L, A) <= thr) continue;
+        for (let r = a + 2; r <= Math.min(n - 1, a + maxGap); r++) {
+          const R = lm[r][j], B = lm[r - 1][j];
+          if (!good[r] || !good[r - 1] || dist(B, R) <= thr) continue;
+          if (dist(L, R) > thr * .6 || dist(A, B) > thr * .6) break;
+          let isolated = true;
+          for (let k = a; k <= r; k++) {
+            const m = lm[k][mate], prev = lm[k - 1][mate];
+            if (m[3] < .32 || prev[3] < .32 || dist(m, prev) > thr * .5 ||
+                (k < r && (!good[k] || dist(lm[k][j], A) > thr * .6))) isolated = false;
+          }
+          if (isolated) good.fill(false, a, r);
+          break;
+        }
+      }
+    }
     for (let a = 0; a < n; a++) {
       if (good[a]) continue;
       let b = a;
@@ -789,16 +953,51 @@ export function smoothTrack(tr, fs, mode = 'swing') {
   const fill = (arr) => {
     // replace null frames by nearest valid
     let last = arr.find((f) => f);
-    return arr.map((f) => (f ? (last = f) : last));
+    return Array.from(arr, f => f ? (last = f) : last);
   };
   if (tr.lm.some((f) => f)) {
-    const lmF = fill(tr.lm), wF = fill(tr.world);
+    // Give each frame its own slots before relabelling. A held pose is a
+    // placeholder, never a detection. Let repairJoints bridge short holes.
+    const lmF = fill(tr.lm).map((f, k) => tr.lm[k] ? f.slice() : f.map(p => p && [p[0], p[1], p[2], 0]));
+    // Missing depth must never inherit confidence from a fresh image.
+    const wF = Array.from({length:n},(_,k)=>tr.world?.[k]?.slice()??[]);
+    // Handle a partial pose before any left/right costs or filters.
+    // Use finite samples only as numerical placeholders. Preserve the
+    // raw arrays and give the missing observation zero confidence.
+    const finite3=p=>Number.isFinite(p?.[0])&&Number.isFinite(p[1])&&Number.isFinite(p[2]);
+    for(let j=0;j<J;j++){
+      const valid=k=>finite3(lmF[k][j])&&finite3(wF[k]?.[j]);
+      let prev=-1,next=0;
+      for(let k=0;k<n;k++){
+        if(valid(k)){
+          const p=lmF[k][j];
+          if(!(Number.isFinite(p[3])&&p[3]>=0&&p[3]<=1))lmF[k][j]=[p[0],p[1],p[2],0];
+          prev=k;continue;
+        }
+        if(next<=k){next=k+1;while(next<n&&!valid(next))next++;}
+        const use=prev<0||next<n&&next-k<k-prev?next:prev;
+        const p=finite3(lmF[k][j]) ? lmF[k][j] : lmF[use]?.[j]??[0,0,0];
+        lmF[k][j]=[p[0],p[1],p[2],0];
+        wF[k][j]=wF[use]?.[j]?.slice()??[0,0,0];
+      }
+    }
+    if (mode === "swing" && tr.view === 'dtl') repairDetachedPairs(lmF,wF,fs);
     repairSwaps(lmF, wF);
-    // fill() shares one array between neighbouring empty frames: swap each frame's own copy
-    for (let k = 0; k < lmF.length; k++) { lmF[k] = lmF[k].slice(); if (wF[k]) wF[k] = wF[k].slice(); }
+    // Before filling gaps, rescue paired observations that exchanged sides
+    // for a single frame. Require both neighbours to agree on each label.
+    for(const j of [11,23]) for(let k=1;k+1<n;k++){
+      const a=lmF[k-1],m=lmF[k],b=lmF[k+1];
+      const d=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+      const near=(i,o)=>Math.max(d(m[i],a[o]),d(m[i],b[o]));
+      const span=Math.min(...[a,m,b].map(f=>d(f[j],f[j+1])));
+      if(![a,m,b].every(f=>Math.min(f[j][3],f[j+1][3])>=.5)) continue;
+      if(Math.max(near(j,j+1),near(j+1,j))<.25*span){
+        for(const row of [lmF[k],wF[k]]) if(row) [row[j],row[j+1]]=[row[j+1],row[j]];
+      }
+    }
     tr.jointsBridged = repairJoints(lmF, wF, fs);
-    tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12]);
-    tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24]);
+    tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12], tr.view === 'fo');
+    tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24], tr.view === 'fo' || (tr.view === 'dtl' && mode === 'swing'));
     tr.armsRebuilt = repairArms(lmF, wF, fs).length;
     const fast = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     const fcBody = mode === 'putt' ? 5 : 9, fcFast = mode === 'putt' ? 7 : 14;
