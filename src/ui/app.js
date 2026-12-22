@@ -6,6 +6,7 @@ import { analysisSize } from '../engine/video.js';
 import { drawScreen } from './selfdraw.js';
 import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
 import { recordScreen } from './recorder.js';
+import { openSample } from './sample.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
@@ -156,7 +157,8 @@ async function openLidar() {
 function openCredits() {
   const c = openSheet({ title: 'Credits', label: 'Credits and acknowledgements' });
   c.body.append(
-    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen and in the intro is real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
+    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen, in the intro and in the sample swing moves with real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
+    h('p', {}, h('b', {}, 'The figures. '), 'The golfer in 3D and the one filmed in the sample swing are MakeHuman bodies (CC0).'),
     h('p', {}, h('b', {}, 'Pose tracking. '), 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'),
     h('p', {}, h('b', {}, '3D. '), 'three.js (MIT License).'),
     h('p', {}, h('b', {}, 'Animation. '), 'GSAP, by GreenSock (Standard No Charge License).'),
@@ -194,7 +196,7 @@ export function go(screen, arg) {
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
   if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
-  if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
+  if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording, sample: trySample }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
     const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
     screenDispose = rs.dispose;
@@ -238,9 +240,15 @@ function analyseRecording(blob, view = 'dtl') {
   go('import');
 }
 
+/** The sample swing (sample.js), opened as a lesson. `at` is the button that was pressed: it says how it is going. */
+async function trySample(at) {
+  const was = at?.textContent; play('tap'); haptic('select'); if (at) { at.disabled = true; at.textContent = 'Opening the sample…'; }
+  try { disposeViews(); await openSample(state); go('workspace'); } catch (e) { console.warn('sample', e); if (at?.isConnected) { at.disabled = false; at.textContent = 'The sample could not be opened. Try again'; } else if (was) at.textContent = was; }
+}
+
 function pick(kind) {
   state.kind = kind; state.files = {}; state.launch = {}; state.capture = 'auto'; disposeViews();
-  state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null;
+  state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null; state.sample = null;
   play('tap');
   go('import');
 }
@@ -361,10 +369,11 @@ function importScreen() {
       h('header', { class: 'imp-hd' },
       h('h1', {}, 'Import ', h('em', {}, kind === 'swing' ? 'your swing' : 'your stroke')),
       h('p', { class: 'lede' }, kind === 'swing'
-        ? 'Both angles unlock your 3D model. One angle works too: the video analysis, with rotation marked as an estimate.'
+        ? 'One angle gives you your swing in 3D with every number. Film both at the same time and each turn is measured from two sides.'
         : 'Down the line shows the shoulder tilt and turn. Face on shows the head, wrists and rhythm. Overhead shows face angle, path and strike.')),
       h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'The clips'),
-        h('div', { class: kind === 'swing' ? 'grid2' : 'grid3' }, views.map(dropFor))),
+        h('div', { class: kind === 'swing' ? 'grid2' : 'grid3' }, views.map(dropFor)),
+        kind === 'swing' ? h('p', { class: 'imp-sample' }, 'No video at hand? ', h('button', { type: 'button', class: 'linkish', onclick: (e) => trySample(e.currentTarget) }, 'Open a sample swing')) : null),
       h('section', { class: 'sec imp-you' }, h('span', { class: 'sec-tab' }, h('b', {}, '02'), kind === 'swing' ? 'You and the club' : 'You and the putter'),
         h('div', { class: 'form' },
           h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Golfer'), seg([['right', 'Right-handed'], ['left', 'Left-handed']], () => state.hand, (v) => { state.hand = v; })),

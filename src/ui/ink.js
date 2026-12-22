@@ -1,6 +1,7 @@
 // Drawing on the swing viewer: arrows, boxes, curved arrows, circles and words over whatever it shows, 3D included. The
 // round button opens the tools; with them open a finger draws, with them shut it turns the figure or scrubs the video again.
 // A drawing can be tapped afterwards: its ends drag to new places, its body drags the whole thing.
+import { density } from '../util/device.js';
 import { h, s } from './dom.js';
 import { handlesOf, moveHandle, paintShape, hitShape, thinStroke } from './shapes.js';
 
@@ -27,7 +28,7 @@ export function createInk(stage, { onOpen } = {}) {
     const w = cv.clientWidth, ht = cv.clientHeight; if (!w || !ht) return;
     let g = ctx;
     if (!g) {
-      const d = Math.min(3, window.devicePixelRatio || 1); if (cv.width !== Math.round(w * d) || cv.height !== Math.round(ht * d)) { cv.width = Math.round(w * d); cv.height = Math.round(ht * d); }
+      const d = Math.min(3, density()); if (cv.width !== Math.round(w * d) || cv.height !== Math.round(ht * d)) { cv.width = Math.round(w * d); cv.height = Math.round(ht * d); }
       g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, ht);
     } else { g.save(); g.scale(scale, scale); }
     for (const q of cur ? [...shapes, cur] : shapes) { const bb = paintShape(g, q, X); if (bb) boxes.set(q, bb); }

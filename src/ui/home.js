@@ -774,13 +774,13 @@ export function planDay(lesson, d, { compact = false, title, brief = false, toda
   wrap.append(h('div', { class: 'planday-hd' }, h('b', {}, title || `Day ${d.day}`), today ? h('span', { class: 'chip today-chip' }, 'Today') : d.kind === 'film' ? h('span', { class: 'chip' }, 'Film day') : d.kind === 'rest' ? h('span', { class: 'chip' }, 'Rest') : null));
   d.items.forEach((it, i) => {
     const key = `${lesson.id}:${d.day}:${i}`;
-    const done = () => !!W().drills[key];
+    const shown = lesson.id === 'sample', done = () => (shown ? false : !!W().drills[key]); // the sample's plan is for looking at: its ticks are not kept
     const box = h('button', { class: 'tick' + (done() ? ' on' : ''), role: 'checkbox', 'aria-checked': String(done()), 'aria-label': `${it.title}: done` }, check());
     box.addEventListener('click', () => {
-      const on = toggleDrill(key);
+      const on = shown ? !box.classList.contains('on') : toggleDrill(key);
       box.classList.toggle('on', on);
       box.setAttribute('aria-checked', String(on));
-      if (on) { box.classList.add('pop'); setTimeout(() => box.classList.remove('pop'), 500); celebrate(rewardDrill(), { title: 'Drill done' }); }
+      if (on) { box.classList.add('pop'); setTimeout(() => box.classList.remove('pop'), 500); if (!shown) celebrate(rewardDrill(), { title: 'Drill done' }); }
       else play('tap');
     });
     // in the organised plan a practice item names its drill and the reps; the drill itself is written out above
@@ -950,14 +950,15 @@ const PRIVACY = {
 // ---------------------------------------------------------------------------------------------
 // The library: your own swing and putt videos, newest first, kept on this phone with the lesson each made.
 const VIEW_NAME = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
-export function libraryScreen({ topBar, go, analyse }) {
+export function libraryScreen({ topBar, go, analyse, sample }) {
   const urls = [];
   const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const grid = h('div', { class: 'lib-grid' });
   const head = h('div', { class: 'lib-hd' }, h('span', { class: 'eyebrow' }, 'Library'), h('h1', { class: 'shout' }, 'Your ', h('em', {}, 'swings')),
     h('p', { class: 'note' }, 'Every swing you film or analyse is kept here, on this phone only, with the lesson it made.'),
-    h('label', { class: 'btn lib-draw' }, 'Draw on any video',
-      h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f && /^video\//.test(f.type || 'video/')) go('draw', { blob: f, title: 'Draw on your swing', from: 'library' }); } })));
+    h('div', { class: 'lib-do' }, h('label', { class: 'btn lib-draw' }, 'Draw on any video',
+      h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f && /^video\//.test(f.type || 'video/')) go('draw', { blob: f, title: 'Draw on your swing', from: 'library' }); } })),
+      sample ? h('button', { type: 'button', class: 'btn lib-draw', onclick: (e) => sample(e.currentTarget) }, 'Sample swing') : null));
   const main = h('main', { class: 'page library' }, head, grid);
   let gone = false;
   const draw = async () => {

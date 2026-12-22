@@ -13,6 +13,8 @@ ios/App/App/public/
 *.webm
 *.avi
 *.mkv
+# the sample swing is drawn by a computer (tools/sample)
+!assets/sample/*.mp4
 corpus/
 scratchpad/testdata/
 scratchpad/**/img/
@@ -77,3 +79,19 @@ scratchpad/r17/pv2_dtl.json
 # the studio harness: its copy of the app and kept analyses (scratchpad/studio/build.mjs, run.cjs)
 scratchpad/studio/www/
 scratchpad/studio/results/
+
+# the test golfer (scratchpad/human): films, readings, training data and the built page stay local; prep.py makes the other bodies
+scratchpad/human/clips/
+scratchpad/human/filmsite/
+scratchpad/human/data/
+scratchpad/human/logs/
+scratchpad/human/*.bak*.js
+scratchpad/human/woman.json
+scratchpad/human/big.json
+scratchpad/human/thin.json
+scratchpad/human/mus.json
+scratchpad/human/wbig.json
+scratchpad/human/wthin.json
+
+# the test golfer and its training scripts stay out of the public repo
+scratchpad/human/

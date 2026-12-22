@@ -2,7 +2,7 @@
 // Run: node test/engine.test.mjs
 import fs from 'node:fs';
 import { fuse3D } from '../src/engine/geometry.js';
-import { computeSwingMetrics } from '../src/engine/metrics.js';
+import { computeSwingMetrics, topOfHill } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
@@ -992,6 +992,16 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   const before = JSON.stringify(fr), g = rigFrames(fr), L = (f, a, b) => Math.hypot(...[0, 1, 2].map((c) => f[a][c] - f[b][c]));
   ok(new Set(g.map((f) => L(f, 11, 13).toFixed(4))).size === 1 && new Set(g.map((f) => L(f, 13, 15).toFixed(4))).size === 1, 'upper arm and forearm one length all swing');
   ok(JSON.stringify(fr) === before && g.every((f, k) => f[15].join() === fr[k][15].join()), 'hands stay where measured, measured frames untouched');
+}
+
+// ---------- the kinematic sequence: where a part's speed peaks ----------
+{
+  console.log('\nThe peaks of the sequence');
+  const hill = (c, w, h) => (k) => h * Math.exp(-(((k - c) / w) ** 2)), row = (...f) => Array.from({ length: 60 }, (_, k) => f.reduce((a, g) => a + g(k), 0));
+  ok(topOfHill(row(hill(30, 6, 500)), 5, 45) === 30, 'one hill: its top');
+  ok(topOfHill(row(hill(28, 5, 420), hill(58, 9, 900)), 5, 50) === 28, 'a chest that speeds up again after the strike peaked before it');
+  ok(topOfHill(row(hill(20, 4, 60), hill(58, 14, 900)), 5, 50) === 50, 'a small bump on the way up is not the peak');
+  ok(topOfHill(row(hill(28, 5, 420), hill(44, 4, 900)), 5, 50) === 44, 'a higher hill inside the window is the peak');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

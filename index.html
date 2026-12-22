@@ -15,6 +15,7 @@
 @font-face { font-family: "Martian Mono"; src: url("fonts/martianmono.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-style: normal; font-display: swap; }
 /* inside the phone a computer or tablet shows: an iPhone's safe areas (status bar and island, home bar), no scrollbars */
 html.phone-sim { --sat: 59px; --sab: 34px; }
+html.phone-sim.on-side { --sat: 0px; --sab: 21px; --sal: 59px; --sar: 59px; }
 html.phone-sim, html.phone-sim * { scrollbar-width: none; }
 html.phone-sim ::-webkit-scrollbar { display: none; }
 </style>

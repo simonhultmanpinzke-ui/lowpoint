@@ -1294,3 +1294,27 @@ Tracking loop round 40. Where the tracker can't see the club after impact, it no
 the rate it was turning, so the drawn club shrinks faster and faster toward the camera, passes the hands and
 comes out the other side, as the real one does. Before, it shrank at a steady pace and stalled short of the
 hands. Clubhead error 13.9 → 12.9 cm overall, 17.4 → 15.4 cm from behind.
+
+## Round 57 (2026-12-21 to 22): club, 3D and numbers like OnForm
+Simon sent seven OnForm pictures: club lines through the middle of the clubhead (not the hosel), motion and 3D as
+good as theirs, the same look and layout with every number in the pictures, and shoulders and hips fixed.
+
+What was built to measure it: a computer-made golfer (CC0 MakeHuman bodies in seven builds, the CMU swing and
+1,451 films of made-up swings) filmed by a made-up phone with motion blur, so every joint and the clubhead are known
+in every frame (`scratchpad/human`, README there). The app's own body model runs on the films.
+
+- Clubhead: `src/engine/clubhead.js` looks at the pictures a second time and finds the head itself, frame by frame,
+  then smooths its path; `clubmark.js` finds the club at address without a tap. Drawn path to the true middle of the
+  head over 50 films: face on 1.7 cm (9 in 10 frames within 4.5), down the line 1.7 cm (within 6.1). Five films still
+  have a stretch more than 12 cm off. It works at any playback speed (`events.js`, `analysis.js`).
+- Body: `bodynet.js` corrects the body model's points in 3D (trained on the golfer's films), `body3d.js` fits a body
+  with fixed bone lengths over the whole swing, from one camera or two. Shoulder and hip turn from either camera agree
+  within 4 and 8 degrees; elbows read straight when they are.
+- The studio (`src/ui/studio.js` and friends): video, 3D golfer and kinematic sequence on one clock, one to three at a
+  time; overlays menu (club path, hand path, slide and sway, swing plane, skeleton, lines, club), figure, skeleton or
+  see-through golfer, drawing tools, compare with the fixed swing, film strip, position chips, half to an eighth speed,
+  and the numbers at the frame shown with tour ranges in green, orange and red (`src/engine/live.js`,
+  `src/ui/numbers.js`). On the whole screen a computer's phone turns on its side.
+- The sample swing (`src/ui/sample.js`, Library): the computer-made golfer filmed from both sides at 240 fps and
+  analysed by the app itself, so everything can be tried before filming (`tools/sample`). No person's swing is in it.
+- `tools/walkthrough`: films a walk through the app by itself.

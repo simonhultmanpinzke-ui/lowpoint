@@ -17,6 +17,7 @@ import { buildClub } from './clubmodel.js';
 import { Figure } from './figure.js';
 import { Stickman } from './stickman.js';
 import { LOOK } from './look.js';
+import { density } from '../util/device.js';
 
 // the fixed swing: see-through signal orange over the golfer's own; on its own, the figure itself moves the fixed way
 export const GHOST = '#FF6A2B';
@@ -81,7 +82,7 @@ export class Viewer3D {
       return;
     }
     const r = this.renderer;
-    r.setPixelRatio(Math.min(2.5, window.devicePixelRatio || 1)); r.outputColorSpace = THREE.SRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.setPixelRatio(Math.min(2.5, density())); r.outputColorSpace = THREE.SRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     // studio reflections for the metal of the club (only the club's materials use it)
     try { const pm = new THREE.PMREMGenerator(r); this.envMap = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); } catch { this.envMap = null; }
     container.prepend(r.domElement);
@@ -364,7 +365,7 @@ export class Viewer3D {
   spot(name) {
     const [x, y] = this.centre || [0, 0.35], putt = this.kind === 'putt', a = this.camera.aspect || 1, tan = Math.tan((FOV * Math.PI) / 360);
     const [az, el, tall, wide] = { fo: [0, 0.03, 2.42, 1.75], dtl: [-Math.PI / 2, 0.05, 2.42, 1.7], tgt: [Math.PI / 2, 0.05, 2.42, 1.7], top: [0, 1.53, 2.3, 2], back: [Math.PI, 0.05, 2.42, 1.75] }[name] || [0, 0.05, 2.42, 1.75];
-    const room = 1 - Math.min(0.5, (this.pad[0] + this.pad[1]) / (this.el.clientHeight || 1)), far = Math.max(tall / 2 / tan / room, wide / 2 / tan / a);
+    const room = 1 - Math.min(0.5, (this.pad[0] + this.pad[1]) / (this.el.clientHeight || 1)), far = Math.max(tall / 2 / tan, Math.min(tall, 1.92) / 2 / tan / room, wide / 2 / tan / a); // the golfer between the controls; the club's path may run under them
     return { az, el, far: far * (putt ? 0.92 : 1), at: this.g([x, name === 'top' ? 0.4 : y * 0.6, name === 'top' ? 0.9 : 0.93]) };
   }
   /** 'fo', 'dtl', 'top', 'tgt' (from the target) or 'back'; the camera glides there unless told not to */
@@ -387,6 +388,7 @@ export class Viewer3D {
   resize() {
     if (this.failed) return;
     const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return;
+    const d = Math.min(2.5, density()); if (d !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(d);
     this.renderer.setSize(w, h, false); for (const m of this.fatMats()) m.resolution.set(w, h);
     this.camera.aspect = w / h; const off = (this.pad[1] - this.pad[0]) / 2; if (off) this.camera.setViewOffset(w, h, 0, off, w, h); else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix();
     if (this.preset) this.setPreset(this.preset, false);

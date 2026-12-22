@@ -17,6 +17,7 @@ await build({ entryPoints: ['src/ui/styles.css'], bundle: true, minify: true, ou
 copyFileSync('index.html', `${out}/index.html`);
 mkdirSync(`${out}/demo`, { recursive: true });
 copyFileSync('assets/demo-swing.json', `${out}/demo/swing.json`);
+for (const f of ['sample.json', 'sample-fo.mp4', 'sample-dtl.mp4']) copyFileSync(`assets/sample/${f}`, `${out}/demo/${f}`); // the sample swing (tools/sample)
 for (const f of readdirSync('vendor/mediapipe/wasm')) copyFileSync(`vendor/mediapipe/wasm/${f}`, `${out}/mp/wasm/${f}`);
 copyFileSync('models/pose_landmarker_heavy.task', `${out}/models/pose_heavy.wasm`);
 // type (all SIL Open Font License): Bricolage Grotesque for titles and numbers, Fraunces italic for the voice, Instrument Sans for text, Martian Mono for labels

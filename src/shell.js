@@ -2,7 +2,8 @@
 // body with its Dynamic Island, status bar and home bar, round a screen the size of an iPhone 15's (393 x 852
 // points). The app is loaded again inside that screen, so it gets the phone's layout, the phone's safe areas
 // and the phone's behaviour (src/util/device.js phoneSim). A window too short for the phone scales it down;
-// the app inside keeps its 393 x 852 either way.
+// the app inside keeps its 393 x 852 either way. When the swing studio takes the whole screen the phone is turned
+// on its side, as a golfer would hold it to see the swing large, and a button beside it turns it back.
 const W = 393, H = 852, B = 13, PW = W + 2 * B, PH = H + 2 * B;
 
 const css = `
@@ -12,8 +13,10 @@ html.lp-shell, html.lp-shell body { margin: 0; height: 100%; overflow: hidden; b
 .lp-phone { position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: ${PW}px; height: ${PH}px; padding: ${B}px; border-radius: 68px;
   background: #0E0D10; transform-origin: 50% 50%; transform: translate(-50%, -50%);
   box-shadow: inset 0 0 0 1.5px #3B3A41, 0 0 0 1.5px #7E7C84, 0 0 0 2.5px #C9C7CD, 0 3px 6px rgba(24, 20, 16, 0.16), 0 36px 80px -24px rgba(24, 20, 16, 0.5); }
-.lp-key { position: absolute; width: 3px; border-radius: 2px; background: linear-gradient(90deg, #6F6D75, #A9A7AE); }
+.lp-key { position: absolute; top: var(--t); width: 3px; height: var(--h); border-radius: 2px; background: linear-gradient(90deg, #6F6D75, #A9A7AE); }
 .lp-key.l { left: -4.5px; border-radius: 2px 0 0 2px; } .lp-key.r { right: -4.5px; border-radius: 0 2px 2px 0; }
+.side .lp-key { top: auto; left: var(--t); width: var(--h); height: 3px; background: linear-gradient(#A9A7AE, #6F6D75); }
+.side .lp-key.l { bottom: -4.5px; border-radius: 0 0 2px 2px; } .side .lp-key.r { top: -4.5px; right: auto; border-radius: 2px 2px 0 0; }
 .lp-screen { position: relative; width: ${W}px; height: ${H}px; border-radius: 55px; overflow: hidden; isolation: isolate; background: #ECEAE4; }
 .lp-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #ECEAE4; }
 .lp-status, .lp-home { position: absolute; z-index: 2; pointer-events: none; color: #0B0A0B; transition: color 0.25s, background-color 0.25s; }
@@ -24,6 +27,13 @@ html.lp-shell, html.lp-shell body { margin: 0; height: 100%; overflow: hidden; b
 .lp-icons svg { display: block; fill: currentColor; }
 .lp-island { position: absolute; z-index: 3; top: 11px; left: 50%; width: 126px; height: 37px; margin-left: -63px; border-radius: 19px; background: #000; pointer-events: none; }
 .lp-home { bottom: 8px; left: 50%; width: 139px; height: 5px; margin-left: -69.5px; border-radius: 3px; background: currentColor; }
+/* the phone on its side, its top to the left */
+.lp-phone.side { width: ${PH}px; height: ${PW}px; } .side .lp-screen { width: ${H}px; height: ${W}px; }
+.side .lp-status { display: none; } .side .lp-island { top: 50%; left: 11px; width: 37px; height: 126px; margin: -63px 0 0; }
+.lp-turn { position: absolute; z-index: 5; right: 22px; bottom: 22px; display: flex; align-items: center; gap: 9px; height: 44px; margin: 0; padding: 0 18px 0 14px; border: 0; border-radius: 22px;
+  background: #0E0D10; color: #fff; font: 600 14px/1 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif; cursor: pointer; box-shadow: 0 8px 22px -8px rgba(24, 20, 16, 0.5); }
+.lp-turn[hidden] { display: none; } .lp-turn:hover { background: #2B2930; } .lp-turn:focus-visible { outline: 3px solid #7B86F4; outline-offset: 3px; }
+.lp-turn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 `;
 
 const icons = `
@@ -54,11 +64,13 @@ screen.append(frame, status, el('div', 'lp-island'), home);
 const phone = el('div', 'lp-phone');
 // the keys on the sides: the Action button and the volume keys on the left, the side button on the right
 for (const [side, top, h] of [['l', 122, 32], ['l', 186, 62], ['l', 262, 62], ['r', 216, 98]]) {
-  const k = el('span', `lp-key ${side}`); k.style.top = `${top}px`; k.style.height = `${h}px`; phone.append(k);
+  const k = el('span', `lp-key ${side}`); k.style.setProperty('--t', `${top}px`); k.style.setProperty('--h', `${h}px`); phone.append(k);
 }
 phone.append(screen);
 const stage = el('div', 'lp-stage');
-stage.append(phone);
+const turnB = el('button', 'lp-turn', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.2" y="3.4" width="8" height="13.4" rx="2"/><path d="M4 12.6a8.4 8.4 0 0 0 7.4 8M2 15l2-2.4L6.4 14.4"/></svg><span>Turn the phone</span>');
+turnB.type = 'button'; turnB.hidden = true;
+stage.append(phone, turnB);
 document.body.replaceChildren(stage);
 
 // the clock as the phone shows it: hours and minutes in the viewer's own style, no AM or PM
@@ -68,13 +80,26 @@ const tick = () => {
 tick();
 setInterval(tick, 10000);
 
-// the whole phone in view: scaled down in a short or narrow window, never up
+// the whole phone in view: scaled down in a short or narrow window, never up; on its side it may grow to fill the window
+let side = false, scale = 1;
 const fit = () => {
-  const k = Math.min(1, (innerHeight - 28) / PH, (innerWidth - 28) / PW);
-  phone.style.transform = `translate(-50%, -50%) scale(${k.toFixed(4)})`;
+  const [w, h] = side ? [PH, PW] : [PW, PH];
+  scale = Math.min(side ? 1.7 : 1, (innerHeight - (side ? 148 : 28)) / h, (innerWidth - (side ? 48 : 28)) / w);
+  phone.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(4)})`;
+  try { frame.contentWindow.__lpScale = scale; } catch { /* the app is out of reach */ }
 };
 fit();
 addEventListener('resize', fit);
+const turn = (v) => {
+  if (v === side) return; const was = phone.style.transform; side = v;
+  phone.classList.toggle('side', v);
+  try { frame.contentDocument.documentElement.classList.toggle('on-side', v); } catch { /* the app is out of reach */ }
+  fit();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) phone.animate([{ transform: `${was} rotate(${v ? 90 : -90}deg)` }, { transform: `${phone.style.transform} rotate(0deg)` }], { duration: 460, easing: 'cubic-bezier(0.3, 0.75, 0.2, 1)' });
+};
+turnB.addEventListener('click', () => turn(!side));
+// the studio (src/ui/studio.js) says when it opens on the whole screen and when it closes
+window.lpStudio = (open) => { turnB.hidden = !open; turn(!!open && innerWidth > innerHeight); };
 // The status bar and the home bar are black on a light screen and white on a dark one, as a well-made app
 // sets them: the colour behind them is read from the app (its backgrounds at that point, front to back).
 const rgba = (c) => {
@@ -101,7 +126,7 @@ const shade = () => {
     const w = frame.contentWindow;
     if (!w?.document?.body) return;
     status.style.color = darkAt(w, 70, 30) || darkAt(w, W - 70, 30) ? '#fff' : '#0B0A0B';
-    home.style.color = darkAt(w, W / 2, H - 10) ? '#fff' : '#0B0A0B';
+    home.style.color = (side ? darkAt(w, H / 2, W - 10) : darkAt(w, W / 2, H - 10)) ? '#fff' : '#0B0A0B';
   } catch { /* the app is out of reach: keep them black */ }
 };
 setInterval(shade, 200);

@@ -6,3 +6,6 @@ export const phoneSim = typeof window !== 'undefined' && window.name === 'lp-pho
 export const isMobile = phoneSim || typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
   || (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1)
   || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('mobile') === '1'));
+
+/** Pixels of the screen for one of the page's: the phone drawn larger on a computer (shell.js) needs finer pictures. */
+export const density = () => (window.devicePixelRatio || 1) * Math.max(1, +window.__lpScale || 1);

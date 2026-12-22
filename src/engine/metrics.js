@@ -612,6 +612,17 @@ export function swingSpeed(vec, dt, ka, kb) {
   const u = unit(N); return w.map((x) => (x ? dot(x, u) : NaN));
 }
 
+/**
+ * The frame a..b where a speed peaks. A part that is still speeding up at the end (a chest let go after the strike) has not peaked
+ * there: then it is the highest hill before, if that is at least half as high.
+ */
+export function topOfHill(v, a, b) {
+  let k0 = a, hill = -1; for (let k = a; k <= b; k++) if (v[k] > v[k0] || !isNum(v[k0])) k0 = k;
+  if (k0 < b || !(v[b + 1] > v[b])) return k0;
+  for (let k = a + 1; k < b; k++) if (v[k] >= v[k - 1] && v[k] > v[k + 1] && (hill < 0 || v[k] > v[hill])) hill = k;
+  return hill >= 0 && v[hill] >= 0.5 * v[k0] ? hill : k0;
+}
+
 /** Angular-velocity curves (°/s) for pelvis, chest, lead arm and club: back negative, down positive; the peaks are the downswing's. */
 export function kinematicSequence(ctx, S, pel, tho) {
   const T = ctx.t, n = T.length, F = ctx.frames;
@@ -633,11 +644,7 @@ export function kinematicSequence(ctx, S, pel, tho) {
     clubS = v.map((x) => x * sg);
   }
   const kEnd = Math.min(n - 1, k7 + Math.round(0.04 * fs));
-  const peak = (arr) => {
-    let bk = k4, bv = -Infinity;
-    for (let k = k4; k <= kEnd; k++) if (arr[k] > bv) { bv = arr[k]; bk = k; }
-    return { v: bv, k: bk, tMs: (T[bk] - T[k7]) * 1000 };
-  };
+  const peak = (arr) => { const k = topOfHill(arr, k4, kEnd); return { v: arr[k], k, tMs: (T[k] - T[k7]) * 1000 }; };
   const peaks = { pelvis: peak(pelV), thorax: peak(thoV), arm: peak(armS), club: clubS ? peak(clubS) : null };
   // transition: when pelvis rotation velocity turns toward the target, relative to the top
   let transitionMs = NaN;

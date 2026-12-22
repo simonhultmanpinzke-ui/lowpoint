@@ -17,7 +17,7 @@ export function seqChart(R, { onScrub } = {}) {
   const svg = s('svg', { class: 'st-ks-svg', role: 'img', 'aria-label': `Kinematic sequence. Peak order: ${q.order.map((id) => LINES.find((l) => l[0] === id)[2].toLowerCase()).join(', ')}` });
   const foot = h('div', { class: 'st-ks-key' }, rows.map(([, , name, c]) => h('span', {}, h('i', { style: { background: c } }), name)));
   const el = h('div', { class: 'st-ks' }, svg, foot);
-  let X = null, W = 0, H = 0, now = t0, cursor = null, pad = [0, 0];
+  let X = null, W = 0, H = 0, now = t0, cursor = null, pad = [0, 0, 0];
   const m = { l: 40, r: 14, t: 40, b: 20 };
 
   function draw() {
@@ -49,5 +49,6 @@ export function seqChart(R, { onScrub } = {}) {
   svg.addEventListener('pointerdown', (e) => { on = true; svg.setPointerCapture?.(e.pointerId); go(e); }); svg.addEventListener('pointermove', (e) => { if (on) go(e); });
   for (const n of ['pointerup', 'pointercancel']) svg.addEventListener(n, () => { on = false; });
   const ro = new ResizeObserver(draw); ro.observe(svg);
-  return { el, setT, setPad: (a, b) => { if (pad[0] === a && pad[1] === b) return; pad = [a, b]; el.style.paddingTop = `${a}px`; el.style.paddingBottom = `${b}px`; }, dispose: () => ro.disconnect() };
+  return { el, setT, /** a, b: under the bar and the controls; c: a button stands in the top right corner, this wide */
+    setPad: (a, b, c = 0) => { if (pad[0] === a && pad[1] === b && pad[2] === c) return; pad = [a, b, c]; el.style.paddingTop = `${a}px`; el.style.paddingBottom = `${b}px`; el.style.paddingRight = c ? `${c}px` : ''; }, dispose: () => ro.disconnect() };
 }

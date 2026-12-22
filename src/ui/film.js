@@ -1,5 +1,6 @@
 // The frames under the timeline: the swing as a strip of small pictures that runs under a fixed gold line. Dragging it moves
 // through the swing finely, a frame at a time. The pictures fill in as they are read, a few across the whole swing first.
+import { density } from '../util/device.js';
 import { h } from './dom.js';
 import { nearestIndex, clamp } from '../util/math.js';
 import { swingBox } from './overlay.js';
@@ -17,7 +18,7 @@ export function createFilm({ v, t0, t1, idle, onGrab, onScrub }) {
   let now = t0, shown = false, gone = false, busy = false;
 
   function paint() {
-    const w = cv.clientWidth, ht = cv.clientHeight; if (!w || !shown) return; const d = Math.min(3, window.devicePixelRatio || 1);
+    const w = cv.clientWidth, ht = cv.clientHeight; if (!w || !shown) return; const d = Math.min(3, density());
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(ht * d)) { cv.width = Math.round(w * d); cv.height = Math.round(ht * d); }
     const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, ht);
     const x0 = w / 2 + (t0 - now) * rate, a = Math.max(0, Math.floor(-x0 / TW)), z = Math.min(n - 1, Math.floor((w - x0) / TW));

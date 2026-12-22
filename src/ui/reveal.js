@@ -28,6 +28,12 @@ export function saveLesson(state) {
   return rec;
 }
 
+/** The sample swing as a full lesson, which is not kept anywhere (sample.js). */
+export function sampleLesson(state) {
+  const R = state.result; state.diag = diagnose(R, R.launch);
+  return { id: 'sample', kind: R.kind, at: Date.now(), tier: 'indepth', views: Object.keys(R.views), done: {}, ...lessonFields(R, state.diag) };
+}
+
 /**
  * Which way of scoring a lesson's score came from. 2: per-club tour ranges, one vote per measurement,
  * room for video error (round 9). Lessons saved before then have none, and are not compared with these.
@@ -63,6 +69,7 @@ export function rescoreLesson(state, club) {
   state.diag = diagnose(R, R.launch);
   state.briefing = null;
   state.stills = null;
+  if (state.sample) { Object.assign(state.sample, lessonFields(R, state.diag)); return state.sample; }
   if (!state.lessonId) return null;
   return updateLesson(state.lessonId, lessonFields(R, state.diag));
 }

@@ -50,7 +50,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
   });
   const disposers = [];
   cleanup = () => disposers.forEach((f) => f());
-  const lesson = state.lessonId ? lessonById(state.lessonId) : null;
+  const lesson = state.sample || (state.lessonId ? lessonById(state.lessonId) : null);
   const tier = lesson?.tier || 'snapshot';
   const T = LESSON_TIERS[tier];
   const full = !!T.positions;
@@ -109,7 +109,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     requestAnimationFrame(placePill);
   };
   const body = h('main', { class: 'page wide' });
-  const title = kind === 'swing' ? `Full swing · ${clubLabel(R.club)}` : 'Putting';
+  const title = kind === 'swing' ? `${state.sample ? 'Sample swing' : 'Full swing'} · ${clubLabel(R.club)}` : 'Putting';
   root.append(topBar(title), h('div', { class: 'ws-tabs' }, tabSeg, h('button', { class: 'btn ws-new', 'aria-label': 'New analysis', title: 'New analysis', onclick: () => go('home') }, icon('plus'), h('span', {}, 'New analysis'))), body);
 
   function showTab(id) {
@@ -143,7 +143,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     studio = createStudio({
       R, ws, S, posList, ideal,
       fixes: seen.map((f) => ({ title: f.title, P: f.evidence?.[0]?.P, a: fixed3D(f.id) })),
-      title: kind === 'swing' ? 'Full swing' : 'Putting',
+      title: state.sample ? 'Sample swing' : kind === 'swing' ? 'Full swing' : 'Putting',
       sub: [...(kind === 'swing' ? [clubLabel(R.club)] : []), ...['fo', 'dtl', 'oh'].filter((k) => R.views[k]).map((k) => angle[k])].filter(Boolean).join(' · '),
       clubName: kind === 'swing' ? clubLabel(R.club) : '',
       locked: !full, onUnlock: unlock, onPos: (id) => { ws.sel = id; },
@@ -151,6 +151,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     stop = studio.stop;
     disposers.push(() => studio.dispose());
     videoCol.append(studio.el);
+    if (state.sample) videoCol.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
     if (R.fused?.mode !== 'two-view' && kind === 'swing') {
       videoCol.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'One camera sees most of it. '), `Film ${R.views.fo ? 'down the line' : 'face on'} at the same time and every turn and tilt is measured from both sides.`)));
     }
