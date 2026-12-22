@@ -1,6 +1,7 @@
 // Full-swing measurements at P1–P10 from the fused 3D body, the 2D views and the tracked club.
 import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
+import { clubSpec, headCentre, readStrike } from './club3d.js';
 import {
   DEG, isNum, jointAngle, angleBetween, mean, wrap180, unwrapDeg, deriv, lowpass, fillGaps, interpAt, M_TO_IN, sub, norm, cross, dot, unit,
 } from '../util/math.js';
@@ -134,6 +135,12 @@ export function fitPlane(points) {
  * }
  */
 
+/** The heading of the line through the ankles at address (degrees from the target line), 0 where it cannot be a stance. */
+export function stanceLine(F, kA, S) {
+  const a = []; for (let k = Math.max(0, kA - 3); k <= Math.min(F.length - 1, kA + 3); k++) { const p = F[k][S.leadAnk], q = F[k][S.trailAnk]; a.push(Math.atan2(p[1] - q[1], p[0] - q[0]) * DEG); }
+  a.sort((x, y) => x - y); const h = a[a.length >> 1]; return Number.isFinite(h) && Math.abs(h) < 25 ? h : 0;
+}
+
 /** What a swing can physically produce, in each metric's unit. Outside these a reading is a failed measurement. */
 const PLAUSIBLE = {
   ballPos: [-60, 160], stanceRatio: [0.45, 2.6], clubSpeed: [25, 160], attackAngle: [-20, 20], lowPoint: [-15, 15],
@@ -201,6 +208,7 @@ export function computeSwingMetrics(ctx) {
   void viewPt;
 
   const out = {};
+  let strike = null; // where the head met the ball and how (readStrike)
   const put = (id, P, val, conf = 1, extra = {}) => {
     if (!isNum(val)) return;
     // a value no swing produces is a failed measurement (a lost club, a mislabelled camera): leave it out
@@ -213,7 +221,9 @@ export function computeSwingMetrics(ctx) {
   const visConf = (k, js) => Math.min(...js.map((j) => v(k, j)));
   // From one camera, anything that needs depth (turn, forward and side bend, knee and elbow angles) is
   // the body model's guess along the camera's line of sight. It is shown, but too unsure to score or coach.
-  const depthConf = two ? 1 : 0.3;
+  // A body solved as one (body3d.js) knows its turns, bends and joints from a single camera too: on golfers it was never
+  // shown, turns are typically within 5 to 8 degrees. Good enough to coach on, with less weight than two cameras give.
+  const depthConf = two ? 1 : ctx.solved ? 0.62 : 0.3;
 
   // ---------- rotation, posture, body motion ----------
   const pelvisH = T.map((_, k) => heading(p(k, S.leadHip), p(k, S.trailHip)));
@@ -223,7 +233,10 @@ export function computeSwingMetrics(ctx) {
   const fixA = (u, a) => { const d = wrap180(u[a]) - u[a]; return u.map((x) => x + d); };
   // with one camera the body model's heading at address is mostly its own depth error, not the
   // golfer's alignment: turn is measured from address, so address reads 0
-  const zeroA = (u) => (two ? u : u.map((x) => x - u[kA]));
+  // a solved body's turns are counted from the line through the ankles at address, the golfer's own stance: a camera that
+  // is not quite square to the target then does not read as a turn
+  const stance = ctx.solved ? stanceLine(F, kA, S) : 0;
+  const zeroA = (u) => (ctx.solved ? u.map((x) => x - stance) : two ? u : u.map((x) => x - u[kA]));
   const pel = zeroA(fixA(pelvisU, kA)), tho = zeroA(fixA(thoraxU, kA));
   const hA = hipMid(kA), cA = chest(kA), headA = head(kA);
 
@@ -432,6 +445,26 @@ export function computeSwingMetrics(ctx) {
     put('topShaftElev', 'P4', Math.atan2(u[1], Math.abs(u[0])) * DEG, c.conf * 0.45);
   }
 
+  // ---------- the strike, read from the middle of the clubhead in 3D ----------
+  // Takes over from the readings above, which use the picture alone. From one camera only what that camera sees across the
+  // picture is sure: face on the bottom of the arc, the lean and the speed; down the line the lean.
+  const C7 = ctx.club3d;
+  if (ctx.solved && C7?.[kA] && C7[kImp]) {
+    const spec = clubSpec(ctx.club, 'swing'), fsr = (n - 1) / (T[n - 1] - T[0] || 1), w = Math.max(1, Math.round(0.028 * fsr));
+    const st = readStrike({ head: C7.map((c) => headCentre(c, spec)), hands: T.map((_, k) => handsP(k)), shaft: C7.map((c) => c && c.axis), t: T, kA, k7: kImp });
+    if (st) {
+      const cs = []; for (let k = Math.max(0, kImp - w); k <= Math.min(n - 1, kImp + w); k++) cs.push(C7[k]?.conf ?? 0);
+      const cf = Math.min(1, 1.15 * mean(cs)), q = two ? [0.85, 0.8, 0.6, 0.85, 0.85, 0.8] : hasFO ? [0.8, 0.65, 0.4, 0.8, 0.75, 0.7] : [0, 0, 0.35, fsr >= 100 ? 0.4 : 0, 0.8, 0.75];
+      for (const id of ['lowPoint', 'attackAngle', 'clubPath', 'clubSpeed']) delete out[id];
+      if (q[0]) put('lowPoint', 'P7', st.low * M_TO_IN, cf * q[0]);
+      if (q[1]) put('attackAngle', 'P7', st.attack, cf * q[1]);
+      put('clubPath', 'P7', st.path, cf * q[2]);
+      if (q[3]) put('clubSpeed', 'P7', st.speed * 2.23694, cf * q[3]);
+      put('shaftLean', 'P7', st.lean, cf * q[4]); put('handsAhead', 'P7', st.handsAhead * M_TO_IN, cf * q[5]);
+      strike = st;
+    }
+  }
+
   // ---------- one camera: turn from the face-on video, elbows as seen ----------
   let foTurn = null; // per frame, for the lesson's live numbers
   if (!two) {
@@ -454,10 +487,11 @@ export function computeSwingMetrics(ctx) {
         for (let k = kTop + 1; k <= kEnd; k++) if (r[k] > best) { best = r[k]; kSq = k; }
         return r.map((x, k) => (kSq > 0 && k > kSq ? -1 : 1) * Math.acos(x) * DEG);
       };
-      const pT = turnFO(S.leadHip, S.trailHip), cT = turnFO(S.leadSh, S.trailSh);
+      // (a solved body has the turn itself: nothing to read off the widths)
+      const pT = ctx.solved ? pel : turnFO(S.leadHip, S.trailHip), cT = ctx.solved ? null : turnFO(S.leadSh, S.trailSh);
       const inB = (a, id) => a && a.map((v) => (v >= PLAUSIBLE[id][0] && v <= PLAUSIBLE[id][1] ? v : NaN));
-      foTurn = { pelvis: inB(pT, 'pelvisTurnFO'), thorax: inB(cT, 'thoraxTurnFO') };
-      for (const P of POSITIONS) {
+      if (!ctx.solved) foTurn = { pelvis: inB(pT, 'pelvisTurnFO'), thorax: inB(cT, 'thoraxTurnFO') };
+      if (!ctx.solved) for (const P of POSITIONS) {
         const k = kOf(P);
         if (pT) put('pelvisTurnFO', P, pT[k], 0.6 * visConf(k, [S.leadHip, S.trailHip]));
         if (cT) put('thoraxTurnFO', P, cT[k], (P === 'P4' || P === 'P1' ? 0.55 : 0.3) * visConf(k, [S.leadSh, S.trailSh]));
@@ -523,7 +557,7 @@ export function computeSwingMetrics(ctx) {
   // on a guessed clock the same values are off by the guess (120 or 240 fps is a factor of two): shown, not scored
   else if (ctx.clockGuessed) for (const id of CLOCKED) for (const x of Object.values(out[id]?.values || {})) x.conf = Math.min(x.conf, 0.4);
   limitConfidence(out, ctx);
-  return { metrics: out, sequence: seq, series: { pelvis: pel, thorax: tho, ...(foTurn ? { foTurn } : {}) } };
+  return { metrics: out, sequence: seq, strike, series: { pelvis: pel, thorax: tho, ...(foTurn ? { foTurn } : {}) } };
 }
 
 function quadFit(xs, ys) {
@@ -565,32 +599,39 @@ function centreOfMass(f, S) {
   return c.map((x) => x / m);
 }
 
-/** Angular-velocity curves (°/s) for pelvis, chest, lead arm and club through the downswing. */
+/**
+ * How fast a direction turns (°/s), signed: about the axis it swings round from mid downswing to impact, so the way back is
+ * negative and the way down positive. vec: one unit vector a frame, or null where it was not seen.
+ */
+export function swingSpeed(vec, dt, ka, kb) {
+  const n = vec.length, w = vec.map((_, k) => {
+    const a = vec[Math.max(0, k - 1)], b = vec[Math.min(n - 1, k + 1)]; if (!a || !b) return null;
+    const x = cross(a, b), l = norm(x), v = (angleBetween(a, b) / ((Math.min(n - 1, k + 1) - Math.max(0, k - 1)) * dt)) / (l || 1); return x.map((c) => c * v);
+  });
+  const N = [0, 0, 0]; for (let k = Math.max(0, ka); k <= Math.min(n - 1, kb); k++) if (w[k]) for (let i = 0; i < 3; i++) N[i] += w[k][i];
+  const u = unit(N); return w.map((x) => (x ? dot(x, u) : NaN));
+}
+
+/** Angular-velocity curves (°/s) for pelvis, chest, lead arm and club: back negative, down positive; the peaks are the downswing's. */
 export function kinematicSequence(ctx, S, pel, tho) {
   const T = ctx.t, n = T.length, F = ctx.frames;
   if (n < 10) return null;
   const dt = (T[n - 1] - T[0]) / (n - 1), fs = 1 / dt;
-  const fc = Math.min(18, fs * 0.2);
+  const fc = Math.min(18, fs * 0.2), k4 = ctx.P.P4.k, k7 = ctx.P.P7.k, k5 = ctx.P.P5?.k ?? Math.round((k4 + k7) / 2);
   const pelV = lowpass(deriv(pel, dt), fc, fs).map((x) => -x);
   const thoV = lowpass(deriv(tho, dt), fc, fs).map((x) => -x);
-  // lead arm: angular speed of shoulder->wrist vector (3D)
-  const armVec = F.map((f) => unit(sub(f[S.leadWr].slice(0, 3), f[S.leadSh].slice(0, 3))));
-  const armV = new Array(n).fill(0);
-  for (let k = 1; k < n - 1; k++) armV[k] = angleBetween(armVec[k - 1], armVec[k + 1]) / (2 * dt);
-  const armS = lowpass(fillGaps(armV), fc, fs);
+  // lead arm: turning speed of the shoulder->wrist direction (3D)
+  const armS = lowpass(fillGaps(swingSpeed(F.map((f) => unit(sub(f[S.leadWr].slice(0, 3), f[S.leadSh].slice(0, 3)))), dt, k5, k7)), fc, fs);
+  const fcC = Math.min(30, fs * 0.25);
   let clubS = null;
-  if (ctx.club3 && ctx.club3.every(Boolean)) {
-    const cv = ctx.club3.map((c) => unit(sub(c.head, c.grip)));
-    const cs = new Array(n).fill(0);
-    for (let k = 1; k < n - 1; k++) cs[k] = angleBetween(cv[k - 1], cv[k + 1]) / (2 * dt);
-    clubS = lowpass(fillGaps(cs), Math.min(30, fs * 0.25), fs);
-  } else if (ctx.fo && ctx.fo.club) {
+  const shaft = ctx.club3d?.some(Boolean) ? ctx.club3d.map((c) => c && c.axis.map((x) => -x)) : ctx.club3?.every(Boolean) ? ctx.club3.map((c) => unit(sub(c.head, c.grip))) : null;
+  if (shaft) clubS = lowpass(fillGaps(swingSpeed(shaft, dt, k5, k7)), fcC, fs);
+  else if (ctx.fo && ctx.fo.club) {
     const th = unwrapDeg(ctx.fo.club.map((c) => Math.atan2(c.head[1] - c.grip[1], c.head[0] - c.grip[0]) * DEG));
     const tsF = ctx.fo.t;
-    const thM = T.map((t) => interpAt(tsF, th, t));
-    clubS = lowpass(deriv(thM, dt), Math.min(30, fs * 0.25), fs).map((x) => Math.abs(x));
+    const thM = T.map((t) => interpAt(tsF, th, t)), v = lowpass(deriv(thM, dt), fcC, fs), sg = Math.sign(v[k7] || 1);
+    clubS = v.map((x) => x * sg);
   }
-  const k4 = ctx.P.P4.k, k7 = ctx.P.P7.k;
   const kEnd = Math.min(n - 1, k7 + Math.round(0.04 * fs));
   const peak = (arr) => {
     let bk = k4, bv = -Infinity;

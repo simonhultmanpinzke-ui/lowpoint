@@ -9,6 +9,7 @@
 // between the frames on either side, with the address angle standing in at impact.
 
 import { sides, isNum } from './geometry.js';
+import { lowpass } from '../util/math.js';
 
 // length: butt to the sole at the heel (m); loft and lie in degrees
 export const CLUB_SPECS = {
@@ -49,6 +50,19 @@ const len3 = (a) => Math.hypot(a[0], a[1], a[2]);
 const norm = (a) => { const n = len3(a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
 const perpTo = (v, axis) => norm(add(v, axis, -dot(v, axis)));
 
+/** The middle of the clubhead (HEAD_CENTRE from the end of the shaft), or the end of the shaft where the head's turn is not known. */
+export function headCentre(c, spec) {
+  if (!c) return null; const o = HEAD_CENTRE[spec.type]; if (!c.toe || !c.face || !o) return c.head;
+  return [0, 1, 2].map((i) => c.head[i] + c.toe[i] * o[0] + c.axis[i] * o[1] + c.face[i] * o[2]);
+}
+
+/** Speed (mph) of a point through the frames, or NaN where it was not seen. */
+export function pointSpeed(pts, t, fc = 30) {
+  const n = pts.length, dt = (t[n - 1] - t[0]) / (n - 1 || 1), fs = 1 / dt, w = Math.max(1, Math.round(0.004 * fs));
+  const v = pts.map((_, k) => { const a = Math.max(0, k - w), b = Math.min(n - 1, k + w); return pts[a] && pts[b] ? (len3(add(pts[b], pts[a], -1)) / (t[b] - t[a])) * 2.23694 : NaN; });
+  return v.some(isNum) ? lowpass(v, Math.min(fc, fs * 0.25), fs) : v;
+}
+
 export function slerp(a, b, u) {
   const d = Math.max(-1, Math.min(1, dot(a, b)));
   const w = Math.acos(d);
@@ -60,6 +74,42 @@ export function slerp(a, b, u) {
   }
   const s = Math.sin(w);
   return add(scl(a, Math.sin((1 - u) * w) / s), b, Math.sin(u * w) / s);
+}
+
+/** The middle of the head between two frames: the hands slide, the club turns about them. head, hands: one point a frame. */
+export function headBetween(head, hands, x) {
+  const k = Math.max(0, Math.min(head.length - 2, Math.floor(x))), u = Math.max(0, Math.min(1, x - k)); if (!head[k] || !head[k + 1]) return head[k] || head[k + 1] || null;
+  const a = add(head[k], hands[k], -1), b = add(head[k + 1], hands[k + 1], -1), la = len3(a), lb = len3(b), h = add(scl(hands[k], 1 - u), hands[k + 1], u);
+  return la > 0.05 && lb > 0.05 ? add(h, slerp(scl(a, 1 / la), scl(b, 1 / lb), u), la + (lb - la) * u) : add(scl(head[k], 1 - u), head[k + 1], u);
+}
+
+/**
+ * The strike, read from the clubhead's path in 3D. Impact falls between two frames (at 60 a second the head moves half a metre
+ * from one to the next), so everything is read at the moment the head comes back to where it stood at address.
+ * head, hands: a point a frame; shaft: the club's direction, head to grip; kA, k7: address and impact frames.
+ * @returns { x (frame, with a fraction), lean (deg, + hands ahead), handsAhead (m), low (m past the ball), attack (deg), path (deg, + in to out), speed (m/s) } or null
+ */
+export function readStrike({ head, hands, shaft, t, kA, k7 }) {
+  const n = head.length, fs = (n - 1) / (t[n - 1] - t[0] || 1), ball = head[kA]; if (!ball || !(k7 > 2) || k7 > n - 3) return null;
+  const at = (x) => headBetween(head, hands, x), reach = Math.max(1.5, 0.02 * fs); let x7 = null, best = Infinity;
+  // where the head passes the ball on its way to the target, nearest to the frame of impact
+  for (let x = Math.max(0, k7 - reach); x < Math.min(n - 1.05, k7 + reach); x += 0.05) { const a = at(x), b = at(x + 0.05); if (a && b && a[0] <= ball[0] && b[0] > ball[0] && Math.abs(x - k7) < best) { best = Math.abs(x - k7); x7 = x + 0.05 * (ball[0] - a[0]) / (b[0] - a[0] || 1); } }
+  if (x7 == null) return null;
+  const k = Math.min(n - 2, Math.floor(x7)), u = x7 - k, s = shaft[k] && shaft[k + 1] ? slerp(shaft[k], shaft[k + 1], u) : shaft[k] || shaft[k + 1], h = add(scl(hands[k], 1 - u), hands[k + 1], u), H = at(x7);
+  // the bottom of the arc and the way through the ball: a curve through the head 28 ms either side
+  const w = 0.028 * fs, X = [], Y = [], Z = [], T = []; for (let i = -14; i <= 14; i++) { const x = x7 + (i / 14) * w, p = x >= 0 && x <= n - 1 ? at(x) : null; if (p) { T.push(i / 14); X.push(p[0]); Y.push(p[1]); Z.push(p[2]); } }
+  if (T.length < 15) return null;
+  const qx = quad(T, X), qy = quad(T, Y), qz = quad(T, Z), sec = w / fs, v = [qx[1] / sec, qy[1] / sec, qz[1] / sec];
+  // z(t) is lowest at t0; where the head is then, along the target line
+  const t0 = qz[2] > 1e-6 ? -qz[1] / (2 * qz[2]) : NaN, low = Math.abs(t0) < 1.6 ? qx[0] + qx[1] * t0 + qx[2] * t0 * t0 - ball[0] : NaN;
+  return { x: x7, lean: s ? (Math.atan2(s[0], s[2]) * 180) / Math.PI : NaN, handsAhead: h[0] - H[0], low, attack: (Math.atan2(v[2], Math.hypot(v[0], v[1])) * 180) / Math.PI, path: (Math.atan2(v[1], v[0]) * 180) / Math.PI, speed: len3(v) };
+}
+/** least squares y = a + b x + c x^2 */
+function quad(xs, ys) {
+  const s = [0, 0, 0, 0, 0], r = [0, 0, 0]; for (let i = 0; i < xs.length; i++) { let p = 1; for (let j = 0; j < 5; j++) { s[j] += p; if (j < 3) r[j] += p * ys[i]; p *= xs[i]; } }
+  const M = [[s[0], s[1], s[2], r[0]], [s[1], s[2], s[3], r[1]], [s[2], s[3], s[4], r[2]]];
+  for (let i = 0; i < 3; i++) { for (let j = i + 1; j < 3; j++) { const f = M[j][i] / M[i][i]; for (let c = i; c < 4; c++) M[j][c] -= f * M[i][c]; } }
+  const o = [0, 0, 0]; for (let i = 2; i >= 0; i--) { let v = M[i][3]; for (let c = i + 1; c < 3; c++) v -= M[i][c] * o[c]; o[i] = v / M[i][i]; } return o;
 }
 
 /** Fill frames without a direction by rotating between the nearest frames that have one. */

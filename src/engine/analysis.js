@@ -351,6 +351,12 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     }
   }
 
+  // the club in 3D: the middle of its head as the cameras found it, or the shaft's direction where they did not
+  const evs = fused ? V[fused.base].events : null, Pk = evs?.P;
+  let heads3 = null;
+  if (kind === 'swing' && fused?.solved) { try { heads3 = headsIn3D(V, fused, Pk, { hand, club: session.club }); } catch (e) { console.warn('club in 3D', e); } }
+  const club3d = fused ? displayClub3D({ fused, V, hand, kind, clubKey: session.club, club3, P: Pk, phases: evs?.phases, solved: heads3 }) : null;
+
   // ---------- metrics ----------
   onStage('Measuring');
   let result;
@@ -360,10 +366,10 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       t: fused.t, frames: fused.frames, mode: fused.mode, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop, clockGuessed: !!MV.vs?.timeGuessed,
       fo: V.fo ? { t: V.fo.t, canon: V.fo.canon, club: V.fo.club, tmap: fused.base === 'fo' ? null : V.fo.tmap } : null,
       dtl: V.dtl ? { t: V.dtl.t, canon: V.dtl.canon, club: V.dtl.club, tmap: fused.base === 'dtl' ? null : V.dtl.tmap } : null,
-      club3, hand, club: session.club,
+      club3, hand, club: session.club, solved: !!fused.solved, club3d: heads3 ? club3d : null,
     };
     const m = computeSwingMetrics(ctx);
-    result = { metrics: m.metrics, sequence: m.sequence, series: m.series, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop };
+    result = { metrics: m.metrics, sequence: m.sequence, series: m.series, strike: m.strike, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop };
   } else {
     const pv = {};
     for (const key of keys) {
@@ -374,11 +380,6 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     const m = computePuttMetrics(pv, f, hand, profile);
     result = { metrics: m.metrics, series: m.series, phases: f ? f.phases : V[master].events.phases };
   }
-
-  // the club in 3D: the middle of its head as the cameras found it, or the shaft's direction where they did not
-  let solved = null;
-  if (kind === 'swing' && fused?.solved) { try { solved = headsIn3D(V, fused, result.P, { hand, club: session.club }); } catch (e) { console.warn('club in 3D', e); } }
-  const club3d = fused ? displayClub3D({ fused, V, hand, kind, clubKey: session.club, club3, P: result.P, phases: result.phases, solved }) : null;
 
   // ---------- quality notes ----------
   for (const key of keys) {

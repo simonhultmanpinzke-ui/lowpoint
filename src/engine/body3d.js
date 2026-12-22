@@ -135,7 +135,7 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
   return toLandmarks(J, base, hand, V, keys);
 }
 
-/** The same bones all the way through, and feet that stand where they stand. */
+/** Bones of nearly the same length all the way through, and feet that stand where they stand. */
 export function oneBody(J, kA = 0) {
   const n = J.length, L = (a, b) => med(J.map((f) => len(sub(f[O[a]], f[O[b]])))), d = (p, q) => sub(p, q), unit = (v) => { const l = len(v) || 1; return v.map((x) => x / l); };
   const hipW = L('lhip', 'rhip'), shW = L('lsh', 'rsh'), trunk = med(J.map((f) => len(sub(mid(f[O.lsh], f[O.rsh]), f[O.pelvis])))), neck = med(J.map((f) => len(sub(f[O.neck], mid(f[O.lsh], f[O.rsh]))))), headL = L('neck', 'head');
@@ -143,8 +143,12 @@ export function oneBody(J, kA = 0) {
   // the feet: small wandering of a planted foot is the reading, not the foot
   const plant = (j) => { const a = [0, 1, 2].map((c) => med(J.slice(Math.max(0, kA - 4), kA + 5).map((f) => f[j][c]))); return (p) => { const v = d(p, a), l = len(v), x = Math.max(0, Math.min(1, (l - 0.025) / 0.06)), s = x * x * (3 - 2 * x); return add(a, v, s); }; };
   const feet = ['lank', 'rank', 'ltoe', 'rtoe'].map((q) => [O[q], plant(O[q])]);
-  const limb = (f, r, m, e, a, b) => { // the middle joint where the two bones meet, on the side it was read
-    const R = f[r], E = f[e], v = d(E, R), raw = len(v); if (!(raw > 1e-6)) return;
+  // the middle joint, bent as much as it was read: the angle at a knee says more than its length, and a hip read 2 cm low
+  // would otherwise straighten a bent leg by 15 degrees. The bones give a little instead (up to 7%)
+  const limb = (f, f0, r, m, e, a, b) => {
+    const R = f[r], v = d(f[e], R), raw = len(v); if (!(raw > 1e-6)) return;
+    const p = d(f0[r], f0[m]), q = d(f0[e], f0[m]), cos = Math.max(-1, Math.min(1, (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / ((len(p) * len(q)) || 1)));
+    const s = Math.max(0.93, Math.min(1.07, raw / (Math.sqrt(a * a + b * b - 2 * a * b * cos) || raw))); a *= s; b *= s;
     const u = v.map((c) => c / raw), D = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, raw)), w = d(f[m], R), al = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], o = w.map((c, i) => c - al * u[i]), ol = len(o) || 1;
     if (raw > a + b) f[e] = add(R, u, D); // an arm cannot be longer than itself
     const x = (a * a - b * b + D * D) / (2 * D), h = Math.sqrt(Math.max(0, a * a - x * x)); f[m] = R.map((c, i) => c + u[i] * x + (o[i] / ol) * h);
@@ -156,8 +160,8 @@ export function oneBody(J, kA = 0) {
     f[O.lsh] = add(sm, sd, shW / 2); f[O.rsh] = add(sm, sd, -shW / 2);
     f[O.neck] = add(sm, unit(d(f0[O.neck], sm0)), neck); f[O.head] = add(f[O.neck], unit(d(f0[O.head], f0[O.neck])), headL); void mv;
     for (const [j, p] of feet) f[j] = p(f[j]);
-    limb(f, O.lsh, O.lel, O.lwr, bones.ua, bones.fa); limb(f, O.rsh, O.rel, O.rwr, bones.ua, bones.fa);
-    limb(f, O.lhip, O.lknee, O.lank, bones.th, bones.sk); limb(f, O.rhip, O.rknee, O.rank, bones.th, bones.sk);
+    limb(f, f0, O.lsh, O.lel, O.lwr, bones.ua, bones.fa); limb(f, f0, O.rsh, O.rel, O.rwr, bones.ua, bones.fa);
+    limb(f, f0, O.lhip, O.lknee, O.lank, bones.th, bones.sk); limb(f, f0, O.rhip, O.rknee, O.rank, bones.th, bones.sk);
     return f;
   });
 }
