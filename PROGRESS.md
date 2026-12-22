@@ -1351,3 +1351,26 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Still open: from behind, where the golfer hides the club at the top, the straight line across can lie 30 cm off the way the club
   really went. Tempo face on reads 2.1 on the sample swing against a true 2.4: there the club moves toward the lens as it turns,
   and the turn is read 18 ms early.
+
+## Round 58 (2026-12-22, evening): a calmer lesson, landscape everywhere, ChatGPT's parallel work, two phones placed to each other
+
+- Simon: the layout a bit messy, landscape on every screen, and the swing analysis slid sideways. The controls stand off the pictures now
+  (one bar, one row of buttons), nothing is wider than the screen (checked 320 to 430 px), and home, library, filming, import, marking and
+  the lesson each have a layout for a phone on its side. A lesson opened with the phone already on its side goes straight to the wide view.
+- ChatGPT's tracking work R1 to R55 was compared with ours file by file. On 16 films neither had seen ours is closer on the clubhead (3D at
+  impact 13 cm against 55 with one camera), shoulders (5 against 23) and hips (3 against 11), so its clubhead, body fit, contact and turf
+  modules (and the 48 of its 70 tests that test only those) are not in. What is in: its handling of lost, broken and swapped shoulders, hips
+  and wrists, the shaft's length across gaps, both cameras read at the same instant, 14 of its tests, and its warning when the clubhead in
+  3D and the one in a video are more than 12 cm apart at impact (`offPicture`). Of the 22 of its tests that fit our engine 18 pass; three want a joint the body model is unsure of
+  left undrawn, where ours draws the solved golfer on purpose, and one expects a fault in the demo swing that our closer body does not show.
+- Two cameras (`src/engine/pair.js`). Each phone used to be placed on its own, and the clocks were matched by the height of the hands: up to
+  8.5 ms apart, and at impact the head moves 4 cm in a millisecond. Now both phones and the gap between their clocks are found together, from
+  the joints and the clubhead both of them see, with the club keeping its length; then the hands are taken from both pictures, and from the
+  clubhead at the other end of the same stiff club. `pair3d.mjs`, 12 pairs of films with known answers, before -> after: clocks 3.0 ms off
+  in the middle case and 8.5 at worst -> 0.7 and 1.0; clubhead at impact 11.0 -> 7.3 cm (nine in ten 19.0 -> 14.4); club path 3.1 degrees and
+  27 at worst -> 2.5 and 5.5; attack angle 2.6 -> 1.0. Five pairs filmed afterwards, four of them at 30 frames a second: clocks 3.6 and 27 -> 1.1
+  and 3.2 ms, clubhead at impact 16.4 -> 10.2 cm.
+- What is left of the error at impact is mostly which way the target is: two phones say how they stand to each other, but not where the
+  golfer aims. Half the swings are within 3 degrees of it, the worst 6.
+- Only works when both clips are the same swing and that is ticked at import. Not checked on two of Simon's own phones.
+

@@ -247,7 +247,7 @@ export class Viewer3D {
   /** the ball stands until it is hit, then leaves */
   placeBall(x) {
     if (!this.ball || !this.ballPos0) return;
-    const dx = this.compare === 'fixed' && this.ideal?.ball ? this.ideal.ball.dx : 0, k7 = this.kind === 'swing' ? this.result.P?.P7?.k : null, gone = Number.isFinite(k7) ? Math.max(0, (x - k7) / this.fs) : 0;
+    const dx = this.compare === 'fixed' && this.ideal?.ball ? this.ideal.ball.dx : 0, k7 = this.kind === 'swing' ? this.result.strike?.x ?? this.result.P?.P7?.k : null, gone = Number.isFinite(k7) ? Math.max(0, (x - k7) / this.fs) : 0;
     this.ball.visible = gone * 55 < 9; this.ball.position.copy(this.g([this.ballPos0[0] + dx + gone * 55, this.ballPos0[1], this.ballPos0[2] + gone * 11]));
   }
 

@@ -318,6 +318,7 @@ export function createStudio(o) {
   // turning the phone on its side opens the studio on the whole screen, turning it back goes back to the lesson
   const onTurn = () => { if (lying.matches) { if (!full && el.offsetParent && !document.querySelector('.scrim:not(.out)')) grow(true); } else if (full && byTurn) shrink(); };
   lying.addEventListener('change', onTurn);
+  if (lying.matches) setTimeout(() => { if (el.isConnected) onTurn(); }, 400); // the phone was on its side already
   const touch = () => { const v = viewer && !viewer.failed ? viewer.renderer.domElement : null; if (v) v.style.touchAction = full ? 'none' : 'pan-y'; };
 
   // ---------- a picture to share ----------

@@ -605,7 +605,8 @@ export function smoothHeads(club, fs, { anchors = [], hit = null } = {}) {
     const v = speeds(robustSmooth(off, w, lambdaFor(fs, 15), { anchors, floor: 0.02 * L }), fs, L), lam = v.map((x) => lambdaFor(fs, Math.min(30, 7 + 1.5 * x))), slack = v.map((_, k) => (isNum(hit) ? 1 + 10 * Math.max(0, 1 - Math.abs(k - hit) / (0.15 * fs)) : 1));
     H = robustSmooth(hands, one, lam, { anchors, floor: 0.005 * L, slack }); O = robustSmooth(off, w, lam, { anchors, floor: 0.015 * L, slack }); if (lines) E = robustSmooth(side, clear, lam, { floor: 1 });
   } else {
-    H = robustSmooth(hands, one, lambdaFor(fs, 10), { anchors, floor: 1 }); O = robustSmooth(off, w, lambdaFor(fs, 9), { anchors, floor: 1.5 }); if (lines) E = robustSmooth(side, clear, lambdaFor(fs, 7), { floor: 1 });
+    const v = speeds(robustSmooth(off, w, lambdaFor(fs, 6), { anchors, floor: 0.02 * L }), fs, L), fc = (a, b, m) => v.map((x) => lambdaFor(fs, Math.min(m, a + b * x)));
+    H = robustSmooth(hands, one, fc(4, 3, 10), { anchors, floor: 1 }); O = robustSmooth(off, w, fc(4, 2.5, 9), { anchors, floor: 1.5 }); if (lines) E = robustSmooth(side, clear, lambdaFor(fs, 7), { floor: 1 });
     fast = (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = off[k + i], b = off[k + i + 1]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1])); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };
   }
   return club.map((c, k) => {
