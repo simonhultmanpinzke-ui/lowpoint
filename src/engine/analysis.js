@@ -17,6 +17,7 @@ import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { finderSize, headPath, smoothHeads, takeHeads } from './clubhead.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
 import { bodyOnPicture, phoneOf } from './onpicture.js';
+import { handsOfPair, offPicture, pairPhones } from './pair.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 
@@ -174,17 +175,25 @@ function followHeads(v, P, { club, heightM }) {
 
 /** The clubhead in 3D from the cameras that found it (clubdirs.js), or null. P: position -> { k } on the master clock. */
 function headsIn3D(V, fused, P, { hand, club }) {
-  const S = sides(hand), spec = clubSpec(club, 'swing'), keys = [fused.base, fused.base === 'fo' ? 'dtl' : 'fo'].filter((key) => V[key]?.tr?.headCentred);
+  const S = sides(hand), spec = clubSpec(club, 'swing'), views = clubViews(V, fused); if (!views) return null;
+  const at = {}; for (const p of POSITIONS) if (P[p] && isNum(P[p].k)) at[p] = P[p].k;
+  return clubIn3D({ views, t: fused.t, F: fused.frames, S, P: at, kA: V[fused.base].addrK, len: spec.len + 0.012, lie: spec.lie });
+}
+
+// how far the 3D clubhead may lie from the one in the video at impact, metres: about the width of a driver's head
+const IMPACT_OFF = 0.12;
+
+/** What each camera that found the clubhead has of it, on the master clock, and where that camera stood. */
+function clubViews(V, fused) {
+  const keys = [fused.base, fused.base === 'fo' ? 'dtl' : 'fo'].filter((key) => V[key]?.tr?.headCentred);
   if (!keys.includes(fused.base)) return null;
-  const views = keys.map((key) => {
+  return keys.map((key) => {
     const v = V[key], { tr, cal } = v, h = tr.heads;
     const at = key === fused.base ? (k) => k : (k) => { const tv = v.tmap ? v.tmap(fused.t[k]) : fused.t[k], j = Math.max(0, Math.min(v.t.length - 2, nearestIndex(v.t, tv) - (v.t[nearestIndex(v.t, tv)] > tv ? 1 : 0))); return j + (tv - v.t[j]) / (v.t[j + 1] - v.t[j] || 1); };
     // where that phone stood, from the golfer as solved: hardly ever exactly in line
-    const lm = fused.frames.map((_, k) => tr.lm[Math.round(at(k))]), phone = phoneOf(fused.frames, lm, { view: key, W: tr.W, H: tr.H, cal });
-    return { view: key, club: tr.club, L: h.L * h.q, W: tr.W, H: tr.H, s: cal.s, dir: cal.dir, phone, at };
+    const lm = fused.frames.map((_, k) => tr.lm[Math.round(at(k))]), phone = v.phone || phoneOf(fused.frames, lm, { view: key, W: tr.W, H: tr.H, cal });
+    return { view: key, club: tr.club, lm: tr.lm, fs: v.fs, L: h.L * h.q, W: tr.W, H: tr.H, s: cal.s, dir: cal.dir, phone, at };
   });
-  const at = {}; for (const p of POSITIONS) if (P[p] && isNum(P[p].k)) at[p] = P[p].k;
-  return clubIn3D({ views, t: fused.t, F: fused.frames, S, P: at, kA: V[fused.base].addrK, len: spec.len + 0.012, lie: spec.lie });
 }
 
 /**
@@ -366,8 +375,25 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     // the golfer as one body with bones that keep their length (body3d.js), in place of the raw readings
     if (kind === 'swing') {
       const maps = {}; for (const key of ['fo', 'dtl']) if (V[key] && key !== fused.base) maps[key] = V[key].tmap;
-      const J = solveBody(V, { t: fused.t, maps, hand, heightM: profile.heightM, kA: V[fused.base].addrK, base: fused.frames });
-      if (J) { fused.read = fused.frames; fused.frames = J; fused.solved = true; }
+      const body = (o) => { const base = fused.read || fused.frames, J = solveBody(V, { t: fused.t, maps, hand, heightM: profile.heightM, kA: V[fused.base].addrK, base, ...o }); if (J) { fused.read = base; fused.frames = J; fused.solved = true; } return J; };
+      body();
+      // two phones on the same swing: where they stood to each other, and their clocks to the millisecond (pair.js)
+      const other = fused.base === 'fo' ? 'dtl' : 'fo', B = V[other], at = V[fused.base].events.P;
+      if (fused.solved && B?.sync?.method === 'offset') {
+        try {
+          const views = clubViews(V, fused), pair = views?.length === 2 ? pairPhones({ t: fused.t, F: fused.frames, views, from: V[fused.base].addrK, to: Math.min(fused.t.length - 1, at.P10?.k ?? fused.t.length - 1), len: clubSpec(session.club, 'swing').len + 0.012 }) : null;
+          if (pair) {
+            B.sync.offset += pair.clock; B.sync.paired = pair.heads; B.tmap = (t) => t + B.sync.offset; maps[other] = B.tmap;
+            const again = fuse3D(fo, dtl, V.dtl.tmap, cams); again.base = fused.base; fused = again; if (club3) club3 = fuseClub(fo, dtl, V.dtl.tmap, cams);
+            V[views[0].view].phone = pair.phones[0]; V[views[1].view].phone = pair.phones[1];
+            if (body()) {
+              // the hands from both pictures; then, with the club solved from them, from the clubhead as well: one stiff thing held in both hands
+              const F = fused.frames, v2 = clubViews(V, fused), o = { t: fused.t, F, views: v2 }; body({ mids: handsOfPair(o) });
+              const club = headsIn3D(V, fused, at, { hand, club: session.club }); if (club) body({ mids: handsOfPair({ ...o, club }) });
+            }
+          }
+        } catch (e) { console.warn('two phones', e); }
+      }
     }
   }
 
@@ -375,6 +401,9 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   const evs = fused ? V[fused.base].events : null, Pk = evs?.P;
   let heads3 = null;
   if (kind === 'swing' && fused?.solved) { try { heads3 = headsIn3D(V, fused, Pk, { hand, club: session.club }); } catch (e) { console.warn('club in 3D', e); } }
+  // does the clubhead in 3D land on the clubhead in both videos at impact? If not, that is said, not hidden
+  let apart = null;
+  if (heads3 && isNum(Pk?.P7?.k) && fused.mode === 'two-view') { const views = clubViews(V, fused); if (views?.length === 2) apart = offPicture(heads3.head, views, Pk.P7.k); }
   const club3d = fused ? displayClub3D({ fused, V, hand, kind, clubKey: session.club, club3, P: Pk, phases: evs?.phases, solved: heads3 }) : null;
 
   // ---------- metrics ----------
@@ -417,10 +446,15 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   if (kind === 'swing' && keys.some((key) => V[key].vs?.timeGuessed)) {
     notes.push('The clip plays in slow motion at an unknown speed, so its real speed was estimated from the swing. Swing times, tempo and speeds are shown but not scored; pick the capture rate on the marking screen to have them scored.');
   }
+  if (apart) {
+    const off = apart.filter((x) => x.miss > IMPACT_OFF).map((x) => VIEW_NAMES[x.view].toLowerCase()), blind = apart.filter((x) => !isNum(x.miss)).map((x) => VIEW_NAMES[x.view].toLowerCase());
+    if (off.length) notes.push(`At impact the 3D clubhead and the ${off.join(' and ')} video do not agree, so the club path is an estimate. Look at the impact frame in the video before trusting it.`);
+    else if (blind.length) notes.push(`The clubhead was not seen ${blind.join(' or ')} at impact, so its 3D position there is an estimate.`);
+  }
   if (fused && fused.mode !== 'two-view') notes.push(`Only ${fused.mode.replace(' only', '')} was available: depth comes from the body model's estimate, so rotation numbers are approximate.`);
 
   return {
-    kind, hand, club: session.club, heightM: profile.heightM, master, views: V, fused, club3d, ...result, notes,
+    kind, hand, club: session.club, heightM: profile.heightM, master, views: V, fused, club3d, apart, ...result, notes,
     createdAt: Date.now(),
   };
 }

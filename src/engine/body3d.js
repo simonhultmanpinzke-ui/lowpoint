@@ -120,10 +120,10 @@ const ALONG = { fo: 1, dtl: 0 }; // the axis each camera looks along
 
 /**
  * @param V { fo?, dtl? }: views as in analysis.js (t: that camera's clock, addrK, cal, tr)
- * @param o { t: the master clock's frames, maps: { fo, dtl } master time -> that camera's time, hand, heightM, kA, base: [k][33] frames for the points not solved (face, fingers, heels) }
+ * @param o { mids: [k][3] where the middle of the hands is, when it is known better than from the readings, t: the master clock's frames, maps: { fo, dtl } master time -> that camera's time, hand, heightM, kA, base: [k][33] frames for the points not solved (face, fingers, heels) }
  * @returns [k][33][x, y, z, visibility] in metres, or null when no camera could be read
  */
-export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA = 0, base = null } = {}) {
+export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA = 0, base = null, mids = null } = {}) {
   const L = {}; for (const key of ['fo', 'dtl']) if (V[key]?.tr?.lm) { const r = liftView(V[key], hand); if (r) L[key] = r; }
   const keys = Object.keys(L); if (!keys.length) return null;
   const n = t.length, H = heightM;
@@ -135,6 +135,7 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
   // the jitter out, the motion kept: slow parts smoother than the arms
   const fs = (n - 1) / (t[n - 1] - t[0] || 1), CUT = { lel: 11, rel: 11, lwr: 14, rwr: 14 }, w1 = new Float64Array(n).fill(1);
   if (n > 8) OUT.forEach((name, j) => { const lam = lambdaFor(fs, CUT[name] || 7); for (let c = 0; c < 3; c++) { const s = whittaker(Float64Array.from(J, (f) => f[j][c]), w1, lam); for (let k = 0; k < n; k++) J[k][j][c] = s[k]; } });
+  if (mids) J.forEach((f, k) => { const g = mids[k]; if (!g) return; const v = [0, 1, 2].map((c) => g[c] - (c === 2 ? 0.0415 * H : 0) - (f[O.lwr][c] + f[O.rwr][c]) / 2); for (const w of [O.lwr, O.rwr]) f[w] = add(f[w], v); });
   // the elbows and knees: a limb pointing at the lens says little about its bend, so the camera that sees it from the side counts most
   let bend = null;
   if (keys.every((key) => L[key].B)) {
@@ -143,7 +144,7 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
     if (n > 8) for (let i = 0; i < 4; i++) { const s = whittaker(Float64Array.from(bend, (b) => b[i]), w1, lambdaFor(fs, i < 2 ? 10 : 7)); for (let k = 0; k < n; k++) bend[k][i] = s[k]; }
   }
   // how freely the hands may be moved to bring the elbows to their bend: along what no camera sees they give most
-  J = oneBody(J, kA, bend, [0, 1, 2].map((c) => (keys.some((key) => ALONG[key] !== c) ? 0.35 : 0.04)));
+  J = oneBody(J, kA, bend, [0, 1, 2].map((c) => (mids ? 3 : keys.some((key) => ALONG[key] !== c) ? 0.35 : 0.04)));
   for (const f of J) for (const q of f) q[2] += 0.0415 * H; // from the ankles to the ground they stand on
   return toLandmarks(J, base, hand, V, keys);
 }
