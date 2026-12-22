@@ -16,7 +16,7 @@ import { clubIn3D } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { finderSize, headPath, smoothHeads, takeHeads } from './clubhead.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
-import { bodyOnPicture, fitCamera } from './onpicture.js';
+import { bodyOnPicture, phoneOf } from './onpicture.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 
@@ -180,7 +180,7 @@ function headsIn3D(V, fused, P, { hand, club }) {
     const v = V[key], { tr, cal } = v, h = tr.heads;
     const at = key === fused.base ? (k) => k : (k) => { const tv = v.tmap ? v.tmap(fused.t[k]) : fused.t[k], j = Math.max(0, Math.min(v.t.length - 2, nearestIndex(v.t, tv) - (v.t[nearestIndex(v.t, tv)] > tv ? 1 : 0))); return j + (tv - v.t[j]) / (v.t[j + 1] - v.t[j] || 1); };
     // where that phone stood, from the golfer as solved: hardly ever exactly in line
-    const lm = fused.frames.map((_, k) => tr.lm[Math.round(at(k))]), { p: phone } = fitCamera(fused.frames, lm, { view: key, W: tr.W, H: tr.H, cal });
+    const lm = fused.frames.map((_, k) => tr.lm[Math.round(at(k))]), phone = phoneOf(fused.frames, lm, { view: key, W: tr.W, H: tr.H, cal });
     return { view: key, club: tr.club, L: h.L * h.q, W: tr.W, H: tr.H, s: cal.s, dir: cal.dir, phone, at };
   });
   const at = {}; for (const p of POSITIONS) if (P[p] && isNum(P[p].k)) at[p] = P[p].k;

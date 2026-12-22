@@ -62,6 +62,12 @@ export function fitCamera(F, lm, { view, W, H, cal }) {
 }
 
 /**
+ * Where the phone stood (p of fitCamera), for telling directions from its picture. The solved body turns a little less than the golfer
+ * does, which puts the phone too far round: by 2.9 degrees face on and 2.1 from behind on average (80 films, `phonefit.mjs`).
+ */
+export function phoneOf(F, lm, o) { const { p } = fitCamera(F, lm, o); p[6] -= ((o.cal.dir || 1) * 2.5 * Math.PI) / 180; return p; }
+
+/**
  * The drawn joints of one view.
  * @param v { view, t, fs, addrK, cal, tr }: a view as in analysis.js
  * @param o { hand, heightM, F: the body already solved from this camera alone, if there is one }

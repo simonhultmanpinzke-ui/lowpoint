@@ -1345,6 +1345,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   shoulder line wide at the top, and let hidden arms and legs blink. Where the phone stood (distance, height, tilt, how far round to one
   side) is worked out from the swing itself. 80 films, 9 in 10 shoulder dots from behind within 7 cm (was 18), face on 8 (was 14); hips
   5 and 5 (were 10). Checked by eye on one real golfer.
+- The club in 3D is worked out from where the phone stood too (`phoneOf`, `clubdirs.js`): people film from up to 20 degrees off the line.
+  25 films: the club's direction coming down 5.7 degrees off in the middle face on (was 11.2) and 5.0 from behind (was 7.3), club path
+  half within 1.7 degrees from behind (was 4.4) and 3.9 face on (was 7.1).
 - Still open: from behind, where the golfer hides the club at the top, the straight line across can lie 30 cm off the way the club
   really went. Tempo face on reads 2.1 on the sample swing against a true 2.4: there the club moves toward the lens as it turns,
   and the turn is read 18 ms early.
