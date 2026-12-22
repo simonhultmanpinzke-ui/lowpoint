@@ -29,8 +29,9 @@ module.exports = [
   },
   {
     name: 'grow', before: openSample, async run(X) {
-      await X.tap('.st-out'); await X.rest(); await X.wait(300); await X.slide(0, LOW);
-      await X.say('Video and 3D, side by side', 'One clock for both. Scrub, step a frame at a time, or play at an eighth of the speed.', true); await X.tap(pos(X, 'P4').or(X.fr.locator('.st-play')).first()).catch(() => {}); await X.wait(400);
+      await X.say(''); await X.p.evaluate(() => window.__w.mark(0)); await X.tap('.st-out'); await X.rest(); await X.wait(300); await X.slide(0, LOW);
+      await X.say('Video and 3D, side by side', 'One clock for both. Scrub, step a frame at a time, or play at an eighth of the speed.', true);
+      await X.track(null, 0.5, 1700); await X.tap('.st-play'); await X.rest(); await X.wait(2600); await X.tap('.st-play', 300); await X.wait(200);
     },
   },
   {
@@ -57,7 +58,7 @@ module.exports = [
     name: 'sequence', before: async (X) => { await openStudio(X); X.st.shiftY = LOW; }, async run(X) {
       await X.say('Your kinematic sequence', 'How fast hips, torso, arm and club turn, and the order they peak in.', true);
       await X.tap('.st-lay'); await X.wait(350); await X.tap(item(X, 'Three')); await X.wait(700);
-      const r = await X.box('.st-track'); await X.drag([[r.x + r.width * 0.36, r.y + r.height / 2], [r.x + r.width * 0.72, r.y + r.height / 2], [r.x + r.width * 0.64, r.y + r.height / 2]], 3600); await X.rest(); await X.wait(500);
+      await X.track(null, 0.36, 900); await X.track(0.36, 0.7, 2600); await X.track(0.7, 0.645, 700); await X.rest(); await X.wait(600);
       await X.tap(X.fr.locator('.st-tog[aria-label="Frames of the swing"]')); await X.wait(1800); await X.tap(X.fr.locator('.st-tog[aria-label="Frames of the swing"]')); await X.wait(200);
       await X.tap('.st-lay', 380); await X.wait(250); await X.tap(item(X, 'Two'), 380); await X.wait(300);
     },
@@ -65,7 +66,7 @@ module.exports = [
   {
     name: 'numbers', before: async (X) => { await openStudio(X); X.st.shiftY = LOW; }, async run(X) {
       await X.say('Every number, at every frame', 'Green is inside the tour range, orange just outside, red well outside.', true);
-      const t = await X.box('.st-track'); await X.drag([[t.x + t.width * 0.5, t.y + t.height / 2], [t.x + t.width * 0.7, t.y + t.height / 2]], 1900);
+      await X.track(null, 0.52, 900); await X.wait(300); await X.track(0.52, 0.645, 1700); await X.wait(300);
       await X.tap(X.fr.locator('.st-num').first()); await X.wait(2100); await X.tap(X.fr.locator('.sheet-x, .sheet [aria-label="Close"]').first()); await X.wait(500);
     },
   },
@@ -80,7 +81,7 @@ module.exports = [
   {
     name: 'compare', before: async (X) => { await openStudio(X); X.st.shiftY = LOW; }, async run(X) {
       await X.say('Your swing, fixed', 'Orange is your own swing with the lesson’s fixes in it. Not someone else’s.', true);
-      await X.tap('.st-cmp'); await X.wait(400); await X.tap(item(X, 'The fix over your swing')); await X.wait(500); await X.tap('.st-play'); await X.rest(); await X.wait(4600); await X.tap('.st-play', 300);
+      await X.track(null, 0.52, 1100); await X.tap('.st-cmp'); await X.wait(400); await X.tap(item(X, 'The fix over your swing')); await X.rest(); await X.wait(1700); await X.track(0.52, 0.3, 1200); await X.tap('.st-play'); await X.rest(); await X.wait(4200); await X.tap('.st-play', 300);
       await X.tap('.st-cmp', 380); await X.wait(250); await X.tap(item(X, 'Your swing')); await X.wait(200);
       await X.tap('.st-out'); await X.say(''); await X.slide(0, 0, 500); await X.wait(500);
     },

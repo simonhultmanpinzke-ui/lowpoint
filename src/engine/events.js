@@ -183,6 +183,27 @@ function downswingPeak(sp, hz, kA, fs) {
 }
 
 /**
+ * When the clubhead leaves the ball, between frames, or null. The hands often go first (a press toward the target, the grip
+ * settling) while the club still lies there, so they do not tell. The last time before the club is level that the head is near the
+ * place it rests in, and from there back to a standstill: a thing that starts from rest has gone a quarter of a way in half its time.
+ * head(k): the clubhead in metres or null, kEnd: a frame in which it is well away from the ball (the shaft level).
+ */
+function clubLeaves(head, kA, kEnd, fs) {
+  let from = Math.max(0, kA - Math.round(0.1 * fs)), to = Math.min(kEnd, kA + Math.round(0.1 * fs)), at = null;
+  for (let turn = 0; turn < 3; turn++) {
+    const lay = []; for (let k = from; k <= to; k++) { const h = head(k); if (h) lay.push(h); } if (lay.length < 2) return at;
+    const mid = (v) => { v = v.filter(isNum).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : NaN; }, rest = [0, 1, 2].map((c) => mid(lay.map((h) => h[c])));
+    // how still it reads while it lies there sets how near is near
+    const near = Math.max(0.02, Math.min(0.06, 4 * mid(lay.map((h) => d3(h, rest))))), off = (k) => { const h = head(k); return h ? d3(h, rest) : NaN; };
+    let k = kEnd; while (k > from && !(off(k) < near)) k--; if (!(off(k) < near)) return at;
+    let j = k + 1; while (j < kEnd && !(off(j) >= 4 * near)) j++; if (!(off(j) >= 4 * near)) return at;
+    const meet = (i, r) => { const a = off(i), b = off(i + 1); return isNum(a) && b > a ? i + Math.max(0, Math.min(1, (r - a) / (b - a))) : i + 0.5; }, a = meet(k, near), b = Math.max(a, meet(j - 1, 4 * near));
+    at = Math.max(from, 2 * a - b); to = Math.max(1, Math.round(at)); from = Math.max(0, to - Math.max(2, Math.round(0.15 * fs)));
+  }
+  return at;
+}
+
+/**
  * @param s series, @param hand 'right'|'left', @param addrK address index hint
  * @returns { P:{P1..P10:{k,t,method}}, takeaway, quality }
  */
@@ -225,9 +246,10 @@ export function detectSwingEvents(s, hand, addrK = 0) {
   const hasClub = !!club(kTop) && !!club(kA);
   if (hasClub) {
     const hd = (k) => club(k).head;
-    let kc = kTop, bc = Infinity;
-    for (let k = Math.max(kTA + 2, kTop - Math.round(0.03 * fs)); k <= Math.min(vmaxK - 1, kTop + Math.round(0.12 * fs)); k++) {
-      const v = d3(hd(k + 1), hd(k - 1));
+    // (the way it goes in the same bit of time whatever the frame rate: from one frame to the next at 240 fps it is all jitter)
+    let kc = kTop, bc = Infinity; const w = Math.max(1, Math.round(0.02 * fs));
+    for (let k = Math.max(kTA + 2, w, kTop - Math.round(0.03 * fs)); k <= Math.min(vmaxK - 1, n - 1 - w, kTop + Math.round(0.12 * fs)); k++) {
+      const v = d3(hd(k + w), hd(k - w));
       if (v < bc && club(k).conf > 0.15) { bc = v; kc = k; }
     }
     kTop = Math.round(0.4 * kTop + 0.6 * kc);
@@ -380,7 +402,8 @@ export function detectSwingEvents(s, hand, addrK = 0) {
   let kFin = endK, minSp = Infinity;
   const peak = spS[vmaxK];
   for (let k = from + Math.round(0.05 * fs); k <= endK; k++) {
-    if (spS[k] < peak * 0.12) { kFin = k; break; }
+    // (nearly still, and then on to where they are slowest: the club is wrapping round the back until then)
+    if (spS[k] < peak * 0.12) { const k9 = Math.min(endK, k + Math.round(0.25 * fs)); while (k < k9 && spS[k + 1] < spS[k]) k++; kFin = k; break; }
     if (spS[k] < minSp) { minSp = spS[k]; kFin = k; }
   }
   P.P10 = { k: kFin, t: s.t[kFin], method: 'hands come to rest' };
@@ -397,9 +420,13 @@ export function detectSwingEvents(s, hand, addrK = 0) {
       P[key] = { k: nearestIndex(s.t, t), t, method: 'estimated from timing (position not clearly visible)', estimated: true };
     }
   }
+  // the swing starts when the club does
+  let go = null;
+  if (hasClub) go = clubLeaves((k) => { const c = club(k); return c && (c.conf ?? 1) > 0.15 ? c.head : null; }, kA, Math.min(kTop, P.P2.k), fs);
+  const kGo = go == null ? kTA : Math.max(0, Math.min(kTop - 1, Math.round(go)));
   return {
     P,
-    takeaway: { k: kTA, t: tTA },
+    takeaway: { k: kGo, t: go == null ? tTA : s.t[kGo] },
     clubTop: { k: kClubTop, t: s.t[kClubTop], seen: topSeen },
     peakHandSpeedK: vmaxK,
     hasClub,
@@ -466,4 +493,4 @@ export function detectPuttEvents(s, hand, addrK = 0) {
 export { nanSafe };
 
 /** for tests */
-export const _ballLeavesSpot = ballLeavesSpot;
+export const _ballLeavesSpot = ballLeavesSpot, _clubLeaves = clubLeaves;

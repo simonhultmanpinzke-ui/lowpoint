@@ -29,7 +29,7 @@ const scenes = require('./scenes.cjs');
     const lay = document.createElement('div'); lay.className = 'w-lay'; lay.innerHTML = '<div class="w-mark">Low<i>point</i></div><div class="w-cap"><b></b><span></span></div><div class="w-tip"></div>'; document.body.append(lay);
     const cap = lay.querySelector('.w-cap'), tip = lay.querySelector('.w-tip'), mark = lay.querySelector('.w-mark'), phone = document.querySelector('.lp-phone'); tip.style.opacity = 0; cap.style.opacity = 0;
     window.__w = {
-      cap(b, s, low) { cap.querySelector('b').innerHTML = b; cap.querySelector('span').innerHTML = s || ''; cap.classList.toggle('low', !!low); }, capA(a, y = 0) { cap.style.opacity = a; cap.style.marginTop = `${y}px`; },
+      cap(b, s, low) { cap.querySelector('b').innerHTML = b; cap.querySelector('span').innerHTML = s || ''; cap.classList.toggle('low', !!low); mark.style.opacity = low ? 0 : 1; }, capA(a, y = 0) { cap.style.opacity = a; cap.style.marginTop = `${y}px`; },
       tip(x, y, a, k) { tip.style.transform = `translate(${x}px, ${y}px) scale(${k})`; tip.style.opacity = a; }, mark(a) { mark.style.opacity = a; }, shift(x, y = 0) { phone.style.left = `calc(50% + ${x}px)`; phone.style.top = `calc(50% + ${y}px)`; },
     };
     document.querySelector('.lp-status .lp-time').textContent = '9:41';
@@ -55,8 +55,10 @@ const scenes = require('./scenes.cjs');
   let shown = ''; const say = async (big, small, low = false) => { if (shown) await every(200, (u) => { st.capA = 1 - u; }); shown = big; if (!big) return; await p.evaluate(([b2, s2, l]) => window.__w.cap(b2, s2, l), [big, small, low]); await every(300, (u) => { st.capA = u; st.capY = low ? 0 : 14 * (1 - u); }); };
   const slide = (x, y = 0, ms = 600) => { const x0 = st.shift, y0 = st.shiftY; return every(ms, (u) => { st.shift = x0 + (x - x0) * u; st.shiftY = y0 + (y - y0) * u; }); };
   const scroll = async (y, ms = 1200) => { const y0 = await fr.evaluate(() => scrollY); await every(ms, (u) => fr.evaluate((v) => window.scrollTo(0, v), y0 + (y - y0) * u)); };
+  /** the finger takes the timeline from one place to another, as shares of its length (null: from where it stands) */
+  const track = async (a, b, ms) => { const r = await fr.locator('.st-track').first().boundingBox(), now = await fr.evaluate(() => { const q = document.querySelector('.st-track input'); return (q.value - q.min) / (q.max - q.min); }), pt = (u) => [r.x + r.width * u, r.y + r.height / 2]; await drag([pt(a ?? now), pt(b)], ms); };
   const live = async (fn) => { for (const q of [p, fr]) await q.evaluate(() => window.__vc.go()); await fn(); for (const q of [p, fr]) await q.evaluate(() => window.__vc.hold()); };
-  const X = { p, fr, st, W, H, frame, every, wait, at, move, press, tap, rest, drag, say, slide, scroll, live, box: async (q) => fr.locator(q).first().boundingBox(), go: (s) => fr.evaluate((x) => window.__tlgo(x), s), btn: (name, exact = false) => fr.getByRole('button', { name, exact }).first() };
+  const X = { p, fr, st, W, H, frame, every, wait, at, move, press, tap, rest, drag, say, slide, scroll, track, live, box: async (q) => fr.locator(q).first().boundingBox(), go: (s) => fr.evaluate((x) => window.__tlgo(x), s), btn: (name, exact = false) => fr.getByRole('button', { name, exact }).first() };
   for (const q of [p, fr]) await q.evaluate(() => window.__vc.hold());
   for (let i = +from; i <= Math.min(+to, scenes.length - 1); i++) { console.log('scene', i, scenes[i].name); if (i === +from && scenes[i].before) await live(() => scenes[i].before(X)); await scenes[i].run(X); }
   if (enc) { enc.stdin.end(); await new Promise((r) => enc.on('close', r)); } console.log(`${(n / FPS).toFixed(1)} s of film in ${((Date.now() - t0) / 1000).toFixed(0)} s`); await b.close();

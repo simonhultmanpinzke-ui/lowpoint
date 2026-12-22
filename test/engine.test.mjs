@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { fuse3D } from '../src/engine/geometry.js';
 import { computeSwingMetrics, topOfHill } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
-import { detectSwingEvents, _ballLeavesSpot } from '../src/engine/events.js';
+import { detectSwingEvents, _ballLeavesSpot, _clubLeaves } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
@@ -992,6 +992,22 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   const before = JSON.stringify(fr), g = rigFrames(fr), L = (f, a, b) => Math.hypot(...[0, 1, 2].map((c) => f[a][c] - f[b][c]));
   ok(new Set(g.map((f) => L(f, 11, 13).toFixed(4))).size === 1 && new Set(g.map((f) => L(f, 13, 15).toFixed(4))).size === 1, 'upper arm and forearm one length all swing');
   ok(JSON.stringify(fr) === before && g.every((f, k) => f[15].join() === fr[k][15].join()), 'hands stay where measured, measured frames untouched');
+}
+
+// ---------- the start of the swing: when the clubhead leaves the ball ----------
+{
+  console.log('\nThe start of the swing');
+  for (const fs of [30, 60, 240]) for (const [name, N] of [['face on', (x, z) => [x, NaN, z]], ['down the line', (x, z) => [NaN, 0.35 * x, z]]]) {
+    // at rest until 1.0 s, read a few millimetres off, then back from a standstill at 11 m/s²; the mark is set half a second before
+    const t0 = 1, jit = (k, a) => 0.003 * Math.sin(k * a), head = (k) => { const u = Math.max(0, k / fs - t0), d = 5.5 * u * u; return N(-d + jit(k, 7.3), 0.03 + 0.25 * d + jit(k, 3.1)); };
+    const at = _clubLeaves(head, Math.round(0.5 * fs), Math.round(1.45 * fs), fs) / fs;
+    ok(Math.abs(at - t0) < 0.035, `${fs} fps, ${name}: the club leaves the ball at ${at.toFixed(3)} s, true ${t0.toFixed(3)} s`);
+  }
+  const fs = 60, gone = (k) => (k < 40 ? null : [-1, NaN, 0.5]);
+  ok(_clubLeaves(gone, 20, 70, fs) === null, 'a clubhead not seen at the ball gives no start');
+  // a waggle: 12 cm back and to the ball again before the swing
+  const wag = (k) => { const t = k / fs, w = t > 0.3 && t < 0.7 ? 0.12 * Math.sin(((t - 0.3) / 0.4) * Math.PI) : 0, u = Math.max(0, t - 1); return [-w - 5.5 * u * u, NaN, 0.03]; };
+  const at = _clubLeaves(wag, 3, 87, fs) / fs; ok(Math.abs(at - 1) < 0.035, `a waggle first: ${at.toFixed(3)} s, true 1.000 s`);
 }
 
 // ---------- the kinematic sequence: where a part's speed peaks ----------

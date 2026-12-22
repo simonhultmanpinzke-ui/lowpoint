@@ -2667,11 +2667,12 @@ html.lp-cam-under, html.lp-cam-under body { background: transparent !important; 
 .st-pane.tight .st-pick-b b { font-size: 10.5px; }
 
 /* the sequence chart */
-.st-ks { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; box-sizing: border-box; font-family: var(--font-ui); }
+.st-ks { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; box-sizing: border-box; font-family: var(--font-ui); }
+.st-pane[data-kind="ks"] { container-type: inline-size; }
 .st.full .st-pane:not(.left) .st-ks { padding-left: var(--sl); }
 .st-ks-svg { width: 100% !important; height: 100% !important; stroke: none !important; font-family: inherit; font-variant-numeric: tabular-nums; touch-action: pan-y; cursor: ew-resize; }
-.st-ks-key { display: flex; align-items: center; justify-content: flex-end; gap: 2px 12px; min-height: 38px; padding: 0 14px 2px 68px; font-size: 11px; color: rgba(237, 237, 239, 0.8); }
-.st-ks-key span { display: inline-flex; align-items: center; gap: 5px; } .st-ks-key i { width: 7px; height: 7px; border-radius: 50%; }
+.st-ks-key { display: flex; align-items: center; justify-content: flex-end; gap: 2px clamp(6px, 2.4cqw, 12px); min-height: 38px; padding: 0 clamp(6px, 3cqw, 14px) 2px 62px; font-size: clamp(9.5px, 3.3cqw, 11px); color: rgba(237, 237, 239, 0.8); }
+.st-ks-key span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; } .st-ks-key i { width: 7px; height: 7px; border-radius: 50%; }
 .st-pane[data-kind="ks"] .st-sel { top: auto; bottom: calc(var(--b, 0px) + 3px); transform: none; } .st .st-pane[data-kind="ks"] .st-pick-b { min-height: 34px; }
 .st-shut { position: absolute; inset: 0; box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; }
 .st-shut b { font-size: 16px; } .st-shut p { margin: 0 0 4px; max-width: 30ch; color: var(--i2); } .st-shut svg { color: var(--g); }
@@ -2686,6 +2687,8 @@ html.lp-cam-under, html.lp-cam-under body { background: transparent !important; 
 .st .st-tool { width: 38px; height: 36px; display: grid; place-items: center; border-radius: 11px; color: var(--c, var(--i)); font-weight: 600; } .st .st-tool svg { width: 23px; height: 23px; stroke-width: 2.1; } .st-tool span { font-size: 16px; }
 .st .st-tool[aria-pressed="true"] { background: rgba(255, 255, 255, 0.17); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
 .st .st-word { font-size: 11.5px; }
+/* a low stage: the tools side by side in pairs, so all of them stand clear of the numbers */
+.st.flat .st-rail { width: auto; grid-template-columns: 44px 44px; } .st.flat .st-tool { width: 44px; height: 40px; } .st.flat .st-tool[data-tool="text"] { grid-column: 1 / -1; width: 88px; }
 .st-words { position: absolute; z-index: 5; width: 180px; height: 38px; padding: 0 11px; border: 2px solid var(--g); border-radius: 10px; background: rgba(20, 20, 22, 0.94); color: #FFF; font: 600 16px/1 var(--font-ui); user-select: text; -webkit-user-select: text; }
 
 /* the numbers under the stage */

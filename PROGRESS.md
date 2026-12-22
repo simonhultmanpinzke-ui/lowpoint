@@ -1315,6 +1315,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   see-through golfer, drawing tools, compare with the fixed swing, film strip, position chips, half to an eighth speed,
   and the numbers at the frame shown with tour ranges in green, orange and red (`src/engine/live.js`,
   `src/ui/numbers.js`). On the whole screen a computer's phone turns on its side.
+- Tempo: the swing now starts when the clubhead leaves the ball (`clubLeaves` in `events.js`), not when the hands first
+  stir: they often press forward a tenth of a second or two before. On the sample swing the start was 150 ms early face on
+  and 188 ms early from behind, now 0 and 29. The finish is where the hands are slowest (median 67 to 50 ms off over 51 films).
 - The sample swing (`src/ui/sample.js`, Library): the computer-made golfer filmed from both sides at 240 fps and
   analysed by the app itself, so everything can be tried before filming (`tools/sample`). No person's swing is in it.
 - `tools/walkthrough`: films a walk through the app by itself.
