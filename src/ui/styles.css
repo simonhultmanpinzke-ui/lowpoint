@@ -62,6 +62,7 @@
 }
 :root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* what is hidden stays hidden, whatever its class says */
 html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
 body { min-height: 100vh; padding-bottom: var(--sab, env(safe-area-inset-bottom, 0px)); }
 ::selection { background: var(--accent-soft); color: var(--ink); }

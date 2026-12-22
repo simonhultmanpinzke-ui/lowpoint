@@ -6,6 +6,7 @@ import { BallSpot, toGray, sampler } from './club.js';
 import { PutterTracker } from './putter.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, armCapsules, inCaps, scenePlate, sceneCorrect } from './clubsolve.js';
 import { HeadFinder, finderSize, golferPx, handsOf } from './clubhead.js';
+import { shaftNear } from './clubmark.js';
 import { sides } from './geometry.js';
 import { medianFilter, lowpass, fillGaps, isNum } from '../util/math.js';
 
@@ -22,70 +23,121 @@ function makeCanvas(w, h) {
 
 /**
  * Fast scan of a whole clip at low resolution to find the motion and the address frame.
- * @returns { samples:[{i, lm}], address:int, start:int, end:int, stride:int }
+ * slow: how many times slower than life the file plays, when that is known.
+ * @returns { samples:[{i, lm}], address:int, start:int, end:int, stride:int, slow: how many times slower it seems to play }
  */
-export async function scanView(src, { view, onProgress = () => {}, signal } = {}) {
-  const N = src.frameCount;
-  let stride = Math.max(1, Math.round(src.fileFps / 30));
-  stride = Math.max(stride, Math.ceil(N / 260));
+export async function scanView(src, { view, kind = 'swing', slow = null, onProgress = () => {}, signal } = {}) {
+  const N = src.frameCount, usual = Math.max(1, Math.round(src.fileFps / 30));
+  let stride = Math.max(usual, Math.ceil(N / 260));
   const { w, h } = analysisSize(src.width, src.height, 640);
   const { c, ctx } = makeCanvas(w, h);
-  const samples = [];
-  resetTracking();
-  let prevGray = null, prevHip = null;
-  for (let i = 0; i < N; i += stride) {
-    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-    await src.drawFrame(i, ctx, w, h);
-    let pose = null;
-    if (view !== 'oh') {
-      pose = detectPose(c, prevHip, 1000 * stride / src.fileFps);
-      if (pose) prevHip = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
+  const pass = async (from, to, stride, f0, f1) => {
+    const samples = []; let prevGray = null, prevHip = null;
+    resetTracking();
+    for (let i = from; i < to; i += stride) {
+      if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+      await src.drawFrame(i, ctx, w, h);
+      let pose = null;
+      if (view !== 'oh') {
+        pose = detectPose(c, prevHip, 1000 * stride / src.fileFps);
+        if (pose) prevHip = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
+      }
+      // motion energy (used for the overhead view and as a backup)
+      const g = toGray(ctx.getImageData(0, 0, w, h));
+      let energy = 0;
+      if (prevGray) { for (let p = 0; p < g.length; p += 7) energy += Math.abs(g[p] - prevGray[p]) > 18 ? 1 : 0; energy /= g.length / 7; }
+      prevGray = g;
+      samples.push({ i, lm: pose ? pose.lm : null, energy });
+      onProgress(Math.min(1, f0 + (f1 - f0) * ((i - from) / (to - from))));
+      if (samples.length % 4 === 0) await yieldUI();
     }
-    // motion energy (used for the overhead view and as a backup)
-    const g = toGray(ctx.getImageData(0, 0, w, h));
-    let energy = 0;
-    if (prevGray) { for (let p = 0; p < g.length; p += 7) energy += Math.abs(g[p] - prevGray[p]) > 18 ? 1 : 0; energy /= g.length / 7; }
-    prevGray = g;
-    samples.push({ i, lm: pose ? pose.lm : null, energy });
-    onProgress(Math.min(1, i / N));
-    if (samples.length % 4 === 0) await yieldUI();
+    return samples;
+  };
+  const find = (S, st) => findSwing(S, view, src.fileFps / st, { kind, slow }), long = stride > 1.5 * usual;
+  let samples = await pass(0, N, stride, 0, long ? 0.7 : 1), r = find(samples, stride);
+  // a long clip is looked through in big steps, in which a downswing at normal speed is one or two: look again, closely, where the swing is
+  const fine = Math.max(1, Math.round((src.fileFps * r.slow) / 30));
+  if (long && stride > 1.5 * fine) {
+    const sec = src.fileFps * r.slow, a = Math.max(0, Math.round(r.takeaway - 1.5 * sec)), b = Math.min(N, Math.round(r.end + 0.5 * sec) + 1);
+    samples = await pass(a, b, Math.max(fine, Math.ceil((b - a) / 260)), 0.7, 1); stride = Math.max(fine, Math.ceil((b - a) / 260)); r = find(samples, stride);
   }
-  return { ...findWindow(samples, view, src), samples, stride, w, h };
+  return { ...r, samples, stride, w, h };
+}
+
+/**
+ * The swing in a scan of unknown speed. A file may play four or eight times slower than life, and what is a burst of motion, a
+ * stop, a creep depends on that. So the scan is read at each speed it could have, thirty looks a real second, and the speed at
+ * which the downswing and the whole swing last as long as they do in life is the one. rate: samples a second of the file.
+ */
+export function findSwing(samples, view, rate, { kind = 'swing', slow = null } = {}) {
+  if (view === 'oh' || kind === 'putt') return { ...findWindow(samples, view), slow: slow || 1 };
+  let best = null;
+  for (const times of slow ? [slow] : [1, 2, 4, 8, 16]) {
+    const m = Math.max(1, Math.round((rate * times) / 30)); if (best && m > 1 && samples.length / m < 24) break;
+    const r = findWindow(m > 1 ? thin(samples, m) : samples, view), sec = rate * times, one = samples.length > 1 ? samples[1].i - samples[0].i : 1;
+    const err = slowOdds(times, (r.end - r.takeaway) / one / rate, r.downFrames > 0 ? r.downFrames / one / rate : null);
+    if (!best || err < best.err) best = { ...r, slow: times, err, m, sec };
+  }
+  const { err, m, sec, ...r } = best;
+  return r;
+}
+
+/**
+ * How badly a playback speed fits a full swing: from the hands leaving the top to their lowest takes about 0.26 s in life for
+ * nearly every golfer (tour players 0.2, slow amateurs 0.4), and the whole swing about 2 s.
+ */
+export function slowOdds(times, motionSec, downSec) {
+  const off = (sec, usual) => Math.min(2, Math.abs(Math.log(sec / times / usual)));
+  const rare = times < 1.5 ? 0 : times < 3 ? 0.3 : times < 12 ? 0 : 0.35; // files play four or eight times slower, hardly ever two or sixteen
+  return rare + (downSec > 0 ? off(downSec, 0.26) : 0.4) + 0.5 * off(Math.max(0.01, motionSec), 2); // (the end of the swing is not sharp: the golfer goes on moving)
+}
+
+/** every m samples put together: the middle one of each reading */
+function thin(samples, m) {
+  const out = [], mid = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+  for (let k = 0; k + m <= samples.length; k += m) {
+    const g = samples.slice(k, k + m), has = g.filter((x) => x.lm), at = g[m >> 1];
+    out.push({ i: at.i, energy: g.reduce((a, x) => a + x.energy, 0), lm: has.length ? has[0].lm.map((_, j) => (j < 33 ? [0, 1, 2, 3].map((c) => mid(has.map((x) => x.lm[j][c] ?? 0))) : null)) : null });
+  }
+  return out;
 }
 
 /** Find the main burst of hand motion relative to the hips, and the still address just before it. */
-export function findWindow(samples, view, src) {
+export function findWindow(samples, view) {
   const n = samples.length;
   const act = new Array(n).fill(0);
-  // hands above the hips, in torso lengths (image y points down, so raised hands are negative)
+  // hands above the hips, in torso lengths of the clip (image y points down, so raised hands are negative)
   const lift = new Array(n).fill(NaN);
   const pos = new Array(n).fill(null);
   if (view !== 'oh') {
+    // (a reading in which the body shrinks to nothing, or the hands that hold the club are far apart, is no reading)
+    const tall = samples.map(({ lm }) => (lm ? Math.hypot((lm[11][0] + lm[12][0] - lm[23][0] - lm[24][0]) / 2, (lm[11][1] + lm[12][1] - lm[23][1] - lm[24][1]) / 2) : NaN)), usual = tall.filter(isNum).sort((x, y) => x - y), torso = usual[usual.length >> 1] || 0.2;
     let prev = null;
     for (let k = 0; k < n; k++) {
-      const lm = samples[k].lm;
-      if (!lm) { act[k] = NaN; continue; }
-      const hx = (lm[15][0] + lm[16][0]) / 2 - (lm[23][0] + lm[24][0]) / 2;
-      const hy = (lm[15][1] + lm[16][1]) / 2 - (lm[23][1] + lm[24][1]) / 2;
-      const torso = Math.hypot((lm[11][0] + lm[12][0] - lm[23][0] - lm[24][0]) / 2, (lm[11][1] + lm[12][1] - lm[23][1] - lm[24][1]) / 2) || 0.2;
-      if (prev) act[k] = Math.hypot(hx - prev[0], hy - prev[1]) / torso;
-      lift[k] = hy / torso;
-      pos[k] = [hx / torso, hy / torso];
-      prev = [hx, hy];
+      const lm = samples[k].lm; act[k] = NaN;
+      if (!lm || tall[k] < 0.5 * torso || Math.hypot(lm[15][0] - lm[16][0], lm[15][1] - lm[16][1]) > 0.6 * torso) continue;
+      const p = [((lm[15][0] + lm[16][0]) / 2 - (lm[23][0] + lm[24][0]) / 2) / torso, ((lm[15][1] + lm[16][1]) / 2 - (lm[23][1] + lm[24][1]) / 2) / torso];
+      act[k] = prev ? Math.hypot(p[0] - prev[0], p[1] - prev[1]) : 0; lift[k] = p[1]; pos[k] = prev = p;
     }
   } else {
     for (let k = 0; k < n; k++) act[k] = samples[k].energy;
   }
   const a = medianFilter(fillGaps(act.map((v) => (isNum(v) ? v : NaN))), 3);
-  const peak = Math.max(...a.filter(isNum));
-  let pk = a.indexOf(peak);
+  // the fastest moment, from places with their single jumps taken out: a reading that is off for one sample and back moves twice
+  let fast = a;
+  if (view !== 'oh') {
+    const P = [0, 1].map((c) => medianFilter(fillGaps(pos.map((p) => (p ? p[c] : NaN))), 3)), v = P[0].map((x, k) => (k ? Math.hypot(x - P[0][k - 1], P[1][k] - P[1][k - 1]) : 0));
+    if (v.some((x) => x > 0)) fast = medianFilter(v, 3);
+  }
+  const peak = Math.max(...fast.filter(isNum));
+  let pk = fast.indexOf(peak);
   // largest cumulative burst
   const hi = peak * 0.12;
   let bestSum = -1, bS = pk, bE = pk;
   for (let k = 0; k < n; k++) {
-    if (a[k] < hi) continue;
+    if (fast[k] < hi) continue;
     let e = k, sum = 0, gap = 0;
-    while (e < n && gap <= 3) { if (a[e] >= hi) { gap = 0; sum += a[e]; } else gap++; e++; }
+    while (e < n && gap <= 3) { if (fast[e] >= hi) { gap = 0; sum += fast[e]; } else gap++; e++; }
     e = e - gap - 1;
     if (sum > bestSum) { bestSum = sum; bS = k; bE = e; }
     k = e;
@@ -114,19 +166,13 @@ export function findWindow(samples, view, src) {
   let addr = Math.max(0, s - 1), best = Infinity;
   for (let k = Math.max(0, s - 12); k < s; k++) { const v = (a[k] || 0) + (a[k + 1] || 0); if (v < best) { best = v; addr = k; } }
   if (s - addr > 3) addr = s - 1;
-  // the downswing in file frames, for the playback speed: from the hands' highest point before the
-  // fastest motion to the hands back down at their address height (about impact)
+  // the downswing in file frames, for the playback speed: the lowest the hands get between two highs, the top and the finish, is
+  // about impact. The hands may hang at the top for a while: the downswing starts where they last were about as high
   let downFrames = null, topAt = null;
-  if (view !== 'oh' && isNum(lift[addr])) {
-    const l0 = lift[addr];
-    let kTop = -1, top = Infinity;
-    for (let k = s; k <= pk; k++) if (isNum(lift[k]) && lift[k] < top) { top = lift[k]; kTop = k; }
-    if (kTop > s && top < l0 - 0.5) {
-      topAt = samples[kTop].i;
-      for (let k = kTop + 1; k <= e; k++) {
-        if (isNum(lift[k]) && lift[k] >= l0 - 0.1 * (l0 - top)) { downFrames = samples[k].i - samples[kTop].i; break; }
-      }
-    }
+  if (view !== 'oh') {
+    const up = medianFilter(fillGaps(lift), 3), after = new Array(n).fill(Infinity); for (let k = Math.min(n - 1, e); k >= addr; k--) after[k] = Math.min(up[k], after[k + 1] ?? Infinity);
+    let kLow = -1, deep = 0, high = Infinity, top = 0, best = -Infinity; for (let k = addr; k <= e; k++) { high = Math.min(high, up[k]); const v = up[k] - Math.max(high, after[k]); if (v > 0.3 && v + up[k] > best) { best = v + up[k]; deep = v; kLow = k; top = high; } }
+    if (kLow > 0) { let kTop = kLow; while (kTop > addr && up[kTop] > top + 0.03 * deep) kTop--; topAt = samples[kTop].i; downFrames = samples[kLow].i - samples[kTop].i; }
   }
   return {
     address: samples[addr].i,
@@ -276,29 +322,31 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
   const ring = [];
   // frames spread through the clip, for the scene without the club (scenePlate)
   const plateEvery = Math.max(1, Math.floor(idx.length / 21)), plate = [];
-  if (seed && !isOH) {
-    const grip = seed.grip.map((v) => v * s), head = seed.head.map((v) => v * s);
-    const L0 = Math.hypot(head[0] - grip[0], head[1] - grip[1]);
-    shaft = { grip, head, L0, theta0: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, geo: shaftGeometry(L0) };
-  }
+  // the marks: the top of the grip, the middle of the clubhead, and the end of the shaft (found beside the head when only the head is marked)
+  const mk = seed && !isOH ? { grip: seed.grip.map((v) => v * s), head: seed.head.map((v) => v * s), end: seed.hosel ? seed.hosel.map((v) => v * s) : null } : null;
   // the clubhead finder (clubhead.js) looks at the same pictures, a little smaller. It needs two things first: the scene
   // without the golfer, from frames spread through the clip, and the club's length on screen at the marked frame
   let finder = null, small = null, heads = null;
-  if (shaft && headFs > 0 && idx.length >= 12) {
+  if (mk && headFs > 0 && idx.length >= 12) {
     const z = finderSize(w, h); small = z.W === w && z.H === h ? null : makeCanvas(z.W, z.H); if (small) small.ctx.imageSmoothingQuality = 'high';
     const grey = () => { if (!small) return toGray(ctx.getImageData(0, 0, w, h)); small.ctx.drawImage(c, 0, 0, z.W, z.H); return toGray(small.ctx.getImageData(0, 0, z.W, z.H)); };
     const P = []; for (let q = 0; q < 21; q++) { await src.drawFrame(idx[Math.floor(((q + 0.5) * idx.length) / 21)], ctx, w, h); P.push(new Uint8ClampedArray(grey())); if (q % 6 === 5) await yieldUI(); }
     await src.drawFrame(idx[seedK], ctx, w, h);
     const p0 = detectPose(c, prefer, 1000 * every / src.fileFps), g0 = grey(), q = z.W / w; resetTracking();
     if (p0) {
-      const f = p0.lm.map((p) => [p[0] * z.W, p[1] * z.H, p[2], p[3]]), hd = handsOf(f), mark = shaft.head.map((v) => v * q);
+      const f = p0.lm.map((p) => [p[0] * z.W, p[1] * z.H, p[2], p[3]]), hd = handsOf(f), mark = mk.head.map((v) => v * q);
       const L = Math.hypot(mark[0] - hd[0], mark[1] - hd[1]);
       if (L > 40) {
         finder = new HeadFinder({ W: z.W, H: z.H, plate: P, L, fs: headFs, seedK, view });
         const m = finder.snap(g0, f, mark[0], mark[1]); finder.L = Math.hypot(m[0] - hd[0], m[1] - hd[1]);
         heads = { W: z.W, H: z.H, q: w / z.W, L: finder.L, mark: m, seedK, grey, S: golferPx(f, view) };
+        if (!mk.end) { const e = shaftNear(g0, z.W, z.H, hd, m, heads.S, view); if (e) mk.end = e.map((v) => v / q); }
       }
     }
+  }
+  if (mk) {
+    const { grip } = mk, head = mk.end || mk.head, L0 = Math.hypot(head[0] - grip[0], head[1] - grip[1]);
+    shaft = { grip, head, L0, theta0: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI, geo: shaftGeometry(L0) };
   }
   // the overhead putter tracker runs forward from the seed and backward over the frames before it
   const grays = new Map();

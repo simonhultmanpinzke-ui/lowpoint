@@ -12,7 +12,7 @@ const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/6
   await p.getByRole('button', { name: 'Analyse a swing' }).click(); await p.waitForTimeout(600);
   for (const [v, c] of Object.entries(clips)) await p.setInputFiles('#file-' + v, c.includes('/') ? c : path.join(__dirname, '../human/clips', c, 'clip.mp4'));
   await p.selectOption('#club', club).catch(() => {});
-  await p.evaluate(() => { window.__state.capture = 'real'; });
+  await p.evaluate((c) => { window.__state.capture = c; }, process.env.CAP || 'real');
   await p.getByRole('button', { name: 'Continue' }).click();
   for (let i = 0; i < Object.keys(clips).length; i++) {
     await p.waitForSelector('.mark-stage canvas', { timeout: 400000 }); await p.waitForTimeout(500); console.log('mark', i, T());

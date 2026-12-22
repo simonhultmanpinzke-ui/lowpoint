@@ -54,12 +54,29 @@ function winEndOf(n, vmaxK, kTop, fs) {
   return Math.min(n - 1, kTop + Math.round(0.8 * fs), vmaxK + Math.max(Math.round(0.1 * fs), Math.round(vmaxK - kTop)));
 }
 
+/** the light patches in a square grid of samples: which samples, how wide and high, whether they reach the edge */
+function lightPatches(v, thr) {
+  const N = Math.round(Math.sqrt(v.length)), was = new Uint8Array(v.length), out = [];
+  for (let i = 0; i < v.length; i++) {
+    if (was[i] || !(v[i] > thr)) continue;
+    const c = { i: [], sum: 0, edge: false }, q = [i]; let x0 = N, x1 = 0, y0 = N, y1 = 0; was[i] = 1;
+    while (q.length) {
+      const p = q.pop(), x = p % N, y = (p / N) | 0; c.i.push(p); c.sum += v[p] - thr;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); if (!x || !y || x === N - 1 || y === N - 1) c.edge = true;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const X = x + a, Y = y + b, j = Y * N + X; if (X >= 0 && Y >= 0 && X < N && Y < N && !was[j] && v[j] > thr) { was[j] = 1; q.push(j); } }
+    }
+    c.w = x1 - x0 + 1; c.h = y1 - y0 + 1; out.push(c);
+  }
+  return out;
+}
+
 /**
  * Impact from the ball's spot: the patch around the address clubhead is still through the backswing.
  * At impact it jumps (the clubhead arrives) and it never settles back (the ball is gone). Returns the
  * first frame with that jump and that lasting shift, or -1 when the clip does not show it clearly.
+ * could(k): whether the hands and the club could be at the ball at all in that frame.
  */
-function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
+function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs, could = () => true) {
   if (!s.spot) return -1;
   const n = s.t.length;
   const refK = [];
@@ -99,8 +116,10 @@ function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
   if (vals.length > L / 2) {
     const pm = vals[vals.length >> 1], pmax = vals[vals.length - 1];
     const thr = pm + Math.max(25, 0.5 * (pmax - pm));
-    const ball = [];
-    for (let i = 0; i < L; i++) if (isNum(ref[i]) && ref[i] > thr) ball.push(i);
+    // a light shoe or a line on the ground can reach into the patch, and a shoe moves before the ball does: the ball is the
+    // small light patch that stands clear of the edge
+    const all = lightPatches(ref, thr), small = all.filter((c) => !c.edge && c.w <= 6 && c.h <= 6);
+    const ball = small.length ? small.reduce((a, b) => (b.sum > a.sum ? b : a)).i : [];
     if (ball.length >= 2 && ball.length <= 0.2 * L) {
       const bm = new Map();
       const bchange = (k) => {
@@ -116,12 +135,17 @@ function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
       const bnoise = bn.length ? bn[Math.floor(0.9 * (bn.length - 1))] : NaN;
       // when it goes, its samples drop to the ground's brightness: a small part of that is a shadow passing or the camera moving
       const stand = ball.reduce((a, i) => a + ref[i], 0) / ball.length - pm;
+      // the golfer's own shadow can fall on the ball in the downswing and stay there. It darkens the ball and the ground round it
+      // alike, so a ball in the shade still stands out as much for the light there is; one that has gone does not
+      const inBall = new Uint8Array(L); for (const i of ball) inBall[i] = 1;
+      const out = (p) => { const g = []; let b = 0, m = 0; for (let i = 0; i < L; i++) if (isNum(p[i])) { if (inBall[i]) { b += p[i]; m++; } else g.push(p[i]); } if (!m || g.length < 9) return NaN; g.sort((x, y) => x - y); const q = g[g.length >> 1]; return (b / m - q) / (q + 12); };
+      const out0 = out(ref), sm = new Map(), there = (k) => { if (!sm.has(k)) { const p = s.spot(k); sm.set(k, p ? out(p) / out0 : NaN); } return sm.get(k); };
       if (isNum(bnoise) && bnoise < 25) {
         for (let k = Math.max(from, 1); k <= to; k++) {
           const c = bchange(k);
-          if (!isNum(c) || c <= Math.max(20, 3 * bnoise, 0.45 * stand)) continue;
-          const post = med([bchange(k + 1), bchange(k + 2), bchange(k + 3)]);
-          if (isNum(post) && post > Math.max(15, 2 * bnoise)) return k;
+          if (!isNum(c) || c <= Math.max(20, 3 * bnoise, 0.45 * stand) || !could(k)) continue;
+          const post = med([bchange(k + 1), bchange(k + 2), bchange(k + 3)]), left = med([there(k + 1), there(k + 2), there(k + 3)]);
+          if (isNum(post) && post > Math.max(15, 2 * bnoise) && !(left > 0.55)) return k;
         }
       }
     }
@@ -134,7 +158,7 @@ function ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs) {
     const pre = med([change(k - 4), change(k - 3), change(k - 2), change(k - 1)]);
     const post = med([change(k + 2), change(k + 3), change(k + 4)]);
     const c = change(k);
-    if (!isNum(pre) || !isNum(post) || !isNum(c)) continue;
+    if (!isNum(pre) || !isNum(post) || !isNum(c) || !could(k)) continue;
     // the head enters the patch a ball-width or so before it reaches the ball: contact is the next frame
     if (c - pre > Math.max(10, 2 * noise) && post - pre > Math.max(4, noise)) return Math.min(k + 1, n - 1);
   }
@@ -246,9 +270,30 @@ export function detectSwingEvents(s, hand, addrK = 0) {
   // impact
   let imp = null, impMethod = 'hands';
   const winEnd = winEndOf(n, vmaxK, kTop, fs);
-  // first choice: the ball leaving its spot, seen directly in the pixels
-  const kBall = ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs);
+  // the clubhead's way back to where it lay: how near it passes and when, between the frames too
+  let pass = null;
+  if (hasClub) {
+    // the path of the head was solved to go by the ball once (clubhead.js headPath): it is there, seen or not
+    const hit = isNum(s.hit) && s.hit > kTop && s.hit <= winEnd ? s.hit : null, w = Math.max(1, Math.round(0.035 * fs));
+    const h0 = club(kA).head, at = (k) => { const c = club(k); return c && (hit != null || (c.conf ?? 1) > 0.2) ? c.head : null; };
+    for (let k = hit != null ? Math.max(kTop + 1, hit - w - 1) : kTop + 1; k <= (hit != null ? Math.min(winEnd, hit + w + 1) : winEnd); k++) {
+      const a = at(k - 1), b = at(k); if (!b) continue;
+      let u = 1, d = d3(b, h0);
+      if (a && k - 1 > kTop) { let ab = 0, ah = 0; for (let c = 0; c < 3; c++) if (isNum(a[c]) && isNum(b[c])) { ab += (b[c] - a[c]) ** 2; ah += (h0[c] - a[c]) * (b[c] - a[c]); } if (ab > 0) { const q = Math.max(0, Math.min(1, ah / ab)), p = [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * q), dq = d3(p, h0); if (dq < d) { d = dq; u = q; } } }
+      if (!pass || d < pass.d) pass = { k: k - 1 + u, d };
+    }
+    // seen on both sides of the ball, or it may only be the last place it was seen in
+    if (pass) { let before = 0, after = 0; for (let j = 1; j <= w + 1; j++) { if (at(Math.floor(pass.k) - j + 1)) before++; if (at(Math.ceil(pass.k) + j - 1)) after++; } pass.sure = pass.d < 0.25 && before > 0 && after > 0; }
+  }
+  // first choice: the ball leaving its spot, seen directly in the pixels. The hands are back down by then, and the clubhead is there
+  const could = (k) => {
+    if (hz[k] - zA > 0.45 * (hz[kTop] - zA)) return false;
+    if (pass?.sure) return Math.abs(k - pass.k) <= Math.max(2.5, 0.035 * fs);
+    const c = hasClub ? club(k) : null; return !(c && (c.conf ?? 1) > 0.4 && d3(c.head, club(kA).head) > 0.9);
+  };
+  const kBall = ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs, could);
   if (kBall > 0) { imp = { k: kBall, t: s.t[kBall] }; impMethod = 'ball'; }
+  if (!imp && pass?.sure) { const k = Math.min(n - 1, Math.round(pass.k)), i = Math.floor(pass.k); imp = { k, t: s.t[i] + (s.t[Math.min(n - 1, i + 1)] - s.t[i]) * (pass.k - i) }; impMethod = 'club'; }
   if (!imp && hasClub) {
     // only frames the shaft was seen in: face on, through impact it is a blur the tracker rarely reads, and the
     // club drawn there is filled in between the frames it was seen in either side, so its head passes the ball

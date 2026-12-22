@@ -406,6 +406,7 @@ async function markScreen(r, idx) {
   main.append(h('div', { class: 'card pad mark-load' }, h('span', { class: 'eyebrow' }, stepLine), h('h2', {}, `Finding the ${state.kind === 'swing' ? 'swing' : 'stroke'}`), h('p', { class: 'muted' }, 'Scanning the clip for the motion and the address position. The precise body model loads the first time (31 MB).'), status, bar));
 
   let vs = state.views[v];
+  const guess = async () => { await suggestSeed(vs, state.kind, { hand: state.hand, club: state.club, heightM: state.heightCm / 100 }); vs.seedHand = state.hand; vs.seedClub = state.club; };
   try {
     if (!vs) {
       vs = await openView(state.files[v], v, { kind: state.kind, captureFps: captureFps(), onProgress: (f) => { bar.firstChild.style.width = Math.round(f * 100) + '%'; } });
@@ -419,12 +420,10 @@ async function markScreen(r, idx) {
       }
       vs.capture = state.capture;
       state.views[v] = vs;
-      await suggestSeed(vs, state.kind, { hand: state.hand });
-      vs.seedHand = state.hand;
-    } else if (vs.seed?.auto && vs.seedHand !== state.hand) {
-      // the dots were placed for the other hand and not moved since: place them again for this one
-      await suggestSeed(vs, state.kind, { hand: state.hand });
-      vs.seedHand = state.hand;
+      await guess();
+    } else if (vs.seed?.auto && (vs.seedHand !== state.hand || vs.seedClub !== state.club)) {
+      // the dots were placed for the other hand or another club and not moved since: place them again for this one
+      await guess();
     }
   } catch (e) {
     clear(main).append(h('div', { class: 'card pad' }, h('h2', {}, 'This video could not be read'), h('p', { class: 'error' }, e.message || String(e)), h('button', { class: 'btn', onclick: () => go('import') }, 'Back to import')));
@@ -436,7 +435,7 @@ async function markScreen(r, idx) {
   const isOH = v === 'oh';
   const points = isOH
     ? [['heel', 'Heel', '#ffffff'], ['toe', 'Toe', '#ffffff'], ['ball', 'Ball', '#f2a600'], ['aim', 'Target line', '#9887ef']]
-    : [['grip', 'Top of grip', '#ffffff'], ['head', state.kind === 'swing' ? 'Clubhead (hosel)' : 'Putter head', '#f2a600']];
+    : [['grip', 'Top of grip', '#ffffff'], ['head', state.kind === 'swing' ? 'Middle of clubhead' : 'Putter head', '#f2a600']];
   const seed = vs.seed || (vs.seed = isOH ? { kind: 'putter-oh', frame: vs.addressFrame } : { kind: 'club', frame: vs.addressFrame });
   if (isOH && !seed.aim) {
     // default target point: straight out from the face, through the ball
@@ -451,6 +450,8 @@ async function markScreen(r, idx) {
   const canTop = !isOH && state.kind === 'swing';
   let at = 'address';
   const target = () => (at === 'top' ? seed.top : seed);
+  // a dot moved by hand is the golfer's own mark: the end of the shaft is looked for again from it
+  const moved = () => { if (at === 'address') { seed.auto = false; seed.hosel = null; } };
   const topDone = () => !!(seed.top && seed.top.grip && seed.top.head);
   const { w, hgt } = (() => { const a = analysisSize(vs.src.width, vs.src.height, 1280); return { w: a.w, hgt: a.h }; })();
   const cv = h('canvas', { width: w, height: hgt });
@@ -486,9 +487,27 @@ async function markScreen(r, idx) {
     if (isOH && seed.heel && seed.toe) { o.beginPath(); o.moveTo(...P('heel')); o.lineTo(...P('toe')); o.stroke(); }
     if (isOH && seed.ball && seed.aim) { o.setLineDash([6, 5]); o.strokeStyle = 'rgba(152,135,239,0.95)'; o.beginPath(); o.moveTo(...P('ball')); o.lineTo(...P('aim')); o.stroke(); }
   };
-  const drawFrame = async (i) => {
+  // one reader of the video at a time: the picture on show, and the search for the club when the address picture is changed
+  let line = Promise.resolve();
+  const turn = (fn) => (line = line.then(fn, fn));
+  const drawFrame = (i) => turn(async () => {
     await vs.src.drawFrame(i, ctx, w, hgt);
     place();
+  });
+  // another address picture: dots that we placed are placed again in it, the golfer's own stay put
+  let asked = 0, wait = 0;
+  const again = () => {
+    if (isOH || at !== 'address' || !seed.auto) return;
+    clearTimeout(wait);
+    wait = setTimeout(() => {
+      const my = ++asked, i = vs.addressFrame, { top } = seed;
+      turn(async () => {
+        if (my !== asked || !main.isConnected) return;
+        await guess();
+        const got = vs.seed; vs.seed = seed;
+        if (my === asked && seed.auto && got && i === vs.addressFrame) { Object.assign(seed, got, { top }); place(); }
+      });
+    }, 250);
   };
   for (const [k, label, color] of points) {
     const el = h('div', { class: 'handle', role: 'slider', tabindex: 0, 'aria-label': label + ' marker. Arrow keys move it.', style: { '--hc': color } }, h('span', { class: 'tag' }, label));
@@ -499,8 +518,7 @@ async function markScreen(r, idx) {
       const rect = cv.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left)), y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
       target()[k] = [x / sx(), y / sy()];
-      if (at === 'address') seed.auto = false;
-      place(); syncAt();
+      moved(); place(); syncAt();
       // loupe
       loupe.style.display = 'block';
       loupe.style.left = Math.min(rect.width - 140, x + 24) + 'px';
@@ -526,8 +544,7 @@ async function markScreen(r, idx) {
       e.preventDefault();
       const T = target();
       T[k] = [Math.max(0, Math.min(vs.src.width, T[k][0] + m[0] / sx())), Math.max(0, Math.min(vs.src.height, T[k][1] + m[1] / sy()))];
-      if (at === 'address') seed.auto = false;
-      place();
+      moved(); place();
     });
   }
   // click on the stage moves the nearest unplaced or nearest handle
@@ -539,8 +556,7 @@ async function markScreen(r, idx) {
     let best = null, bd = Infinity;
     for (const [k] of points) { const p = T[k]; if (!p) { best = k; break; } const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = k; } }
     T[best] = [x, y];
-    if (at === 'address') seed.auto = false;
-    place(); syncAt();
+    moved(); place(); syncAt();
   });
   // fit the frame inside the column and the window height, keeping its shape
   const fit = () => {
@@ -583,7 +599,8 @@ async function markScreen(r, idx) {
     if (pend) return;
     pend = drawFrame(i).finally(() => { pend = null; if (+range.value !== i) range.dispatchEvent(new Event('input')); });
   });
-  const nudge = (d) => { range.value = String(Math.max(0, Math.min(vs.src.frameCount - 1, +range.value + d))); range.dispatchEvent(new Event('input')); };
+  range.addEventListener('change', again);
+  const nudge = (d) => { range.value = String(Math.max(0, Math.min(vs.src.frameCount - 1, +range.value + d))); range.dispatchEvent(new Event('input')); again(); };
   const prevF = h('button', { class: 'btn icon ghost', type: 'button', 'aria-label': 'Previous frame', onclick: () => nudge(-1) }, icon('prev'));
   const nextF = h('button', { class: 'btn icon ghost', type: 'button', 'aria-label': 'Next frame', onclick: () => nudge(1) }, icon('next'));
   setLabel();
@@ -616,10 +633,10 @@ async function markScreen(r, idx) {
       ['#9887ef', 'Drag the purple dot to any point on your target line: the hole, or an alignment stick.']]
     : [[null, 'Slide to the frame where you are set up over the ball.'],
       ['#ffffff', 'Drag the white dot to the top of the grip.'],
-      ['#f2a600', state.kind === 'swing' ? 'Drag the orange dot to where the shaft enters the clubhead (the hosel).' : 'Drag the orange dot to the centre of the putter head.']];
+      ['#f2a600', state.kind === 'swing' ? 'Drag the orange dot to the middle of the clubhead.' : 'Drag the orange dot to the centre of the putter head.']];
   const todoTop = [[null, 'Slide to the top of your backswing, where the club stops before it comes down.'],
     ['#ffffff', 'Tap the top of the grip.'],
-    ['#f2a600', 'Tap where the shaft enters the clubhead. If the clubhead is hidden, tap as far along the shaft as you can see.']];
+    ['#f2a600', 'Tap the middle of the clubhead. If it is hidden, tap as far along the shaft as you can see.']];
   const todoList = h('ol', { class: 'mark-todo' });
   const drawTodo = () => todoList.replaceChildren(...(at === 'top' ? todoTop : todo).map(([c, t], i) => h('li', {}, c ? dot(c) : h('span', { class: 'mk-n' }, String(i + 1)), h('span', {}, t))));
   const autoNote = seed.auto ? h('p', { class: 'note' }, 'We placed the dots for you. Check both ends before you go on.') : null;

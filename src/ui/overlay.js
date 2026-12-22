@@ -121,7 +121,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   // drawn from the smoothed club and hands (see engine/smooth.js), so the lines follow the motion and
   // not the tracker's frame-to-frame jitter; older saved results fall back to the raw track
   const cd = tr.clubDisp, hd = tr.handDisp;
-  const gripAt = (j) => (cd && cd[j] ? cd[j].grip : club && club[j] ? club[j].grip : hd && hd[j] ? hd[j] : hands(lm[j]));
+  const gripAt = (j) => (cd && cd[j] ? cd[j].hands || cd[j].grip : club && club[j] ? club[j].grip : hd && hd[j] ? hd[j] : hands(lm[j]));
   // the clubhead only where the club was tracked; across a stretch it was not, a straight line between the
   // frames either side where it was; none before the first or after the last such frame
   const sp = club ? seenPath(tr) : null;
@@ -178,11 +178,12 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     }
   }
   if (L.club && club && club[k] && sp?.[k]) {
-    const c = { grip: gripAt(k), head: sp[k].head };
+    const c = { grip: cd?.[k]?.grip || gripAt(k), head: sp[k].head };
     // seen, the club is drawn plainly; where it was not, from the hands to the straight-line head, fainter
     ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : 0.55;
-    line(c.grip, c.head, 'rgba(0,0,0,0.45)', lw * 2.4);
-    line(c.grip, c.head, col.white, lw * 1.2);
+    // along the shaft itself where it was seen, then across the head to its middle
+    const neck = sp[k].seen && cd?.[k]?.neck, legs = neck ? [[c.grip, neck], [neck, c.head]] : [[c.grip, c.head]];
+    for (const [w, ink] of [[2.4, 'rgba(0,0,0,0.45)'], [1.2, col.white]]) for (const [a, b] of legs) line(a, b, ink, lw * w);
     // the middle of the head: a dot at the front of its path
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 3.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 2.6, 0, Math.PI * 2); ctx.fill();

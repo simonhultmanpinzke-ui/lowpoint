@@ -1,7 +1,8 @@
 // Runs a whole session: per-view tracking → smoothing → calibration → events → alignment → 3D fusion → metrics.
 import { VideoSource, analysisSize } from './video.js';
 import { loadPose, detectPose, resetTracking } from './pose.js';
-import { scanView, trackView, smoothTrack, solveClubTrack, suggestClub } from './track.js';
+import { scanView, slowOdds, trackView, smoothTrack, solveClubTrack, suggestClub } from './track.js';
+import { findClub, sceneFrames } from './clubmark.js';
 import { toGray } from './club.js';
 import { calibrateView, canonSeries, toCanon, sides, syncByVertical, fuse3D, fuseClub } from './geometry.js';
 import { placeShouldersFO } from './shoulders.js';
@@ -13,7 +14,7 @@ import { LM } from './landmarks.js';
 import { clubSpec, displayClub3D } from './club3d.js';
 import { clubIn3D } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
-import { headPath, smoothHeads, takeHeads } from './clubhead.js';
+import { finderSize, headPath, smoothHeads, takeHeads } from './clubhead.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
@@ -23,23 +24,22 @@ export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' 
 
 /**
  * Real seconds per file second. Files at 100 fps or more are real time; slower files are slow-motion
- * exports. captureFps 'auto' (a swing): the capture rate is read off the downswing, which takes about
- * 0.3 s in real time for nearly every golfer (tour players 0.25, slow amateurs 0.4), so a slow-motion
- * file of unknown speed (a 120, 240 or 480 fps capture, or a screen recording of one) still comes out
- * in real seconds. downFileSec: the downswing's length in the file, if the scan found it.
+ * exports. captureFps 'auto' (a swing): how many times the file is slowed down is read off the swing (slowOdds
+ * in track.js), so a slow-motion file of unknown speed (a 120, 240 or 480 fps capture, or a screen
+ * recording of one) still comes out in real seconds. downFileSec: the downswing's length in the file, if
+ * the scan found it.
  */
 export function guessTimeScale(fileFps, motionFileSec, kind, captureFps = 240, downFileSec = null) {
   if (fileFps >= 100) return { scale: 1, reason: `file is ${Math.round(fileFps)} fps, real time` };
   if (captureFps === 'auto') {
-    if (kind !== 'putt' && downFileSec > 0) {
+    if (kind !== 'putt') {
       let best = null;
-      for (const rate of [fileFps, 120, 240, 480, 960]) {
-        const scale = Math.min(1, fileFps / rate), real = downFileSec * scale, err = Math.abs(Math.log(real / 0.29));
-        if (!best || err < best.err) best = { scale, rate, real, err };
+      for (const rate of [fileFps, 60, 120, 240, 480, 960]) {
+        const times = Math.max(1, rate / fileFps), err = slowOdds(times, motionFileSec, downFileSec);
+        if (!best || err < best.err) best = { times, err };
       }
-      if (best.real >= 0.15 && best.real <= 0.6) {
-        return { scale: best.scale, reason: best.scale === 1 ? `the downswing takes ${best.real.toFixed(2)} s: normal speed` : `the downswing lasts ${downFileSec.toFixed(1)} s in the file: a ${best.rate} fps slow-motion capture` };
-      }
+      const what = downFileSec > 0 ? `the downswing takes ${downFileSec.toFixed(1)} s in the file` : `the swing takes ${motionFileSec.toFixed(1)} s in the file`;
+      return { scale: 1 / best.times, reason: best.times === 1 ? `${what}: normal speed` : `${what}: slowed down about ${Math.round(best.times)} times` };
     }
     captureFps = 240;
   }
@@ -57,20 +57,20 @@ export async function openView(file, view, { kind, onProgress = () => {}, signal
   const src = new VideoSource(file);
   await src.open();
   await loadPose('heavy');
-  const scan = await scanView(src, { view, onProgress, signal });
+  const scan = await scanView(src, { view, kind, slow: src.fileFps >= 100 ? 1 : null, onProgress, signal });
   const motionFileSec = Math.max(0.05, (src.times[scan.end] ?? 0) - (src.times[scan.takeaway] ?? 0));
   const downFileSec = scan.downFrames > 0 ? scan.downFrames / src.fileFps : null;
   const ts = guessTimeScale(src.fileFps, motionFileSec, kind, captureFps, downFileSec);
-  // window: a little before address to the end of the motion
-  const pre = Math.round(0.25 / ts.scale * src.fileFps);
+  // window: from a little before address, as the hands start later than the club, to the end of the motion
+  const pre = Math.round(0.45 / ts.scale * src.fileFps);
   const window = { start: Math.max(0, scan.address - pre), end: scan.end };
   // a slow-motion clock read off the swing itself (not the file, not the golfer's pick) is a guess
   const vs = { view, file, src, scan, window, addressFrame: scan.address, timeScale: ts.scale, timeReason: ts.reason, timeGuessed: captureFps === 'auto' && ts.scale < 1, seed: null };
   return vs;
 }
 
-/** Suggest the seed taps for a view at its address frame (club line, or putter/ball for overhead). */
-export async function suggestSeed(vs, kind, { hand = 'right' } = {}) {
+/** Suggest the seed taps for a view at its address frame (club line, or putter/ball for overhead). The head tap is the middle of the clubhead. */
+export async function suggestSeed(vs, kind, { hand = 'right', club, heightM } = {}) {
   const { src, view } = vs;
   const { w, h, s } = analysisSize(src.width, src.height, 1280);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -95,8 +95,18 @@ export async function suggestSeed(vs, kind, { hand = 'right' } = {}) {
   if (lmN) {
     const f = lmN.map((p) => [p[0] * w, p[1] * h, p[2], p[3]]);
     const g = toGray(ctx.getImageData(0, 0, w, h));
-    const sug = suggestClub(g, w, h, f, { view, hand, kind });
-    if (sug) seed = { kind: 'club', frame: vs.addressFrame, grip: sug.grip.map((v) => v / s), head: sug.head.map((v) => v / s), auto: true };
+    // a full swing takes the club away from the ball, so the scene without it is known: what is new at address is the club
+    let got = null;
+    if (kind === 'swing') try {
+      const z = finderSize(w, h), c2 = document.createElement('canvas'); c2.width = z.W; c2.height = z.H;
+      const x2 = c2.getContext('2d', { willReadFrequently: true }), grey = async (i) => { await src.drawFrame(i, x2, z.W, z.H); return new Uint8ClampedArray(toGray(x2.getImageData(0, 0, z.W, z.H))); };
+      const P = []; for (const i of sceneFrames(vs.scan, src.frameCount)) P.push(await grey(i));
+      const q = z.W / w, m = findClub(await grey(vs.addressFrame), P, z.W, z.H, f.map((p) => [p[0] * q, p[1] * q, p[2], p[3]]), { view, hand, club, heightM });
+      if (m) got = { kind: 'club', frame: vs.addressFrame, grip: m.grip.map((v) => v / q / s), head: m.head.map((v) => v / q / s), hosel: m.hosel.map((v) => v / q / s), auto: true, conf: m.conf };
+    } catch { got = null; }
+    const sug = got ? null : suggestClub(g, w, h, f, { view, hand, kind });
+    if (got) seed = got;
+    else if (sug) seed = { kind: 'club', frame: vs.addressFrame, grip: sug.grip.map((v) => v / s), head: sug.head.map((v) => v / s), auto: true };
     else {
       const hands = [((f[15][0] + f[16][0]) / 2), ((f[15][1] + f[16][1]) / 2)];
       const bodyPx = Math.abs(((f[27][1] + f[28][1]) / 2 - f[0][1])) * 1.12;
@@ -121,6 +131,7 @@ function viewSeries(V, hand) {
     p: (k, j) => (V.canon ? P(V.canon[k][j]) : [N, N, N, 0]),
     club: (k) => (V.club && V.club[k] ? { grip: C(V.club[k].grip), head: C(V.club[k].head), conf: V.club[k].conf } : null),
     spot: V.tr?.spot ? (k) => V.tr.spot[k] || null : null,
+    hit: V.headR?.kHit ?? null, // where the path of the clubhead goes by the ball
   };
 }
 
@@ -149,11 +160,15 @@ const yieldUI = () => new Promise((r) => setTimeout(r, 0));
 function followHeads(v, P, { club, heightM }) {
   const { tr } = v, h = tr.heads;
   // how much nearer the lens than the feet the hands are, from the body in 3D
-  const depth = v.lift ? v.t.map((t) => { const J = liftAt(v.lift, t); return ((v.view === 'fo' ? J[5][1] + J[6][1] : -(J[5][0] + J[6][0])) / 2 + (v.view === 'fo' ? J[0][1] : -J[0][0])) * heightM; }) : null;
+  const js = v.lift ? v.t.map((t) => liftAt(v.lift, t)) : null, depth = js && js.map((J) => ((v.view === 'fo' ? J[5][1] + J[6][1] : -(J[5][0] + J[6][0])) / 2 + (v.view === 'fo' ? J[0][1] : -J[0][0])) * heightM);
+  // which way the lead forearm points, elbow to wrist: the club goes by it
+  const fore = js && js.map((J) => { const d = J[5].map((x, c) => x - J[3][c]), l = Math.hypot(...d) || 1; return d.map((x) => x / l); });
   const pin = tr.pin ? { k: tr.pin.k, head: tr.pin.head.map((x) => x / h.q) } : null;
-  const R = headPath(h.E, { view: v.view, dir: v.cal.dir || 1, W: h.W, H: h.H, L: h.L, s: h.S / heightM, fs: v.fs, seedK: h.seedK, mark: h.mark, kImp: P.P7, P, club, handDepth: depth, pin });
+  const opt = { view: v.view, dir: v.cal.dir || 1, W: h.W, H: h.H, L: h.L, s: h.S / heightM, fs: v.fs, seedK: h.seedK, mark: h.mark, kImp: P.P7, P, club, handDepth: depth, fore, pin, Lm: v.headR?.Lm };
+  if (globalThis.__lpPath) globalThis.__lpPath(h.E, opt, h.q);
+  const R = headPath(h.E, opt);
   takeHeads(tr, R, h.q);
-  v.headR = { Lm: R.Lm, P };
+  v.headR = { Lm: R.Lm, P, kHit: R.kHit };
 }
 
 /** The clubhead in 3D from the cameras that found it (clubdirs.js), or null. P: position -> { k } on the master clock. */
