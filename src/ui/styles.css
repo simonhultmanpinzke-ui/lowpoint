@@ -2759,6 +2759,16 @@ html.st-lock, html.st-lock body { overflow: hidden; }
   .prep.mark { grid-template: "stage head" auto "stage go" auto "stage more" auto "stage ." 1fr / minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px 22px; }
   .mark-hd h1 { font-size: 34px; margin: 4px 0 10px; } .mark-stage { position: sticky; top: 10px; } .mark-go { position: sticky; bottom: 0; z-index: 2; padding: 8px 0; background: var(--bg); }
   .imp-go { position: sticky; bottom: 0; z-index: 5; margin-top: 12px; padding: 10px 0; background: var(--bg); }
+  .prep.mark .stage { overflow: visible; } .prep.mark .stage canvas { border-radius: inherit; }
+  .mark-hd h1, .imp-hd h1 { line-height: 1.02; } .mark-todo { gap: 8px; } .mark-todo li { font-size: 14px; }
+
+  /* the clips to import: the heading on one line, each camera a row, so both are in view with the button */
+  .imp-hd { max-width: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 26px; } .imp-hd h1 { font-size: 34px; margin: 0; } .imp-hd .lede { margin: 0; font-size: 13.5px; line-height: 1.4; }
+  .imp-hd ~ .sec { margin-top: 14px; } .imp-hd ~ .sec .sec-tab { margin-bottom: 10px; } .imp-hd ~ .sec + .sec { margin-top: 26px; }
+  .drop { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-content: center; gap: 4px 14px; min-height: 0; padding: 14px 16px; border-radius: 22px; }
+  .drop > * { grid-column: 2; } .drop > video { grid-column: 1; grid-row: 1 / span 4; align-self: center; width: 76px; height: 108px; object-fit: cover; border-radius: 12px; }
+  .drop:not(.filled) { grid-template-columns: minmax(0, 1fr); } .drop:not(.filled) > * { grid-column: 1; } .drop > .cam { display: none; } /* the words say where the camera stands; the drawing would be too small to read */
+  .drop .name { font-size: 26px; margin: 0; } .drop .hint { font-size: 12.5px; line-height: 1.35; } .drop .opt { top: 12px; right: 12px; } .drop-cta { margin: 4px 0 0; padding: 0; font-size: 13px; } .drop-btn { min-height: 40px; padding: 8px 15px 8px 11px; font-size: 14px; }
 
   /* the tabs stand down the left edge, by the thumb */
   .tabbar { inset: 0 auto 0 0; display: grid; align-items: center; padding: 8px 8px 8px calc(8px + var(--side-l)); background: none; }

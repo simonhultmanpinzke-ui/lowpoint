@@ -479,7 +479,7 @@ async function markScreen(r, idx) {
       if (!p || !handles[k]) continue;
       handles[k].style.left = p[0] * sx() + 'px';
       handles[k].style.top = p[1] * sy() + 'px';
-      handles[k].classList.toggle('flip', p[0] * sx() > cv.getBoundingClientRect().width - 150);
+      const W = cv.clientWidth, x = p[0] * sx(); handles[k].classList.toggle('flip', x > W - 150 && x > W / 2); // the name on the side with room; a narrow picture lets it hang outside
     }
     drawLines();
   };
