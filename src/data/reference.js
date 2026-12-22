@@ -50,26 +50,30 @@ export const SWING_REF = {
     classic: { P4: r(47, 42, 52), P7: r(-42, -48, -36) },
     club: { driver: { P7: r(-37, -47, -28) } },
   },
+  // The shoulder line, shoulder tip to shoulder tip, which is what a camera sees and what this app measures. It is not the rib
+  // cage: at impact the rib cage is 25 to 35 degrees open while the shoulder line is close to square. Ten professionals, 5 iron
+  // (Meister et al. 2011, J Appl Biomech 27:242): shoulder line 99 ± 6 and pelvis 46 ± 6 at their fullest, X-factor 56 ± 4 at its
+  // peak early in the downswing and 33 ± 6 at impact, the shoulder line then about parallel to the target line.
   thoraxRot: {
     src: 'research',
-    byP: { P1: r(0, -6, 6), P2: r(40, 32, 48), P3: r(70, 62, 80), P4: r(92, 85, 105), P5: r(45, 35, 55), P6: r(8, -2, 18), P7: r(-25, -33, -17), P8: r(-55, -66, -44), P9: r(-80, -92, -68), P10: r(-110, -125, -95) },
-    power: { P4: r(105, 98, 112), P7: r(-28, -34, -22) },
-    classic: { P4: r(98, 92, 104), P7: r(-25, -31, -19) },
-    club: { driver: { P7: r(-22, -30, -14) } },
+    byP: { P1: r(0, -6, 6), P2: r(40, 32, 48), P3: r(70, 62, 80), P4: r(94, 85, 105), P5: r(48, 38, 58), P6: r(14, 4, 24), P7: r(-6, -15, 3), P8: r(-42, -55, -29), P9: r(-70, -84, -56), P10: r(-110, -126, -94) },
+    power: { P4: r(105, 98, 112), P7: r(-12, -18, -6) },
+    classic: { P4: r(98, 92, 104), P7: r(-8, -14, -2) },
+    club: { driver: { P7: r(-4, -13, 5) } },
   },
   xFactor: {
     src: 'research',
-    byP: { P1: r(0, -6, 6), P4: r(46, 38, 55), P5: r(48, 40, 56), P6: r(36, 26, 46), P7: r(15, 8, 22) },
+    byP: { P1: r(0, -6, 6), P4: r(48, 40, 57), P5: r(49, 41, 58), P6: r(42, 33, 51), P7: r(33, 26, 40) },
     power: { P4: r(55, 48, 62) },
     classic: { P4: r(51, 45, 57) },
   },
   pelvisSway: { src: 'research', clubSrc: 'estimate', byP: { P2: r(-0.2, -1, 0.6), P3: r(-0.4, -1.4, 0.6), P4: r(-0.5, -1.8, 0.8), P5: r(1.8, 0.6, 3), P6: r(3, 1.8, 4.2), P7: r(3.9, 2.8, 5), P8: r(4.4, 3.2, 5.6), P10: r(5.5, 4, 7.5) },
     club: { driver: { P6: r(2.6, 1.4, 3.8), P7: r(3.4, 2.2, 4.6) } }, unit: 'in' },
   pelvisThrust: { src: 'estimate', byP: { P4: r(-0.3, -1.5, 1.5), P6: r(0.5, -1, 2), P7: r(1, -0.5, 2.5) }, unit: 'in' },
-  pelvisLift: { src: 'estimate', byP: { P4: r(-0.4, -1.5, 0.7), P6: r(-0.6, -2, 0.6), P7: r(1, -0.5, 2.5) }, power: { P6: r(-1.5, -2.5, -0.5) }, unit: 'in' },
+  pelvisLift: { src: 'research', byP: { P4: r(-0.4, -1.5, 0.7), P5: r(-1.6, -2.8, -0.4), P6: r(-0.6, -2, 0.6), P7: r(1, -0.5, 2.5) }, power: { P6: r(-1.5, -2.5, -0.5) }, unit: 'in' },
   thoraxSway: { src: 'research', byP: { P4: r(-2, -3.5, -0.5), P7: r(1, -0.5, 2.5) }, unit: 'in' },
   thoraxThrust: { src: 'estimate', byP: { P4: r(-1, -2.5, 0.5), P7: r(0.5, -1, 2) }, unit: 'in' },
-  thoraxLift: { src: 'estimate', byP: { P4: r(0, -1.2, 1.2), P7: r(-0.5, -2, 1) }, unit: 'in' },
+  thoraxLift: { src: 'research', byP: { P4: r(0, -1.2, 1.2), P6: r(-2, -3.3, -0.7), P7: r(-0.9, -2.2, 0.6) }, unit: 'in' },
   headSway: { src: 'coaching', byP: { P4: r(-1.5, -3, 0), P7: r(-0.8, -2.5, 0.8) }, club: { driver: { P4: r(-1.8, -3.5, 0), P7: r(-1.8, -3.8, 0) }, wood: { P7: r(-1.3, -3.2, 0.4) }, wedge: { P4: r(-1, -2.4, 0.4), P7: r(-0.3, -1.8, 1.2) } },
     power: { P4: r(-1, -2, 0) }, classic: { P4: r(-1, -2, 0) }, unit: 'in' },
   headLift: { src: 'coaching', byP: { P4: r(-0.3, -1.2, 0.8), P7: r(-1, -2.5, 0.5) }, power: { P7: r(-3, -4.5, -1.5) }, classic: { P7: r(-0.8, -1.8, 0.2) }, unit: 'in' },

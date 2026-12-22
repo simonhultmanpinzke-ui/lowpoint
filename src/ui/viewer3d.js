@@ -12,7 +12,7 @@ import { rigFrames } from '../engine/rig.js';
 import { clubSpec, slerp } from '../engine/club3d.js';
 import { sides } from '../engine/geometry.js';
 import { LM } from '../engine/landmarks.js';
-import { robustSmooth, lambdaFor } from '../engine/smooth.js';
+import { robustSmooth, lambdaFor, turnFrame } from '../engine/smooth.js';
 import { buildClub } from './clubmodel.js';
 import { Figure } from './figure.js';
 import { Stickman } from './stickman.js';
@@ -74,7 +74,7 @@ function floorMaterial() {
 export class Viewer3D {
   constructor(container, { hand = 'right', kind = 'swing', heightM = 1.78 } = {}) {
     this.el = container; this.heightM = heightM; this.hand = hand; this.kind = kind; this.hs = hand === 'left' ? -1 : 1;
-    this.layers = { lines: true, club: true, plane: false, hands: true, clubPath: true }; this.style = 'body'; this.pad = [0, 0]; this.compare = 'you';
+    this.layers = { lines: true, club: true, plane: false, hands: false, clubPath: true }; this.style = 'body'; this.pad = [0, 0]; this.compare = 'you';
     try { this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: false }); } catch {
       this.failed = true;
       container.append(Object.assign(document.createElement('div'), { className: 'fallback', textContent: '3D needs WebGL, which this browser has turned off. Every number is still here.' }));
@@ -167,25 +167,27 @@ export class Viewer3D {
       // the clubhead between two frames: the club turns about the hands
       const out = []; for (let k = k0; k < kEnd; k++) for (let i = 0; i < SUB; i++) out.push(Q(k + i / SUB)); out.push(Q(kEnd)); void pts; return out.filter(Boolean);
     };
-    const mk = (pts, color, opacity, width) => {
+    // one colour, or two that change where the club turns at the top
+    const mk = (pts, color, opacity, width, turn = Infinity) => {
       if (pts.length < 2) return null;
-      const geo = new LineGeometry(); geo.setPositions(pts.flatMap((v) => [v.x, v.y, v.z]));
-      const mat = new LineMaterial({ color, linewidth: width, transparent: true, opacity, depthWrite: false, worldUnits: false }); this.pathMats.push(mat);
+      const two = Array.isArray(color), geo = new LineGeometry(); geo.setPositions(pts.flatMap((v) => [v.x, v.y, v.z]));
+      if (two) { const [a, b] = color.map((c) => { const q = new THREE.Color(c); return [q.r, q.g, q.b]; }), m = (turn - k0) * SUB; geo.setColors(pts.flatMap((_, i) => (i <= m ? a : b))); }
+      const mat = new LineMaterial({ color: two ? 0xffffff : color, vertexColors: two, linewidth: width, transparent: true, opacity, depthWrite: false, worldUnits: false }); this.pathMats.push(mat);
       const l = new Line2(geo, mat); l.frustumCulled = false; this.root.add(l); return l;
     };
     const draw = (F, club, hc, tc) => {
       const out = {}, hands = steady(F.map((f) => this.g(mid3(f[S.leadWr], f[S.trailWr]))), 6), cr = new THREE.CatmullRomCurve3(hands, false, 'centripetal'), m = hands.length - 1;
+      const mc = this.headCenter || this.faceCenter, at = (x) => { const c = clubAt(club, x); return c ? this.g(c.toe && mc ? this.toGolf(c, mc) : c.head) : null; }, has = club?.some(Boolean);
+      if (has) out.headPts = club.map((_, k) => at(k));
+      const kT = turnFrame((out.headPts || hands).map((v) => v && [v.x, v.y, v.z]), R.kind === 'swing' ? R.P?.P4?.k : R.phases?.top?.k, this.fs);
       const hp = curve(hands, (x) => cr.getPoint(Math.max(0, Math.min(1, x / m))));
-      out.handFade = mk(hp, hc, 0.22, 2); out.hand = mk(hp, hc, 0.98, 3.2);
-      if (club?.some(Boolean)) {
-        const mc = this.headCenter || this.faceCenter, at = (x) => { const c = clubAt(club, x); return c ? this.g(c.toe && mc ? this.toGolf(c, mc) : c.head) : null; };
-        const hd = curve(null, at); out.headFade = mk(hd, tc, 0.2, 2); out.head = mk(hd, tc, 0.98, 3.6); out.headPts = club.map((_, k) => at(k));
-      }
+      out.handFade = mk(hp, hc, 0.2, 1.4, kT); out.hand = mk(hp, hc, 0.95, 2, kT);
+      if (has) { const hd = curve(null, at); out.headFade = mk(hd, tc, 0.24, 2, kT); out.head = mk(hd, tc, 0.98, 3.8, kT); }
       return out;
     };
     const drop = (l) => { if (l) { l.geometry.dispose(); l.material.dispose(); this.root.remove(l); } };
     // with the fixed swing drawn over the golfer's, the golfer's own paths go grey and the fixed swing's are orange
-    const both = this.compare === 'both' && this.ideal, grey = '#A1A1A6', u = draw(this.F, this.club, both ? grey : LOOK.hand, both ? grey : LOOK.club);
+    const both = this.compare === 'both' && this.ideal, grey = '#A1A1A6', u = draw(this.F, this.club, both ? grey : [LOOK.hand, LOOK.handDown], both ? grey : [LOOK.club, LOOK.down]);
     this.handLine = u.hand || null; this.handLineFade = u.handFade || null; this.headLine = u.head || null; this.headLineFade = u.headFade || null;
     if (both) {
       const gp = draw(this.ideal.frames, this.ideal.club3d, GHOST, GHOST);

@@ -875,9 +875,9 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   const want = Math.atan2(-(el[1] - (sh[1] + wr[1]) / 2), -(el[2] - (sh[2] + wr[2]) / 2)) * DEG;
   near(v(dtl.R, 'trailElbowTop', 'P4'), want, 0.5, 'trail elbow direction at the top, down the line');
   const NEW = ['head-depth', 'arm-depth', 'flying-elbow', 'hip-turn', 'chest-impact', 'late-hips'];
-  // the demo golfer's own numbers: hands 12.7 in out past the heel line, a folded trail elbow pointing 106° behind, the chest 8° closed at impact
+  // the demo golfer's own numbers: hands 12.7 in out past the heel line, a folded trail elbow pointing 106° behind; the shoulder line 8° closed at impact is within what a video can tell from square
   const demoNew = two.D.findings.filter((f) => NEW.includes(f.id)).map((f) => f.id);
-  ok(['arm-depth', 'flying-elbow', 'chest-impact'].every((id) => demoNew.includes(id)) && !demoNew.includes('hip-turn'), `the motion-capture golfer's own faults are found, and its in-range hip turn is not (${demoNew.join(', ')})`);
+  ok(['arm-depth', 'flying-elbow'].every((id) => demoNew.includes(id)) && !demoNew.includes('hip-turn') && !demoNew.includes('chest-impact'), `the motion-capture golfer's own faults are found, and its in-range hip turn and shoulder line are not (${demoNew.join(', ')})`);
   // the score only moves through findings: the new measurements are read out, never scored
   ok(!scoreDiagnosis(two.D).metrics.some((m) => UNSCORED.has(m.id)), 'the new measurements are not scored themselves');
 
@@ -914,9 +914,9 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(!find([['thoraxTurnFO', 'P4', 62, 0.55]], 'restricted-turn', 'face-on only'), 'face on alone, 62° is not called short (the body model reads full turns that low)');
   f = find([['thoraxRot', 'P7', -48]], 'chest-impact');
   ok(complete(f) && /too early/.test(f.title), `chest 48° open at impact: "${f?.title}"`);
-  f = find([['thoraxRot', 'P7', 12]], 'chest-impact');
-  ok(complete(f) && /late/.test(f.title), `chest still 12° closed at impact: "${f?.title}"`);
-  ok(!find([['thoraxRot', 'P7', -25]], 'chest-impact') && !find([['thoraxRot', 'P7', -48, 0.3]], 'chest-impact', 'face-on only'), 'a chest 25° open is not flagged, and one camera does not judge the chest at impact');
+  f = find([['thoraxRot', 'P7', 22]], 'chest-impact');
+  ok(complete(f) && /late/.test(f.title), `chest still 22° closed at impact: "${f?.title}"`);
+  ok(!find([['thoraxRot', 'P7', -14]], 'chest-impact') && !find([['thoraxRot', 'P7', 4]], 'chest-impact') && !find([['thoraxRot', 'P7', -48, 0.3]], 'chest-impact', 'face-on only'), 'a shoulder line 14° open or 4° closed is not flagged, and one camera does not judge the chest at impact');
   f = find([['transitionLead', 'P4', 130]], 'late-hips');
   ok(complete(f) && /late/.test(f.title), `hips start down 130 ms after the top: "${f?.title}"`);
   f = find([['transitionLead', 'P4', -260]], 'late-hips');
@@ -932,7 +932,7 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   f = find([['leadElbow2D', 'P8', 80, 0.5]], 'chicken-wing', 'face-on only');
   ok(complete(f) && /one camera/.test(f.what), 'a lead elbow seen folding after impact from one camera is found');
   // a good swing, all in range: none of the new findings
-  const good = diagnose(result([['handsHeelTop', 'P4', -1], ['headThrust', 'P4', -0.3], ['headThrust', 'P7', 0.3], ['pelvisRot', 'P4', 46], ['thoraxRot', 'P4', 92], ['thoraxRot', 'P7', -25], ['pelvisRot', 'P7', -40], ['transitionLead', 'P4', -40], ['trailElbowTop', 'P4', 20]]));
+  const good = diagnose(result([['handsHeelTop', 'P4', -1], ['headThrust', 'P4', -0.3], ['headThrust', 'P7', 0.3], ['pelvisRot', 'P4', 46], ['thoraxRot', 'P4', 92], ['thoraxRot', 'P7', -6], ['pelvisRot', 'P7', -40], ['transitionLead', 'P4', -40], ['trailElbowTop', 'P4', 20]]));
   ok(!good.findings.some((x) => NEW.includes(x.id) || x.id === 'restricted-turn'), `a swing with every number in range raises none of the new findings (${good.findings.map((x) => x.id).join(', ') || 'none'})`);
   const dd = diagnose(result([['handsHeelTop', 'P4', 14], ['headThrust', 'P7', 5], ['pelvisRot', 'P4', 22], ['transitionLead', 'P4', 130]]));
   ok(dd.focus.length >= 1 && dd.focus.length <= 3 && dd.focus.every((x) => x.score > 0), `four faults at once: a focus of ${dd.focus.length} (${dd.focus.map((x) => x.id).join(', ')}), the rest later`);

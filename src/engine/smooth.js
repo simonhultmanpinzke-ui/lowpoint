@@ -226,3 +226,14 @@ export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' 
   }
   return out;
 }
+
+/** The frame the clubhead turns at the top, on its path P (a point a frame, or null): where it moves least near the top of the swing. */
+export function turnFrame(P, kTop, fs) {
+  if (!P || !(kTop > 0)) return Infinity;
+  const r = Math.max(2, Math.round(0.1 * fs)), w = Math.max(1, Math.round(0.012 * fs)); let at = Math.round(kTop), least = Infinity;
+  for (let k = at - r, z = at + r, c = at; k <= z; k++) {
+    const a = P[k - w], b = P[k + w]; if (!a || !b) continue;
+    const v = Math.hypot(b[0] - a[0], b[1] - a[1], (b[2] || 0) - (a[2] || 0)) * (1 + (0.6 * Math.abs(k - c)) / r); if (v < least) { least = v; at = k; }
+  }
+  return at;
+}

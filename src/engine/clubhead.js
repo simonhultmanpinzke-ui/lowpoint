@@ -554,15 +554,20 @@ export function smoothHeads(club, fs, { anchors = [] } = {}) {
   const side = club.map((c, k) => { if (!off[k] || !c.line) return null; const m = Math.hypot(...off[k]) || 1, v = [-off[k][1] / m, off[k][0] / m], f = (p) => (p[0] - c.hands[0]) * v[0] + (p[1] - c.hands[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
   const E = side.some(Boolean) ? robustSmooth(side, side.map((e, k) => (e ? club[k].line.q : 0)), lambdaFor(fs, 7), { floor: 1 }) : null, gap = new Array(n).fill(1e9);
   for (let k = 0, a = -1e9; k < n; k++) { if (side[k]) a = k; gap[k] = k - a; } for (let k = n - 1, a = 1e9; k >= 0; k--) { if (side[k]) a = k; gap[k] = Math.min(gap[k], a - k); }
+  // where the club moves fast the smooth curve would cut the corner: there, as it was read, frame by frame. In slow motion
+  // a frame is so short that reading by reading is mostly jitter, so the fast parts follow a quicker curve instead, and how
+  // fast it moves is taken over a sixtieth of a second
+  const slow = fs > 90, wide = Math.max(1, Math.round(fs / 60)), quick = (p, v, hz, f) => (slow ? robustSmooth(p, v, lambdaFor(fs, hz), { anchors, floor: f * L }) : p);
+  const Hq = quick(club.map((c) => (ok(c) ? c.hands.slice(0, 2) : null)), w.map((v) => (v ? 1 : 0)), 30, 0.008), Oq = quick(off, w, 45, 0.02), Eq = side.some(Boolean) ? quick(side, side.map((e, k) => (e ? club[k].line.q : 0)), 30, 0.01) : side;
   return club.map((c, k) => {
     if (!ok(c) || !H[k] || !O[k]) return null;
-    let step = 0; for (const j of [k - 2, k - 1, k, k + 1]) if (off[j] && off[j + 1]) step = Math.max(step, Math.hypot(off[j + 1][0] - off[j][0], off[j + 1][1] - off[j][1]));
+    let step = 0; for (const i of [-2, -1, 0, 1]) { const a = off[k + i * wide], b = off[k + (i + 1) * wide]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1]) / wide); }
     const u = Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)), mix = (p, q) => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])];
-    const hd = mix(H[k], c.hands), o = mix(O[k], off[k]), m = Math.hypot(o[0], o[1]) || 1;
+    const hd = mix(H[k], Hq[k]), o = mix(O[k], Oq[k]), m = Math.hypot(o[0], o[1]) || 1;
     const g = Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]) * Math.sign((c.hands[0] - c.grip[0]) * off[k][0] + (c.hands[1] - c.grip[1]) * off[k][1] || 1);
     const out = { grip: [hd[0] - (o[0] / m) * g, hd[1] - (o[1] / m) * g], head: [hd[0] + o[0], hd[1] + o[1]], hands: hd };
     const near = E?.[k] ? Math.max(0, Math.min(1, 2 - gap[k] / (0.06 * fs))) : 0; // where the shaft was not seen for a while, straight from the hands to the head
-    if (near > 0) { const e = [0, 1].map((i) => near * (side[k] ? E[k][i] + u * (side[k][i] - E[k][i]) : E[k][i])), v = [-o[1] / m, o[0] / m]; out.grip = [out.grip[0] + v[0] * e[0], out.grip[1] + v[1] * e[0]]; out.neck = [out.head[0] + v[0] * e[1], out.head[1] + v[1] * e[1]]; }
+    if (near > 0) { const e = [0, 1].map((i) => near * (side[k] ? E[k][i] + u * (Eq[k][i] - E[k][i]) : E[k][i])), v = [-o[1] / m, o[0] / m]; out.grip = [out.grip[0] + v[0] * e[0], out.grip[1] + v[1] * e[0]]; out.neck = [out.head[0] + v[0] * e[1], out.head[1] + v[1] * e[1]]; }
     return out;
   });
 }

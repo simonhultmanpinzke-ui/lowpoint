@@ -11,7 +11,7 @@ else:
 have=set(idx); L=[min(idx,key=lambda i:abs(i-x)) for x in L]; L=sorted(set(L))
 sel='+'.join('eq(n\\,%d)'%x for x in L); T='/tmp/mk/rs_'; subprocess.run('rm -f '+T+'*.png',shell=True)
 subprocess.run(['ffmpeg','-y','-loglevel','error','-i',vid,'-vf',"select='"+sel+"'",'-vsync','0',T+'%03d.png'],check=True)
-D=tr['clubDisp']; C=tr['club']; W,H=Image.open(T+'001.png').size; q=W/tr['w'] if 'w' in tr else 1/s
+D=tr['clubDisp']; C=tr['club']; W,H=Image.open(T+'001.png').size; q=1/s*(W/R['srcW'] if R.get('srcW') else 1)
 xs=[];ys=[]
 for d in D:
     if d: 

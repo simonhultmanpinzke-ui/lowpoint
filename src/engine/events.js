@@ -292,7 +292,12 @@ export function detectSwingEvents(s, hand, addrK = 0) {
     const c = hasClub ? club(k) : null; return !(c && (c.conf ?? 1) > 0.4 && d3(c.head, club(kA).head) > 0.9);
   };
   const kBall = ballLeavesSpot(s, kTA, kTop, vmaxK, winEnd, fs, could);
-  if (kBall > 0) { imp = { k: kBall, t: s.t[kBall] }; impMethod = 'ball'; }
+  if (kBall > 0) {
+    imp = { k: kBall, t: s.t[kBall] }; impMethod = 'ball';
+    // in slow motion the edge of the clubhead and its shadow reach the ball's patch a few frames before the ball is struck: if the
+    // middle of the head is back where it lay just after, that is the strike
+    if (fs > 200 && pass?.sure && pass.k > kBall && pass.k - kBall <= 0.012 * fs) { const k = Math.min(n - 1, Math.ceil(pass.k)); imp = { k, t: s.t[k] }; }
+  }
   if (!imp && pass?.sure) { const k = Math.min(n - 1, Math.round(pass.k)), i = Math.floor(pass.k); imp = { k, t: s.t[i] + (s.t[Math.min(n - 1, i + 1)] - s.t[i]) * (pass.k - i) }; impMethod = 'club'; }
   if (!imp && hasClub) {
     // only frames the shaft was seen in: face on, through impact it is a blur the tracker rarely reads, and the

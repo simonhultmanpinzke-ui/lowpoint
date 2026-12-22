@@ -2,7 +2,7 @@
 // Shared by the swing studio and the stills on each fix card, in the studio's colours (look.js).
 import { LM } from '../engine/landmarks.js';
 import { nearestIndex, isNum } from '../util/math.js';
-import { clubSeenPath } from '../engine/smooth.js';
+import { clubSeenPath, turnFrame } from '../engine/smooth.js';
 import { LOOK } from './look.js';
 
 // the clubhead where the shaft was seen, straight lines across the rest (engine/smooth.js), worked out once a track
@@ -16,6 +16,13 @@ const seenPath = (tr) => {
     seenCache.set(tr, p);
   }
   return p;
+};
+
+/** The frame the club turns at the top in a view, where its path changes colour; worked out once a track. */
+const turnCache = new WeakMap();
+const turnOf = (v) => {
+  const tr = v.tr; if (!turnCache.has(tr)) { const kT = v.events?.P?.P4?.k ?? v.events?.phases?.top?.k, sp = seenPath(tr); turnCache.set(tr, turnFrame(sp && sp.map((q) => q?.head || null), kT, v.fs || 60)); }
+  return turnCache.get(tr);
 };
 
 /** The frame a view's drawing starts from: address. */
@@ -49,7 +56,7 @@ export function swingBox(v) {
 export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
   const { ctx, v } = d, tr = v.tr;
   const lw = Math.max(1.5, (tr.W / Math.max(160, shownW || tr.W)) * 2);
-  const col = { lead: LOOK.lead, trail: LOOK.trail, plane: LOOK.plane, hand: LOOK.hand, tracer: LOOK.club, gold: LOOK.gold, white: 'rgba(255,255,255,0.95)', faint: 'rgba(255,255,255,0.45)' };
+  const col = { lead: LOOK.lead, trail: LOOK.trail, plane: LOOK.plane, hand: LOOK.hand, handDown: LOOK.handDown, tracer: LOOK.club, down: LOOK.down, gold: LOOK.gold, white: 'rgba(255,255,255,0.95)', faint: 'rgba(255,255,255,0.45)' };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const line = (a, b, color, w, dash) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]); };
   const poly = (pts, color, w, dash) => { if (pts.length < 2) return; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.setLineDash([]); };
@@ -61,7 +68,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     return [[p1[0] + (p2[0] - p0[0]) * a / 3, p1[1] + (p2[1] - p0[1]) * a / 3], [p2[0] - (p3[0] - p1[0]) * b / 3, p2[1] - (p3[1] - p1[1]) * b / 3]];
   };
   const curveTo = (pts, i) => { const [c1, c2] = ctrl(pts[Math.max(0, i - 2)], pts[i - 1], pts[i], pts[Math.min(pts.length - 1, i + 1)]); ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], pts[i][0], pts[i][1]); };
-  const smooth = (pts, color, w) => { if (pts.length < 2) return; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) curveTo(pts, i); ctx.stroke(); };
+  const smooth = (pts, color, w, a = 0, z = pts.length - 1) => { if (z - a < 1) return; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(pts[a][0], pts[a][1]); for (let i = a + 1; i <= z; i++) curveTo(pts, i); ctx.stroke(); };
   const extend = (a, b, s0, s1) => [[a[0] + (b[0] - a[0]) * s0, a[1] + (b[1] - a[1]) * s0], [a[0] + (b[0] - a[0]) * s1, a[1] + (b[1] - a[1]) * s1]];
   const k0 = d.k0;
 
@@ -116,7 +123,8 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     line([a[0], b[1]], b, 'rgba(0,0,0,0.45)', lw * 3.4); line([a[0], b[1]], b, col.gold, lw * 2);
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b[0], b[1], lw * 3.4, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = col.gold; ctx.beginPath(); ctx.arc(b[0], b[1], lw * 2.5, 0, Math.PI * 2); ctx.fill();
   }
-  // paths up to now: the hands in orange, the middle of the clubhead in cyan, paler where the shaft could not be seen
+  // paths up to now, blue going back and orange coming down and through: the middle of the clubhead, paler where the shaft could
+  // not be seen, and the hands, thinner and lighter
   const seen = (c) => Math.max(0.3, Math.min(1, ((c?.conf ?? 0) - 0.1) / 0.4));
   // drawn from the smoothed club and hands (see engine/smooth.js), so the lines follow the motion and
   // not the tracker's frame-to-frame jitter; older saved results fall back to the raw track
@@ -127,10 +135,10 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
   const sp = club ? seenPath(tr) : null;
   const headAt = (j) => sp?.[j]?.head || null;
   if (L.hands) {
-    const pts = [];
-    for (let j = k0; j <= k; j++) { const p = gripAt(j); if (p) pts.push(p); }
-    smooth(pts, 'rgba(0,0,0,0.55)', lw * 2.5);
-    smooth(pts, col.hand, lw * 1.65);
+    const pts = [], kT = turnOf(v); let m = 0;
+    for (let j = k0; j <= k; j++) { const p = gripAt(j); if (p) { pts.push(p); if (j <= kT) m = pts.length - 1; } }
+    smooth(pts, 'rgba(0,0,0,0.5)', lw * 1.9);
+    smooth(pts, col.hand, lw * 1.05, 0, m); smooth(pts, col.handDown, lw * 1.05, m);
   }
   if (L.clubPath && club) {
     // through the frames it was seen in, one curved piece per frame, each as solid as the shaft was clear in its
@@ -143,10 +151,10 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     };
     // the dark edge first and in one piece, then the line itself
     if (pts.length > 1) { ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = lw * 2.7; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) step(i); ctx.stroke(); }
-    const [r0, g0, b0] = [1, 3, 5].map((i) => parseInt(col.tracer.slice(i, i + 2), 16)); ctx.lineWidth = lw * 1.85;
+    const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), back = rgb(col.tracer), down = rgb(col.down), kT = turnOf(v), after = (i) => js[i - 1] >= kT; ctx.lineWidth = lw * 1.85;
     // drawn in runs of the same strength, so the joints between two pieces do not show as beads
     const strong = (i) => (fl[i - 1] && fl[i] && js[i] - js[i - 1] === 1 ? Math.max(0.75, Math.min(cf[i - 1], cf[i])) > 0.87 ? 1 : 0.85 : 0.62);
-    for (let i = 1; i < pts.length;) { const q = strong(i); ctx.strokeStyle = `rgb(${[r0, g0, b0].map((x) => Math.round(x * q + 255 * (1 - q) * 0.55)).join(',')})`; ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); for (; i < pts.length && strong(i) === q; i++) step(i); ctx.stroke(); }
+    for (let i = 1; i < pts.length;) { const q = strong(i), late = after(i); ctx.strokeStyle = `rgb(${(late ? down : back).map((x) => Math.round(x * q + 255 * (1 - q) * 0.55)).join(',')})`; ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); for (; i < pts.length && strong(i) === q && after(i) === late; i++) step(i); ctx.stroke(); }
   }
   // skeleton: pale bars in the side colours with solid joints, as the 3D skeleton has them, edged dark so it reads on grass or sky
   if (L.skeleton && f) {
@@ -187,7 +195,7 @@ export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null 
     // the middle of the head: a dot at the front of its path
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 3.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 2.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = col.tracer; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = k > turnOf(v) ? col.down : col.tracer; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 1.8, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 
@@ -228,7 +236,7 @@ const STILL = {
   head: ['fo', 'head'], strike: ['oh', null], 'setup-eyes': ['dtl', 'head'],
 };
 const SETUP_STILL = { ballPos: ['fo', 'clubhead'], stanceRatio: ['fo', 'feet'], spineDTL: ['dtl', 'hips'], armHang: ['dtl', 'hands'] };
-const STILL_LAYERS = { skeleton: true, lines: true, club: true, plane: false, hands: true, clubPath: true };
+const STILL_LAYERS = { skeleton: true, lines: true, club: true, plane: false, clubPath: true };
 
 /** The time of a position (P1–P10, or a putting phase). */
 export function posTime(R, P) {
@@ -254,7 +262,7 @@ export async function renderStill(R, f, { S, maxSide = 600 } = {}) {
   const ctx = cv.getContext('2d');
   ctx.scale(sc, sc);
   await v.vs.src.drawFrame(v.tr.idx[k], ctx, v.tr.W, v.tr.H);
-  drawOverlay({ key, v, ctx, k0: startIndex(v) }, k, { layers: STILL_LAYERS, S, kind: R.kind, shownW: 240, mark: key === 'oh' ? null : mark });
+  drawOverlay({ key, v, ctx, k0: startIndex(v) }, k, { layers: { ...STILL_LAYERS, hands: mark === 'hands' }, S, kind: R.kind, shownW: 240, mark: key === 'oh' ? null : mark });
   return { url: cv.toDataURL('image/jpeg', 0.84), key, P };
 }
 

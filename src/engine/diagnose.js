@@ -355,7 +355,7 @@ const SWING_RULES = [
     fix: 'Shift then turn: lead hip moves toward the target, then turns back behind you.',
     drill: 'Hold the finish with the belt buckle facing left of the target for three seconds after every shot.',
     feel: 'Hips open, chest just open, hands in front.',
-    model: 'The power model is the reference for open hips at impact: about 50° open with the chest about 28° open.',
+    model: 'The power model is the reference for open hips at impact: about 50° open with the shoulder line about 12° open.',
   },
   {
     id: 'reverse-pivot',
@@ -486,14 +486,14 @@ const SWING_RULES = [
       if (!R.two || !q || !q.flag) return null;
       return { score: q.sev, ev: [['thoraxRot', 'P7'], ['pelvisRot', 'P7']], extra: { early: q.dev < 0, v: q.v, lo: q.ref.lo, hi: q.ref.hi } };
     },
-    what: (g, x) => `At impact your chest is ${fmt(Math.abs(x.v), 0)}° ${x.v <= 0 ? 'open' : 'closed'}. Tour players are about ${fmt(-x.hi, 0)}° to ${fmt(-x.lo, 0)}° open with this club.`,
+    what: (g, x) => `At impact your shoulder line is ${fmt(Math.abs(x.v), 0)}° ${x.v <= 0 ? 'open' : 'closed'}. On tour it is between ${x.hi > 0 ? 'about square' : `${fmt(-x.hi, 0)}°`} and ${fmt(-x.lo, 0)}° open with this club, with the hips well ahead of it.`,
     why: (x) => (x.early ? 'The shoulders have already turned toward the target before the club arrives, so the club is pulled across the ball from outside to in.' : 'A chest that is still closed at impact leaves the arms to catch up, so the hands have to flip the face closed.'),
     effect: (x) => (x.early ? 'Pulls and slices, weak glancing contact.' : 'Hooks and blocks, and timing-dependent strikes.'),
     cause: (x) => (x.early ? 'Starting the downswing with the shoulders, or a lower body that stalls so the chest takes over.' : 'A trail shoulder that stays back, or hanging back on the trail side.'),
     fix: (x) => (x.early ? 'Let the hips lead and keep the chest closed a beat longer: it should still look toward the ball when the hips are well open.' : 'Keep turning the chest toward the target through impact, with the hips already open ahead of it.'),
     drill: (x) => (x.early ? 'Slow swings pausing at P6 (shaft parallel in the downswing) with the chest still facing the ball and the belt buckle already left of the target.' : 'Half shots that finish with the chest facing the target and the trail shoulder under the chin.'),
     feel: (x) => (x.early ? 'Hips first, chest a beat later.' : 'Chest keeps turning to face the target.'),
-    model: 'The power model is about 28° open at impact with the pelvis about 50° open: the chest trails the hips by some 20°.',
+    model: 'The power model\'s shoulder line is about 12° open at impact with the pelvis about 50° open: the shoulders trail the hips by some 38°.',
   },
   {
     id: 'late-hips',

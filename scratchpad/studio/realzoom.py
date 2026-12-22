@@ -4,6 +4,7 @@ from PIL import Image,ImageDraw
 name,view,vid,out,fs=sys.argv[1:6]; R=json.load(open('results/%s.json'%name)); V=R['views'][view]; tr=V['tr']; idx=tr['idx']; q=1/tr['scale']
 L=sorted({min(idx,key=lambda i:abs(i-int(x))) for x in fs.split(',')}); T='/tmp/mk/rz_'; subprocess.run('rm -f '+T+'*.png',shell=True)
 subprocess.run(['ffmpeg','-y','-loglevel','error','-i',vid,'-vf',"select='"+'+'.join('eq(n\\,%d)'%x for x in L)+"'",'-vsync','0',T+'%03d.png'],check=True)
+q*=Image.open(T+'001.png').width/R['srcW'] if R.get('srcW') else 1
 cols=min(4,len(L)); rows=math.ceil(len(L)/cols); cw=470; S=Image.new('RGB',(cols*cw,rows*cw))
 for i,f in enumerate(L):
     im=Image.open(T+'%03d.png'%(i+1)).convert('RGB'); j=idx.index(f); c=tr['clubDisp'][j]; r=tr['club'][j]
