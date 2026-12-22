@@ -25,20 +25,30 @@ function bandSolve(A, b, n, w) {
   return x;
 }
 
-/** The camera as the clubhead finder has it: level, looking through the middle of the picture, things nearer the lens larger. */
-export function camera({ view, dir = 1, W, H, s, f }) {
-  const cx = W / 2, cy = H / 2, fo = view === 'fo', Dc = (f || Math.max(W, H)) / s; // metres
-  return { s, view, project(h, d, Lm, near) { // h: the hands on the picture, near: metres nearer the lens than the feet
-    const q0 = Dc / (Dc - near), q1 = Dc / (Dc - near - Lm * (fo ? d[1] : -d[0])), side = (fo ? d[0] : d[1]) * dir;
-    return [cx + ((h[0] - cx) / q0 + side * Lm * s) * q1, cy + ((h[1] - cy) / q0 - d[2] * Lm * s) * q1];
-  },
-  /** the two ways a club of that length can point and still end on that spot of the picture: toward the lens and away from it */
-  both(h, head, Lm, near) {
-    const D1 = Dc - near, q0 = Dc / D1, X = (head[0] - cx) / s, Y = (head[1] - cy) / s;
-    const a1 = ((X * D1) / Dc - (h[0] - cx) / (q0 * s)) / Lm, a2 = ((Y * D1) / Dc - (h[1] - cy) / (q0 * s)) / Lm, b1 = -X / Dc, b2 = -Y / Dc;
-    const A = 1 + b1 * b1 + b2 * b2, B = a1 * b1 + a2 * b2, C = a1 * a1 + a2 * a2 - 1, disc = B * B - A * C, r = Math.sqrt(Math.max(0, disc));
-    return [1, -1].map((g) => { const dep = (-B + g * r) / A, u = (a1 + b1 * dep) * dir, v = a2 + b2 * dep; return nrm(fo ? [u, dep, -v] : [-dep, u, -v]); });
-  } };
+/**
+ * The camera the club was filmed with. phone: where it stood, worked out from the golfer (fitCamera in onpicture.js); without it the
+ * camera is taken as the clubhead finder has it: level, straight on, looking through the middle of the picture. Things nearer the lens
+ * are larger either way.
+ */
+export function camera({ view, dir = 1, W, H, s, f, phone }) {
+  const cx = W / 2, cy = H / 2, fo = view === 'fo', q = phone || [s, (f || Math.max(W, H)) / s, 0, 0, 0, 0, 0], F = q[0] * q[1], [cr, sr, ct, st, cd, sd, co, so] = [q[6], q[2], q[3], q[5]].flatMap((x) => [Math.cos(x), Math.sin(x)]);
+  // the lens' own axes in golf directions (toward the target, toward the ball, up): across the picture, up it, and into it
+  const g = (A, B, z) => (fo ? [dir * A, -B, z] : [B, dir * A, z]), X = g(cr * ct - sr * st, -(sr * ct + cr * st), 0), I = g((cr * st + sr * ct) * cd, (cr * ct - sr * st) * cd, -sd), U = g((cr * st + sr * ct) * sd, (cr * ct - sr * st) * sd, cd);
+  // a spot of the picture as it leaves the lens: [across, up] for every metre into the picture
+  const ray = (h) => { const a = h[0] - cx, b = h[1] - cy; return [(a * co + b * so) / F, (a * so - b * co) / F]; };
+  const lens = phone ? q[4] : 0; // its height, metres
+  return { s: q[0], view,
+    /** how far in front of the lens a point of the golf frame is, metres */
+    depth: (p) => dot(p, I) + (phone ? q[1] * cd * ct + lens * sd : q[1]),
+    project(h, d, Lm, dep) { // h: the hands on the picture, dep: how far from the lens they are
+      const r = ray(h), z = dep + Lm * dot(d, I), x = (F * (r[0] * dep + Lm * dot(d, X))) / z, y = (F * (r[1] * dep + Lm * dot(d, U))) / z;
+      return [cx + x * co + y * so, cy + x * so - y * co];
+    },
+    /** the two ways a club of that length can point and still end on that spot of the picture: toward the lens and away from it */
+    both(h, head, Lm, dep) {
+      const r = ray(h), u = ray(head), P = [r[0] * dep, r[1] * dep, dep], A = u[0] * u[0] + u[1] * u[1] + 1, B = u[0] * P[0] + u[1] * P[1] + P[2], C = P[0] * P[0] + P[1] * P[1] + P[2] * P[2] - Lm * Lm, w = Math.sqrt(Math.max(0, B * B - A * C));
+      return [1, -1].map((e) => { const z = (B + e * w) / A, v = [u[0] * z - P[0], u[1] * z - P[1], z - P[2]]; return nrm([0, 1, 2].map((c) => v[0] * X[c] + v[1] * U[c] + v[2] * I[c])); });
+    } };
 }
 
 /**
@@ -46,7 +56,7 @@ export function camera({ view, dir = 1, W, H, s, f }) {
  * a club is held at address and goes round the way a swing does (guide).
  */
 export function pickSides({ n, dt, cam, at, Lm, guide, still, d0, tilt }) {
-  const S = []; for (let k = 0; k < n; k++) { const q = at(k); S.push(q ? { d: cam.both(q.hand, q.head, Lm, q.near), w: q.w } : { d: [guide(k), guide(k)], w: 0 }); }
+  const S = []; for (let k = 0; k < n; k++) { const q = at(k); S.push(q ? { d: cam.both(q.hand, q.head, Lm, q.far), w: q.w } : { d: [guide(k), guide(k)], w: 0 }); }
   const an = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b)))), fo = cam.view === 'fo';
   const un = (k, d) => { let u = Math.min(4, 0.5 * (an(d, guide(k)) / 0.7) ** 2); if (tilt) u += Math.min(6, 0.5 * ((d[1] + (d[2] > 0 ? tilt[0] : tilt[1]) * d[2]) / (1.5 * tilt[2])) ** 2); if (k >= still[0] && k <= still[1]) u += Math.min(12, 0.5 * ((fo ? d[1] - d0[1] : d[0] - d0[0]) / 0.12) ** 2); return u; };
   let C = S[0].d.map((d) => un(0, d)); const bk = [];
@@ -61,7 +71,7 @@ export function pickSides({ n, dt, cam, at, Lm, guide, still, d0, tilt }) {
 
 /**
  * @param o { t: seconds per frame, init: [k] unit vectors (a guess of the whole swing, right about which way round),
- *   obs: [{ cam, at(k) -> { hand: [x, y], head: [x, y], near, w, sig } or null }], Lm: hands to head in metres, spec: the same from
+ *   obs: [{ cam, at(k) -> { hand: [x, y], head: [x, y], far: how far from the lens the hands are, w, sig } or null }], Lm: hands to head in metres, spec: the same from
  *   the club's own length, guide(k): the way a club usually points then, pins: { k: [[axis, value, spread]] } what is known about
  *   the direction in some frames }
  * @returns { d: [k] unit vectors hands -> middle of the head, Lm, cost }
@@ -83,7 +93,7 @@ export function solveClubDirs(o) {
         // on the picture
         for (let v = 0; v < seen.length; v++) {
           const q = seen[v][k]; if (!q) continue; const cam = o.obs[v].cam, Lp = Lm * cam.s, h = 1e-3;
-          const p = cam.project(q.hand, d[k], Lm, q.near), a = cam.project(q.hand, nrm(d[k].map((x, c) => x + h * e1[c])), Lm, q.near), c = cam.project(q.hand, nrm(d[k].map((x, z) => x + h * e2[z])), Lm, q.near);
+          const p = cam.project(q.hand, d[k], Lm, q.far), a = cam.project(q.hand, nrm(d[k].map((x, c) => x + h * e1[c])), Lm, q.far), c = cam.project(q.hand, nrm(d[k].map((x, z) => x + h * e2[z])), Lm, q.far);
           const rx = (p[0] - q.head[0]) / Lp, ry = (p[1] - q.head[1]) / Lp, sig = q.sig, r2 = (rx * rx + ry * ry) / (sig * sig), w = q.w / (sig * sig) / (1 + r2 / (o.rob ?? 100)) ** 2;
           row([i, i + 1], [(a[0] - p[0]) / (h * Lp), (c[0] - p[0]) / (h * Lp)], rx, w); row([i, i + 1], [(a[1] - p[1]) / (h * Lp), (c[1] - p[1]) / (h * Lp)], ry, w);
         }
@@ -126,7 +136,7 @@ const FLATTER = 4;
 /**
  * The clubhead in 3D for the whole swing, from one camera or two.
  * @param o { views: [{ view, club: [j] { hands: [x, y], head: [x, y], seen, conf }, L: marked length hands to head on screen,
- *   W, H, s: pixels a metre, dir, at(k) -> frame of that camera (a fraction) at master frame k }], t: the master clock,
+ *   W, H, s: pixels a metre, dir, phone: where the camera stood, if known, at(k) -> frame of that camera (a fraction) at master frame k }], t: the master clock,
  *   F: [k][33] joints in metres, S: sides(hand), P: { P1.. -> master frame }, kA, len: the club's own length, hands to the
  *   middle of its head, lie: degrees }
  * @returns { d: [k] unit vectors, hands: [k] mid-wrists, head: [k] middle of the clubhead, Lm, conf: [k] } metres, or null
@@ -136,11 +146,11 @@ export function clubIn3D({ views, t, F, S, P, kA, len, lie }) {
   const dt = (t[n - 1] - t[0]) / (n - 1), H = F.map((f) => [0, 1, 2].map((c) => (f[S.leadWr][c] + f[S.trailWr][c]) / 2));
   const el = ((lie - FLATTER) * Math.PI) / 180, d0 = [0, Math.cos(el), -Math.sin(el)];
   const obs = views.map((v) => {
-    const cam = camera({ view: v.view, dir: v.dir, W: v.W, H: v.H, s: v.s }), C = v.club, m = C.length;
+    const cam = camera({ view: v.view, dir: v.dir, W: v.W, H: v.H, s: v.s, phone: v.phone }), C = v.club, m = C.length;
     const at = (k) => {
       const x = v.at(k), j = Math.max(0, Math.min(m - 2, Math.floor(x))), u = Math.max(0, Math.min(1, x - j)), a = C[j], b = C[j + 1], one = u < 0.02 ? a : u > 0.98 ? b : null;
       if (x < -0.5 || x > m - 0.5) return null;
-      const near = v.view === 'fo' ? H[k][1] : -H[k][0], pack = (hand, head, seen, conf) => ({ hand, head, near, w: seen ? 1 : 0.05, sig: seen ? 0.03 * (2 - conf) : 0.1 });
+      const far = cam.depth(H[k]), pack = (hand, head, seen, conf) => ({ hand, head, far, w: seen ? 1 : 0.05, sig: seen ? 0.03 * (2 - conf) : 0.1 });
       if (one) return one.hands && Number.isFinite(one.head[0]) ? pack(one.hands, one.head, one.seen, one.conf) : null;
       if (!a?.hands || !b?.hands) return null;
       // between two pictures of the second camera the club turns about the hands
@@ -153,7 +163,7 @@ export function clubIn3D({ views, t, F, S, P, kA, len, lie }) {
   });
   const lead = obs[0], one = obs.length === 1, fo = lead.cam.view === 'fo';
   // the length from the marked picture, with the club held as it is at address
-  let Lm = lead.v.L / lead.v.s; { const q = lead.at(kA); if (q) for (let it = 0; it < 25; it++) { const p = lead.cam.project(q.hand, d0, Lm, q.near), r = Math.hypot(p[0] - q.hand[0], p[1] - q.hand[1]); Lm *= Math.max(0.8, Math.min(1.25, lead.v.L / (r || 1))); } }
+  let Lm = lead.v.L / lead.v.s; { const q = lead.at(kA); if (q) for (let it = 0; it < 25; it++) { const p = lead.cam.project(q.hand, d0, Lm, q.far), r = Math.hypot(p[0] - q.hand[0], p[1] - q.hand[1]); Lm *= Math.max(0.8, Math.min(1.25, lead.v.L / (r || 1))); } }
   // at the finish the club hangs behind the golfer: away from where the chest looks
   const behind = (k) => { const f = F[Math.round(Math.max(0, Math.min(n - 1, k)))], up = [0, 1, 2].map((c) => f[S.leadSh][c] + f[S.trailSh][c] - f[S.leadHip][c] - f[S.trailHip][c]), l = [0, 1, 2].map((c) => f[S.leadSh][c] - f[S.trailSh][c]), w = crs(up, l), fw = nrm([w[0], w[1], 0]); return nrm([-0.9 * fw[0], -0.9 * fw[1], -0.36]); };
   const K = { ...P }, keys = [[kA, d0]]; for (const [p, v] of Object.entries(WAY)) if (Number.isFinite(K[p])) keys.push([K[p], nrm(v)]);
