@@ -183,44 +183,45 @@ function downswingPeak(sp, hz, kA, fs) {
 }
 
 /**
- * When the clubhead leaves the ball, between frames, or null. The hands often go first (a press toward the target, the grip
- * settling) while the club still lies there, so they do not tell. The last time before the club is level that the head is near the
- * place it rests in, and from there back to a standstill: a thing that starts from rest has gone a quarter of a way in half its time.
- * head(k): the clubhead in metres or null, kEnd: a frame in which it is well away from the ball (the shaft level).
+ * How fast something moves at moment k (between frames too), metres a second: off a parabola through its places h seconds either side,
+ * each counting by how clearly it was seen, because from one frame to the next it moves less than it is read off by.
+ * at(j): { head, conf } or null; axes: the ones to go by (a camera face on does not see depth); last: the last frame
  */
-function clubLeaves(head, kA, kEnd, fs) {
-  let from = Math.max(0, kA - Math.round(0.1 * fs)), to = Math.min(kEnd, kA + Math.round(0.1 * fs)), at = null;
-  for (let turn = 0; turn < 3; turn++) {
-    const lay = []; for (let k = from; k <= to; k++) { const h = head(k); if (h) lay.push(h); } if (lay.length < 2) return at;
-    const mid = (v) => { v = v.filter(isNum).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : NaN; }, rest = [0, 1, 2].map((c) => mid(lay.map((h) => h[c])));
-    // how still it reads while it lies there sets how near is near
-    const near = Math.max(0.02, Math.min(0.06, 4 * mid(lay.map((h) => d3(h, rest))))), off = (k) => { const h = head(k); return h ? d3(h, rest) : NaN; };
-    let k = kEnd; while (k > from && !(off(k) < near)) k--; if (!(off(k) < near)) return at;
-    let j = k + 1; while (j < kEnd && !(off(j) >= 4 * near)) j++; if (!(off(j) >= 4 * near)) return at;
-    const meet = (i, r) => { const a = off(i), b = off(i + 1); return isNum(a) && b > a ? i + Math.max(0, Math.min(1, (r - a) / (b - a))) : i + 0.5; }, a = meet(k, near), b = Math.max(a, meet(j - 1, 4 * near));
-    at = Math.max(from, 2 * a - b); to = Math.max(1, Math.round(at)); from = Math.max(0, to - Math.max(2, Math.round(0.15 * fs)));
+function speedAt(at, k, h, fs, last, axes = [0, 1, 2]) {
+  const S = [0, 0, 0, 0, 0], T = axes.map(() => [0, 0, 0]); let n = 0;
+  for (let j = Math.max(0, Math.ceil(k - h * fs)); j <= Math.min(last, Math.floor(k + h * fs)); j++) {
+    const c = at(j), u = (j - k) / fs, w = c ? (1 - (u / h) ** 2) ** 2 * (c.conf ?? 1) : 0; if (!(w > 1e-6)) continue; n++;
+    for (let e = 0; e < 5; e++) S[e] += w * u ** e;
+    axes.forEach((x, a) => { if (isNum(c.head[x])) for (let e = 0; e < 3; e++) T[a][e] += w * u ** e * c.head[x]; });
   }
-  return at;
+  const [a, b, c, d, e] = S, det = a * (c * e - d * d) - b * (b * e - c * d) + c * (b * d - c * c); if (n < 4 || !(Math.abs(det) > 1e-18)) return NaN;
+  return Math.hypot(...T.map(([p, q, r]) => (a * (q * e - d * r) - p * (b * e - c * d) + c * (b * r - q * c)) / det));
 }
 
 /**
- * When the club turns at the top, between frames, or null: the clubhead at its slowest near frame k0. How fast it goes is read off
- * a parabola through its places round about, each counting by how clearly it was seen, because from one frame to the next it moves
- * less than it is read off by. First roughly, over a wide stretch and kept near k0, then closely. (2026-12-22, 52 films of the
+ * When the club sets off, between frames, or null: from a frame in which it is well on its way (the shaft level) back to where the
+ * clubhead last stood still or turned round, so a waggle or a press before it does not count. (2026-12-23, 75 films of the
+ * computer-made golfer, against where the clubhead was last near its place at address: from behind 208 -> 29 ms off in the middle
+ * case, two cameras 38 -> 8, the worst tenth of those 475 -> 14.)
+ */
+function clubLeaves(at, kEnd, fs, axes) {
+  const h = 0.08, v = (k) => speedAt(at, k, h, fs, kEnd + h * fs, axes), near = 0.025 * fs, step = 0.25;
+  let blind = 0; if (!(v(kEnd) > 0.25)) return null;
+  for (let k = kEnd; k > 1; k -= step) {
+    const now = v(k); if (isNum(now)) blind = 0; else if ((blind += step) > 0.1 * fs) return null; // not seen setting off
+    if (now < 0.25) { const gain = (v(k + 0.04 * fs) - now) / 0.04; return k - Math.min(0.06, gain > 0 ? now / gain : 0) * fs; } // on to where it stood still, by how fast it gathers speed
+    if (now < 0.8 && v(k - near) > now && v(k + near) > now && v(k - step) >= now) return k;
+  }
+  return null;
+}
+
+/**
+ * When the club turns at the top, between frames, or null: the clubhead at its slowest near frame k0. First roughly, over a wide stretch and kept near k0, then closely. (2026-12-22, 52 films of the
  * computer-made golfer: 17 -> 7 ms off in the middle case, the worst fifth 33 -> 15.)
  * club(k): { head, conf } or null, kEnd: a frame well into the downswing
  */
 function clubTurns(club, k0, kEnd, fs) {
-  const speed = (k, h) => { // metres a second at moment k, by the places h seconds either side
-    const S = [0, 0, 0, 0, 0], T = [0, 1, 2].map(() => [0, 0, 0]); let n = 0;
-    for (let j = Math.max(0, Math.ceil(k - h * fs)); j <= Math.min(kEnd, Math.floor(k + h * fs)); j++) {
-      const c = club(j), u = (j - k) / fs, w = c ? (1 - (u / h) ** 2) ** 2 * (c.conf ?? 1) : 0; if (!(w > 1e-6)) continue; n++;
-      for (let e = 0; e < 5; e++) S[e] += w * u ** e;
-      for (let a = 0; a < 3; a++) if (isNum(c.head[a])) for (let e = 0; e < 3; e++) T[a][e] += w * u ** e * c.head[a];
-    }
-    const [a, b, c, d, e] = S, det = a * (c * e - d * d) - b * (b * e - c * d) + c * (b * d - c * c); if (n < 4 || !(Math.abs(det) > 1e-18)) return NaN;
-    return Math.hypot(...T.map(([p, q, r]) => (a * (q * e - d * r) - p * (b * e - c * d) + c * (b * r - q * c)) / det));
-  };
+  const speed = (k, h) => speedAt(club, k, h, fs, kEnd);
   const slowest = (from, to, h, pull) => { let at = null, least = Infinity; for (let k = from; k <= to; k += 0.25) { const v = (speed(k, h) + 0.03) * (1 + (pull * Math.abs(k - k0)) / fs); if (v < least) { least = v; at = k; } } return at; };
   const rough = slowest(k0 - 0.06 * fs, Math.min(kEnd, k0 + 0.12 * fs), 0.12, 6); if (rough == null) return null;
   return slowest(rough - 0.03 * fs, Math.min(kEnd, rough + 0.03 * fs), 0.08, 0) ?? rough;
@@ -424,7 +425,7 @@ export function detectSwingEvents(s, hand, addrK = 0) {
   }
   // the swing starts when the club does
   let go = null;
-  if (hasClub) go = clubLeaves((k) => { const c = club(k); return c && (c.conf ?? 1) > 0.15 ? c.head : null; }, kA, Math.min(kTop, P.P2.k), fs);
+  if (hasClub) go = clubLeaves((k) => { const c = k < n ? club(k) : null; return c && (c.conf ?? 1) > 0.15 ? c : null; }, Math.min(kTop, P.P2.k), fs, s.axes);
   const kGo = go == null ? kTA : Math.max(0, Math.min(kTop - 1, Math.round(go)));
   return {
     P,

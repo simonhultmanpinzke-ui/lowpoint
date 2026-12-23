@@ -183,6 +183,23 @@ function headsIn3D(V, fused, P, { hand, club }) {
 // how far the 3D clubhead may lie from the one in the video at impact, metres: about the width of a driver's head
 const IMPACT_OFF = 0.12;
 
+/**
+ * The positions once more, from the golfer and the club in 3D: an arm or a shaft that points partly at the lens looks level in the picture
+ * before or after it is. Changes ev where the 3D says so; the finish stays, and impact where the ball itself was seen to go.
+ * @returns whether anything moved
+ */
+function positionsIn3D(ev, fused, heads, { hand, kA }) {
+  const F = fused.frames, was = ev.P, order = POSITIONS.slice(1, 9);
+  const s = { t: fused.t, p: (k, j) => F[k][j], club: (k) => ({ head: heads.head[k], grip: heads.hands[k].map((h, c) => h - 0.1 * heads.d[k][c]), conf: Math.max(0.2, heads.conf[k]) }), hit: null, axes: /^face-on/.test(fused.mode) ? [0, 2] : undefined };
+  const now = detectSwingEvents(s, hand, kA), P = {}; if (Math.abs(now.P.P7.t - was.P7.t) > 0.05) return false; // another swing altogether
+  for (const p of order) P[p] = now.P[p] && !now.P[p].estimated ? now.P[p] : was[p];
+  if (/^ball/.test(was.P7.method)) P.P7 = was.P7;
+  if (!(P.P9.k > P.P8.k)) for (const p of ['P8', 'P9']) P[p] = was[p]; // through the ball the club can be lost: that says nothing about the rest
+  const row = [now.takeaway, ...order.map((p) => P[p]), was.P10]; for (let i = 1; i < row.length; i++) if (!(row[i].k > row[i - 1].k)) return false;
+  for (const p of order) was[p] = P[p]; ev.takeaway = now.takeaway; if (now.clubTop) ev.clubTop = { ...now.clubTop, seen: ev.clubTop?.seen ?? true };
+  return true;
+}
+
 /** What each camera that found the clubhead has of it, on the master clock, and where that camera stood. */
 function clubViews(V, fused) {
   const keys = [fused.base, fused.base === 'fo' ? 'dtl' : 'fo'].filter((key) => V[key]?.tr?.headCentred);
@@ -400,7 +417,12 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   // the club in 3D: the middle of its head as the cameras found it, or the shaft's direction where they did not
   const evs = fused ? V[fused.base].events : null, Pk = evs?.P;
   let heads3 = null;
-  if (kind === 'swing' && fused?.solved) { try { heads3 = headsIn3D(V, fused, Pk, { hand, club: session.club }); } catch (e) { console.warn('club in 3D', e); } }
+  if (kind === 'swing' && fused?.solved) {
+    try {
+      heads3 = headsIn3D(V, fused, Pk, { hand, club: session.club });
+      if (heads3 && positionsIn3D(evs, fused, heads3, { hand, kA: V[fused.base].addrK })) heads3 = headsIn3D(V, fused, Pk, { hand, club: session.club });
+    } catch (e) { console.warn('club in 3D', e); }
+  }
   // does the clubhead in 3D land on the clubhead in both videos at impact? If not, that is said, not hidden
   let apart = null;
   if (heads3 && isNum(Pk?.P7?.k) && fused.mode === 'two-view') { const views = clubViews(V, fused); if (views?.length === 2) apart = offPicture(heads3.head, views, Pk.P7.k); }
