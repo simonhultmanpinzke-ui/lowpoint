@@ -7,7 +7,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // ---------------------------------------------------------------------------------------------
 // Tour band: where your value sits against the tour range, with the model-swing marks.
 
-export function tourBand({ v, ref, unit, others = [], W = 260 }) {
+export function tourBand({ v, ref, unit, others = [], W = 260, words = false }) {
   const H = 34, padX = 6;
   const vals = [v, ref?.lo, ref?.hi, ref?.mean, ...others.map((o) => o.v)].filter(isNum);
   if (!vals.length) return h('div', { class: 'band' });
@@ -36,6 +36,14 @@ export function tourBand({ v, ref, unit, others = [], W = 260 }) {
       s('title', {}, `${o.name}: about ${fmtVal(o.v, unit)}`)));
   }
   if (isNum(v)) kids.push(s('circle', { cx: X(v), cy: y, r: 6, fill: 'var(--ink)', stroke: 'var(--surface)', 'stroke-width': 2 }, s('title', {}, `You: ${fmtVal(v, unit)}`)));
+  // said in words where the marks stand alone: which is you, which is the tour
+  if (words && ref && isNum(v) && !marks.length) {
+    const mid = Math.max(18, Math.min(W - 18, (X(ref.lo) + X(ref.hi)) / 2)), gapW = 38;
+    let you = Math.max(12, Math.min(W - 12, X(v)));
+    if (Math.abs(you - mid) < gapW) { you = v <= (ref.lo + ref.hi) / 2 ? mid - gapW : mid + gapW; you = Math.max(12, Math.min(W - 12, you)); }
+    const w = (x, tx, b) => s('text', { x, y: y + 24, 'text-anchor': 'middle', 'font-size': 12, fill: b ? 'var(--ink)' : 'var(--ink-2)', 'font-weight': b ? 600 : 400 }, tx);
+    kids.push(w(you, 'You', true), w(mid, 'Tour'));
+  }
   const svg = s('svg', { viewBox: `0 0 ${W} ${H + 8}`, role: 'img', 'aria-label': `You ${fmtVal(v, unit)}; tour ${ref ? fmtVal(ref.lo, unit) + ' to ' + fmtVal(ref.hi, unit) : 'no reference'}` }, kids);
   return h('div', { class: 'band' }, svg);
 }
@@ -52,7 +60,9 @@ function tip() { if (!tipEl) { tipEl = h('div', { class: 'tip', role: 'status' }
 export function lineChart(o) {
   // drawn about as wide as it stands, so the words keep their size on a phone
   const W = o.W || (window.innerWidth < 700 ? 380 : 640), H = o.height || 240, m = { l: W < 500 ? 38 : 48, r: 14, t: 10, b: 34 };
-  const xs = o.series.flatMap((q) => q.x).filter(isNum), ys = o.series.flatMap((q) => q.y).filter(isNum);
+  // the height is set by what is drawn: a value outside the stretch shown used to squash the lines
+  const inX = (x) => isNum(x) && x >= (o.xMin ?? -Infinity) && x <= (o.xMax ?? Infinity);
+  const xs = o.series.flatMap((q) => q.x).filter(isNum), ys = o.series.flatMap((q) => q.y.filter((_, i) => inX(q.x[i]))).filter(isNum);
   if (!xs.length || !ys.length) return h('div', { class: 'empty' }, 'Not enough data for this chart.');
   let x0 = o.xMin ?? Math.min(...xs), x1 = o.xMax ?? Math.max(...xs);
   let y0 = Math.min(...ys, o.yZero ? 0 : Infinity), y1 = Math.max(...ys, o.yZero ? 0 : -Infinity);
@@ -72,7 +82,7 @@ export function lineChart(o) {
     g.push(s('text', { x: X(t), y: H - m.b + 16, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink-2)', class: 'num' }, fmtTick(t)));
   }
   if (o.xLabel) g.push(s('text', { x: W - m.r, y: H - 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, o.xLabel));
-  if (o.yLabel) g.push(s('text', { x: m.l, y: m.t - 0, 'font-size': 11, fill: 'var(--ink-2)', dy: -2 }, ''));
+  if (o.unit) g.push(s('text', { x: m.l - 8, y: H - 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, o.unit === '°' ? 'deg' : o.unit));
   for (const mk of o.marks || []) {
     if (!isNum(mk.x) || mk.x < x0 || mk.x > x1) continue;
     g.push(s('line', { x1: X(mk.x), x2: X(mk.x), y1: m.t, y2: H - m.b, stroke: 'var(--hair-strong)', 'stroke-width': 1 }));
@@ -161,6 +171,7 @@ function niceTicks(a, b, n) {
 }
 function fmtTick(v) {
   const a = Math.abs(v);
+  if (a < 0.005) return '0';
   if (a >= 10000) return (v / 1000).toFixed(0) + 'K';
   if (a >= 100) return v.toFixed(0);
   if (a >= 10) return v.toFixed(0);

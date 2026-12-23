@@ -208,14 +208,14 @@ export function renderWorkspace(root, state, { go, back }) {
     const X = (v) => BX + clamp(v, -8, 11) * K;
     const v = ok ? row.v : (tour.lo + tour.hi) / 2;
     const lx = X(v), z0 = X(tour.lo), z1 = Math.max(z0 + 4, X(tour.hi));
-    const span = (a, b) => `${a.toFixed(1)} to ${b.toFixed(1)} in`;
+    const mixed = tour.lo < 0 && tour.hi > 0, span = (a, b) => `${a.toFixed(1)} to ${b.toFixed(1)} in`;
     const kids = [
       s('rect', { class: 'lp-turf', x: 0, y: G, width: W, height: 14 }),
       s('rect', { class: 'lp-zone', x: z0, y: G, width: z1 - z0, height: 14 }),
       s('path', { class: 'lp-arc' + (ok ? ' solid' : ''), d: `M${lx - 190} 4 Q${lx} ${2 * G - 4} ${lx + 190} 4` }),
       s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),
       s('path', { class: 'lp-flag', d: `M${W - 14} ${G}V${G - 34}l-15 6 15 6` }),
-      s('text', { class: 'lp-txt', x: clamp((z0 + z1) / 2, 84, W - 84), y: G + 33, 'text-anchor': 'middle' }, `target ${span(tour.lo, tour.hi)}`),
+      s('text', { class: 'lp-txt', x: clamp((z0 + z1) / 2, mixed ? 144 : 84, W - (mixed ? 144 : 84)), y: G + 33, 'text-anchor': 'middle' }, tour.lo >= 0 ? `target ${span(tour.lo, tour.hi)}` : mixed ? `target ${(-tour.lo).toFixed(1)} behind to ${tour.hi.toFixed(1)} ahead` : `target ${span(-tour.hi, -tour.lo)} behind`),
       ok ? s('line', { class: 'lp-lead', x1: lx, y1: G - 50, x2: lx, y2: G }) : null,
       s('circle', { class: 'lp-ball', cx: BX, cy: G - 0.84 * K, r: 0.84 * K }),
       ok ? s('circle', { class: 'lp-mark', cx: lx, cy: G, r: 6.5 }) : null,
@@ -399,7 +399,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const meas = ev && tour ? h('span', { class: 'fr-meas' }, `${ev.label} `, h('b', { class: 'num' }, fmtVal(ev.v, ev.unit)), ` · tour ${fmtVal(tour.lo, ev.unit)} to ${fmtVal(tour.hi, ev.unit)}`) : null;
     const head = h('button', { class: 'fr-head', 'aria-expanded': 'false', 'aria-controls': `fr-${f.id}` },
       still, h('span', { class: 'fr-t' }, h('b', { class: 'fr-title' }, f.title), meas), chev());
-    const gauge = ev && tour ? h('div', { class: 'fix-gauge' }, tourBand({ v: ev.v, ref: tour, unit: ev.unit, others: refOthers(ev.ref), W: window.innerWidth < 700 ? 300 : 460 })) : null;
+    const gauge = ev && tour ? h('div', { class: 'fix-gauge' }, tourBand({ v: ev.v, ref: tour, unit: ev.unit, others: refOthers(ev.ref), W: window.innerWidth < 700 ? 300 : 460, words: true })) : null;
     const feel = f.feel ? String(f.feel).replace(/^[“"]|[”"]$/g, '') : '';
     const body = h('div', { class: 'fr-body', id: `fr-${f.id}`, hidden: true }, meta);
     if (T.drills) {
@@ -559,17 +559,17 @@ export function renderWorkspace(root, state, { go, back }) {
       open = { btn, note };
     };
     panel.append(h('div', { class: 'mx-key small' }, h('span', {}, h('i', { class: 'c1' }), 'Just outside the tour range'), h('span', {}, h('i', { class: 'c2' }), 'Outside'), h('span', { class: 'muted' }, 'Tap a number for more')),
-      h('div', { class: 'mx-head' }, cols.map((c) => h('button', { onclick: () => jumpTo(c), 'aria-label': `See ${posName(c)} in the swing` }, swing ? c : PHASE_NAMES[c]))));
+      ...(!ids.some((id) => cols.filter((c) => cell.has(id + '|' + c)).length > 1) ? [] : [h('div', { class: 'mx-head' }, cols.map((c) => h('button', { onclick: () => jumpTo(c), 'aria-label': `See ${posName(c)} in the swing` }, swing ? c : PHASE_NAMES[c])))]));
     let grp = null;
     for (const id of ids) {
       const m = R.metrics[id], g = m.group ?? cat[id]?.group ?? 'Other', unit = m.unit ?? cat[id]?.unit ?? '';
       const got = cols.map((c) => cell.get(id + '|' + c) || null), n = got.filter(Boolean);
       if (!n.length) continue;
       if (g !== grp) { grp = g; panel.append(h('h3', { class: 'mx-grp' }, g)); }
-      const name = m.label || id, u = unitName(unit), one = n.length === 1 && swing;
+      const name = m.label || id, u = unitName(unit), one = n.length === 1;
       const row = h('div', { class: 'mx-row' + (one ? ' one' : ''), role: 'group', 'aria-label': name });
       const mk = (r, text) => { const b = h('button', { class: 'mx-c num ' + lvl(r), 'aria-expanded': 'false', 'aria-label': `${posName(r.P)}, ${fmtVal(r.v, unit)}${said(r) ? ', ' + said(r) : ''}` }, text); b.addEventListener('click', () => pick(b, row, m, r, unit)); return b; };
-      row.append(h('div', { class: 'mx-name' }, name, u && !one ? h('span', { class: 'mx-u' }, ` ${u}`) : null, one ? h('span', { class: 'mx-u' }, ` ${n[0].P}`) : null));
+      row.append(h('div', { class: 'mx-name' }, name, u && !one ? h('span', { class: 'mx-u' }, ` ${u}`) : null, one && swing ? h('span', { class: 'mx-u' }, ` ${n[0].P}`) : null));
       // measured at one position only: the number stands beside its name, not alone in a row of ten
       if (one) row.append(mk(n[0], fmtVal(n[0].v, unit)));
       else row.append(h('div', { class: 'mx-cells' }, got.map((r) => (r ? mk(r, short(r.v, unit)) : h('span', {})))));
@@ -645,15 +645,20 @@ export function renderWorkspace(root, state, { go, back }) {
       if (V) {
         const E = V.events.P, k1 = E.P1.k, k4 = E.P4.k, k7 = E.P7.k;
         const hp = (k) => { const f = V.canon[k]; const c = V.club?.[k]; const p = c && c.conf > 0.1 ? c.grip : [(f[S.leadWr][0] + f[S.trailWr][0]) / 2, (f[S.leadWr][1] + f[S.trailWr][1]) / 2]; return [p[0] * M_TO_IN, p[1] * M_TO_IN]; };
-        const seg = (a, b) => { const o = []; for (let k = a; k <= b; k++) o.push(hp(k)); return o; };
+        const seg = (a, b) => { const o = []; for (let k = a; k <= b; k++) o.push(hp(k)); return smooth(o); };
+        // the wrists are marked frame by frame: a short running mean, ends kept, draws the path and not the marking's shake
+        const smooth = (o) => o.map((_, i) => { const n = Math.min(3, i, o.length - 1 - i), w = o.slice(i - n, i + n + 1); return [0, 1].map((j) => w.reduce((q, p) => q + p[j], 0) / w.length); });
+        const back = seg(k1, k4), down = seg(k4, k7), ys = [...back, ...down].map((p) => p[1]).filter(Number.isFinite);
         const ref = [];
         if (V.club?.[k1]) {
           const c = V.club[k1];
           const g = [c.grip[0] * M_TO_IN, c.grip[1] * M_TO_IN], hd = [c.head[0] * M_TO_IN, c.head[1] * M_TO_IN];
-          ref.push({ name: 'Shaft plane at address', p0: hd, p1: [hd[0] + (g[0] - hd[0]) * 2.6, hd[1] + (g[1] - hd[1]) * 2.6], color: 'var(--plane)' });
+          // the plane only as tall as the hands' path: drawn from the ground it made the path a small mark in the middle
+          const at = (y) => [hd[0] + (g[0] - hd[0]) * (y - hd[1]) / (g[1] - hd[1]), y];
+          if (ys.length && Math.abs(g[1] - hd[1]) > 4) ref.push({ name: 'Shaft plane at address', p0: at(Math.min(...ys) - 4), p1: at(Math.max(...ys) + 4), color: 'var(--plane)' });
         }
         panel.append(card('Hand path, down the line', 'Where your hands travel going back and coming down. Coming down above the backswing path is over the top; well below it is stuck.',
-          pathChart({ paths: [{ name: 'Backswing (P1–P4)', color: 'var(--s1)', pts: seg(k1, k4) }, { name: 'Downswing (P4–P7)', color: 'var(--s2)', pts: seg(k4, k7) }], refLines: ref, xLabel: 'toward the ball (in)', yLabel: 'height (in)', unit: 'in', height: 340 })));
+          pathChart({ paths: [{ name: 'Backswing (P1–P4)', color: 'var(--s1)', pts: back }, { name: 'Downswing (P4–P7)', color: 'var(--s2)', pts: down }], refLines: ref, xLabel: 'toward the ball (in)', yLabel: 'height (in)', unit: 'in', height: 340 })));
       }
     } else {
       const se = R.series || {};
@@ -871,7 +876,7 @@ function metricRow(r, kind) {
   return h('div', { class: 'mrow' + (low ? ' lowconf' : ''), title: cat.def || '' },
     h('div', { class: 'nm' }, r.label, h('small', {}, [signs, low ? 'estimate' : ''].filter(Boolean).join(' · ') || ' ')),
     h('div', { class: 'val' }, fmtVal(r.v, unit), h('small', {}, st)),
-    tourBand({ v: r.v, ref: ref?.tour || null, unit, others }));
+    ref?.tour || others.length ? tourBand({ v: r.v, ref: ref?.tour || null, unit, others }) : null);
 }
 
 function findingCard(f, i) {

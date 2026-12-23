@@ -1452,3 +1452,13 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Plans: Pro stands first, with its button under the price; the test-mode note is at the bottom (the confirm step says it too).
 - Low point drawing: one scale, ball included, the number inside the arc, the target a band on the ground, a flag on the target's side.
 - Looked at on 320, 393, 852 x 393, and in the phone frame on a tablet and a computer. Not on a real iPhone.
+
+## Round 65 (2026-12-23): charts, fixes and putting
+
+- Line charts set their height from the stretch shown. Values outside it squashed the lines (the kinematic sequence used half its height). Units stand
+  under the numbers; 0 is "0", not "0.0".
+- Hand path: the shaft plane is only as tall as the path, so the path is drawn about twice as large; a 7-frame running mean takes out the marking's shake.
+- The scale in a fix says which mark is you and which is the tour. No scale where there is no tour range to compare with.
+- A putt was given full-swing tips while it was analysed. It has its own now.
+- Putting numbers: each is measured once, so the full table is a plain list. The low point's target reads "2.5 behind to 0.3 ahead".
+- The putting lesson was opened from a real import, upright and on its side (a full swing from behind stands in for a putt: layout only).

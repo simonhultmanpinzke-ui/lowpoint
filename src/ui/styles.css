@@ -2987,3 +2987,4 @@ html.bigger .num-hd .seg button { padding-inline: 6px; letter-spacing: -0.02em; 
 .lp-fig .lp-ball { fill: #FFFFFF; }
 .lp-fig .lp-txt { font-size: 13px; } .lp-fig .lp-num { font: 600 24px/1 var(--font-display); letter-spacing: -0.02em; fill: var(--ink); }
 .lp-fig .lp-cap { padding-bottom: 8px; }
+.fix-rows > .fix-row { border-radius: 0; }

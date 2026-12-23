@@ -719,12 +719,19 @@ async function markScreen(r, idx) {
 
 // ---------------------------------------------------------------------------------------------
 
-const TIPS = [
+const SWING_TIPS = [
   'Tour players reach the top with the chest turned about 90° and the hips about 45°.',
   'At impact, tour players have the hips open about 35° to 45° while the chest is only slightly open.',
   'The hands lead the clubhead at impact with irons: about 5° to 10° of forward shaft lean.',
   'A good downswing peaks in order: pelvis, then chest, then arms, then the club.',
   'Slow motion at 240 fps shows the club at impact that normal video blurs.',
+];
+// a putt gets putting: a line about the driver's hips has no place over someone's stroke
+const PUTT_TIPS = [
+  'Tour players take about twice as long going back as coming through, on short putts and long ones.',
+  'Where the face points at impact decides most of the ball’s start line.',
+  'The head stays very still until the ball has gone.',
+  'The shoulders rock and the wrists stay quiet: arms and putter move as one piece.',
 ];
 
 async function processScreen(r) {
@@ -744,6 +751,7 @@ async function processScreen(r) {
   const green = h('div', { class: 'green', role: 'progressbar', 'aria-label': 'Analysis progress', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 },
     h('div', { class: 'green-line' }), h('div', { class: 'green-cup' }, h('i', { class: 'flag' })), ball);
   const pctEl = h('b', { class: 'green-pct num' }, '0%');
+  const TIPS = state.kind === 'swing' ? SWING_TIPS : PUTT_TIPS;
   const tip = h('p', { class: 'tip-line' });
   let tipI = Math.floor(Math.random() * TIPS.length);
   const nextTip = () => { tip.classList.remove('in'); setTimeout(() => { tip.textContent = TIPS[tipI++ % TIPS.length]; tip.classList.add('in'); }, reduced() ? 0 : 250); };
