@@ -225,13 +225,13 @@ export function renderWorkspace(root, state, { go, back }) {
     const svg = s('svg', { viewBox: `0 0 ${W} 200`, role: 'img', 'aria-label': ok ? `Low point ${Math.abs(v).toFixed(1)} inches ${v >= 0 ? 'ahead of' : 'behind'} the ball; target ${tour.lo} to ${tour.hi}` : 'Low point drawing: not measured in this video' }, ...kids);
     let say, sub;
     const side = (x) => `${Math.abs(x).toFixed(1)} in ${x >= 0 ? 'ahead of' : 'behind'} the ball`;
-    const zone = `The target for this club is ${side(tour.lo)} to ${side(tour.hi)}.`;
+    const zone = `The target ${kind === 'swing' ? 'for this club ' : ''}is ${side(tour.lo)} to ${side(tour.hi)}.`;
     // with a face-on clip the advice to film face on was no help: say what was missing
-    if (!ok) { say = [kind === 'swing' ? 'Where your club ' : 'Where your putter ', h('em', {}, 'bottoms out'), '.']; sub = R.views.fo ? `The ${kind === 'swing' ? 'clubhead' : 'putter head'} was not clear enough through impact to mark it. Film in good light, in slow motion if your phone has it, with the whole ${kind === 'swing' ? 'club' : 'putter'} and the ball in view.` : 'Film face on with the whole club in view and Lowpoint marks the low point here.'; }
+    if (!ok) { say = [kind === 'swing' ? 'Where your club ' : 'Where your putter ', h('em', {}, 'bottoms out'), '.']; sub = R.views.fo ? `The ${kind === 'swing' ? 'clubhead' : 'putter head'} was not clear enough through impact to mark it. Film in good light, in slow motion if your phone has it, with the whole ${kind === 'swing' ? 'club' : 'putter'} and the ball in view.` : `Film face on with the whole ${kind === 'swing' ? 'club' : 'putter'} in view and Lowpoint marks the low point here.`; }
     else if (v < tour.lo) { say = ['You bottom out ', h('em', {}, 'early'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
     else if (v > tour.hi) { say = ['You bottom out ', h('em', {}, 'late'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
     else { say = ['Your low point is ', h('em', {}, 'on target'), '.']; sub = `It sits ${side(v)}. ${zone}`; }
-    const club = CLUB_LIST.find(([id]) => id === R.club)?.[1];
+    const club = kind === 'swing' ? CLUB_LIST.find(([id]) => id === R.club)?.[1] : 'Putter';
     return h('figure', { class: 'lp-fig' },
       h('figcaption', { class: 'lp-cap' }, h('span', {}, 'Fig. 1 · Low point' + (club ? ` · ${club}` : '')), h('span', {}, ok ? `Confidence ${Math.round(row.conf * 100)}%` : 'Not measured')),
       svg, h('p', { class: 'lp-say' }, ...say), h('p', { class: 'lp-sub' }, sub));
@@ -519,7 +519,7 @@ export function renderWorkspace(root, state, { go, back }) {
       host.replaceChildren(built[ws.num]);
     };
     draw();
-    wrap.append(h('div', { class: 'num-hd' }, h('p', { class: 'note' }, `${D.table.length} numbers against the tour range for this club. Grey ones are less certain and not scored.`), seg), host);
+    wrap.append(h('div', { class: 'num-hd' }, h('p', { class: 'note' }, `${D.table.length} numbers against the tour range${kind === 'swing' ? ' for this club' : ''}. Grey ones are less certain and not scored.`), seg), host);
     return wrap;
   };
 
@@ -575,7 +575,7 @@ export function renderWorkspace(root, state, { go, back }) {
       for (const p of posList) seg.append(h('button', { 'aria-pressed': String(sel === p.id), onclick: () => { sel = p.id; draw(); } }, p.short));
       clear(rowsBox);
       const rows = D.table.filter((r) => r.P === sel);
-      rowsBox.append(h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'baseline', margin: '14px 0 4px' } },
+      rowsBox.append(h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center', flexWrap: 'nowrap', margin: '14px 0 4px' } },
         h('h2', {}, posName(sel)),
         h('button', { class: 'btn ghost', onclick: () => jumpTo(sel) }, icon('play'), 'Watch it')));
       rowsBox.append(h('p', { class: 'note' }, kind === 'swing' ? 'Tour range, ▲ P power model, ▲ C classic model' : 'Tour range, ▲ P power model, ▲ A arc model'));

@@ -231,7 +231,7 @@ export function createStudio(o) {
   ink.btn.className = 'st-t st-compass'; ink.btn.append(h('span', {}, 'Draw'));
   const tools = h('div', { class: 'st-tools', role: 'toolbar', 'aria-label': 'Tools' }, tool('', 'person', 'Lines', 'What is drawn on the swing', overlays), fixB, ink.btn, allB, tool('st-more-b', 'more', 'More', 'More', more)); drawFix();
   const chip = h('p', { class: 'st-say', role: 'status' }); let sayT = 0;
-  const say = (text) => { chip.textContent = text; chip.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => chip.classList.remove('on'), 2600); };
+  const say = (text, cls) => { chip.textContent = text; chip.classList.toggle('turn', cls === 'turn'); chip.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => chip.classList.remove('on'), 2600); };
 
   // the golfer as large as there is room for, or the whole picture; the 3D golfer goes back to where the camera stood
   const reframe = () => { const vids = cams.filter((k) => on(k) && surf[k]), v = vids.length ? !surf[vids[0]].whole : false; for (const k of vids) surf[k].frame(v); if (on('3d') && !viewer.failed) viewer.setPreset(viewer.preset || st.cam || 'fo'); haptic('select'); if (vids.length) say(v ? 'The whole picture' : 'The golfer, as large as it fits'); };
@@ -354,7 +354,7 @@ export function createStudio(o) {
   lying.addEventListener('change', place);
   drawSpeed(); if (was.film) showFilm(true);
   // it is widest with the phone on its side, which is worth saying the first few times
-  if (window.innerHeight > window.innerWidth * 1.3 && window.innerWidth < 600) { const n = was.turned || 0; if (n < 2) { save({ turned: n + 1 }); setTimeout(() => { if (el.offsetParent) say('Turn the phone for the wide view'); }, 1200); } }
+  if (window.innerHeight > window.innerWidth * 1.3 && window.innerWidth < 600) { const n = was.turned || 0; if (n < 2) { save({ turned: n + 1 }); setTimeout(() => { if (el.offsetParent) say('Turn the phone for the wide view', 'turn'); }, 1200); } }
   return {
     el, setT, selectPos, showFix, share, clean, stop, place,
     dispose() { stop(); closeMenu(); clearTimeout(sayT); clearTimeout(tapT); document.removeEventListener('keydown', onKey); lying.removeEventListener('change', place); ro.disconnect(); ink.dispose(); film?.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(el); },

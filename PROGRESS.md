@@ -1434,3 +1434,11 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The tab you are on kept its icon's inner lines (they were drawn in the bar's colour). Titles are bold again everywhere.
 - The Lessons tab opens on the lessons; they were at the bottom, under the levels, the chart and the badges.
 - Not checked: the putting lesson on its side (no putting clip here), a real iPhone.
+
+## Round 63 (2026-12-23): text size, and the putting lesson
+
+- Pages that scroll and sheets follow the iPhone's text size, up to 1.3 times (`src/util/textsize.js`; `?text=1.3` to try). Home, the swing,
+  filming and marking stay as they are: they are exactly one screen. Read from the system body style, so only a real iPhone shows it for sure.
+- Putting lesson: the low point drawing said "7 iron", now "Putter"; no "this club" in its words; "Watch it" stays beside its title.
+- "Turn the phone for the wide view" goes away when the phone is turned.
+- The putting pages were checked with a full swing filmed from behind, for the layout only. Its numbers mean nothing.

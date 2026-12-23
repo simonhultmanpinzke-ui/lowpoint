@@ -1,5 +1,6 @@
 // App shell and the flow: home → import → mark → analyse → workspace.
 import { barsOver } from '../native/bars.js';
+import { followTextSize } from '../util/textsize.js';
 import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
@@ -868,6 +869,7 @@ async function buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal })
 
 
 export function boot() {
+  followTextSize();
   const q = location.search;
   if (/[?&]debug\b/.test(q)) { window.__tl = state; window.__tlgo = go; window.__tlw = W; } // test hooks for the e2e scripts
   const route = () => {

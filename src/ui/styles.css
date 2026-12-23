@@ -2921,3 +2921,11 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big .toast-title { displa
 .lessons-tab > .ladder + .sec, .lessons-tab > .sec { margin-top: 40px; }
 @media (orientation: landscape) and (max-height: 500px) { .page > .sec, .prog-cols > .sec { margin-top: 30px; } }
 .lesson-row .lr-main .note { white-space: normal; text-overflow: clip; overflow: visible; }
+.row > .btn { flex: none; }
+@media (orientation: landscape) { .st-say.turn { display: none; } }
+/* the iPhone's text size (src/util/textsize.js): the pages that scroll and the sheets grow with it */
+html.bigger:not([data-tab="swing"]) .page:not(:has(.mark)), html.bigger .sheet-body { zoom: var(--text-k); }
+html.bigger .num-hd .seg button { padding-inline: 6px; letter-spacing: -0.02em; }
+@media (max-width: 640px) and (orientation: portrait) { html.bigger .drop:not(.filled) { grid-template-columns: minmax(0, 1fr); } html.bigger .drop:not(.filled) > .cam { display: none; } }
+@media (orientation: landscape) and (max-height: 500px) { .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 359px) { html.bigger .num-hd .seg button { padding-inline: 4px; font-size: 12px; letter-spacing: -0.035em; } }
