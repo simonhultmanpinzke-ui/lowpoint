@@ -1,7 +1,7 @@
 // Full-swing measurements at P1–P10 from the fused 3D body, the 2D views and the tracked club.
 import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
-import { clubSpec, headCentre, readStrike } from './club3d.js';
+import { clubSpec, headBetween, headCentre, readStrike, slerp } from './club3d.js';
 import {
   DEG, isNum, jointAngle, angleBetween, mean, wrap180, unwrapDeg, deriv, lowpass, fillGaps, interpAt, M_TO_IN, sub, norm, cross, dot, unit,
 } from '../util/math.js';
@@ -163,8 +163,17 @@ export function computeSwingMetrics(ctx) {
   const kOf = (P) => ctx.P[P].k;
   // a landmark is [x, y, z, visibility]: positions are read as x, y, z only, or the visibility would join
   // the vector maths as a fourth axis (an elbow angle that changes with how well the wrist was seen)
-  const p = (k, j) => { const q = F[k][j]; return [q[0], q[1], q[2]]; };
-  const v = (k, j) => F[k][j][3] ?? 1;
+  // k may lie between two frames: a position is passed at its own moment, and in the downswing the club turns 10 degrees and more
+  // from one frame to the next
+  const between = new Map();
+  const frameAt = (k) => {
+    if (Number.isInteger(k)) return F[k];
+    if (!between.has(k)) { const i = Math.floor(k), u = k - i, A = F[i], B = F[i + 1]; between.set(k, A.map((q, j) => q.map((x, c) => (c < 3 ? x + (B[j][c] - x) * u : Math.min(x, B[j][c]))))); }
+    return between.get(k);
+  };
+  const along = (a, k) => { const i = Math.floor(k); return i === k ? a[k] : a[i] + (a[i + 1] - a[i]) * (k - i); };
+  const p = (k, j) => { const q = frameAt(k)[j]; return [q[0], q[1], q[2]]; };
+  const v = (k, j) => frameAt(k)[j][3] ?? 1;
   const midp = (a, b) => [0, 1, 2].map((i) => (a[i] + b[i]) / 2);
   const hipMid = (k) => midp(p(k, S.leadHip), p(k, S.trailHip));
   const shMid = (k) => midp(p(k, S.leadSh), p(k, S.trailSh));
@@ -173,10 +182,16 @@ export function computeSwingMetrics(ctx) {
   const handsP = (k) => midp(p(k, S.leadWr), p(k, S.trailWr));
   const heading = (a, b) => Math.atan2(a[1] - b[1], a[0] - b[0]) * DEG; // lead minus trail, from +X toward +Y
   const kA = kOf('P1');
+  // the moment itself, as a frame with a fraction: where the positions were found between two frames, and the strike where the head meets the ball
+  const strikeAt = ctx.solved && ctx.club3d?.[kA] && ctx.club3d[kOf('P7')] ? readStrike({ head: ctx.club3d.map((c) => headCentre(c, clubSpec(ctx.club, 'swing'))), hands: T.map((_, k) => handsP(k)), shaft: ctx.club3d.map((c) => c && c.axis), t: T, kA, k7: kOf('P7') }) : null;
+  const xOf = (P) => {
+    const { k, t } = ctx.P[P]; if (P === 'P7' && strikeAt) return strikeAt.x; if (!isNum(t) || P === 'P1') return k;
+    const i = t < T[k] ? k - 1 : k; if (i < 0 || i > n - 2) return k; const x = i + (t - T[i]) / (T[i + 1] - T[i]); return Math.abs(x - k) <= 0.51 ? x : k;
+  };
 
   // per-view interpolation at master time
   // each view has its own clock; tmap converts master time to that view's time (identity for the master)
-  const vt = (view, k) => (ctx[view] && ctx[view].tmap ? ctx[view].tmap(T[k]) : T[k]);
+  const vt = (view, k) => (ctx[view] && ctx[view].tmap ? ctx[view].tmap(along(T, k)) : along(T, k));
   const viewPt = (view, k, j) => {
     const V = ctx[view]; if (!V) return null;
     const t = vt(view, k), ts = V.t;
@@ -199,14 +214,18 @@ export function computeSwingMetrics(ctx) {
   // from that and not from the picture (57 swings with known answers: spine angle from behind 5.0 -> 0.9 degrees off at address)
   const vp = (view, k, j) => {
     if (!ctx[view]) return null; if (!ctx.solved) return onPicture(view, k, j);
-    const q = F[k][j]; return [q[view === 'fo' ? 0 : 1], q[2], q[3] ?? 1];
+    const q = frameAt(k)[j]; return [q[view === 'fo' ? 0 : 1], q[2], q[3] ?? 1];
   };
   // the club as solved for the whole swing (clubdirs.js): the middle of its head and which way its shaft points
   const club3 = T.map((_, k) => { const c = ctx.solved && ctx.club3d?.[k]; return c ? { grip: c.grip, head: headCentre(c, clubSpec(ctx.club, 'swing')), axis: c.axis, conf: c.conf } : null; });
+  const clubAt = (k) => { // between two frames it turns about the hands
+    if (Number.isInteger(k)) return club3[k]; const i = Math.floor(k), a = club3[i], b = club3[i + 1]; if (!a || !b) return null;
+    return { head: headBetween(club3.map((c) => c?.head), T.map((_, q) => handsP(q)), k), axis: slerp(a.axis, b.axis, k - i), conf: Math.min(a.conf, b.conf) };
+  };
   const clubCols = new Map();
   const vclub = (view, k) => {
     const V = ctx[view]; if (!V || !V.club) return null;
-    if (club3[k]) { const { head, axis, conf } = club3[k], a = view === 'fo' ? 0 : 1; return { grip: [head[a] + 0.9 * axis[a], head[2] + 0.9 * axis[2]], head: [head[a], head[2]], conf }; }
+    const c3 = clubAt(k); if (c3) { const { head, axis, conf } = c3, a = view === 'fo' ? 0 : 1; return { grip: [head[a] + 0.9 * axis[a], head[2] + 0.9 * axis[2]], head: [head[a], head[2]], conf }; }
     if (!clubCols.has(view)) {
       clubCols.set(view, {
         gh: V.club.map((c) => c.grip[0]), gz: V.club.map((c) => c.grip[1]), hh: V.club.map((c) => c.head[0]), hz: V.club.map((c) => c.head[1]), cf: V.club.map((c) => c.conf),
@@ -259,11 +278,11 @@ export function computeSwingMetrics(ctx) {
   };
 
   for (const P of POSITIONS) {
-    const k = kOf(P);
+    const k = xOf(P);
     const cRot = visConf(k, [S.leadHip, S.trailHip]) * depthConf;
-    put('pelvisRot', P, pel[k], cRot);
-    put('thoraxRot', P, tho[k], visConf(k, [S.leadSh, S.trailSh]) * depthConf);
-    put('xFactor', P, tho[k] - pel[k], cRot);
+    put('pelvisRot', P, along(pel, k), cRot);
+    put('thoraxRot', P, along(tho, k), visConf(k, [S.leadSh, S.trailSh]) * depthConf);
+    put('xFactor', P, along(tho, k) - along(pel, k), cRot);
     const hm = hipMid(k), ch = chest(k), hd = head(k);
     if (hasFO || two) { put('pelvisSway', P, (hm[0] - hA[0]) * M_TO_IN, hasFO ? 0.9 : 0.4); put('thoraxSway', P, (ch[0] - cA[0]) * M_TO_IN, hasFO ? 0.85 : 0.4); put('headSway', P, (hd[0] - headA[0]) * M_TO_IN, hasFO ? 0.9 : 0.4); }
     if (hasDTL) { put('pelvisThrust', P, (hm[1] - hA[1]) * M_TO_IN, 0.8); put('thoraxThrust', P, (ch[1] - cA[1]) * M_TO_IN, 0.8); put('headThrust', P, (hd[1] - headA[1]) * M_TO_IN, 0.85); }
@@ -287,7 +306,7 @@ export function computeSwingMetrics(ctx) {
     put('leadElbow', P, 180 - jointAngle(p(k, S.leadSh), p(k, S.leadEl), p(k, S.leadWr)), visConf(k, [S.leadEl, S.leadWr]) * depthConf);
     put('trailElbow', P, 180 - jointAngle(p(k, S.trailSh), p(k, S.trailEl), p(k, S.trailWr)), visConf(k, [S.trailEl, S.trailWr]) * depthConf);
     // centre of mass (segment model), lateral position between ankles
-    const com = centreOfMass(F[k], S);
+    const com = centreOfMass(frameAt(k), S);
     const la = p(k, S.leadAnk), ta = p(k, S.trailAnk);
     if (hasFO || two) put('com', P, (com[0] - ta[0]) / ((la[0] - ta[0]) || 1e-6) * 100, 0.6);
     // spine angle down the line (2D), from the middle of the hips to the middle of the shoulders: the
@@ -338,7 +357,7 @@ export function computeSwingMetrics(ctx) {
   // ---------- club, face-on ----------
   if (hasFO && ctx.fo.club) {
     for (const P of POSITIONS) {
-      const k = kOf(P), c = vclub('fo', k);
+      const k = xOf(P), c = vclub('fo', k);
       if (!c) continue;
       const sh = vp('fo', k, S.leadSh), wr = vp('fo', k, S.leadWr);
       const armV = [sh[0] - wr[0], sh[1] - wr[1]], shaftV = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]];
@@ -383,26 +402,26 @@ export function computeSwingMetrics(ctx) {
         const u = -c.head[1] / dz;
         return c.head[0] + u * (c.grip[0] - c.head[0]);
       };
-      const c2 = vclub('dtl', kOf('P2'));
-      put('p2HeadVsHands', 'P2', (c2.head[0] - handsDTL(kOf('P2'))[0]) * M_TO_IN, c2.conf * 0.8);
-      const c3 = vclub('dtl', kOf('P3'));
+      const c2 = vclub('dtl', xOf('P2'));
+      put('p2HeadVsHands', 'P2', (c2.head[0] - handsDTL(xOf('P2'))[0]) * M_TO_IN, c2.conf * 0.8);
+      const c3 = vclub('dtl', xOf('P3'));
       put('shaftPointsP3', 'P3', (groundHit(c3) - ballY) * M_TO_IN, c3.conf * 0.75);
-      const c5 = vclub('dtl', kOf('P5'));
+      const c5 = vclub('dtl', xOf('P5'));
       put('shaftPointsP5', 'P5', (groundHit(c5) - ballY) * M_TO_IN, c5.conf * 0.7);
-      const c6 = vclub('dtl', kOf('P6'));
-      put('p6HeadVsHands', 'P6', (c6.head[0] - handsDTL(kOf('P6'))[0]) * M_TO_IN, c6.conf * 0.75);
+      const c6 = vclub('dtl', xOf('P6'));
+      put('p6HeadVsHands', 'P6', (c6.head[0] - handsDTL(xOf('P6'))[0]) * M_TO_IN, c6.conf * 0.75);
     }
     // downswing hand path vs backswing at the P5 hand height
     {
       // (two places the picture shows about as far from the lens as each other: there it is the surer of the two)
       const at = (k) => { const a = onPicture('dtl', k, S.leadWr), b = onPicture('dtl', k, S.trailWr); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
-      const k5 = kOf('P5'), z5 = at(k5)[1];
+      const k5 = xOf('P5'), z5 = at(k5)[1];
       let kb = -1, bd = Infinity;
       for (let k = ctx.takeaway.k; k <= kTop; k++) { const d = Math.abs(at(k)[1] - z5); if (d < bd) { bd = d; kb = k; } }
       if (kb >= 0) put('handPathP5', 'P5', (at(k5)[0] - at(kb)[0]) * M_TO_IN, 0.75);
     }
     {
-      const k6 = kOf('P6');
+      const k6 = xOf('P6');
       const el = onPicture('dtl', k6, S.trailEl), hp = onPicture('dtl', k6, S.trailHip);
       put('trailElbowP6', 'P6', (el[0] - hp[0]) * M_TO_IN, Math.min(el[2], hp[2]) * 0.8);
       put('handleRise', 'P7', (handsDTL(kImp)[1] - handsDTL(kA)[1]) * M_TO_IN, 0.8);
@@ -465,8 +484,7 @@ export function computeSwingMetrics(ctx) {
   // picture is sure: face on the bottom of the arc, the lean and the speed; down the line the lean.
   const C7 = ctx.club3d;
   if (ctx.solved && C7?.[kA] && C7[kImp]) {
-    const spec = clubSpec(ctx.club, 'swing'), fsr = (n - 1) / (T[n - 1] - T[0] || 1), w = Math.max(1, Math.round(0.028 * fsr));
-    const st = readStrike({ head: C7.map((c) => headCentre(c, spec)), hands: T.map((_, k) => handsP(k)), shaft: C7.map((c) => c && c.axis), t: T, kA, k7: kImp });
+    const fsr = (n - 1) / (T[n - 1] - T[0] || 1), w = Math.max(1, Math.round(0.028 * fsr)), st = strikeAt;
     if (st) {
       const cs = []; for (let k = Math.max(0, kImp - w); k <= Math.min(n - 1, kImp + w); k++) cs.push(C7[k]?.conf ?? 0);
       const cf = Math.min(1, 1.15 * mean(cs)), q = two ? [0.85, 0.8, 0.6, 0.85, 0.85, 0.8] : hasFO ? [0.8, 0.65, 0.4, 0.8, 0.75, 0.7] : [0, 0, 0.35, fsr >= 100 ? 0.4 : 0, 0.8, 0.75];

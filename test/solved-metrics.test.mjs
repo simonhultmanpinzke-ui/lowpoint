@@ -15,4 +15,13 @@ const ctx = { t, frames, mode: 'two-view', P, takeaway: { k: 15, t: t[15] }, clu
 const v = (r, id, p) => r.metrics[id]?.values?.[p]?.v, A = computeSwingMetrics({ ...ctx, solved: true, club3d }), B = computeSwingMetrics({ ...ctx, solved: false, club3d: null });
 ok('shaft lean at address', v(A, 'shaftLean', 'P1'), 6, 0.1); ok('ball position', v(A, 'ballPos', 'P1'), 60, 0.1); ok('spine angle from behind', v(A, 'spineDTL', 'P1'), 30, 0.1); ok('shaft at the top', v(A, 'topShaftElev', 'P4'), -(Math.asin(ax[2]) / D), 0.1);
 if (!(Math.abs(v(B, 'ballPos', 'P1') - 60) > 20)) { bad++; console.log('FAIL the picture alone should be fooled here'); }
+// a position is passed between two frames: the chest turning 2 degrees a frame and the club 10, read where they were at that moment
+{
+  const spin = (f, k) => f.map((q, j) => { if (j !== 11 && j !== 12) return q; const c = Math.cos(2 * k * D), z = Math.sin(2 * k * D), m = [0, 1].map((i) => (f[11][i] + f[12][i]) / 2), x = q[0] - m[0], y = q[1] - m[1]; return [m[0] + c * x - z * y, m[1] + z * x + c * y, q[2], q[3]]; });
+  const F2 = frames.map((f, k) => spin(f, k - 35)), hands = [0, 1, 2].map((i) => (frames[0][15][i] + frames[0][16][i]) / 2);
+  const C2 = club3d.map((_, k) => { const a = (k - 35) * 10 * D, u = [Math.sin(a), 0, Math.cos(a)]; return { grip: hands, head: hands.map((h, i) => h - 0.9 * u[i]), axis: u, conf: 1 }; });
+  const at = (x) => computeSwingMetrics({ ...ctx, frames: F2, solved: true, club3d: C2, P: { ...P, P3: { k: Math.round(x), t: t[35] + (x - 35) / 60, method: 'test' } } });
+  ok('chest turn between two frames', v(at(35.4), 'thoraxRot', 'P3') - v(at(35), 'thoraxRot', 'P3'), 0.8, 0.05);
+  ok('arm to club between two frames', Math.abs(v(at(35.4), 'armShaft', 'P3') - v(at(35), 'armShaft', 'P3')), 4, 0.1);
+}
 if (bad) { console.log(bad + ' failed'); process.exit(1); } console.log('all passed');
