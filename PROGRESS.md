@@ -1390,3 +1390,17 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Worse than in the preview: chest turn at P3 with two cameras (2.0 -> 8.1) and pelvis turn at address (2.3 -> 3.5).
 - Still weakest: one camera face on, the turn at address, the trail heel, and the lead knee at impact.
 - The scoreboard in `bench/track` did not move (it holds the drawn club and dots, not the numbers). All 12 test files pass.
+
+## Round 60 (2026-12-23): what the design review found, fixed
+
+- Contrast: dark words on orange (was 3.1:1), the faint text on home and in the low point drawing darker. Checked on every main screen, free
+  and Pro: nothing readable is under 4.5:1 except a button that is switched off.
+- Nothing is smaller than 11 px. The captions on home sit a little tighter so the cards keep their width; they also ran off the right edge on
+  a 320-wide phone before, and no longer do.
+- A number outside the tour range has an arrow, up for more and down for less, in the player, the detail sheet and the picker. VoiceOver
+  hears "too much" or "too little".
+- 44 px to touch, up and down, on nearly all controls. Narrower than 44: the ten positions under the player (37) and a few in the top bar.
+- A lesson has a Back button to the tab it was opened from. Upright only; on its side the player's X leads to the lesson.
+- Wording: chest and pelvis everywhere, "Club head speed" always the one at impact, no "drop it here" on a phone, no mention of Claude being
+  missing in the briefing.
+- Not done: the iPhone's own text size setting is still ignored. It touches every size in the stylesheet, so it is a job of its own.

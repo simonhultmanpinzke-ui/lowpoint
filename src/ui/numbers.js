@@ -23,6 +23,8 @@ export function say(id, v) {
   return units() === 'cm' ? `${(a * 2.54).toFixed(1)} cm` : `${a.toFixed(1)}″`;
 }
 const GROUPS = [['body', 'Body'], ['more', 'More of the body'], ['club', 'Club and hands']];
+/** The arrow beside a number outside the tour range, so its colour is not the only sign. */
+const arrow = (level, more) => (+level > 0 ? h('i', { class: 'lvl-ar' + (more ? '' : ' dn'), 'aria-hidden': 'true' }) : null);
 const LEVEL = ['In the tour range', 'Just outside', 'Well outside'];
 
 /**
@@ -50,9 +52,9 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
   const setFrame = (k) => {
     if (k === k0) return; k0 = k;
     for (const q of tiles) {
-      const a = liveAt(L, R, q.id, k), lv = ranges && a.level != null ? String(a.level) : '', str = say(q.id, a.v), word = q.id === 'clubSpeed' || q.id === 'handSpeed' ? 'mph' : q.id === 'tempo' ? 'back to down' : a.word, key = `${str}|${word}|${lv}`;
-      if (q.last === key) continue; q.last = key; q.v.textContent = str; q.w.textContent = word || ' '; q.b.dataset.level = lv;
-      q.b.setAttribute('aria-label', `${LIVE[q.id].label}: ${str} ${word}${lv ? `, ${LEVEL[lv].toLowerCase()}` : ''}`);
+      const a = liveAt(L, R, q.id, k), lv = ranges && a.level != null ? String(a.level) : '', str = say(q.id, a.v), word = q.id === 'clubSpeed' || q.id === 'handSpeed' ? 'mph' : q.id === 'tempo' ? 'back to down' : a.word, key = `${str}|${word}|${lv}|${a.more}`;
+      if (q.last === key) continue; q.last = key; q.v.textContent = str; if (lv > 0) q.v.append(arrow(lv, a.more)); q.w.textContent = word || ' '; q.b.dataset.level = lv;
+      q.b.setAttribute('aria-label', `${LIVE[q.id].label}: ${str} ${word}${lv ? `, ${LEVEL[lv].toLowerCase()}${lv > 0 ? (a.more ? ', too much' : ', too little') : ''}` : ''}`);
     }
   };
 
@@ -69,7 +71,7 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
     const tSec = L.t.map((x) => x), P = R.P || {};
     sh.body.append(h('p', { class: 'st-def' }, d.def),
       id === 'tempo' ? null : h('div', { class: 'st-chart' }, lineChart({ series: [{ name: d.label, color: '#F8C93F', x: tSec, y: L.m[id].map((v) => v * f) }], xLabel: 's from impact', xUnit: 's', unit, height: 210, yZero: true, marks: ['P1', 'P4', 'P7', 'P10'].filter((p) => P[p]).map((p) => ({ x: P[p].t, label: p })), xMin: P.P1 ? P.P1.t - 0.1 : undefined, xMax: P.P10 ? P.P10.t + 0.1 : undefined, aria: `${d.label} through the swing` })),
-      rows.length ? h('ul', { class: 'st-at' }, rows.map((r) => h('li', {}, h('button', { type: 'button', onclick: () => { sh.close(); go?.(r.k); } }, h('b', {}, r.p), h('span', { class: 'nm' }, P_NAMES[r.p]), h('span', { class: 'v', 'data-level': r.lv ?? '' }, say(id, r.v), h('i', {}, wordOf(r))), h('span', { class: 'tr' }, r.ref ? `Tour ${range(r.ref)}` : ''))))) : null,
+      rows.length ? h('ul', { class: 'st-at' }, rows.map((r) => h('li', {}, h('button', { type: 'button', onclick: () => { sh.close(); go?.(r.k); } }, h('b', {}, r.p), h('span', { class: 'nm' }, P_NAMES[r.p]), h('span', { class: 'v', 'data-level': r.lv ?? '' }, say(id, r.v), r.lv ? arrow(r.lv, (r.v > (r.ref.lo + r.ref.hi) / 2) === (r.v >= 0)) : null, h('i', {}, wordOf(r))), h('span', { class: 'tr' }, r.ref ? `Tour ${range(r.ref)}` : ''))))) : null,
       h('p', { class: 'note' }, from));
   }
 
@@ -77,7 +79,7 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
   function openPick() {
     const sh = openSheet({ label: 'Choose the numbers', wide: true }); sh.el.classList.add('st-dark', 'st-pick'); let pick = show.slice();
     const strip = h('div', { class: 'st-chosen' }), list = h('div', { class: 'st-choices' }), note = h('p', { class: 'st-hold' });
-    const tile = (id) => { const a = liveAt(L, R, id, Math.max(0, k0)), lv = ranges && a.level != null ? String(a.level) : ''; return h('div', { class: 'st-num st-card', 'data-id': id, 'data-level': lv }, h('span', { class: 'n' }, LIVE[id].short || LIVE[id].label), h('b', {}, say(id, a.v)), h('span', { class: 'w' }, a.word || LIVE[id].unit || ' '), h('i', { class: 'grip', 'aria-hidden': 'true' })); };
+    const tile = (id) => { const a = liveAt(L, R, id, Math.max(0, k0)), lv = ranges && a.level != null ? String(a.level) : ''; return h('div', { class: 'st-num st-card', 'data-id': id, 'data-level': lv }, h('span', { class: 'n' }, LIVE[id].short || LIVE[id].label), h('b', {}, say(id, a.v), arrow(lv, a.more)), h('span', { class: 'w' }, a.word || LIVE[id].unit || ' '), h('i', { class: 'grip', 'aria-hidden': 'true' })); };
     const redraw = () => {
       clear(strip); for (const id of pick) strip.append(tile(id)); note.textContent = pick.length ? 'Hold and drag to change the order' : 'Tap a number below to show it';
       clear(list); for (const [g, name] of putt ? [['putt', 'Stroke'], ['more', 'Head'], ['body', 'Body']] : GROUPS) {
@@ -105,7 +107,7 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
       strip, note,
       h('div', { class: 'st-pick-sub' }, h('button', { type: 'button', class: 'st-link', onclick: () => { gloss.hidden = !gloss.hidden; } }, 'Glossary'), h('span', { class: 'sp' }), clubName || heightCm ? h('span', { class: 'st-chip' }, [clubName, heightCm ? `${heightCm} cm` : ''].filter(Boolean).join(' · ')) : null, unitBtn));
     const gloss = h('dl', { class: 'st-gloss', hidden: true }, all.flatMap((id) => [h('dt', {}, LIVE[id].label), h('dd', {}, LIVE[id].def)]));
-    sh.body.append(gloss, list, putt ? null : h('div', { class: 'st-pick-foot' }, h('div', { class: 'rr' }, h('b', {}, 'Tour ranges'), sw), h('div', { class: 'key' }, LEVEL.map((x, i) => h('span', {}, h('i', { 'data-level': i }), x))), h('p', { class: 'note' }, 'Coloured at the swing positions where tour players have been measured. Turns are counted from the line through your ankles at address, everything else from where you stood.')));
+    sh.body.append(gloss, list, putt ? null : h('div', { class: 'st-pick-foot' }, h('div', { class: 'rr' }, h('b', {}, 'Tour ranges'), sw), h('div', { class: 'key' }, LEVEL.map((x, i) => h('span', {}, h('i', { 'data-level': i }), x))), h('p', { class: 'note' }, 'Coloured at the swing positions where tour players have been measured. An arrow up means more than the tour range, an arrow down means less. Turns are counted from the line through your ankles at address, everything else from where you stood.')));
     redraw();
   }
 

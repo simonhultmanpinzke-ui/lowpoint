@@ -12,24 +12,24 @@ import { DEG, M_TO_IN, isNum, jointAngle, angleBetween, unwrapDeg, wrap180, sub,
 // label, the line under it, unit, the words for a positive and a negative value, and the row of the positions table it equals.
 // needs: the camera without which a single view can only guess it
 export const LIVE = {
-  torsoTurn: { label: 'Torso turn', sub: 'Open–closed', unit: '°', pos: 'closed', neg: 'open', ref: 'thoraxRot', group: 'body', def: 'How far the shoulder line has turned, seen from above. Closed is turned away from the target, open is turned toward it.' },
+  torsoTurn: { label: 'Chest turn', sub: 'Open–closed', unit: '°', pos: 'closed', neg: 'open', ref: 'thoraxRot', group: 'body', def: 'How far the shoulder line has turned, seen from above. Closed is turned away from the target, open is turned toward it.' },
   pelvisTurn: { label: 'Pelvis turn', sub: 'Open–closed', unit: '°', pos: 'closed', neg: 'open', ref: 'pelvisRot', group: 'body', def: 'How far the hip line has turned, seen from above. Closed is turned away from the target, open is turned toward it.' },
-  xFactor: { label: 'X-factor', sub: 'Torso minus hips', unit: '°', pos: 'torso–hip', neg: 'torso–hip', ref: 'xFactor', group: 'body', def: 'The torso turn minus the pelvis turn: how much more your shoulders have wound up than your hips.' },
+  xFactor: { label: 'X-factor', sub: 'Chest minus pelvis', unit: '°', pos: 'chest–hip', neg: 'chest–hip', ref: 'xFactor', group: 'body', def: 'The chest turn minus the pelvis turn: how much more your shoulders have wound up than your hips.' },
   pelvisSway: { label: 'Pelvis sway', sub: 'Towards–away', unit: 'in', pos: 'towards', neg: 'away', ref: 'pelvisSway', group: 'body', needs: 'fo', def: 'How far the middle of the hips has moved toward the target or away from it since address.' },
   pelvisLift: { label: 'Pelvis lift', sub: 'Up–down', unit: 'in', pos: 'up', neg: 'down', ref: 'pelvisLift', group: 'body', def: 'How far the middle of the hips has risen or dropped since address.' },
-  torsoSway: { label: 'Torso sway', sub: 'Towards–away', unit: 'in', pos: 'towards', neg: 'away', ref: 'thoraxSway', group: 'body', needs: 'fo', def: 'How far the middle of the chest has moved toward the target or away from it since address.' },
-  torsoLift: { label: 'Torso lift', sub: 'Up–down', unit: 'in', pos: 'up', neg: 'down', ref: 'thoraxLift', group: 'body', def: 'How far the middle of the chest has risen or dropped since address.' },
-  torsoBend: { label: 'Torso forward bend', short: 'Forward bend', sub: 'Forward–backward', unit: '°', pos: 'forward', neg: 'backward', ref: 'thoraxBend', group: 'body', def: 'How far the spine leans over in the direction the chest faces, from straight up.' },
-  torsoSide: { label: 'Torso side bend', short: 'Side bend', sub: 'Trail side–lead side', unit: '°', pos: 'trail side', neg: 'lead side', ref: 'spineTilt', group: 'body', def: 'How far the spine leans to one side, seen from where the chest faces.' },
+  torsoSway: { label: 'Chest sway', sub: 'Towards–away', unit: 'in', pos: 'towards', neg: 'away', ref: 'thoraxSway', group: 'body', needs: 'fo', def: 'How far the middle of the chest has moved toward the target or away from it since address.' },
+  torsoLift: { label: 'Chest lift', sub: 'Up–down', unit: 'in', pos: 'up', neg: 'down', ref: 'thoraxLift', group: 'body', def: 'How far the middle of the chest has risen or dropped since address.' },
+  torsoBend: { label: 'Forward bend', sub: 'Forward–backward', unit: '°', pos: 'forward', neg: 'backward', ref: 'thoraxBend', group: 'body', def: 'How far the spine leans over in the direction the chest faces, from straight up.' },
+  torsoSide: { label: 'Side bend', sub: 'Trail side–lead side', unit: '°', pos: 'trail side', neg: 'lead side', ref: 'spineTilt', group: 'body', def: 'How far the spine leans to one side, seen from where the chest faces.' },
   tempo: { label: 'Tempo', sub: 'Ratio of up swing to down swing times', unit: '', pos: '', neg: '', ref: 'tempoRatio', group: 'body', fixed: 'P7', def: 'The time from the start of the swing to the top, divided by the time from the top to impact. Tour players sit close to 3.' },
   pelvisThrust: { label: 'Pelvis thrust', sub: 'To the ball–away', unit: 'in', pos: 'to the ball', neg: 'away', ref: 'pelvisThrust', group: 'more', needs: 'dtl', def: 'How far the middle of the hips has moved toward the ball or away from it since address. Toward the ball before impact is early extension.' },
   headSway: { label: 'Head sway', sub: 'Towards–away', unit: 'in', pos: 'towards', neg: 'away', ref: 'headSway', group: 'more', needs: 'fo', def: 'How far the head has moved toward the target or away from it since address.' },
   headLift: { label: 'Head lift', sub: 'Up–down', unit: 'in', pos: 'up', neg: 'down', ref: 'headLift', group: 'more', def: 'How far the head has risen or dropped since address.' },
-  leadArm: { label: 'Lead arm bend', sub: '0° is straight', unit: '°', pos: 'bent', neg: '', ref: 'leadElbow', group: 'more', def: 'How far the lead elbow is bent. 0° is a straight arm.' },
+  leadArm: { label: 'Lead elbow bend', sub: '0° is straight', unit: '°', pos: 'bent', neg: '', ref: 'leadElbow', group: 'more', def: 'How far the lead elbow is bent. 0° is a straight arm.' },
   leadKnee: { label: 'Lead knee bend', sub: '0° is straight', unit: '°', pos: 'bent', neg: '', ref: 'leadKnee', group: 'more', def: 'How far the lead knee is bent. 0° is a straight leg.' },
   trailKnee: { label: 'Trail knee bend', sub: '0° is straight', unit: '°', pos: 'bent', neg: '', ref: 'trailKnee', group: 'more', def: 'How far the trail knee is bent. 0° is a straight leg.' },
   lag: { label: 'Wrist hinge', sub: 'Lead arm to shaft', unit: '°', pos: 'arm–shaft', neg: '', ref: 'armShaft', group: 'club', def: 'The angle at the hands between the lead arm and the shaft. Smaller means more hinge, or lag.' },
-  clubSpeed: { label: 'Club head speed', short: 'Club speed', sub: 'Middle of the head', unit: 'mph', pos: '', neg: '', ref: 'clubSpeed', group: 'club', needs: 'fo', def: 'How fast the middle of the clubhead moves, from its path in 3D. Best filmed at 240 frames a second.' },
+  clubSpeed: { label: 'Club head speed', short: 'Impact speed', atHit: true, sub: 'Middle of the head, at impact', unit: 'mph', pos: '', neg: '', ref: 'clubSpeed', group: 'club', needs: 'fo', def: 'How fast the middle of the clubhead moves, from its path in 3D. Best filmed at 240 frames a second.' },
   shTilt: { label: 'Shoulder tilt', sub: 'Lead side down–up', unit: '°', pos: 'lead down', neg: 'lead up', ref: null, group: 'putt', def: 'How far the shoulder line has rocked since address, seen from the front.' },
   shTurn: { label: 'Shoulder turn', sub: 'Open–closed', unit: '°', pos: 'closed', neg: 'open', ref: null, group: 'putt', def: 'How far the shoulder line has turned since address, seen from above. A stroke that rocks turns little.' },
   handSpeed: { label: 'Hand speed', sub: 'Middle of the hands', unit: 'mph', pos: '', neg: '', ref: null, group: 'club', def: 'How fast the hands move, from their path in 3D.' },
@@ -82,14 +82,15 @@ export function liveSeries(R) {
 /** The tour range of a number at a position, moved for the golfer's build as the score has it. */
 export const liveRef = (R, id, P) => (P && LIVE[id]?.ref ? personalRef(refFor(LIVE[id].ref, P, R.club), R.build, LIVE[id].ref, P)?.tour || null : null);
 
-/** What a number says at a frame: { v, word, P, ref, level }. P, ref and level only where the frame is a position with a tour range. */
+/** What a number says at a frame: { v, word, P, ref, level, more }. Club speed is always the one at impact. more: outside the range, is the value shown (its size, in the direction of its word) above it? P, ref and level only where the frame is a position with a tour range. */
 export function liveAt(L, R, id, k) {
-  const d = LIVE[id], v = L.m[id]?.[k]; if (!d || !isNum(v)) return { v: NaN, word: '', P: null, ref: null, level: null };
+  const d = LIVE[id]; if (d?.atHit && isNum(R.P?.P7?.k)) k = Math.round(R.P.P7.k);
+  const v = L.m[id]?.[k]; if (!d || !isNum(v)) return { v: NaN, word: '', P: null, ref: null, level: null, more: null };
   const eps = d.unit === '°' ? 0.5 : 0.05, word = Math.abs(v) < eps && d.neg ? (d.unit === '°' ? 'square' : 'level') : v >= 0 ? d.pos : d.neg;
   let P = null; if (R.P) for (const p of POSITIONS) if (R.P[p] && isNum(R.P[p].k) && Math.abs(R.P[p].k - k) < 0.75) P = p;
   if (d.fixed) P = d.fixed;
-  const ref = liveRef(R, id, P);
-  return { v, word: id === 'xFactor' ? 'torso–hip' : word, P, ref, level: ref ? judge(v, ref, d.ref) : null };
+  const ref = liveRef(R, id, P), level = ref ? judge(v, ref, d.ref) : null;
+  return { v, word: id === 'xFactor' ? 'chest–hip' : word, P, ref, level, more: level ? (v > (ref.lo + ref.hi) / 2) === (v >= 0) : null };
 }
 
 /** Is this number read straight from the picture, or does this camera have to work it out from the body's shape? */

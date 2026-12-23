@@ -23,7 +23,7 @@ export function seqChart(R, { onScrub } = {}) {
   function draw() {
     const box = svg.getBoundingClientRect(); W = Math.round(box.width); H = Math.round(box.height); if (W < 60 || H < 60) return;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); clear(svg);
-    X = (t) => m.l + ((t - t0) / (tEnd - t0)) * (W - m.l - m.r); const Y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b), g = [], txt = (x, y, str, o = {}) => s('text', { x, y, 'font-size': 10, fill: 'rgba(237,237,239,.62)', ...o }, str);
+    X = (t) => m.l + ((t - t0) / (tEnd - t0)) * (W - m.l - m.r); const Y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b), g = [], txt = (x, y, str, o = {}) => s('text', { x, y, 'font-size': 11, fill: 'rgba(237,237,239,.62)', ...o }, str);
     g.push(txt(8, 14, 'Degrees/sec'));
     const every = (H - m.t - m.b) / ((hi - lo) / step) < 15 ? 2 : 1;
     for (let v = lo, i = 0; v <= hi + 1; v += step, i++) { g.push(s('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: v === 0 ? 'rgba(237,237,239,.5)' : 'rgba(237,237,239,.12)' })); if (v === 0 || Math.round((v - 0) / step) % every === 0) g.push(txt(m.l - 6, Y(v) + 3.5, short(v), { 'text-anchor': 'end' })); }
@@ -48,7 +48,7 @@ export function seqChart(R, { onScrub } = {}) {
     now = t; if (!cursor) return; clear(cursor); if (t < t0 - 0.02 || t > tEnd + 0.02) return;
     let k = ka; while (k < kb && Math.abs(T[k + 1] - t) <= Math.abs(T[k] - t)) k++;
     const x = X(clamp(t, t0, tEnd)), right = x > W * 0.62; cursor.append(s('line', { x1: x, x2: x, y1: m.t - 4, y2: H - m.b, stroke: LOOK.gold, 'stroke-width': 1.6 }));
-    rows.forEach(([id, L, , c], i) => { const v = q[id][k]; cursor.append(s('text', { x: x + (right ? -6 : 6), y: m.t + 10 + i * 13, 'text-anchor': right ? 'end' : 'start', 'font-size': 10.5, 'font-weight': 700, fill: c, stroke: '#050506', 'stroke-width': 3, 'paint-order': 'stroke' }, `${L}: ${isNum(v) ? Math.round(v) : '–'}`)); });
+    rows.forEach(([id, L, , c], i) => { const v = q[id][k]; cursor.append(s('text', { x: x + (right ? -6 : 6), y: m.t + 10 + i * 13, 'text-anchor': right ? 'end' : 'start', 'font-size': 11, 'font-weight': 700, fill: c, stroke: '#050506', 'stroke-width': 3, 'paint-order': 'stroke' }, `${L}: ${isNum(v) ? Math.round(v) : '–'}`)); });
   }
 
   let on = false; const go = (e) => { if (!X) return; const r = svg.getBoundingClientRect(); onScrub?.(clamp(t0 + ((e.clientX - r.left - m.l) / (W - m.l - m.r)) * (tEnd - t0), t0, tEnd)); };

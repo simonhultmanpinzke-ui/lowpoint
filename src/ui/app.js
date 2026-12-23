@@ -1,5 +1,5 @@
 // App shell and the flow: home → import → mark → analyse → workspace.
-import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
+import { h, s, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
@@ -60,9 +60,14 @@ function barMe() {
 
 const personIcon = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('aria-hidden', 'true'); sv.innerHTML = '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6"/>'; return sv; };
 
-function topBar(ctx, right, { dark = false } = {}) {
+/** The last screen with the tab bar: where Back in a lesson goes. */
+let lastTab = ['home'];
+const TAB_NAMES = { home: 'Home', library: 'Library', progress: 'Lessons', lesson: 'Lessons' };
+
+function topBar(ctx, right, { dark = false, back = false } = {}) {
   return h('header', { class: 'bar' + (dark ? ' dark' : '') },
-    h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
+    back ? h('button', { type: 'button', class: 'bar-back', 'aria-label': `Back to ${TAB_NAMES[lastTab[0]]}`, onclick: () => go(...lastTab) }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M15 5l-7 7 7 7' })), TAB_NAMES[lastTab[0]])
+      : h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
     ctx ? h('div', { class: 'ctx' }, ctx) : null,
     h('div', { class: 'spacer' }),
     right || null,
@@ -186,6 +191,7 @@ export function go(screen, arg) {
   window.scrollTo(0, 0);
   const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
   if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
+  if (TAB_NAMES[screen]) lastTab = arg === undefined ? [screen] : [screen, arg];
   r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson' || screen === 'library');
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
   if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
@@ -296,7 +302,7 @@ function importScreen() {
           fo: 'Camera in front of you, square to the target line, at hip to chest height. Whole body, club and ball in frame.',
           dtl: kind === 'swing' ? 'Camera behind you on your hand line, pointing at the target, at hip height.' : 'Camera behind you on your hand line, pointing at the target, at waist height.',
           oh: 'Phone straight above the putter and ball, lens down, with the ball and a stroke length either side in frame.',
-        }[v]), h('div', { class: 'drop-cta' }, h('span', { class: 'drop-btn' }, icon('plus'), 'Choose a video'), h('span', {}, 'or drop it here')));
+        }[v]), h('div', { class: 'drop-cta' }, h('span', { class: 'drop-btn' }, icon('plus'), 'Choose a video'), matchMedia('(hover: hover) and (pointer: fine)').matches ? h('span', {}, 'or drop it here') : null));
       }
       box.append(input);
     };

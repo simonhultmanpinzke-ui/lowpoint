@@ -32,7 +32,7 @@ export function tourBand({ v, ref, unit, others = [], W = 260 }) {
   for (const { o, x, lx } of marks) {
     kids.push(s('g', {},
       s('path', { d: `M${x} ${y + 8} l-4 7 h8z`, fill: 'var(--ink-2)' }),
-      s('text', { x: Math.max(5, Math.min(W - 5, lx)), y: y + 25, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--ink-2)', 'font-weight': 600 }, o.short),
+      s('text', { x: Math.max(5, Math.min(W - 5, lx)), y: y + 25, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink-2)', 'font-weight': 600 }, o.short),
       s('title', {}, `${o.name}: about ${fmtVal(o.v, unit)}`)));
   }
   if (isNum(v)) kids.push(s('circle', { cx: X(v), cy: y, r: 6, fill: 'var(--ink)', stroke: 'var(--surface)', 'stroke-width': 2 }, s('title', {}, `You: ${fmtVal(v, unit)}`)));

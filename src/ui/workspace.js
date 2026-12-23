@@ -110,7 +110,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
   };
   const body = h('main', { class: 'page wide' });
   const title = kind === 'swing' ? `${state.sample ? 'Sample swing' : 'Full swing'} · ${clubLabel(R.club)}` : 'Putting';
-  root.append(topBar(title), h('div', { class: 'ws-tabs' }, tabSeg, h('button', { class: 'btn ws-new', 'aria-label': 'New analysis', title: 'New analysis', onclick: () => go('home') }, icon('plus'), h('span', {}, 'New analysis'))), body);
+  root.append(topBar(title, null, { back: true }), h('div', { class: 'ws-tabs' }, tabSeg, h('button', { class: 'btn ws-new', 'aria-label': 'New analysis', title: 'New analysis', onclick: () => go('home') }, icon('plus'), h('span', {}, 'New analysis'))), body);
 
   function showTab(id) {
     ws.tab = id;
@@ -212,14 +212,14 @@ export function renderWorkspace(root, state, { topBar, go }) {
       s('path', { class: 'lp-arc' + (ok ? ' solid' : ''), d: `M${lx - 250} 8 Q${lx} ${2 * G - 8} ${lx + 250} 8` }),
       s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),
       s('rect', { class: 'lp-zone', x: X(tour.lo), y: G + 2, width: Math.max(4, X(tour.hi) - X(tour.lo)), height: 8 }),
-      s('text', { class: 'lp-txt', x: X(tour.hi) + 8, y: G + 12 }, 'target zone'),
+      s('text', { class: 'lp-txt', x: X(tour.hi) + 8, y: G + 22 }, 'target zone'),
       s('circle', { class: 'lp-ball', cx: BX, cy: G - 11, r: 11 }),
     ];
     if (ok) {
       const y = G + 22, a = Math.min(BX, lx), b = Math.max(BX, lx);
       kids.push(s('rect', { class: 'lp-mark', x: lx - 13, y: G - 1, width: 26, height: 8 }));
       if (b - a > 6) kids.push(s('path', { class: 'lp-ground', d: `M${a} ${y - 5}V${y + 5}M${a} ${y}H${b}M${b} ${y - 5}V${y + 5}`, style: 'stroke-width:1' }));
-      kids.push(s('text', { class: 'lp-num', x: (a + b) / 2, y: y + 20, 'text-anchor': 'middle' }, `${Math.abs(v).toFixed(1)} in`));
+      kids.push(s('text', { class: 'lp-num', x: (a + b) / 2, y: y + 29, 'text-anchor': 'middle' }, `${Math.abs(v).toFixed(1)} in`));
     }
     const svg = s('svg', { viewBox: `0 0 ${W} 200`, role: 'img', 'aria-label': ok ? `Low point ${Math.abs(v).toFixed(1)} inches ${v >= 0 ? 'ahead of' : 'behind'} the ball; target ${tour.lo} to ${tour.hi}` : 'Low point drawing: not measured in this video' }, ...kids);
     let say, sub;
@@ -746,7 +746,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       }
       setState(true, 'Connecting to Claude');
       const sample = await getSample();
-      if (!sample) { showLocal('Claude is not available on this page, so this briefing is built from the measurement rules.'); drawActions(false); return; }
+      if (!sample) { showLocal('This briefing is built from your measurements.'); drawActions(false); return; }
       ctl = new AbortController();
       disposers.push(() => ctl && ctl.abort());
       drawActions(true);
