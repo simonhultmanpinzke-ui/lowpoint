@@ -1374,3 +1374,19 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   golfer aims. Half the swings are within 3 degrees of it, the worst 6.
 - Only works when both clips are the same swing and that is ticked at import. Not checked on two of Simon's own phones.
 
+## Round 59 (2026-12-23): twelve rounds on the 3D, the club and every number, scored against known answers
+
+- Simon asked for a loop that keeps improving the 3D, the club and the numbers. Each round scored every number the app shows on made-up
+  swings with known answers and worked on the worst one. Rows 56 to 68 in `bench/track/LOOP.md` say what was done and what it gave.
+- The end check: eight swings no round had looked at (`w1000601` to `w1000608`), nothing marked by hand, this version against the one in the
+  preview (`c3a08cd`). Error against always guessing the middle golfer's number, where 1 is no better than guessing: two cameras
+  1.149 -> 0.783, face on 1.340 -> 0.928, from behind 1.171 -> 0.781. Numbers worse than guessing: 135 -> 62 of 259, 140 -> 82 of 211,
+  126 -> 53 of 250. These golfers are made the same way as the ones the body net learned from, so real film may gain less.
+- Two cameras, typical error, before -> after: clubhead speed 12.0 -> 4.4 mph, club path 5.5 -> 2.7 degrees, chest turn at the top
+  13.8 -> 7.9, X-factor at the top 13.5 -> 9.0. Attack angle got worse, 2.7 -> 3.6 (worst tenth 6.9 -> 5.5), on seven swings.
+- The lead arm at the top: on the real two-camera swing about 40 degrees bent before, 19 now, where the film shows it nearly straight. On
+  the eight new golfers it is still 17 degrees off in the middle case (18.6 before); what went away is the very wrong ones, worst tenth
+  59 -> 25. Not solved. The real swing reads 22 at address too, so part of it looks like a standing offset.
+- Worse than in the preview: chest turn at P3 with two cameras (2.0 -> 8.1) and pelvis turn at address (2.3 -> 3.5).
+- Still weakest: one camera face on, the turn at address, the trail heel, and the lead knee at impact.
+- The scoreboard in `bench/track` did not move (it holds the drawn club and dots, not the numbers). All 12 test files pass.
