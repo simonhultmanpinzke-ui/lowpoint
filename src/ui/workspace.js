@@ -519,7 +519,7 @@ export function renderWorkspace(root, state, { go, back }) {
       host.replaceChildren(built[ws.num]);
     };
     draw();
-    wrap.append(h('div', { class: 'num-hd' }, h('p', { class: 'note' }, `${D.table.length} measurements, each against the tour range for the club. Grey values are ones this video cannot pin down; they are shown but not scored.`), seg), host);
+    wrap.append(h('div', { class: 'num-hd' }, h('p', { class: 'note' }, `${D.table.length} numbers against the tour range for this club. The video cannot pin down the grey ones, so they are not scored.`), seg), host);
     return wrap;
   };
 

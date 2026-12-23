@@ -65,13 +65,16 @@ const personIcon = () => { const sv = document.createElementNS('http://www.w3.or
 let lastTab = ['home'];
 const TAB_NAMES = { home: 'Home', library: 'Library', progress: 'Lessons', lesson: 'Lessons' };
 
-function topBar(ctx, right, { dark = false } = {}) {
+/** back: { name, go } puts a Back button where the wordmark is, for a page that was opened from another one. */
+function topBar(ctx, right, { dark = false, back = null, bare = false } = {}) {
   return h('header', { class: 'bar' + (dark ? ' dark' : '') },
-    h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
+    back ? h('button', { class: 'bar-back', type: 'button', onclick: () => { play('tap'); back.go(); }, 'aria-label': back.label || 'Back to ' + back.name },
+      svgFrom('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'), h('span', {}, back.name))
+      : h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
     ctx ? h('div', { class: 'ctx' }, ctx) : null,
     h('div', { class: 'spacer' }),
     right || null,
-    barMe(),
+    bare ? null : barMe(),
     // the claude.ai viewer's own Share button (the page claims the platform row); nothing renders in the iPhone app
     window.Capacitor?.isNativePlatform?.() ? null : h('claude-share', { class: 'cl-share' }));
 }
@@ -216,7 +219,7 @@ export function go(screen, arg) {
   }
   if (screen === 'progress') return r.append(...progressScreen({ topBar, go }), tabs('lessons'));
   if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go }), tabs('lessons'));
-  if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar }));
+  if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar, back: { name: TAB_NAMES[lastTab[0]], go: () => go(...lastTab) } }));
 }
 
 function arrive(r) {
@@ -745,7 +748,8 @@ async function processScreen(r) {
   const nextTip = () => { tip.classList.remove('in'); setTimeout(() => { tip.textContent = TIPS[tipI++ % TIPS.length]; tip.classList.add('in'); }, reduced() ? 0 : 250); };
   nextTip();
   const tipTimer = setInterval(nextTip, 7000);
-  screenDispose = () => clearInterval(tipTimer);
+  // leaving the page any way stops the work, so it cannot pull the golfer back to its result later
+  screenDispose = () => { clearInterval(tipTimer); ctl.abort(); };
   const setTotal = (f) => {
     const p = Math.max(0, Math.min(1, f));
     ball.style.setProperty('--p', p);
@@ -756,10 +760,10 @@ async function processScreen(r) {
   const title = h('h1', {}, 'Reading ', h('em', {}, state.kind === 'swing' ? 'your swing' : 'your stroke'));
   const lede = h('p', { class: 'lede' }, `Every frame is tracked at full resolution: body, ${state.kind === 'swing' ? 'club' : 'putter'}, ${views.length > 1 ? 'then the 3D model and ' : 'then '}the measurements. Keep this screen open.`);
   const card = h('div', { class: 'card pad green-card' }, h('div', { class: 'green-top' }, stage, pctEl), green, list);
-  r.append(topBar(state.kind === 'swing' ? 'Full swing' : 'Putting'), h('main', { class: 'page narrow analysing' },
-    eyebrow, title, lede, card,
-    h('div', { class: 'tip-card' }, h('span', { class: 'eyebrow' }, 'From the tour'), tip),
-    h('div', { class: 'footer-actions' }, h('button', { class: 'btn', onclick: () => { ctl.abort(); go('import'); } }, 'Cancel'))));
+  // nothing else to press here: the one button stops the analysis
+  r.append(topBar(null, null, { bare: true, back: { name: 'Cancel', label: 'Cancel the analysis', go: () => go('import') } }), h('main', { class: 'page narrow analysing' },
+    h('div', { class: 'an-words' }, eyebrow, title, lede), card,
+    h('div', { class: 'tip-card' }, h('span', { class: 'eyebrow' }, 'From the tour'), tip)));
   let cur = null;
   const session = {
     kind: state.kind, hand: state.hand, heightM: state.heightCm / 100, club: state.club, sameMoment: state.sameMoment,

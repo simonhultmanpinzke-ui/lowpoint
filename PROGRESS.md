@@ -1418,3 +1418,18 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - A fix opened from the lesson has Back to the lesson, where you left it. Each section keeps its place.
 - The clock at the top of the iPhone was never set: black on the black screens, and white on the cream ones with the phone in dark mode
   (`src/native/bars.js`, SystemBars). Not seen on a real iPhone yet.
+
+## Round 62 (2026-12-23): every other screen, upright and on its side
+
+- Checked at 393 x 852, 852 x 393, 320 x 568 and 667 x 375, with a real one-camera import from the clip to the lesson.
+- The reward card covered the play button and all the tools the moment an analysis opened on the swing. There it is now one line on the picture.
+- The golfer on an upright phone fills the pane (it had black bands above and below); where the whole picture is asked for, the room round it
+  is the picture itself, soft and dark.
+- Sideways: the intro has a layout (words left, picture right), analysing is two columns, both cameras (three for putting) fit beside each
+  other over the button, home's words no longer run into its drawings on a small phone.
+- Import upright: the camera drawing stands beside its words, so the second camera shows without scrolling. On a 320-wide phone the cards ran
+  off the right edge; fixed.
+- Back on Terms, Privacy and a saved lesson (Terms and Privacy had no way out but the logo). Analysing has one button, Cancel, and leaving it
+  any other way now stops the work: before, it finished in the background and pulled you to its result.
+- The tab you are on kept its icon's inner lines (they were drawn in the bar's colour). Titles are bold again everywhere.
+- Not checked: the putting lesson on its side (no putting clip here), a real iPhone.

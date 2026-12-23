@@ -76,7 +76,7 @@ export function homeScreen({ pick, go, name, openMe }) {
     arrow(), words('Swing', 'Face on + down the line'), swingIcon());
   // Putt: the words on the left, then the green: the ball rolls into the hole where the arrow would be
   const puttBtn = h('button', { class: 'home-go home-go-putt', 'aria-label': 'Analyse a putt', onclick: launch('putt') },
-    words('Putt', 'Stroke, face, path'), puttScene());
+    words('Putt', 'Stroke and face'), puttScene());
   const goRow = h('div', { class: 'home-go-row' }, swingBtn, puttBtn);
 
   // draw on a video yourself: picks a video and opens the drawing screen (the library lives in the bar below).
@@ -910,17 +910,17 @@ export function lessonScreen(id, { topBar, go }) {
       sh.done.then(() => { URL.revokeObjectURL(u); });
     } }, 'Watch the video'));
   });
-  return [topBar('Lesson'), main];
+  return [topBar(null, null, { back: { name: 'Lessons', go: () => go('progress') } }), main];
 }
 
 // ---------------------------------------------------------------------------------------------
 // legal
 
-export function legalScreen(which, { topBar }) {
+export function legalScreen(which, { topBar, back }) {
   const doc = which === 'terms' ? TERMS : PRIVACY;
   const main = h('main', { class: 'page narrow legal' }, h('h1', {}, doc.title), h('p', { class: 'note' }, 'Last updated 9 December 2026'));
   for (const [hd, ...ps] of doc.sections) { main.append(h('h2', {}, hd)); for (const p of ps) main.append(h('p', {}, p)); }
-  return [topBar(doc.title), main];
+  return [topBar(null, null, { back }), main];
 }
 
 const TERMS = {

@@ -1603,7 +1603,7 @@ button.fr-head { cursor: pointer; transition: background 0.2s var(--ease); }
 body { background: var(--bg); }
 .brand { font: 400 25px/1 var(--font-display); letter-spacing: -0.01em; }
 .wm-low { font-weight: 400; letter-spacing: -0.01em; }
-h1, h2, h1:not(.greet), .greet, .shout, .focus-title, .fix-title, .lvl-name, .lb-name, .ticket b, .hg-word,
+h1, h2, .greet, .shout, .focus-title, .fix-title, .lvl-name, .lb-name, .ticket b, .hg-word,
 .me-lvlname, .later h3, .next-steps h3, .drop .name, .lr-main b {
   font-family: var(--font-display); font-weight: 400; letter-spacing: -0.012em;
 }
@@ -2855,3 +2855,66 @@ html[data-tab="swing"] .ws-share { visibility: visible; }
 @media (max-height: 600px) { .st.all:not(.flat) .st-nums { max-height: 130px; } }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 620px) { .st.flat .st-clock, .st.flat .st-tog { display: none; } .st.flat .st-track .mk em { font-size: 11px; } .st.flat .st-track .mk.key:nth-of-type(n+4) em { display: none; } }
 .st.flat button.st-num { height: 62px; }
+
+/* the intro with the phone on its side: the words on the left, the picture on the right, sized by the height there is */
+@media (orientation: landscape) and (max-height: 500px) {
+  .scene { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 28px; padding: 54px calc(28px + var(--side-r)) calc(14px + var(--sab, env(safe-area-inset-bottom, 0px))) calc(28px + var(--side-l)); }
+  .story-top { left: calc(16px + var(--side-l)); right: calc(10px + var(--side-r)); }
+  .scene-art { order: 2; height: 100%; }
+  .scene .kicker { margin-bottom: 10px; } .scene .shout { font-size: clamp(38px, 14dvh, 60px); }
+  .scene .voice { margin-top: 10px; font-size: clamp(23px, 7.4dvh, 32px); } .scene .detail { margin-top: 10px; font-size: 14.5px; }
+  .art-film { flex-direction: row; gap: 18px; } .mega, .scene-tracer .mega { font-size: clamp(64px, 27dvh, 112px); } .cam-map { width: auto; min-width: 0; flex: 1; max-height: 62dvh; } .art-film .mega-wrap { flex-direction: column; align-items: flex-start; gap: 6px; } .art-film .mega-unit { padding: 0; }
+  .p-big { font-size: clamp(54px, 21dvh, 88px); } .p-stack { top: 4px; }
+  .board { width: min(100%, 360px); } .lb-row { padding: 7px 16px; } .lb-head { padding: 10px 16px; } .lb-foot { padding: 7px 16px 9px; }
+  .ring-wrap { width: clamp(96px, 34dvh, 140px); } .ring-txt .ring-num { font-size: clamp(36px, 13dvh, 52px); } .ring-wrap .ring-lbl { font-size: 11px; letter-spacing: 0; } .art-fix { gap: 26px; } .ticket { padding: 9px 13px; } .ticket b { font-size: 18px; } .tk-n { letter-spacing: 0; white-space: nowrap; }
+  .flame-wrap { width: clamp(76px, 28dvh, 116px); } .ladder-tick { margin-top: 4px; gap: 5px; } .ladder-tick li { padding: 6px 9px; }
+  .scene-you { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .you-form { width: min(100%, 660px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; align-items: end; }
+  .you-form .you-lbl { grid-column: 1 / -1; gap: 8px; } .you-q { font-size: clamp(34px, 12dvh, 48px); } .name-in { min-height: 50px; font-size: 28px; } .tee-btn { min-height: 56px; } .you-free { margin: 0; align-self: center; }
+}
+
+/* Back, where the wordmark is, on a page opened from another one */
+.bar-back { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -10px; padding: 0 12px 0 4px; border: 0; border-radius: 22px; background: none; color: var(--ink); font: 600 16px/1 var(--font-ui); cursor: pointer; }
+.bar-back svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-back:active { opacity: 0.55; }
+.rec-tray { width: 60px; height: 60px; } .rec-tray-k { font: 600 11px/1 var(--font-ui); letter-spacing: 0; }
+@media (orientation: landscape) and (max-height: 500px) { .prog-title.shout { font-size: 56px; } }
+/* the tab you are on: its icon keeps the lines inside it (they were drawn in the bar's own colour) */
+.tab[aria-current="page"] svg .ic-in { stroke: currentColor; }
+.drop { min-width: 0; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .drop { align-content: start; }
+  .imp-hd + .sec .sec-tab { display: none; }
+  .imp-go { padding: 8px 0; } .imp-go .btn { min-height: 46px; }
+  .scene:has(.art-fix) { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 18px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) {
+  #app[data-screen="home"] .home-go-swing { padding: 0 8px 0 12px; gap: 10px; } #app[data-screen="home"] .home-go-swing .hg-t { min-width: 0; } #app[data-screen="home"] .home-go-swing .hg-kick { white-space: normal; }
+  #app[data-screen="home"] .hg-scene { min-width: 0; }
+  #app[data-screen="home"] .home-lib .hg-ic-draw { display: none; } #app[data-screen="home"] .home-lib .hg-kick { white-space: nowrap; }
+  #app[data-screen="home"] .ht-hd { white-space: nowrap; letter-spacing: 0; } #app[data-screen="home"] .ht-hd > :nth-child(n+2) { display: none; }
+}
+.home-go-putt .hg-t { margin-right: 10px; }
+.grid2, .grid3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+@media (max-width: 640px) { .imp-hd + .sec { margin-top: 26px; } }
+/* analysing, with the phone on its side: what is happening on the left, the putt on the right */
+@media (orientation: landscape) and (max-height: 500px) {
+  .page.analysing { max-width: none; display: grid; grid-template: "words card" auto "tip card" auto / minmax(0, 0.8fr) minmax(0, 1fr); gap: 14px 30px; align-content: start; }
+  .an-words { grid-area: words; } .an-words h1 { font-size: 36px; margin: 6px 0 8px; } .analysing .lede { margin: 0; font-size: 14.5px; line-height: 1.45; }
+  .analysing .green-card { grid-area: card; align-self: start; margin: 0; } .analysing .tip-card { grid-area: tip; margin: 0; padding: 12px 16px; } .analysing .tip-line { font-size: 14px; line-height: 1.4; margin: 6px 0 0; }
+}
+/* importing, upright: the camera drawing beside its words, so both cameras are on the screen at once */
+@media (max-width: 640px) and (orientation: portrait) {
+  .drop:not(.filled) { display: grid; grid-template-columns: minmax(0, 1fr) 124px; column-gap: 10px; align-items: center; }
+  .drop:not(.filled) > * { grid-column: 1 / -1; } .drop:not(.filled) > .hint { grid-column: 1; grid-row: 3; margin: 0; } .drop:not(.filled) > .cam { grid-column: 2; grid-row: 3; height: auto; margin: 0; } .drop:not(.filled) > .cam svg { width: 124px; height: 84px; }
+  .drop .name { font-size: 32px; } .imp-hd .lede { font-size: 16px; line-height: 1.45; }
+}
+@media (orientation: landscape) and (max-height: 500px) { .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .grid3 .drop { padding: 12px 13px; } .grid3 .drop .opt { position: static; justify-self: start; grid-row: 1; } .grid3 .drop:has(> .opt) .drop-k { display: none; } }
+/* over the swing the reward is one slim line on the picture, never on the controls; the whole card shows everywhere else */
+html[data-screen="workspace"][data-tab="swing"] .toasts { top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 112px); bottom: auto; width: max-content; max-width: calc(100vw - 32px); }
+html[data-screen="workspace"][data-tab="swing"] .toast { display: flex; align-items: center; gap: 12px; padding: 11px 17px; border-radius: 22px; transform: translateY(-10px) scale(0.97); }
+html[data-screen="workspace"][data-tab="swing"] .toast.in { transform: none; }
+html[data-screen="workspace"][data-tab="swing"] .toast :is(.meter, .toast-chips, .toast-lvl .muted) { display: none; }
+html[data-screen="workspace"][data-tab="swing"] .toast .toast-lvl { margin: 0; white-space: nowrap; } html[data-screen="workspace"][data-tab="swing"] .toast .toast-xp { font-size: 20px; white-space: nowrap; }
+html[data-screen="workspace"][data-tab="swing"] .toast.big .toast-title { display: none; }
+@media (orientation: landscape) and (max-height: 500px) { html[data-screen="workspace"][data-tab="swing"] .toasts { top: 58px; } }
+@media (orientation: landscape) and (max-height: 500px) { .scene .pencil { height: 60px; } }

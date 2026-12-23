@@ -124,7 +124,7 @@ export function celebrate(events, { title } = {}) {
     h('div', { class: 'toast-hd' },
       h('span', { class: 'toast-xp' }, xpEl, h('span', {}, ' XP')),
       title ? h('span', { class: 'toast-title' }, title) : null),
-    h('div', { class: 'toast-lvl' }, h('span', {}, level ? `New level: ${level.name}` : L.name), h('span', { class: 'muted num' }, L.next ? `${L.xp} / ${L.next.at}` : `${L.xp}`)),
+    h('div', { class: 'toast-lvl' }, h('span', {}, level ? `New level: ${level.name}` : L.name), h('span', { class: 'muted num' }, L.next ? `${L.next.at - L.xp} XP to ${L.next.name}` : `${L.xp} XP`)),
     h('div', { class: 'meter' }, fill),
     streak || badges.length ? h('div', { class: 'toast-chips' },
       streak ? h('span', { class: 'chip streak' }, flame(), `${streak.n}-day streak`) : null,

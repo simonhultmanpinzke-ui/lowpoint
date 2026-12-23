@@ -1044,7 +1044,7 @@ function sceneFix() {
   const arc = s('circle', { cx: 70, cy: 70, r: R, class: 'ring-arc', 'stroke-dasharray': `${C} ${C}`, 'stroke-dashoffset': C, transform: 'rotate(-90 70 70)' });
   const ring = s('svg', { viewBox: '0 0 140 140', class: 'ring-big', 'aria-hidden': 'true' }, s('circle', { cx: 70, cy: 70, r: R, class: 'ring-track' }), arc);
   const score = h('span', { class: 'ring-num num' }, '0');
-  const ringWrap = h('div', { class: 'ring-wrap' }, ring, h('div', { class: 'ring-txt' }, score, h('span', { class: 'ring-lbl' }, 'SWING SCORE')));
+  const ringWrap = h('div', { class: 'ring-wrap' }, ring, h('div', { class: 'ring-txt' }, score, h('span', { class: 'ring-lbl' }, 'SCORE')));
   const fixes = [['FIX 1 · SWING CHANGE', 'Early extension', 'Seat on the chair'], ['FIX 2 · QUICK FIX', 'Tempo', 'Count 1-2-3, then hit']];
   const tickets = fixes.map(([n, t, d], i) => h('div', { class: 'ticket', style: { '--r': `${[-3, 2, -1][i]}deg` } }, h('span', { class: 'tk-n' }, n), h('b', {}, t), h('span', { class: 'tk-d' }, d)));
   const pencil = s('svg', { viewBox: '0 0 240 80', class: 'pencil', 'aria-hidden': 'true', preserveAspectRatio: 'none' },

@@ -77,7 +77,7 @@ export function createStudio(o) {
 
   function camera(key) {
     const v = R.views[key], W = v.tr.W, H = v.tr.H, src = v.vs.src, cv = h('canvas', { class: 'st-cv', role: 'img', 'aria-label': `${VIEW_NAMES[key]} video with the tracking` }), ctx = cv.getContext('2d'), el = h('div', { class: 'st-video' }, cv);
-    const big = Math.min(1, 1600 / Math.max(src.width || W, src.height || H)), still = document.createElement('canvas'); still.width = Math.round((src.width || W) * big); still.height = Math.round((src.height || H) * big); const sctx = still.getContext('2d');
+    const big = Math.min(1, 1600 / Math.max(src.width || W, src.height || H)), still = document.createElement('canvas'); still.width = Math.round((src.width || W) * big); still.height = Math.round((src.height || H) * big); const sctx = still.getContext('2d'), soft = document.createElement('canvas'), sg = soft.getContext('2d'); soft.width = 14; soft.height = Math.max(4, Math.round(14 * H / W));
     const box = swingBox(v), d = { key, v, ctx, k0: startIndex(v), want: -1, shown: -1, live: false }, files = src.times, idx = v.tr.idx;
     // the time in the file for a moment on the clock, and back
     const rows = M.t.map((T) => along(v.t, idx.map((i) => files[i]), own(d, T))); d.toFile = (T) => along(M.t, rows, T); d.toClock = (f) => along(rows, M.t, f);
@@ -89,13 +89,20 @@ export function createStudio(o) {
     // the golfer as large as fits between the controls with the clubhead's path in the pane, where it may run under the glass; never smaller than the whole picture
     const fit = () => {
       const rh = Math.max(40, ht - a - b), c = Math.min(w / W, rh / H); if (!box || whole) return (base = settle({ s: c, x: 0, y: 0 }));
-      const A = box.all, B = box.body, near = 0.75 * Math.min(w / (B[2] - B[0]), rh / (B[3] - B[1])), far = Math.min(w / (A[2] - A[0]), (ht - 12) / (A[3] - A[1]), rh / (B[3] - B[1])), z0 = clamp(Math.max(far, near), c, 4 * c), full = rh / H, z = full > z0 && full < z0 * 1.45 && full * (B[2] - B[0]) < w * 0.98 ? full : z0, q = z > far * 1.02 ? B : A;
+      const A = box.all, B = box.body, near = 0.75 * Math.min(w / (B[2] - B[0]), rh / (B[3] - B[1])), far = Math.min(w / (A[2] - A[0]), (ht - 12) / (A[3] - A[1]), rh / (B[3] - B[1])), z0 = clamp(Math.max(far, near), c, 4 * c), full = rh / H, wide = Math.min(full, (w * 0.98) / (B[2] - B[0])), z = wide > z0 && wide < z0 * 1.6 ? wide : z0, q = z > far * 1.02 ? B : A;
       // the ball stands clear of the timeline where the picture can go up that far: the club at impact is what a golfer looks for
       const mid = a + rh / 2 - (z * (B[1] + B[3])) / 2, lo = 6 - z * A[1], hi = ht - 6 - z * A[3], y = Math.min(mid, Math.max(ht - b - 5 - z * A[3], a * 0.6 - z * B[1]));
       base = settle({ s: z, x: w / 2 - (z * (q[0] + q[2])) / 2, y: lo <= hi ? clamp(y, lo, hi) : y }); return base;
     };
     const compose = (img = still) => {
       const q = own2 || base; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#050506'; ctx.fillRect(0, 0, cv.width, cv.height); if (d.shown < 0) return;
+      // room above or beside the picture is filled with the picture itself, very soft and dark, so the pane is never half empty
+      if (H * q.s < ht - 8 || W * q.s < w - 8) {
+        try {
+          sg.drawImage(img, 0, 0, soft.width, soft.height); const c = Math.max(w / W, ht / H) * 1.08; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(soft, (w - W * c) / 2, (ht - H * c) / 2, W * c, H * c);
+          ctx.fillStyle = 'rgba(5, 5, 6, 0.72)'; ctx.fillRect(0, 0, w, ht);
+        } catch { /* not ready */ }
+      }
       ctx.setTransform(dpr * q.s, 0, 0, dpr * q.s, dpr * q.x, dpr * q.y); try { ctx.drawImage(img, 0, 0, W, H); } catch { /* not ready */ }
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); drawOverlay(d, d.shown, { layers: L, S, kind, shownW: W * q.s }); ctx.restore(); // nothing is drawn past the edge of the picture
     };
@@ -216,7 +223,7 @@ export function createStudio(o) {
     { label: 'Swing positions', on: !spots.hidden, act: () => { const v = spots.hidden; spots.hidden = !v; save(flat ? { spotsFlat: v } : { spots: v }); place(); } }, { label: 'Frames of the swing', on: !!film && !film.el.hidden, act: () => { const v = !film || film.el.hidden; showFilm(v); save({ film: v }); place(); } }, '-',
     { label: surf[cams[0]]?.whole ? 'The golfer, as large as it fits' : 'The whole picture', act: () => reframe() }], { label: 'More' });
   // the tools: a drawing over its name, along the bottom edge
-  const tool = (cls, name, word, label, act) => btn(`st-t ${cls}`, name, label, act, h('span', {}, word));
+  const tool = (cls, name, word, label, act) => btn(`st-t ${cls}`, name, label === word ? word : `${word}: ${label.toLowerCase()}`, act, h('span', {}, word));
   const fixB = tool('st-spark', 'spark', 'Fixes', 'Your fixes on the swing', coach), drawFix = () => fixB.classList.toggle('lit', !!ws.compare && ws.compare !== 'you');
   const allB = tool('st-all', 'nums', 'Show all', 'All the numbers', () => { const v = !el.classList.contains('all'); beep('tap'); haptic('select'); save({ all: v }); drawAll(v); });
   const drawAll = (v) => { el.classList.toggle('all', v); allB.setAttribute('aria-pressed', String(v)); allB.lastElementChild.textContent = v ? 'Show less' : 'Show all'; };
