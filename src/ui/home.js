@@ -753,24 +753,33 @@ export function planView(lesson, { drillsAbove = false } = {}) {
   if (!plan.length) return [h('p', { class: 'empty' }, 'Nothing to practise: no fault was clear enough to build a plan on.')];
   const fixes = (lesson.fixes || []).filter((x) => x && x.drill).slice(0, 3);
   const today = lesson.planStart ? Math.floor((Date.parse(todayKey()) - Date.parse(lesson.planStart)) / 864e5) + 1 : null;
-  const drills = h('section', { class: 'plan-drills' },
-    h('h2', {}, fixes.length > 1 ? 'Your drills' : 'Your drill'),
+  const drills = h('details', { class: 'disclose plan-drills' },
+    h('summary', {}, fixes.length > 1 ? `All ${fixes.length} drills` : 'Your drill'),
     h('div', { class: 'pd-list' }, fixes.map((f, i) => {
       const feel = f.feel ? String(f.feel).replace(/^[“"]|[”"]$/g, '') : '';
       return h('article', { class: 'pd' }, h('span', { class: 'pd-l', 'aria-hidden': 'true' }, DRILL_L[i]),
         h('div', {}, h('h3', {}, f.title), h('p', {}, f.drill), feel ? h('p', { class: 'note' }, `Feel: “${feel}”`) : null));
     })));
-  const more = fixes.length > 2 ? 'the other two drills join in' : fixes.length > 1 ? 'drill B joins in every day' : 'the same drill at full speed';
-  const week = (n) => h('section', { class: 'plan-week' },
-    h('div', { class: 'pw-hd' }, h('h2', {}, `Week ${n}`),
-      h('p', { class: 'note' }, n === 1 ? `Drill A, slow, building to half speed${fixes.length > 1 ? ', with B every other day' : ''}. Day 4 is rest; film a check swing on day 7.` : `Drill A at full speed, and ${more}. Day 11 is rest; day 14 is your free re-check.`)),
-    h('div', { class: 'plan-days' }, plan.filter((d) => (n === 1 ? d.day <= 7 : d.day > 7)).map((d) => planDay(lesson, d, { brief: true, today: d.day === today }))));
+  // fourteen days as two rows of seven, and only the picked one written out: one screen, not a page of fourteen cards
+  const state = (d) => { const ks = d.items.map((_, i) => `${lesson.id}:${d.day}:${i}`), n = ks.filter((k) => W().drills[k]).length; return lesson.id === 'sample' || !n ? '' : n === ks.length ? 'done' : 'part'; };
+  const start = plan.find((d) => d.day === today) || plan.find((d) => d.kind !== 'rest' && state(d) !== 'done') || plan[0];
+  let sel = start.day;
+  const about = { practice: 'practice', rest: 'rest', film: 'film a swing' };
+  const card = h('div', { class: 'pl-day', 'aria-live': 'polite' }), grid = h('div', { class: 'pl-grid', role: 'group', 'aria-label': 'Days of the plan' });
+  const btns = plan.map((d) => h('button', { type: 'button', class: `pl-d ${d.kind}`, onclick: () => { if (sel === d.day) return; sel = d.day; play('tap'); haptic('select'); draw(); } },
+    h('b', { class: 'num' }, String(d.day)), h('i', { 'aria-hidden': 'true' })));
+  const marks = () => plan.forEach((d, i) => { const b = btns[i], st = state(d); b.classList.toggle('done', st === 'done'); b.classList.toggle('part', st === 'part'); b.classList.toggle('today', d.day === today); b.setAttribute('aria-pressed', String(d.day === sel));
+    b.setAttribute('aria-label', `Day ${d.day}, ${about[d.kind]}${d.day === today ? ', today' : ''}${st === 'done' ? ', done' : ''}`); });
+  const draw = () => { marks(); card.replaceChildren(planDay(lesson, plan[sel - 1], { brief: drillsAbove, today: sel === today, onTick: marks })); };
+  grid.append(...btns); draw();
+  const key = h('p', { class: 'pl-key note' }, h('span', {}, h('i', { class: 'practice' }), 'Practice'), h('span', {}, h('i', { class: 'rest' }), 'Rest'), h('span', {}, h('i', { class: 'film' }), 'Film'));
+  const cal = h('section', { class: 'pl-cal' }, grid, key, card);
   // where the drills are already written out on the page (a saved lesson's fix cards), the plan does not repeat them
-  return drillsAbove ? [week(1), week(2)] : [drills, week(1), week(2)];
+  return drillsAbove ? [cal] : [cal, drills];
 }
 
 /** One day of the practice plan, with tick boxes that count toward the streak. */
-export function planDay(lesson, d, { compact = false, title, brief = false, today = false } = {}) {
+export function planDay(lesson, d, { compact = false, title, brief = false, today = false, onTick } = {}) {
   const wrap = h('div', { class: 'planday' + (compact ? ' compact' : '') + (brief ? ' brief' : '') + (today ? ' is-today' : '') + (d.kind !== 'practice' ? ' ' + d.kind : '') });
   wrap.append(h('div', { class: 'planday-hd' }, h('b', {}, title || `Day ${d.day}`), today ? h('span', { class: 'chip today-chip' }, 'Today') : d.kind === 'film' ? h('span', { class: 'chip' }, 'Film day') : d.kind === 'rest' ? h('span', { class: 'chip' }, 'Rest') : null));
   d.items.forEach((it, i) => {
@@ -783,6 +792,7 @@ export function planDay(lesson, d, { compact = false, title, brief = false, toda
       box.setAttribute('aria-checked', String(on));
       if (on) { box.classList.add('pop'); setTimeout(() => box.classList.remove('pop'), 500); if (!shown) celebrate(rewardDrill(), { title: 'Drill done' }); }
       else play('tap');
+      onTick?.();
     });
     // in the organised plan a practice item names its drill and the reps; the drill itself is written out above
     const brieflyDrill = brief && d.kind === 'practice' && it.reps;

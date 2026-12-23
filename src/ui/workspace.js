@@ -203,29 +203,28 @@ export function renderWorkspace(root, state, { go, back }) {
     const row = D.table.find((r) => r.id === 'lowPoint' && r.P === P);
     const ok = row && isNum(row.v) && row.conf >= LOW_CONF;
     const tour = row?.ref?.tour || (kind === 'swing' ? { lo: 2, hi: 5 } : { lo: -2.5, hi: 0.3 });
-    const W = 600, G = 140, BX = 300, K = 18;
-    const X = (v) => BX + clamp(v, -14, 14) * K;
+    // drawn at one scale, the ball included, so the distances can be read off it; the flag is the target's side
+    const W = 360, G = 122, BX = 150, K = 17;
+    const X = (v) => BX + clamp(v, -8, 11) * K;
     const v = ok ? row.v : (tour.lo + tour.hi) / 2;
-    const lx = X(v);
+    const lx = X(v), z0 = X(tour.lo), z1 = Math.max(z0 + 4, X(tour.hi));
+    const span = (a, b) => `${a.toFixed(1)} to ${b.toFixed(1)} in`;
     const kids = [
-      s('rect', { class: 'lp-turf', x: 0, y: G + 4, width: W, height: 10 }),
-      s('rect', { class: 'lp-turf', x: 0, y: G + 24, width: W, height: 10 }),
-      s('path', { class: 'lp-arc' + (ok ? ' solid' : ''), d: `M${lx - 250} 8 Q${lx} ${2 * G - 8} ${lx + 250} 8` }),
+      s('rect', { class: 'lp-turf', x: 0, y: G, width: W, height: 14 }),
+      s('rect', { class: 'lp-zone', x: z0, y: G, width: z1 - z0, height: 14 }),
+      s('path', { class: 'lp-arc' + (ok ? ' solid' : ''), d: `M${lx - 190} 4 Q${lx} ${2 * G - 4} ${lx + 190} 4` }),
       s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),
-      s('rect', { class: 'lp-zone', x: X(tour.lo), y: G + 2, width: Math.max(4, X(tour.hi) - X(tour.lo)), height: 8 }),
-      s('text', { class: 'lp-txt', x: X(tour.hi) + 8, y: G + 22 }, 'target zone'),
-      s('circle', { class: 'lp-ball', cx: BX, cy: G - 11, r: 11 }),
-    ];
-    if (ok) {
-      const y = G + 22, a = Math.min(BX, lx), b = Math.max(BX, lx);
-      kids.push(s('rect', { class: 'lp-mark', x: lx - 13, y: G - 1, width: 26, height: 8 }));
-      if (b - a > 6) kids.push(s('path', { class: 'lp-ground', d: `M${a} ${y - 5}V${y + 5}M${a} ${y}H${b}M${b} ${y - 5}V${y + 5}`, style: 'stroke-width:1' }));
-      kids.push(s('text', { class: 'lp-num', x: (a + b) / 2, y: y + 29, 'text-anchor': 'middle' }, `${Math.abs(v).toFixed(1)} in`));
-    }
-    const svg = s('svg', { viewBox: `0 0 ${W} 200`, role: 'img', 'aria-label': ok ? `Low point ${Math.abs(v).toFixed(1)} inches ${v >= 0 ? 'ahead of' : 'behind'} the ball; target ${tour.lo} to ${tour.hi}` : 'Low point drawing: not measured in this video' }, ...kids);
+      s('path', { class: 'lp-flag', d: `M${W - 14} ${G}V${G - 34}l-15 6 15 6` }),
+      s('text', { class: 'lp-txt', x: clamp((z0 + z1) / 2, 84, W - 84), y: G + 33, 'text-anchor': 'middle' }, `target ${span(tour.lo, tour.hi)}`),
+      ok ? s('line', { class: 'lp-lead', x1: lx, y1: G - 50, x2: lx, y2: G }) : null,
+      s('circle', { class: 'lp-ball', cx: BX, cy: G - 0.84 * K, r: 0.84 * K }),
+      ok ? s('circle', { class: 'lp-mark', cx: lx, cy: G, r: 6.5 }) : null,
+      ok ? s('text', { class: 'lp-num', x: clamp(lx, 40, W - 40), y: G - 58, 'text-anchor': 'middle' }, `${Math.abs(v).toFixed(1)} in`) : null,
+    ].filter(Boolean);
+    const svg = s('svg', { viewBox: `0 0 ${W} 162`, role: 'img', 'aria-label': ok ? `Low point ${Math.abs(v).toFixed(1)} inches ${v >= 0 ? 'ahead of' : 'behind'} the ball; target ${tour.lo} to ${tour.hi}` : 'Low point drawing: not measured in this video' }, ...kids);
     let say, sub;
     const side = (x) => `${Math.abs(x).toFixed(1)} in ${x >= 0 ? 'ahead of' : 'behind'} the ball`;
-    const zone = `The target ${kind === 'swing' ? 'for this club ' : ''}is ${side(tour.lo)} to ${side(tour.hi)}.`;
+    const zone = `The target ${kind === 'swing' ? 'for this club ' : ''}is ${tour.lo >= 0 ? `${span(tour.lo, tour.hi)} ahead of the ball` : tour.hi <= 0 ? `${span(-tour.hi, -tour.lo)} behind the ball` : `${side(tour.lo)} to ${side(tour.hi)}`}.`;
     // with a face-on clip the advice to film face on was no help: say what was missing
     if (!ok) { say = [kind === 'swing' ? 'Where your club ' : 'Where your putter ', h('em', {}, 'bottoms out'), '.']; sub = R.views.fo ? `The ${kind === 'swing' ? 'clubhead' : 'putter head'} was not clear enough through impact to mark it. Film in good light, in slow motion if your phone has it, with the whole ${kind === 'swing' ? 'club' : 'putter'} and the ball in view.` : `Film face on with the whole ${kind === 'swing' ? 'club' : 'putter'} in view and Lowpoint marks the low point here.`; }
     else if (v < tour.lo) { say = ['You bottom out ', h('em', {}, 'early'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
@@ -233,7 +232,7 @@ export function renderWorkspace(root, state, { go, back }) {
     else { say = ['Your low point is ', h('em', {}, 'on target'), '.']; sub = `It sits ${side(v)}. ${zone}`; }
     const club = kind === 'swing' ? CLUB_LIST.find(([id]) => id === R.club)?.[1] : 'Putter';
     return h('figure', { class: 'lp-fig' },
-      h('figcaption', { class: 'lp-cap' }, h('span', {}, 'Fig. 1 · Low point' + (club ? ` · ${club}` : '')), h('span', {}, ok ? `Confidence ${Math.round(row.conf * 100)}%` : 'Not measured')),
+      h('figcaption', { class: 'lp-cap' }, h('span', {}, 'Low point' + (club ? ` · ${club}` : '')), h('span', {}, ok ? `${Math.round(row.conf * 100)}% sure` : 'Not measured')),
       svg, h('p', { class: 'lp-say' }, ...say), h('p', { class: 'lp-sub' }, sub));
   }
 
@@ -523,44 +522,59 @@ export function renderWorkspace(root, state, { go, back }) {
     return wrap;
   };
 
+  // every measurement as one row with a small column for each position, so the whole swing is on the screen's
+  // width. A tap on a number writes it out under its row: the tour range, how sure it is, and the way to the swing.
   function positionsTable() {
-    const panel = h('section', { class: 'card pad' });
-    const cols = kind === 'swing' ? POSITIONS : ['address', 'top', 'impact', 'finish', 'stroke'];
-    const groups = kind === 'swing' ? SWING_GROUPS : PUTT_GROUPS;
-    const cat = kind === 'swing' ? SWING_METRICS : PUTT_METRICS;
+    const swing = kind === 'swing';
+    const cols = swing ? POSITIONS : ['address', 'top', 'impact', 'finish', 'stroke'];
+    const groups = swing ? SWING_GROUPS : PUTT_GROUPS;
+    const cat = swing ? SWING_METRICS : PUTT_METRICS;
     const ids = Object.keys(R.metrics).sort((a, b) => {
       const ga = groups.indexOf(R.metrics[a].group ?? cat[a]?.group), gb = groups.indexOf(R.metrics[b].group ?? cat[b]?.group);
       return (ga < 0 ? 99 : ga) - (gb < 0 ? 99 : gb);
     });
     const cell = new Map(D.table.map((r) => [r.id + '|' + r.P, r]));
-    const thead = h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Measurement'), cols.map((c) => h('th', { scope: 'col' },
-      h('button', { class: 'btn ghost', style: { minHeight: '28px', padding: '2px 8px' }, onclick: () => jumpTo(c), title: `Open ${posName(c)}` }, kind === 'swing' ? c : PHASE_NAMES[c])))));
-    const tb = h('tbody');
+    const panel = h('section', { class: 'card pad mx', style: { '--n': cols.length } });
+    const unitName = (u) => (u === '\u00b0' ? 'degrees' : u === '%' ? 'per cent' : u === '×' || u === ': 1' ? '' : u || '');
+    // a cell is about 32 px wide: whole numbers from 10 up, the unit once beside the name
+    const short = (v, unit) => { const f = parseFloat(fmtVal(v, unit)); return !Number.isFinite(f) ? '' : Math.abs(f) >= 10 ? String(Math.round(f)) : String(f); };
+    const range = (r, unit) => { const T = r.ref?.tour; return T ? `Tour ${fmtVal(T.lo, unit)} to ${fmtVal(T.hi, unit)}${r.ref?.build ? ', adjusted for your build' : ''}` : 'No tour range for this one'; };
+    const lvl = (r) => (r.conf < LOW_CONF ? 'lc' : r.level === 1 ? 'c1' : r.level === 2 ? 'c2' : '');
+    const said = (r) => (r.conf < LOW_CONF ? 'less certain, not scored' : r.ref?.tour ? STATUS[r.level]?.text.toLowerCase() || '' : '');
+    let open = null;
+    const shut = () => { if (!open) return; open.note.remove(); open.btn.setAttribute('aria-expanded', 'false'); open = null; };
+    const pick = (btn, row, m, r, unit) => {
+      const same = open?.btn === btn;
+      shut();
+      play('tap');
+      if (same) return;
+      const st = r.conf < LOW_CONF || !r.ref?.tour ? null : STATUS[r.level];
+      const note = h('div', { class: 'mx-note', role: 'status' },
+        h('div', {}, h('b', {}, `${posName(r.P)}: ${fmtVal(r.v, unit)}`), st ? h('span', { class: 'status ' + st.cls }, icon(st.ic), st.text) : null),
+        h('p', {}, `${range(r, unit)}. ${Math.round(r.conf * 100)}% sure${r.conf < LOW_CONF ? ', so it is not scored' : ''}.`),
+        m.def ? h('p', { class: 'mx-def' }, m.def) : null,
+        h('button', { class: 'linkish', onclick: () => jumpTo(r.P) }, 'See it in the swing'));
+      row.append(note);
+      btn.setAttribute('aria-expanded', 'true');
+      open = { btn, note };
+    };
+    panel.append(h('div', { class: 'mx-key small' }, h('span', {}, h('i', { class: 'c1' }), 'Just outside the tour range'), h('span', {}, h('i', { class: 'c2' }), 'Outside'), h('span', { class: 'muted' }, 'Tap a number for more')),
+      h('div', { class: 'mx-head' }, cols.map((c) => h('button', { onclick: () => jumpTo(c), 'aria-label': `See ${posName(c)} in the swing` }, swing ? c : PHASE_NAMES[c]))));
     let grp = null;
     for (const id of ids) {
-      const m = R.metrics[id];
-      const g = m.group ?? cat[id]?.group ?? 'Other';
-      if (g !== grp) { grp = g; tb.append(h('tr', { class: 'grp' }, h('td', { colspan: cols.length + 1 }, g))); }
-      const unit = m.unit ?? cat[id]?.unit ?? '';
-      tb.append(h('tr', {}, h('td', { title: m.def || '' }, m.label || id), cols.map((c) => {
-        const r = cell.get(id + '|' + c);
-        if (!r) return h('td', { class: 'lc' }, '');
-        const cls = [r.level === 1 ? 'c1' : r.level === 2 ? 'c2' : '', r.conf < LOW_CONF ? 'lc' : ''].join(' ').trim();
-        const tour = r.ref?.tour;
-        return h('td', { class: cls || null, title: `${m.label}: ${fmtVal(r.v, unit)}${tour ? `; tour ${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}${r.ref?.build ? ' (adjusted for your build)' : ''}` : ''}; confidence ${Math.round(r.conf * 100)}%` },
-          r.level >= 1 ? h('span', { class: 'status ' + STATUS[r.level].cls, style: { marginRight: '4px', verticalAlign: '-1px' } }, icon(STATUS[r.level].ic)) : null,
-          fmtVal(r.v, unit),
-          tour ? h('span', { class: 'ref' }, `${fmtVal(tour.lo, unit)} to ${fmtVal(tour.hi, unit)}`) : null);
-      })));
+      const m = R.metrics[id], g = m.group ?? cat[id]?.group ?? 'Other', unit = m.unit ?? cat[id]?.unit ?? '';
+      const got = cols.map((c) => cell.get(id + '|' + c) || null), n = got.filter(Boolean);
+      if (!n.length) continue;
+      if (g !== grp) { grp = g; panel.append(h('h3', { class: 'mx-grp' }, g)); }
+      const name = m.label || id, u = unitName(unit), one = n.length === 1 && swing;
+      const row = h('div', { class: 'mx-row' + (one ? ' one' : ''), role: 'group', 'aria-label': name });
+      const mk = (r, text) => { const b = h('button', { class: 'mx-c num ' + lvl(r), 'aria-expanded': 'false', 'aria-label': `${posName(r.P)}, ${fmtVal(r.v, unit)}${said(r) ? ', ' + said(r) : ''}` }, text); b.addEventListener('click', () => pick(b, row, m, r, unit)); return b; };
+      row.append(h('div', { class: 'mx-name' }, name, u && !one ? h('span', { class: 'mx-u' }, ` ${u}`) : null, one ? h('span', { class: 'mx-u' }, ` ${n[0].P}`) : null));
+      // measured at one position only: the number stands beside its name, not alone in a row of ten
+      if (one) row.append(mk(n[0], fmtVal(n[0].v, unit)));
+      else row.append(h('div', { class: 'mx-cells' }, got.map((r) => (r ? mk(r, short(r.v, unit)) : h('span', {})))));
+      panel.append(row);
     }
-    panel.append(
-      h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '12px' } },
-        h('h2', {}, kind === 'swing' ? 'Every position, P1 to P10' : 'Every phase of the stroke'),
-        h('div', { class: 'row small muted' },
-          h('span', { class: 'status warn' }, icon('warn'), 'Just outside tour range'),
-          h('span', { class: 'status bad' }, icon('bad'), 'Outside tour range'),
-          h('span', {}, 'Grey: low confidence, not scored'))),
-      h('div', { class: 'ptable-wrap' }, h('table', { class: 'ptable' }, thead, tb)));
     return panel;
   }
 
@@ -714,9 +728,24 @@ export function renderWorkspace(root, state, { go, back }) {
     const setState = (spin, text) => { clear(stateEl); if (spin) stateEl.append(h('span', { class: 'spinner' })); if (text) stateEl.append(h('span', {}, text)); };
     const showLocal = (why) => {
       const md = localBriefing(R, D);
-      renderMarkdown(doc, md);
+      renderMarkdown(doc, md); cards();
       state.briefing = { md, local: true, why };
       setState(false, why);
+    };
+    // written out it is thirteen screens of text: the short version stays open, and each heading after it is a
+    // card that opens. While Claude is still writing it stays as plain text.
+    const cards = () => {
+      const heads = [...doc.querySelectorAll(':scope > h3')];
+      if (heads.length < 3) return;
+      heads.slice(1).forEach((hd) => {
+        const pr = /^Priority (\d+):\s*(.+)$/.exec(hd.textContent);
+        const inner = h('div', { class: 'bc-in' }), card = h('details', { class: 'bc' }, h('summary', {}, pr ? h('span', { class: 'pd-l', 'aria-hidden': 'true' }, pr[1]) : null, h('span', { class: 'bc-t', role: 'heading', 'aria-level': '2' }, pr ? pr[2] : hd.textContent)), inner);
+        let e = hd.nextElementSibling;
+        while (e && e.tagName !== 'H3') { const nx = e.nextElementSibling; inner.append(e); e = nx; }
+        hd.replaceWith(card);
+        // "What is happening." opening a paragraph is that paragraph's label
+        inner.querySelectorAll('p > strong:first-child').forEach((b) => { if (!b.previousSibling && /[.:]$/.test(b.textContent) && b.textContent.length < 40) { b.classList.add('bc-k'); b.textContent = b.textContent.replace(/[.:]$/, ''); } });
+      });
     };
     const drawActions = (running) => {
       clear(actions);
@@ -739,7 +768,7 @@ export function renderWorkspace(root, state, { go, back }) {
 
     async function run(force) {
       if (state.briefing && !force) {
-        renderMarkdown(doc, state.briefing.md);
+        renderMarkdown(doc, state.briefing.md); cards();
         if (state.briefing.why) setState(false, state.briefing.why); else setState(false, '');
         showSeen(state.briefing.visual);
         drawActions(false);
@@ -776,7 +805,7 @@ export function renderWorkspace(root, state, { go, back }) {
           },
         });
         md = res && res.text ? res.text : md;
-        renderMarkdown(doc, md);
+        renderMarkdown(doc, md); cards();
         state.briefing = { md, local: false, visual, why: res && res.truncated ? 'The briefing was cut short by the length limit.' : '' };
         setState(false, state.briefing.why);
       } catch (e) {

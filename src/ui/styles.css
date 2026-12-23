@@ -322,16 +322,6 @@ details.disclose[open] summary::before { transform: rotate(45deg); }
 .conf { font-size: 12px; color: var(--ink-2); }
 
 /* positions table */
-.ptable-wrap { overflow-x: auto; }
-table.ptable { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
-.ptable th, .ptable td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--hair); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ptable th:first-child, .ptable td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; }
-.ptable thead th { font-weight: 600; color: var(--ink-2); position: sticky; top: 0; background: var(--surface); }
-.ptable tbody tr.grp td { font-weight: 600; color: var(--ink-2); text-transform: uppercase; font-size: 12px; letter-spacing: 0.04em; padding-top: 16px; }
-.ptable td.c1 { box-shadow: inset 0 -2px 0 var(--warn); }
-.ptable td.c2 { box-shadow: inset 0 -2px 0 var(--bad); font-weight: 600; }
-.ptable td .ref { display: block; color: var(--ink-2); font-size: 11px; }
-.ptable td.lc { color: var(--ink-2); }
 
 /* briefing (reading view) */
 .reading { max-width: 720px; margin: 0 auto; }
@@ -367,8 +357,6 @@ table.ptable { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 .mgroup h4 + .mrow { padding-top: 4px; }
 .reading .doc h2:first-child { margin-top: 20px; }
 .finding h3 { font-size: 16px; }
-.ptable .btn.ghost { font-weight: 600; color: var(--ink-2); }
-.ptable td .status svg { width: 11px; height: 11px; }
 
 /* =============================================================================================
    Round 4: the paid app. Bar, home, reel, reveal, sheets, plans, rewards, lesson tiers.
@@ -2787,7 +2775,7 @@ html.lp-cam-under, html.lp-cam-under body { background: transparent !important; 
 .lp-fig { container-type: inline-size; }
 .lp-fig .lp-num { fill: var(--violet-2); }
 .lp-fig .lp-txt, .lp-fig .lp-num { font-size: 16px; }
-@container (max-width: 480px) { .lp-fig .lp-txt, .lp-fig .lp-num { font-size: 23px; } }
+
 /* drawn as before, but the finger gets 44 px */
 .btn, .fr-acts .btn { min-height: 44px; }
 .avatar, .mechip, .pill:not(.seg .pill), button.tier-chip, .brand, .tick, .linkish { position: relative; }
@@ -2929,3 +2917,73 @@ html.bigger .num-hd .seg button { padding-inline: 6px; letter-spacing: -0.02em; 
 @media (max-width: 640px) and (orientation: portrait) { html.bigger .drop:not(.filled) { grid-template-columns: minmax(0, 1fr); } html.bigger .drop:not(.filled) > .cam { display: none; } }
 @media (orientation: landscape) and (max-height: 500px) { .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 359px) { html.bigger .num-hd .seg button { padding-inline: 4px; font-size: 12px; letter-spacing: -0.035em; } }
+/* the two-week plan: two rows of seven days, and the picked day written out under them */
+.pl-cal { display: grid; gap: 14px; max-width: 640px; }
+.pl-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.pl-d { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 58px; padding: 0; border: 0; border-radius: 14px; background: var(--surface); color: var(--ink); cursor: pointer; transition: background 0.2s, color 0.2s, transform 0.2s var(--spring); }
+.pl-d:active { transform: scale(0.95); }
+.pl-d b { font-size: 17px; font-weight: 500; line-height: 1; }
+.pl-d i, .pl-key i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.pl-d.rest i, .pl-key i.rest { width: 8px; height: 2px; border-radius: 1px; background: var(--ink-2); margin-block: 3px; }
+.pl-d.film i, .pl-key i.film { border-radius: 2px; background: var(--accent); }
+.pl-d.rest { background: transparent; box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink-2); }
+.pl-d.practice.part i { background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); box-shadow: 0 0 0 1.5px var(--ink); }
+.pl-d.done i { width: 11px; height: 6px; margin: 0 0 3px; border-radius: 0; background: none; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.pl-d.today { box-shadow: inset 0 0 0 2px var(--ink); }
+.pl-d[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.pl-d[aria-pressed="true"].practice:not(.done) i { background: var(--bg); } .pl-d[aria-pressed="true"].rest i { background: var(--bg); }
+.pl-d[aria-pressed="true"].practice.part:not(.done) i { background: linear-gradient(90deg, var(--bg) 50%, transparent 50%); box-shadow: 0 0 0 1.5px var(--bg); }
+.pl-key { display: flex; gap: 18px; margin: 0; } .pl-key span { display: inline-flex; align-items: center; gap: 7px; }
+.pl-day .planday { padding: 18px 20px; } .pl-day .planday.is-today { border-color: transparent; box-shadow: none; }
+.pl-day .planday-hd b { font-size: 20px; }
+.plan-drills .pd-list { margin-top: 14px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pl-cal { max-width: none; grid-template: "grid day" auto "key day" 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 12px 22px; }
+  .pl-grid { grid-area: grid; } .pl-key { grid-area: key; } .pl-day { grid-area: day; }
+}
+.pl-key { align-self: start; }
+/* the full table: a row for each measurement, a narrow column for each position, never wider than the screen */
+.mx { padding-top: 14px; }
+.mx-key { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; } .mx-key span { display: inline-flex; align-items: center; gap: 6px; }
+.mx-key i { width: 14px; height: 14px; border-radius: 4px; }
+.mx-head, .mx-cells { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.mx-head { position: sticky; top: var(--mx-top, 0px); z-index: 2; margin: 8px -6px 0; padding: 0 6px; background: var(--surface); border-bottom: 1px solid var(--hair); }
+.mx-head button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 600 13px/1 var(--font); cursor: pointer; }
+.mx-grp { margin: 24px 0 4px; font: 500 12px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.mx-row { padding: 9px 0 5px; border-top: 1px solid var(--hair); } .mx-grp + .mx-row { border-top: 0; }
+.mx-name { font-size: 14px; font-weight: 500; line-height: 1.3; } .mx-u { font-weight: 400; font-size: 12.5px; color: var(--ink-2); }
+.mx-c { min-width: 0; min-height: 34px; margin: 2px 1px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 13px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; cursor: pointer; }
+.mx-c.lc { color: var(--ink-2); font-weight: 400; }
+.mx-c.c1, .mx-key i.c1 { box-shadow: inset 0 0 0 1.5px var(--warn); }
+.mx-c.c2, .mx-key i.c2 { background: var(--bad); color: var(--surface); font-weight: 600; }
+.mx-c[aria-expanded="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.mx-row.one { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 5px 0; }
+.mx-row.one .mx-c { min-width: 64px; min-height: 36px; padding: 0 10px; font-size: 14px; }
+.mx-note { grid-column: 1 / -1; margin: 6px 0 8px; padding: 12px 14px; border-radius: 14px; background: var(--fill-2); font-size: 14px; line-height: 1.45; }
+.mx-note > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; } .mx-note p { margin: 4px 0 0; } .mx-def { color: var(--ink-2); } .mx-note .linkish { min-height: 44px; margin-bottom: -8px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .mx-head { padding-left: calc(6px + 168px); } .mx-row:not(.one) { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: center; padding: 3px 0; } .mx-name .mx-u { white-space: nowrap; }
+}
+/* the briefing: the short version, then a card for each part */
+.bc { background: var(--surface); border-radius: var(--radius); margin-top: 10px; }
+.bc summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 18px; list-style: none; cursor: pointer; }
+.bc summary::-webkit-details-marker { display: none; } .bc summary .pd-l { flex: none; }
+.bc summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: auto; border: solid var(--ink-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -2px); transition: transform 0.2s; } .bc[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.bc-t { font-size: 17px; font-weight: 600; line-height: 1.25; }
+.bc-in { padding: 0 18px 18px; } .reading .doc .bc-in :is(p, li) { font-size: 15.5px; line-height: 1.55; } .bc-in > :first-child { margin-top: 0; } .bc-in > :last-child { margin-bottom: 0; }
+.reading .doc .bc-k { display: block; margin-bottom: 1px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.reading .doc > h3:first-child { margin-top: 18px; }
+/* plans: Pro and its button first */
+.plan.is-gold .btn { margin: 8px 0 14px; } .plan-sec + .note:empty { display: none; }
+.sheet-body > .testbar { margin: 14px 0 0; }
+/* P1 to P10 stay in sight under the bar while the table scrolls */
+@media (orientation: portrait) { .mx { --mx-top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 53px); } }
+@media (orientation: landscape) and (max-height: 500px) { .reading:has(.pl-cal) .lede { display: none; } .reading:has(.pl-cal) .plan-view { margin-top: 14px; } }
+@media (max-width: 359px) { .mx.card { padding-inline: 8px; } .mx .mx-c { margin-inline: 0.5px; border-radius: 6px; } .mx .mx-cells .mx-c { font-size: 12px; letter-spacing: -0.05em; } .mx-head { margin-inline: 0; padding-inline: 0; } .mx-head button { font-size: 12px; } }
+/* the low point drawing: one scale, the number inside the arc, the target a band on the ground */
+.lp-fig .lp-zone { fill: var(--data); fill-opacity: 0.38; stroke: none; }
+.lp-fig .lp-lead { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
+.lp-fig .lp-flag { fill: var(--ink); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.lp-fig .lp-ball { fill: #FFFFFF; }
+.lp-fig .lp-txt { font-size: 13px; } .lp-fig .lp-num { font: 600 24px/1 var(--font-display); letter-spacing: -0.02em; fill: var(--ink); }
+.lp-fig .lp-cap { padding-bottom: 8px; }

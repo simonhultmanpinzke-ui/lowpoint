@@ -1442,3 +1442,13 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Putting lesson: the low point drawing said "7 iron", now "Putter"; no "this club" in its words; "Watch it" stays beside its title.
 - "Turn the phone for the wide view" goes away when the phone is turned.
 - The putting pages were checked with a full swing filmed from behind, for the layout only. Its numbers mean nothing.
+
+## Round 64 (2026-12-23): the long pages made short
+
+- Practice plan: fourteen stacked cards (3,600 px) are a calendar of two rows of seven, with the picked day under it. The drills fold away.
+- Briefing: 5,100 px of text is the short version and a card for each part. While Claude is still writing it is plain text; the cards come at the end.
+- Full table: nine of ten positions were off the screen. Now a row for each measurement with a narrow column for P1 to P10, P1 to P10 stay in sight,
+  and a tap on a number gives its tour range, how sure it is and the way to the swing. Red is outside the range, a yellow frame just outside.
+- Plans: Pro stands first, with its button under the price; the test-mode note is at the bottom (the confirm step says it too).
+- Low point drawing: one scale, ball included, the number inside the arc, the target a band on the ground, a flag on the target's side.
+- Looked at on 320, 393, 852 x 393, and in the phone frame on a tablet and a computer. Not on a real iPhone.
