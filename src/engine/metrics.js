@@ -48,7 +48,7 @@ export const SWING_METRICS = {
   handsAhead: { label: 'Hands ahead of clubhead', group: 'Club', unit: 'in', pos: 'ahead', neg: 'behind', needs: 'club-fo', def: 'How far the hands lead the clubhead toward the target at impact.' },
   attackAngle: { label: 'Attack angle', group: 'Club', unit: '°', pos: 'up', neg: 'down', needs: 'club-fo', def: 'Vertical direction of the clubhead through impact, face on. Estimated from video.' },
   lowPoint: { label: 'Low point', group: 'Club', unit: 'in', pos: 'ahead of ball', neg: 'behind ball', needs: 'club-fo', def: 'Where the clubhead’s arc bottoms out relative to the ball. Estimated from video.' },
-  clubPath: { label: 'Club path', group: 'Club', unit: '°', pos: 'in-to-out', neg: 'out-to-in', needs: 'club3d', def: 'Horizontal direction of the clubhead through impact, from both cameras. Estimated from video.' },
+  clubPath: { label: 'Club path', group: 'Club', unit: '°', pos: 'in-to-out', neg: 'out-to-in', needs: 'club3d', def: 'Horizontal direction of the clubhead through impact. Estimated from video, surest with both cameras.' },
   clubSpeed: { label: 'Clubhead speed', group: 'Club', unit: 'mph', pos: '', neg: '', needs: 'club-fo', def: 'Estimated from video; motion blur makes this approximate.' },
   p2HeadVsHands: { label: 'Clubhead vs hands at P2', group: 'Plane', unit: 'in', pos: 'outside hands', neg: 'inside hands', needs: 'club-dtl', def: 'Down the line: where the clubhead sits relative to the hands when the shaft is parallel.' },
   shaftPointsP3: { label: 'Shaft line at P3', group: 'Plane', unit: 'in', pos: 'outside ball (steep)', neg: 'inside ball (flat)', needs: 'club-dtl', def: 'Down the line: where the butt-end line of the shaft meets the ground, relative to the ball.' },
@@ -146,7 +146,7 @@ const PLAUSIBLE = {
   ballPos: [-60, 160], stanceRatio: [0.45, 2.6], clubSpeed: [25, 160], attackAngle: [-20, 20], lowPoint: [-15, 15],
   clubPath: [-25, 25], shaftLean: [-50, 50], handsAhead: [-12, 16], tempoRatio: [0.8, 8], backswingTime: [0.3, 2],
   // a full swing comes down in 0.2 to 0.45 s; longer means the clip's speed is set wrong (slow motion)
-  downswingTime: [0.12, 0.6], trailHeelTiming: [-700, 900], armShaft: [80, 200],
+  downswingTime: [0.12, 0.6], trailHeelTiming: [-700, 900], armShaft: [35, 200],
   // centre of mass between the ankles (0% trail, 100% lead): outside the feet means the feet were lost
   com: [-40, 140],
   // face-on turn from the width of the hip or shoulder line: past these the body model has crossed the two
@@ -189,14 +189,24 @@ export function computeSwingMetrics(ctx) {
     if (!colCache.has(key)) colCache.set(key, ctx[view].canon.map((f) => f[j][c]));
     return colCache.get(key);
   };
-  const vp = (view, k, j) => {
+  const onPicture = (view, k, j) => {
     const V = ctx[view]; if (!V) return null;
     const t = vt(view, k);
     return [interpAt(V.t, viewCol(view, j, 0), t), interpAt(V.t, viewCol(view, j, 1), t), interpAt(V.t, viewCol(view, j, 2), t)];
   };
+  // What a camera standing exactly face on, or exactly behind, would see: [across, up, how sure]. The phone hardly ever stands
+  // there, things nearer to it look larger, and the body model's hips sit low, so where the golfer is solved in 3D it is read
+  // from that and not from the picture (57 swings with known answers: spine angle from behind 5.0 -> 0.9 degrees off at address)
+  const vp = (view, k, j) => {
+    if (!ctx[view]) return null; if (!ctx.solved) return onPicture(view, k, j);
+    const q = F[k][j]; return [q[view === 'fo' ? 0 : 1], q[2], q[3] ?? 1];
+  };
+  // the club as solved for the whole swing (clubdirs.js): the middle of its head and which way its shaft points
+  const club3 = T.map((_, k) => { const c = ctx.solved && ctx.club3d?.[k]; return c ? { grip: c.grip, head: headCentre(c, clubSpec(ctx.club, 'swing')), axis: c.axis, conf: c.conf } : null; });
   const clubCols = new Map();
   const vclub = (view, k) => {
     const V = ctx[view]; if (!V || !V.club) return null;
+    if (club3[k]) { const { head, axis, conf } = club3[k], a = view === 'fo' ? 0 : 1; return { grip: [head[a] + 0.9 * axis[a], head[2] + 0.9 * axis[2]], head: [head[a], head[2]], conf }; }
     if (!clubCols.has(view)) {
       clubCols.set(view, {
         gh: V.club.map((c) => c.grip[0]), gz: V.club.map((c) => c.grip[1]), hh: V.club.map((c) => c.head[0]), hz: V.club.map((c) => c.head[1]), cf: V.club.map((c) => c.conf),
@@ -384,14 +394,16 @@ export function computeSwingMetrics(ctx) {
     }
     // downswing hand path vs backswing at the P5 hand height
     {
-      const k5 = kOf('P5'), z5 = handsDTL(k5)[1];
+      // (two places the picture shows about as far from the lens as each other: there it is the surer of the two)
+      const at = (k) => { const a = onPicture('dtl', k, S.leadWr), b = onPicture('dtl', k, S.trailWr); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+      const k5 = kOf('P5'), z5 = at(k5)[1];
       let kb = -1, bd = Infinity;
-      for (let k = ctx.takeaway.k; k <= kTop; k++) { const d = Math.abs(handsDTL(k)[1] - z5); if (d < bd) { bd = d; kb = k; } }
-      if (kb >= 0) put('handPathP5', 'P5', (handsDTL(k5)[0] - handsDTL(kb)[0]) * M_TO_IN, 0.75);
+      for (let k = ctx.takeaway.k; k <= kTop; k++) { const d = Math.abs(at(k)[1] - z5); if (d < bd) { bd = d; kb = k; } }
+      if (kb >= 0) put('handPathP5', 'P5', (at(k5)[0] - at(kb)[0]) * M_TO_IN, 0.75);
     }
     {
       const k6 = kOf('P6');
-      const el = vp('dtl', k6, S.trailEl), hp = vp('dtl', k6, S.trailHip);
+      const el = onPicture('dtl', k6, S.trailEl), hp = onPicture('dtl', k6, S.trailHip);
       put('trailElbowP6', 'P6', (el[0] - hp[0]) * M_TO_IN, Math.min(el[2], hp[2]) * 0.8);
       put('handleRise', 'P7', (handsDTL(kImp)[1] - handsDTL(kA)[1]) * M_TO_IN, 0.8);
       const hT = handsDTL(kTop), shT = vp('dtl', kTop, S.trailSh);
@@ -417,7 +429,8 @@ export function computeSwingMetrics(ctx) {
   }
 
   // ---------- 3D club ----------
-  const C3 = ctx.club3;
+  // the club as solved for the whole swing where there is one (clubdirs.js), else the two pictures put together frame by frame
+  const C3 = club3[kImp] ? club3 : ctx.club3;
   if (C3 && C3[kImp] && C3[kTop]) {
     const fsr = 1 / ((T[n - 1] - T[0]) / (n - 1));
     const w = Math.max(1, Math.round(0.006 * fsr));
@@ -429,16 +442,18 @@ export function computeSwingMetrics(ctx) {
       put('clubSpeed', 'P7', norm(d) / dtw * 2.23694, Math.min(a.conf, b.conf) * 0.45);
     }
     const ct = C3[kTop];
-    const u = sub(ct.head, ct.grip);
-    put('topShaftAim', 'P4', Math.atan2(u[1], u[0]) * DEG, ct.conf * 0.6);
+    const u = ct.axis ? ct.axis.map((x) => -x) : sub(ct.head, ct.grip);
+    // from one camera: how steep the club moves shows best from behind, face on it is a guide only (shown, not scored)
+    const one = two ? 1 : hasDTL ? 0.92 : 0.7;
+    put('topShaftAim', 'P4', Math.atan2(u[1], u[0]) * DEG, ct.conf * 0.6 * one);
     put('topShaftElev', 'P4', Math.atan2(u[2], Math.hypot(u[0], u[1])) * DEG, ct.conf * 0.7);
     const ptsB = [], ptsD = [];
     for (let k = kOf('P2'); k <= kTop; k++) if (C3[k] && C3[k].conf > 0.15) ptsB.push(C3[k].grip, C3[k].head);
     for (let k = kOf('P5'); k <= kImp; k++) if (C3[k] && C3[k].conf > 0.15) ptsD.push(C3[k].grip, C3[k].head);
     const pb = fitPlane(ptsB), pd = fitPlane(ptsD);
-    if (pb) put('bsPlane', 'P4', pb.incl, 0.5, { aim: pb.aim });
-    if (pd) put('dsPlane', 'P7', pd.incl, 0.5, { aim: pd.aim });
-    if (pb && pd) put('planeShift', 'P7', pd.incl - pb.incl, 0.45);
+    if (pb) put('bsPlane', 'P4', pb.incl, 0.5 * one, { aim: pb.aim });
+    if (pd) put('dsPlane', 'P7', pd.incl, 0.5 * one, { aim: pd.aim });
+    if (pb && pd) put('planeShift', 'P7', pd.incl - pb.incl, 0.45 * one);
   } else if (hasFO && ctx.fo.club) {
     const c = vclub('fo', kTop);
     const u = [c.head[0] - c.grip[0], c.head[1] - c.grip[1]];
