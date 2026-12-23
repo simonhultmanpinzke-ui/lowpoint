@@ -187,11 +187,12 @@ console.log('\nAddress in the clip');
   }
   // synthetic swings: hips still, hands on an arc round the shoulders, a stop at the top of `pause` s,
   // filmed in real time or as an iPhone slow-motion export (real speed, then `rate` times slower)
-  const swing = ({ fileFps = 30, slow = null, addrReal = 0.6, pause = 0.08 }) => {
+  const swing = ({ fileFps = 30, slow = null, addrReal = 0.6, pause = 0.08, press = null }) => {
     let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647 - 0.5);
     const tTake = addrReal, tTop = tTake + 0.9, tTop2 = tTop + pause, tImp = tTop2 + 0.3, tFin = tImp + 0.5, tEnd = tFin + 0.7;
     const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
-    const phi = (t) => (t < tTake ? 0 : t < tTop ? 160 * ease((t - tTake) / 0.9) : t < tTop2 ? 160
+    // press: { from, to } the hands go forward 12 degrees and stop there for a moment, then the swing starts from there
+    const phi = (t) => (t < tTake ? (press ? -12 * ease((t - press.from) / (press.to - press.from)) : 0) : t < tTop ? (press ? -12 : 0) + (press ? 172 : 160) * ease((t - tTake) / 0.9) : t < tTop2 ? 160
       : t < tImp ? 160 * (1 - ((t - tTop2) / 0.3) ** 2) : t < tFin ? -170 * Math.sin((Math.PI / 2) * ((t - tImp) / 0.5)) : -170);
     const realAt = (f) => {
       if (!slow || f <= slow.from) return f;
@@ -224,6 +225,14 @@ console.log('\nAddress in the clip');
     const { at, tTake } = swing(o);
     ok(at <= tTake + 0.05, `${name}: address found at ${at.toFixed(2)} s, takeaway at ${tTake.toFixed(2)} s`);
   }
+  // standing still for half a second, then a forward press: address is where they stood still, not the stop at the end of the press
+  for (const fileFps of [30, 60, 240]) {
+    const { at } = swing({ fileFps, addrReal: 1.0, press: { from: 0.6, to: 0.92 } });
+    ok(at <= 0.64, `forward press, ${fileFps} fps: address found at ${at.toFixed(2)} s, before the press at 0.60 s`);
+  }
+  // a last stop of real length after the waggle is address, however long they stood before it
+  const { at } = swing({ fileFps: 60, addrReal: 1.7, press: { from: 0.6, to: 0.92 } });
+  ok(at > 0.9 && at <= 1.75, `still for 0.8 s after a waggle: address found at ${at.toFixed(2)} s, after the waggle`);
 }
 
 // ---------- impact from the ball's spot ----------

@@ -81,7 +81,8 @@ export function findClub(gray, plates, W, H, lm, o = {}) {
   }
   if (!list.length) return null;
   list.sort((p, q) => q.v - p.v); const cand = []; for (const p of list) { if (cand.length > 5) break; if (!cand.some((z) => Math.hypot(z.x - p.x, z.y - p.y) < 0.08 * Lx)) cand.push(p); }
-  const b = cand[0], px = b.x + out[0], py = b.y + out[1], z = hf.centre(px, py, Lx), ok = z && z.fill > 0.15 && Math.hypot(z.x - px, z.y - py) < 0.07 * Lx, head = ok ? [z.x, z.y] : [px, py];
+  // (from behind, the patch of an iron's thin head is drawn in to the end of the shaft: the shape of the club says better how far out its middle is)
+  const flat = !fo && (spec.type === 'iron' || spec.type === 'wedge'), b = cand[0], px = b.x + out[0], py = b.y + out[1], z = hf.centre(px, py, Lx), ok = z && z.fill > 0.15 && Math.hypot(z.x - px, z.y - py) < 0.07 * Lx, head = ok ? [flat ? px : z.x, z.y] : [px, py];
   // the top of the grip: just above the wrists
   const up = (HANDS / real) * b.r, c0 = Math.cos(b.a), s0 = Math.sin(b.a), grip = [hands[0] - s0 * b.b - c0 * up, hands[1] + c0 * b.b - s0 * up];
   const lead = b.v - (cand[1]?.v ?? b.v - 6);

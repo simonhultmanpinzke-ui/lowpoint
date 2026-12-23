@@ -102,6 +102,7 @@ function thin(samples, m) {
   return out;
 }
 
+const REST = 6; // looks, thirty a real second: standing still at address, not turning round in a waggle
 /** Find the main burst of hand motion relative to the hips, and the still address just before it. */
 export function findWindow(samples, view) {
   const n = samples.length;
@@ -166,6 +167,13 @@ export function findWindow(samples, view) {
   let addr = Math.max(0, s - 1), best = Infinity;
   for (let k = Math.max(0, s - 12); k < s; k++) { const v = (a[k] || 0) + (a[k + 1] || 0); if (v < best) { best = v; addr = k; } }
   if (s - addr > 3) addr = s - 1;
+  // A golfer who presses forward or waggles stops for a moment before the club goes back, with the club away from the ball. Address is
+  // where they last stood still for a while: when that last stop is a short one and there is a real one within a second or so before it, that one
+  const rest = (k) => { let i = k; while (i >= 0 && isNum(a[i]) && a[i] <= lo && !raised(i)) i--; return k - i; };
+  if (view !== 'oh') {
+    const last = rest(Math.max(0, s - 1));
+    if (last < REST) for (let k = s - 1 - last; k > Math.max(0, s - 40); k--) { const r = rest(k); if (r >= REST && r >= 2 * last) { addr = k - Math.min(2, r >> 2); break; } if (r) k -= r - 1; }
+  }
   // the downswing in file frames, for the playback speed: the lowest the hands get between two highs, the top and the finish, is
   // about impact. The hands may hang at the top for a while: the downswing starts where they last were about as high
   let downFrames = null, topAt = null;
