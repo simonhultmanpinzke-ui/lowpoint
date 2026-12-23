@@ -27,6 +27,7 @@ const mid = (a, b) => a.map((v, i) => (v + b[i]) / 2);
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 // ---------- the network ----------
 
@@ -136,15 +137,16 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
   const fs = (n - 1) / (t[n - 1] - t[0] || 1), CUT = { lel: 11, rel: 11, lwr: 14, rwr: 14 }, w1 = new Float64Array(n).fill(1);
   if (n > 8) OUT.forEach((name, j) => { const lam = lambdaFor(fs, CUT[name] || 7); for (let c = 0; c < 3; c++) { const s = whittaker(Float64Array.from(J, (f) => f[j][c]), w1, lam); for (let k = 0; k < n; k++) J[k][j][c] = s[k]; } });
   if (mids) J.forEach((f, k) => { const g = mids[k]; if (!g) return; const v = [0, 1, 2].map((c) => g[c] - (c === 2 ? 0.0415 * H : 0) - (f[O.lwr][c] + f[O.rwr][c]) / 2); for (const w of [O.lwr, O.rwr]) f[w] = add(f[w], v); });
-  // the elbows and knees: a limb pointing at the lens says little about its bend, so the camera that sees it from the side counts most
+  // the elbows and knees: an arm pointing at the lens says little about its bend, so the camera that sees it from the side counts most;
+  // a leg stands across both, and there the camera counts that looks along the hinge of the knee
   let bend = null;
   if (keys.every((key) => L[key].B)) {
-    const ends = [['lsh', 'lwr'], ['rsh', 'rwr'], ['lhip', 'lank'], ['rhip', 'rank']];
-    bend = t.map((tk, k) => { const P = keys.map((key) => bendAt(L[key], maps[key] ? maps[key](tk) : tk)); return ends.map(([a, b], i) => { const v = sub(J[k][O[b]], J[k][O[a]]), l = len(v) || 1; let s = 0, w = 0; keys.forEach((key, q) => { const c = v[ALONG[key]] / l, z = 0.12 + (1 - c * c); s += z * P[q][i]; w += z; }); return s / w; }); });
+    const ends = [['lsh', 'lwr'], ['rsh', 'rwr'], ['lhip', 'lank', 'lknee'], ['rhip', 'rank', 'rknee']];
+    bend = t.map((tk, k) => { const P = keys.map((key) => bendAt(L[key], maps[key] ? maps[key](tk) : tk)); return ends.map(([a, b, m], i) => { const v = sub(J[k][O[b]], J[k][O[a]]), l = len(v) || 1, h = m && cross(v, sub(J[k][O[m]], J[k][O[a]])), hl = m && (len(h) || 1); let s = 0, w = 0; keys.forEach((key, q) => { const c = ALONG[key], z = m ? 0.05 + (h[c] / hl) ** 2 : 1.12 - (v[c] / l) ** 2; s += z * P[q][i]; w += z; }); return s / w; }); });
     if (n > 8) for (let i = 0; i < 4; i++) { const s = whittaker(Float64Array.from(bend, (b) => b[i]), w1, lambdaFor(fs, i < 2 ? 10 : 7)); for (let k = 0; k < n; k++) bend[k][i] = s[k]; }
   }
   // how freely the hands may be moved to bring the elbows to their bend: along what no camera sees they give most
-  J = oneBody(J, kA, bend, [0, 1, 2].map((c) => (mids ? 3 : keys.some((key) => ALONG[key] !== c) ? 0.35 : 0.04)));
+  J = oneBody(J, kA, bend, [0, 1, 2].map((c) => (mids ? 3 : keys.some((key) => ALONG[key] !== c) ? 0.35 : 0.04)), keys.length > 1);
   for (const f of J) for (const q of f) q[2] += 0.0415 * H; // from the ankles to the ground they stand on
   return toLandmarks(J, base, hand, V, keys);
 }
@@ -153,8 +155,9 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
  * Bones of nearly the same length all the way through, and feet that stand where they stand.
  * @param bend [k] bends of the lead and trail elbow and knee in radians; without them they are taken from the joints
  * @param hold how firmly the hands are held where they were read, along each axis
+ * @param legs whether the knees too are bent as `bend` says (two cameras: from one, where the joints are says as much)
  */
-export function oneBody(J, kA = 0, bend = null, hold = [0.35, 0.35, 0.35]) {
+export function oneBody(J, kA = 0, bend = null, hold = [0.35, 0.35, 0.35], legs = false) {
   const n = J.length, L = (a, b) => med(J.map((f) => len(sub(f[O[a]], f[O[b]])))), d = (p, q) => sub(p, q), unit = (v) => { const l = len(v) || 1; return v.map((x) => x / l); };
   const hipW = L('lhip', 'rhip'), shW = L('lsh', 'rsh'), trunk = med(J.map((f) => len(sub(mid(f[O.lsh], f[O.rsh]), f[O.pelvis])))), neck = med(J.map((f) => len(sub(f[O.neck], mid(f[O.lsh], f[O.rsh]))))), headL = L('neck', 'head');
   // where it is unsure which way an arm points, the arm comes out short, never long: its length is taken from where it was sure
@@ -194,7 +197,7 @@ export function oneBody(J, kA = 0, bend = null, hold = [0.35, 0.35, 0.35]) {
     for (const [j, p] of feet) f[j] = p(f[j]);
     if (bend) hands(f, th);
     limb(f, f0, O.lsh, O.lel, O.lwr, bones.ua, bones.fa, th[0]); limb(f, f0, O.rsh, O.rel, O.rwr, bones.ua, bones.fa, th[1]);
-    limb(f, f0, O.lhip, O.lknee, O.lank, bones.th, bones.sk); limb(f, f0, O.rhip, O.rknee, O.rank, bones.th, bones.sk);
+    limb(f, f0, O.lhip, O.lknee, O.lank, bones.th, bones.sk, legs ? th[2] : null); limb(f, f0, O.rhip, O.rknee, O.rank, bones.th, bones.sk, legs ? th[3] : null);
     return f;
   });
 }
