@@ -4,6 +4,7 @@
 import { camera, clubIn3D } from '../src/engine/clubdirs.js';
 import { fitCamera } from '../src/engine/onpicture.js';
 import { sides } from '../src/engine/geometry.js';
+import { readStrike } from '../src/engine/club3d.js';
 
 let failed = 0;
 const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failed++; };
@@ -44,6 +45,14 @@ for (const [view, side] of [['fo', 1], ['dtl', 1], ['dtl', -1]]) {
 { // without a known phone: level and straight on, as the clubhead finder has it
   const c = camera({ view: 'fo', dir: 1, W, H, s: 300 }), D = H / 300, h = [0.1, 0.3, 1], q = c.project([W / 2 + 30, H / 2], [1, 0, 0], 1, c.depth(h));
   check(Math.abs(c.depth(h) - (D - 0.3)) < 1e-9 && Math.abs(q[0] - (W / 2 + 30 + (300 * D) / (D - 0.3))) < 1e-6 && Math.abs(q[1] - H / 2) < 1e-9, 'without a known phone the camera is level and straight on');
+}
+// the strike off a club that is known: it turns ever faster round hands that move on, 9 degrees of the plane's bottom short of its lowest at the ball
+for (const rate of [240, 60]) {
+  const O = (t) => [0.05 + 4 * t, 0.1, 0.9], a = (t) => -0.16 + 34 * t + 60 * t * t, el = 58 * R, D = (t) => [Math.sin(a(t)), Math.cos(a(t)) * Math.cos(el), -Math.cos(a(t)) * Math.sin(el)], at = (t) => O(t).map((x, c) => x + 1.1 * D(t)[c]);
+  const t = Array.from({ length: Math.round(rate * 0.4) }, (_, k) => (k - Math.round(rate * 0.2)) / rate + 0.3 / rate), v = at(1e-5).map((x, c) => (x - at(-1e-5)[c]) / 2e-5), ball = at(0), head = [ball, ...t.map(at)], hands = [ball.map((x, c) => x - 1.1 * D(0)[c]), ...t.map(O)], shaft = [D(0), ...t.map(D)].map((d) => d.map((x) => -x));
+  let lo = 0; for (let x = -0.02; x < 0.02; x += 1e-4) if (at(x)[2] < at(lo)[2]) lo = x;
+  const s = readStrike({ head, hands, shaft, t: [t[0] - 1 / rate, ...t], kA: 0, k7: Math.round(rate * 0.2) + 1 }), w = { speed: Math.hypot(...v), attack: Math.atan2(v[2], Math.hypot(v[0], v[1])) / R, path: Math.atan2(v[1], v[0]) / R, low: at(lo)[0] - ball[0] };
+  check(s && Math.abs(s.speed / w.speed - 1) < 0.02 && Math.abs(s.attack - w.attack) < 0.6 && Math.abs(s.path - w.path) < 0.6 && Math.abs(s.low - w.low) < 0.015, `${rate} pictures a second: speed ${s?.speed.toFixed(1)} of ${w.speed.toFixed(1)} m/s, attack ${s?.attack.toFixed(1)} of ${w.attack.toFixed(1)}, path ${s?.path.toFixed(1)} of ${w.path.toFixed(1)} degrees, low point ${(s?.low * 100).toFixed(1)} of ${(w.low * 100).toFixed(1)} cm`);
 }
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

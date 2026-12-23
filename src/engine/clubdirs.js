@@ -40,6 +40,8 @@ export function camera({ view, dir = 1, W, H, s, f, phone }) {
   return { s: q[0], view,
     /** how far in front of the lens a point of the golf frame is, metres */
     depth: (p) => dot(p, I) + (phone ? q[1] * cd * ct + lens * sd : q[1]),
+    /** where a point of the golf frame is on the picture; only with the phone's place known */
+    spot(p) { const z = dot(p, I) + q[1] * cd * ct + lens * sd, x = (F * (dot(p, X) - q[1] * st)) / z, y = (F * (dot(p, U) + q[1] * ct * sd - lens * cd)) / z; return [cx + x * co + y * so, cy + x * so - y * co]; },
     project(h, d, Lm, dep) { // h: the hands on the picture, dep: how far from the lens they are
       const r = ray(h), z = dep + Lm * dot(d, I), x = (F * (r[0] * dep + Lm * dot(d, X))) / z, y = (F * (r[1] * dep + Lm * dot(d, U))) / z;
       return [cx + x * co + y * so, cy + x * so - y * co];
@@ -53,12 +55,13 @@ export function camera({ view, dir = 1, W, H, s, f, phone }) {
 
 /**
  * A first guess for one camera: of the two ways the club can point in each picture, the run of them that turns evenly, starts as
- * a club is held at address and goes round the way a swing does (guide).
+ * a club is held at address and goes round the way a swing does (guide), with the wrists hinged about as far as wrists are at that point of
+ * a swing (hinge(k) -> [which way the lead forearm points, degrees between it and the club]).
  */
-export function pickSides({ n, dt, cam, at, Lm, guide, still, d0, tilt }) {
+export function pickSides({ n, dt, cam, at, Lm, guide, still, d0, tilt, hinge }) {
   const S = []; for (let k = 0; k < n; k++) { const q = at(k); S.push(q ? { d: cam.both(q.hand, q.head, Lm, q.far), w: q.w } : { d: [guide(k), guide(k)], w: 0 }); }
   const an = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b)))), fo = cam.view === 'fo';
-  const un = (k, d) => { let u = Math.min(4, 0.5 * (an(d, guide(k)) / 0.7) ** 2); if (tilt) u += Math.min(6, 0.5 * ((d[1] + (d[2] > 0 ? tilt[0] : tilt[1]) * d[2]) / (1.5 * tilt[2])) ** 2); if (k >= still[0] && k <= still[1]) u += Math.min(12, 0.5 * ((fo ? d[1] - d0[1] : d[0] - d0[0]) / 0.12) ** 2); return u; };
+  const un = (k, d) => { let u = Math.min(4, 0.5 * (an(d, guide(k)) / 0.7) ** 2); if (tilt) u += Math.min(6, 0.5 * ((d[1] + (d[2] > 0 ? tilt[0] : tilt[1]) * d[2]) / (1.5 * tilt[2])) ** 2); if (hinge) { const [f, w] = hinge(k); u += Math.min(4, 0.5 * (((an(d, f) * 180) / Math.PI - w) / 30) ** 2); } if (k >= still[0] && k <= still[1]) u += Math.min(12, 0.5 * ((fo ? d[1] - d0[1] : d[0] - d0[0]) / 0.12) ** 2); return u; };
   let C = S[0].d.map((d) => un(0, d)); const bk = [];
   for (let k = 1; k < n; k++) {
     const ex = an(guide(k - 1), guide(k)), sg = 0.1 + 5 * dt + 0.5 * ex, b = [], D = S[k].d.map((d, j) => { let m = Infinity; for (let i = 0; i < 2; i++) { const c = C[i] + Math.min(20, 0.5 * (Math.max(0, an(S[k - 1].d[i], d) - ex) / sg) ** 2); if (c < m) { m = c; b[j] = i; } } return m + un(k, d); });
@@ -130,6 +133,9 @@ export function solveClubDirs(o) {
 const slerp3 = (a, b, u) => { const c = Math.max(-1, Math.min(1, dot(a, b))), w = Math.acos(c); if (w < 1e-3) return a; const s = Math.sin(w); return nrm(a.map((x, i) => (x * Math.sin((1 - u) * w) + b[i] * Math.sin(u * w)) / s)); };
 // the way a club usually points at each position (toward the target, toward the ball, up): which way round it goes, not where it is
 const WAY = { P2: [-1, 0.05, -0.05], P3: [-0.35, -0.4, 0.85], P4: [0.8, -0.2, 0.55], P5: [-0.35, -0.45, 0.82], P6: [-1, -0.05, 0], P8: [1, 0, 0], P9: [0.45, -0.35, 0.82] };
+// how far the club is hinged off the line of the lead forearm, in degrees, in a usual swing: only for telling the two ways a club can point in
+// a picture from each other (from behind, near the top, the wrong one often lies straight in line with the arm), never for the direction itself
+const HINGE = { P1: 35, P2: 50, P3: 80, P4: 90, P5: 95, P6: 75, P7: 30, P8: 45, P9: 75, P10: 100 };
 // a club held at address stands a little flatter than its lie says: the hands hang below where the sole sits flat
 const FLATTER = 4;
 
@@ -147,10 +153,13 @@ export function clubIn3D({ views, t, F, S, P, kA, len, lie }) {
   const el = ((lie - FLATTER) * Math.PI) / 180, d0 = [0, Math.cos(el), -Math.sin(el)];
   const obs = views.map((v) => {
     const cam = camera({ view: v.view, dir: v.dir, W: v.W, H: v.H, s: v.s, phone: v.phone }), C = v.club, m = C.length;
+    // one hand hides the other, from behind above all, and at speed they smear: the golfer as solved, whole body and whole swing at once,
+    // knows better where they are than the picture they were marked on. With two cameras the solved hands already come from both pictures.
+    const own = v.phone && views.length === 1 ? (v.view === 'fo' ? 0.5 : 0.75) : 0;
     const at = (k) => {
       const x = v.at(k), j = Math.max(0, Math.min(m - 2, Math.floor(x))), u = Math.max(0, Math.min(1, x - j)), a = C[j], b = C[j + 1], one = u < 0.02 ? a : u > 0.98 ? b : null;
       if (x < -0.5 || x > m - 0.5) return null;
-      const far = cam.depth(H[k]), pack = (hand, head, seen, conf) => ({ hand, head, far, w: seen ? 1 : 0.05, sig: seen ? 0.03 * (2 - conf) : 0.1 });
+      const far = cam.depth(H[k]), solved = own && cam.spot(H[k]), pack = (hand, head, seen, conf) => ({ hand: solved ? hand.map((e, c) => e + own * (solved[c] - e)) : hand, head, far, w: seen ? 1 : 0.05, sig: seen ? 0.03 * (2 - conf) : 0.1 });
       if (one) return one.hands && Number.isFinite(one.head[0]) ? pack(one.hands, one.head, one.seen, one.conf) : null;
       if (!a?.hands || !b?.hands) return null;
       // between two pictures of the second camera the club turns about the hands
@@ -170,14 +179,20 @@ export function clubIn3D({ views, t, F, S, P, kA, len, lie }) {
   if (Number.isFinite(K.P7)) keys.push([K.P7, d0]);
   if (Number.isFinite(K.P9) && Number.isFinite(K.P10)) { const w = K.P9 + 0.6 * (K.P10 - K.P9), b = behind((w + K.P10) / 2); keys.push([w, b], [K.P10, b]); }
   keys.sort((a, b) => a[0] - b[0]);
-  const guide = (k) => { if (k <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (k <= keys[i][0]) { const [ka, a] = keys[i - 1], [kb, b] = keys[i]; return slerp3(a, b, (k - ka) / (kb - ka || 1)); } return keys[keys.length - 1][1]; };
   // it rests as long as the head and the hands stay put
   const Q = Array.from({ length: n }, (_, k) => lead.at(k)), far = (k) => (Q[k] && Q[kA] ? Math.max(Math.hypot(Q[k].head[0] - Q[kA].head[0], Q[k].head[1] - Q[kA].head[1]), Math.hypot(Q[k].hand[0] - Q[kA].hand[0], Q[k].hand[1] - Q[kA].hand[1])) / lead.v.L : 9);
   let r0 = kA, r1 = kA; while (r0 > 0 && far(r0 - 1) < 0.05) r0--; while (r1 < n - 1 && far(r1 + 1) < 0.05) r1++;
+  // it sets off from rest and stops at the top, so it covers little ground just after the one and round the other: taken as even, the club
+  // seems to point away from the target long before it does, and from behind that way fits the picture as well as the true one
+  if (r1 < K.P2) keys[0][0] = r1;
+  const pace = (i, u) => (i === 1 || keys[i - 1][0] === K.P4 ? u * u : keys[i][0] === K.P4 ? 1 - (1 - u) * (1 - u) : u);
+  const guide = (k) => { if (k <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (k <= keys[i][0]) { const [ka, a] = keys[i - 1], [kb, b] = keys[i]; return slerp3(a, b, pace(i, (k - ka) / (kb - ka || 1))); } return keys[keys.length - 1][1]; };
   // face on, how near the lens is the hardest to tell: a club turns in a plane tilted toward the ball
   const tilt = one && fo ? [0.55 / Math.tan(el), 0.8 / Math.tan(el), 0.2] : null, axis = fo ? 1 : 0, pins = {};
   if (one) for (let k = r0; k <= r1; k++) pins[k] = [[axis, d0[axis], 0.1]];
-  const L0 = Math.sqrt(Lm * len), init = pickSides({ n, dt, cam: lead.cam, at: (k) => Q[k], Lm: L0, guide, still: [r0, r1], d0, tilt });
+  const hk = Object.entries(HINGE).map(([p, w]) => [p === 'P1' ? kA : K[p], w]).filter(([k]) => Number.isFinite(k)).sort((a, b) => a[0] - b[0]);
+  const hinge = (k) => { let i = 1; while (i < hk.length - 1 && k > hk[i][0]) i++; const [ka, a] = hk[i - 1], [kb, b] = hk[i] || hk[i - 1]; return [nrm([0, 1, 2].map((c) => F[k][S.leadWr][c] - F[k][S.leadEl][c])), a + (b - a) * Math.max(0, Math.min(1, (k - ka) / (kb - ka || 1)))]; };
+  const L0 = Math.sqrt(Lm * len), init = pickSides({ n, dt, cam: lead.cam, at: (k) => Q[k], Lm: L0, guide, still: [r0, r1], d0, tilt, hinge });
   let R = solveClubDirs({ t, init, guide, pins, tilt, obs, Lm, spec: len, sp: 0.7, lw: 10, rob: 30 });
   // the head comes back to where it stood: face on that says how far out it is at impact
   if (one && fo && Number.isFinite(K.P7)) {

@@ -96,20 +96,22 @@ export function readStrike({ head, hands, shaft, t, kA, k7 }) {
   for (let x = Math.max(0, k7 - reach); x < Math.min(n - 1.05, k7 + reach); x += 0.05) { const a = at(x), b = at(x + 0.05); if (a && b && a[0] <= ball[0] && b[0] > ball[0] && Math.abs(x - k7) < best) { best = Math.abs(x - k7); x7 = x + 0.05 * (ball[0] - a[0]) / (b[0] - a[0] || 1); } }
   if (x7 == null) return null;
   const k = Math.min(n - 2, Math.floor(x7)), u = x7 - k, s = shaft[k] && shaft[k + 1] ? slerp(shaft[k], shaft[k + 1], u) : shaft[k] || shaft[k + 1], h = add(scl(hands[k], 1 - u), hands[k + 1], u), H = at(x7);
-  // the bottom of the arc and the way through the ball: a curve through the head 28 ms either side
+  // the bottom of the arc and the way through the ball: a curve through the head 28 ms either side. The club turns a third of the way
+  // round in that time: a curve of the second degree cannot follow it and reads the speed 9 % low, the third degree can
   const w = 0.028 * fs, X = [], Y = [], Z = [], T = []; for (let i = -14; i <= 14; i++) { const x = x7 + (i / 14) * w, p = x >= 0 && x <= n - 1 ? at(x) : null; if (p) { T.push(i / 14); X.push(p[0]); Y.push(p[1]); Z.push(p[2]); } }
   if (T.length < 15) return null;
-  const qx = quad(T, X), qy = quad(T, Y), qz = quad(T, Z), sec = w / fs, v = [qx[1] / sec, qy[1] / sec, qz[1] / sec];
-  // z(t) is lowest at t0; where the head is then, along the target line
-  const t0 = qz[2] > 1e-6 ? -qz[1] / (2 * qz[2]) : NaN, low = Math.abs(t0) < 1.6 ? qx[0] + qx[1] * t0 + qx[2] * t0 * t0 - ball[0] : NaN;
+  const qx = curve(T, X, 3), qy = curve(T, Y, 3), qz = curve(T, Z, 3), sec = w / fs, v = [qx[1] / sec, qy[1] / sec, qz[1] / sec], on = (q, u) => q[0] + u * (q[1] + u * (q[2] + u * q[3]));
+  // where the head is lowest, along the target line; not known if it is still going down (or was never higher) at the edge
+  let t0 = T[0]; for (let u = T[0]; u <= T[T.length - 1]; u += 0.01) if (on(qz, u) < on(qz, t0)) t0 = u;
+  const low = t0 > T[0] && t0 < T[T.length - 1] - 0.011 ? on(qx, t0) - ball[0] : NaN;
   return { x: x7, lean: s ? (Math.atan2(s[0], s[2]) * 180) / Math.PI : NaN, handsAhead: h[0] - H[0], low, attack: (Math.atan2(v[2], Math.hypot(v[0], v[1])) * 180) / Math.PI, path: (Math.atan2(v[1], v[0]) * 180) / Math.PI, speed: len3(v) };
 }
-/** least squares y = a + b x + c x^2 */
-function quad(xs, ys) {
-  const s = [0, 0, 0, 0, 0], r = [0, 0, 0]; for (let i = 0; i < xs.length; i++) { let p = 1; for (let j = 0; j < 5; j++) { s[j] += p; if (j < 3) r[j] += p * ys[i]; p *= xs[i]; } }
-  const M = [[s[0], s[1], s[2], r[0]], [s[1], s[2], s[3], r[1]], [s[2], s[3], s[4], r[2]]];
-  for (let i = 0; i < 3; i++) { for (let j = i + 1; j < 3; j++) { const f = M[j][i] / M[i][i]; for (let c = i; c < 4; c++) M[j][c] -= f * M[i][c]; } }
-  const o = [0, 0, 0]; for (let i = 2; i >= 0; i--) { let v = M[i][3]; for (let c = i + 1; c < 3; c++) v -= M[i][c] * o[c]; o[i] = v / M[i][i]; } return o;
+/** least squares y = a + b x + c x^2 + ... of that degree */
+function curve(xs, ys, deg) {
+  const m = deg + 1, M = Array.from({ length: m }, () => new Float64Array(m + 1));
+  xs.forEach((x, i) => { for (let a = 0; a < m; a++) { for (let b = 0; b < m; b++) M[a][b] += x ** (a + b); M[a][m] += x ** a * ys[i]; } });
+  for (let i = 0; i < m; i++) for (let r = 0; r < m; r++) if (r !== i) { const f = M[r][i] / M[i][i]; for (let c = i; c <= m; c++) M[r][c] -= f * M[i][c]; }
+  return M.map((r, i) => r[m] / r[i]);
 }
 
 /** Fill frames without a direction by rotating between the nearest frames that have one. */
