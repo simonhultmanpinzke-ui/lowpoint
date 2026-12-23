@@ -59,7 +59,7 @@ function turning(C, x) {
  * @returns { phones: [p, p], clock: seconds to add to the second one's time, heads: n used, rms } or null
  */
 export function pairPhones(o) {
-  const { t, F, views, from, to } = o, sig = { joint: 0.04, body: 0.08, head: 0.02, len: 0.04, ...o.sig }, few = { joint: 48, head: 60, ...o.few }, clock = o.clock ?? 0.008, [M, O] = views, cam = views.map((v) => ({ p: v.phone.slice(), fo: v.view === 'fo', dir: v.dir, W: v.W, H: v.H }));
+  const { t, F, views, from, to } = o, sig = { joint: 0.04, body: 0.08, head: 0.02, len: 0.04, ...o.sig }, few = { joint: 48, head: 60, ...o.few }, clock = o.clock ?? 0.008, [M, O] = views, cam = views.map((v) => ({ p: v.phone.slice(), seen: v.seen, fo: v.view === 'fo', dir: v.dir, W: v.W, H: v.H }));
   const obs = [], step = Math.max(1, Math.floor((to - from) / 60)); let nj = 0, nh = 0;
   for (let k = from; k <= to; k++) {
     if ((k - from) % step === 0) for (const j of JOINTS) { const a = M.lm[k]?.[j], q = O.lm[Math.round(O.at(k))]?.[j]; if (a && q && a[3] > 0.5 && q[3] > 0.5 && F[k][j]) { obs.push({ k, j, body: F[k][j].slice(0, 3), X: F[k][j].slice(0, 3), c: Math.sqrt(a[3] * q[3]) }); nj++; } }
@@ -86,7 +86,7 @@ export function pairPhones(o) {
     }
     return out;
   };
-  let P = [...cam[0].p, ...cam[1].p, 0, o.len]; const at0 = P.slice(), sd = [...PHONE.sd, ...PHONE.sd, clock, 0.04 * o.len], c0 = [...PHONE.at, ...PHONE.at, 0, o.len], h = P.map((x, i) => (i === 14 ? 1e-4 : i === 15 ? 1e-3 : [x * 1e-3, 1e-2, 1e-3, 1e-3, 1e-2, 1e-3, 1e-3][i % 7]));
+  let P = [...cam[0].p, ...cam[1].p, 0, o.len]; const at0 = P.slice(), own = (c, usual, s) => usual.map((x, i) => (c.seen && PHONE.seen[i] ? (s ? PHONE.seen[i] : [0, c.seen.D, 0, 0, c.seen.h, 0, c.seen.round][i]) : x)), sd = [...cam.flatMap((c) => own(c, PHONE.sd, true)), clock, 0.04 * o.len], c0 = [...cam.flatMap((c) => own(c, PHONE.at, false)), 0, o.len], h = P.map((x, i) => (i === 14 ? 1e-4 : i === 15 ? 1e-3 : [x * 1e-3, 1e-2, 1e-3, 1e-3, 1e-2, 1e-3, 1e-3][i % 7]));
   let rms = 0;
   for (let it = 0; it < (o.its || 8); it++) {
     const r = all(P, true), J = h.map((d, i) => { const Q = P.slice(); Q[i] += d; const g = all(Q, false); return g.map((x, z) => (x - r[z]) / d); });
@@ -101,7 +101,7 @@ export function pairPhones(o) {
     rms = Math.sqrt(r.reduce((s, x, i) => s + W[i] * x * x, 0) / obs.length); if (mv < 0.05) break;
   }
   // the solved body turns a little less than the golfer does, which puts both phones too far round (see phoneOf)
-  const phones = [P.slice(0, 7), P.slice(7, 14)]; phones.forEach((p, i) => { p[6] -= ((cam[i].dir || 1) * TURNS * Math.PI) / 180; });
+  const phones = [P.slice(0, 7), P.slice(7, 14)]; phones.forEach((p, i) => { if (!cam[i].seen) p[6] -= ((cam[i].dir || 1) * TURNS * Math.PI) / 180; });
   return { phones, clock: P[14], len: P[15], heads: nh, joints: nj, rms };
 }
 
@@ -118,6 +118,8 @@ export function offPicture(head, views, k, reach = 1) {
   });
 }
 
+const WRIST = 0.045; // metres: how far a wrist's dot may be from where the solved golfer has that wrist before it counts for a quarter
+
 /**
  * The middle of the hands, from where both phones see them and from the solved golfer.
  * @param o as in pairPhones, with the phones and the clock already put right
@@ -125,11 +127,19 @@ export function offPicture(head, views, k, reach = 1) {
  * @returns [k][x, y, z] metres
  */
 export function handsOfPair({ t, F, views, club = null }, { seen = 0.03, body = 0.05, fc = 14, head = 0.025 } = {}) {
-  const n = t.length, [M, O] = views, cam = views.map((v) => ({ p: v.phone, fo: v.view === 'fo', dir: v.dir, W: v.W, H: v.H })), ws = cam.map((c) => 1 / (seen * c.p[0])), G = F.map((f) => [0, 1, 2].map((c) => (f[LM.lwr][c] + f[LM.rwr][c]) / 2));
+  const n = t.length, [M, O] = views, cam = views.map((v) => ({ p: v.phone, fo: v.view === 'fo', dir: v.dir, W: v.W, H: v.H })), ws0 = cam.map((c) => 1 / (seen * c.p[0])), G = F.map((f) => [0, 1, 2].map((c) => (f[LM.lwr][c] + f[LM.rwr][c]) / 2));
+  // One hand hides the other from behind at impact and face on at the top, and the body model guesses at the hidden wrist, 10 cm off
+  // as easily as not. Each wrist's dot counts by how near it is to where the solved golfer has that wrist.
+  const look = (v, c, f, x) => {
+    const i = Math.max(0, Math.min(v.lm.length - 2, Math.floor(x))), u = x - i; let e = [0, 0], w = 0; const at = (j) => onPhone(c.p, f[j], c.fo, c.dir, c.W, c.H), l = at(LM.lwr), r = at(LM.rwr);
+    for (const [j, q] of [[LM.lwr, l], [LM.rwr, r]]) { const a = v.lm[i]?.[j], b = v.lm[i + 1]?.[j] || a; if (!a) continue; const d = [0, 1].map((z) => a[z] + (b[z] - a[z]) * u - q[z]), g = 1 / (1 + (Math.hypot(...d) / (WRIST * c.p[0])) ** 2) ** 2; e = [e[0] + g * d[0], e[1] + g * d[1]]; w += g; }
+    return w > 0.02 ? { at: [(l[0] + r[0]) / 2 + e[0] / w, (l[1] + r[1]) / 2 + e[1] / w], w: Math.min(1, w) } : null;
+  };
   const T = G.map((g, k) => {
-    const x = O.at(k), C = O.club, i = Math.max(0, Math.min(C.length - 2, Math.floor(x))), u = x - i, a = C[i]?.hands, b = C[i + 1]?.hands, m = M.club[k]?.hands; if (!a || !b || !m || u < -0.5 || u > 1.5) return null;
+    const x = O.at(k), C = O.club, i = Math.max(0, Math.min(C.length - 2, Math.floor(x))), u = x - i; if (u < -0.5 || u > 1.5) return null;
+    const A0 = look(M, cam[0], F[k], k), B0 = look(O, cam[1], F[k], x); if (!A0 || !B0) return null; const ws = [ws0[0] * Math.sqrt(A0.w), ws0[1] * Math.sqrt(B0.w)];
     const A = M.club[k], more = club ? { step: club.d[k].map((q) => q * club.Lm), us: [A.seen ? A.head : null, turning(C, x)], ws: cam.map((c) => 1 / (head * c.p[0])) } : null; if (more && !(C[i].seen && C[i + 1].seen)) more.us[1] = null;
-    return meet(cam, [m, [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]], ws, g, g, 1 / body, 3, more);
+    return meet(cam, [A0.at, B0.at], ws, g, g, 1 / body, 3, more);
   });
   const fs = (n - 1) / (t[n - 1] - t[0] || 1), w = Float64Array.from(T, (x) => (x ? 1 : 0.01)), S = [0, 1, 2].map((c) => whittaker(Float64Array.from(T, (x, k) => (x ? x[c] : G[k][c])), w, lambdaFor(fs, fc)));
   return G.map((_, k) => [S[0][k], S[1][k], S[2][k]]);

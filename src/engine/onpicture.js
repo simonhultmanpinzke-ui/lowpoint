@@ -16,15 +16,16 @@ export const NEAR = [0.09, 0.2, 0.2, 0.09, 0.25, 0.25, 0.25, 0.25];
 export const SURE = { d: 0.08 }; // metres: how much better one way round has to fit than the other before it is certain which dot is which
 
 // how a phone usually stands: where, and how far from it most do (0: anything goes); and how many dots count as one, as they err together
-export const PHONE = { at: [0, 3.8, 0, 0, 1.15, 0, 0], sd: [0, 0.9, 0, 0, 0.3, 0.021, 0.12], few: 10 };
+export const PHONE = { at: [0, 3.8, 0, 0, 1.15, 0, 0], sd: [0, 0.9, 0, 0, 0.3, 0.021, 0.12], few: 10, seen: [0, 0.6, 0, 0, 0.12, 0, 0.03] }; // seen: how sure the body net is of it
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
 /**
  * The phone that puts the solved body on the dots: { p, put(p, q) }, p = [px a metre at the golfer, how far away, how far it is turned
  * sideways, how far down, its height, roll, how far round the golfer it stands from straight on] in metres and radians. Where a phone
  * usually stands is taken into account: the dots of one swing are off together, and hundreds of them would otherwise be believed too much.
+ * @param o.seen { round, h, D } (radians, metres): where the body net says it stood (liftView), which is far surer than where a phone usually does
  */
-export function fitCamera(F, lm, { view, W, H, cal }) {
+export function fitCamera(F, lm, { view, W, H, cal, seen = null }) {
   const fo = view === 'fo', dir = cal.dir || 1, n = F.length;
   const put = (p, q) => { // the golfer stands at the origin; the phone looks along the ball line face on and along the target line from behind
     const [s, D, turn, down, h, roll, round] = p, A = dir * (fo ? q[0] : q[1]), B = fo ? -q[1] : q[0], cr = Math.cos(round), sr = Math.sin(round);
@@ -35,10 +36,11 @@ export function fitCamera(F, lm, { view, W, H, cal }) {
   const obs = [], step = Math.max(1, Math.floor(n / 80));
   for (let k = 0; k < n; k += step) for (const j of FIT) { const a = lm[k]?.[j]; if (a && a[3] > 0.4 && F[k][j]) obs.push([F[k][j], a, a[3]]); }
   // to begin with: level, straight on, at a usual distance and height
-  const D0 = PHONE.at[1], h0 = PHONE.at[4], first = [cal.s, D0, -Math.atan((W / 2 - cal.x0) / cal.s / D0), Math.atan((h0 - (cal.groundY - H / 2) / cal.s) / D0), h0, 0, 0];
+  const at = PHONE.at.slice(), sd = PHONE.sd.slice(); if (seen) { at[1] = seen.D; at[4] = seen.h; at[6] = seen.round; for (const i of [1, 4, 6]) sd[i] = PHONE.seen[i]; }
+  const D0 = at[1], h0 = at[4], first = [cal.s, D0, -Math.atan((W / 2 - cal.x0) / cal.s / D0), Math.atan((h0 - (cal.groundY - H / 2) / cal.s) / D0), h0, 0, at[6]];
   let p = first.slice(), sig = 0.05 * cal.s;
   if (obs.length < 12) return { p, put, sig };
-  const N = p.length, hold = PHONE.sd.map((x) => (x ? PHONE.few / (x * x) : 0)), h = [cal.s * 1e-3, 1e-2, 1e-3, 1e-3, 1e-2, 1e-3, 1e-3];
+  const N = p.length, hold = sd.map((x) => (x ? PHONE.few / (x * x) : 0)), h = [cal.s * 1e-3, 1e-2, 1e-3, 1e-3, 1e-2, 1e-3, 1e-3];
   for (let it = 0; it < 40; it++) {
     const A = Array.from({ length: N }, () => new Float64Array(N + 1)), res = [];
     for (const [q, a, c] of obs) {
@@ -47,7 +49,7 @@ export function fitCamera(F, lm, { view, W, H, cal }) {
       for (let i = 0; i < N; i++) { const pp = p.slice(); pp[i] += h[i]; const g = put(pp, q); J.push([(g[0] - e[0]) / h[i], (g[1] - e[1]) / h[i]]); }
       for (let i = 0; i < N; i++) { for (let j = 0; j < N; j++) A[i][j] += w * (J[i][0] * J[j][0] + J[i][1] * J[j][1]); A[i][N] += w * (J[i][0] * rx + J[i][1] * ry); }
     }
-    for (let i = 0; i < N; i++) { const m = hold[i] * sig * sig; A[i][i] += m + 1e-9; A[i][N] += m * (PHONE.at[i] - p[i]); }
+    for (let i = 0; i < N; i++) { const m = hold[i] * sig * sig; A[i][i] += m + 1e-9; A[i][N] += m * (at[i] - p[i]); }
     for (let i = 0; i < N; i++) {
       let b = i; for (let r = i + 1; r < N; r++) if (Math.abs(A[r][i]) > Math.abs(A[b][i])) b = r;
       [A[i], A[b]] = [A[b], A[i]];
@@ -65,7 +67,9 @@ export function fitCamera(F, lm, { view, W, H, cal }) {
  * Where the phone stood (p of fitCamera), for telling directions from its picture. The solved body turns a little less than the golfer
  * does, which puts the phone too far round: by 2.9 degrees face on and 2.1 from behind on average (80 films, `phonefit.mjs`).
  */
-export function phoneOf(F, lm, o) { const { p } = fitCamera(F, lm, o); p[6] -= ((o.cal.dir || 1) * 2.5 * Math.PI) / 180; return p; }
+export function phoneOf(F, lm, o) { const { p } = fitCamera(F, lm, o); if (!o.seen) p[6] -= ((o.cal.dir || 1) * 2.5 * Math.PI) / 180; return p; }
+/** what the body net says of where a view's phone stood, for fitCamera */
+export const seenPhone = (v, heightM = v.heightM) => { const s = heightM && v.lift?.phone; return s && [s.round, s.h, s.D].every(Number.isFinite) ? { round: s.round, h: s.h * heightM, D: s.D * heightM } : null; };
 
 /**
  * The drawn joints of one view.
@@ -76,7 +80,7 @@ export function phoneOf(F, lm, o) { const { p } = fitCamera(F, lm, o); p[6] -= (
 export function bodyOnPicture(v, { hand = 'right', heightM = 1.78, F = null } = {}) {
   const tr = v.tr, lm = tr.lm, view = v.view, n = lm.length;
   F = F || solveBody({ [view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); if (!F) return null;
-  const { p, put } = fitCamera(F, lm, { view, W: tr.W, H: tr.H, cal: v.cal }), s = p[0], g0 = PULL[view] || PULL.fo, fs = v.fs || 60;
+  const { p, put } = fitCamera(F, lm, { view, W: tr.W, H: tr.H, cal: v.cal, seen: seenPhone(v, heightM) }), s = p[0], g0 = PULL[view] || PULL.fo, fs = v.fs || 60;
   const even = (a, fc) => (n > 8 ? whittaker(Float64Array.from(a), new Float64Array(n).fill(1), lambdaFor(fs, fc)) : a);
   const out = Array.from({ length: n }, () => new Array(DRAWN.length)), near = (k, l) => Math.hypot(k[0] - l[0], k[1] - l[1]);
   for (let i = 0; i < DRAWN.length; i += 2) {

@@ -18,7 +18,7 @@ const NJ = JIN.length, IX = Object.fromEntries(JIN.map((j, i) => [j, i]));
 const MIRROR = { 7: 8, 11: 12, 13: 14, 15: 16, 23: 24, 25: 26, 27: 28, 29: 30, 31: 32 };
 for (const [a, b] of Object.entries(MIRROR)) MIRROR[b] = +a;
 // what it gives: the pelvis (from the middle of the ankles at address), then these from the pelvis
-export const OUT = ['pelvis', 'lsh', 'rsh', 'lel', 'rel', 'lwr', 'rwr', 'lhip', 'rhip', 'lknee', 'rknee', 'lank', 'rank', 'ltoe', 'rtoe', 'neck', 'head'];
+export const OUT = ['pelvis', 'lsh', 'rsh', 'lel', 'rel', 'lwr', 'rwr', 'lhip', 'rhip', 'lknee', 'rknee', 'lank', 'rank', 'ltoe', 'rtoe', 'neck', 'head', 'ears', 'lheel', 'rheel']; // ears: the middle between them
 const O = Object.fromEntries(OUT.map((n, i) => [n, i]));
 const HZ = 100; // the swing is read on an even clock, a hundredth of a second apart
 
@@ -63,7 +63,8 @@ function resample(t, n, get, t0, m) {
 /**
  * One camera's readings -> joints in the golf frame on the even clock.
  * @param v { view, t, addrK, cal: { dir }, tr: { raw: { lm, world } } }: the body model's own readings, before any clean-up
- * @returns { t0, Y: [g][17][3] in heights, B: [g] bends of the lead and trail elbow and knee in radians, or null } or null
+ * @returns { t0, Y: [g][20][3] in heights, B: [g] bends of the lead and trail elbow and knee in radians, phone: { round, h, D } how far round the golfer the phone
+ *   stood (radians), how high and how far away (heights) } or null
  */
 export function liftView(v, hand = 'right') {
   const N = net(v.view), R = v.tr.raw || { lm: v.tr.lm, world: v.tr.world }; if (!N) return null;
@@ -97,15 +98,18 @@ export function liftView(v, hand = 'right') {
     }
     H.push(dense(x, N.E, N.e, true));
   }
-  const D = N.off.map((s) => Math.round(s * HZ)), z = new Float32Array(h * D.length), out = [], at0 = 3 * OUT.length, B = N.C.c >= at0 + 4 ? [] : null;
+  const D = N.off.map((s) => Math.round(s * HZ)), z = new Float32Array(h * D.length), out = [], at0 = 3 * OUT.length, B = [], place = [[], [], []];
   for (let g = 0; g < m; g++) {
     D.forEach((d, i) => z.set(H[Math.max(0, Math.min(m - 1, g + d))], i * h));
     const y = dense(dense(dense(z, N.A, N.a, true), N.B, N.b, true), N.C, N.c, false), f = [];
     for (let j = 0; j < OUT.length; j++) f.push([y[3 * j] * N.sd[3 * j] + N.mu[3 * j], y[3 * j + 1] * N.sd[3 * j + 1] + N.mu[3 * j + 1], y[3 * j + 2] * N.sd[3 * j + 2] + N.mu[3 * j + 2]]);
     out.push(f);
-    if (B) B.push([0, 1, 2, 3].map((i) => Math.max(0, Math.min(2.9, ((y[at0 + i] * N.sd[at0 + i] + N.mu[at0 + i]) * Math.PI) / 3))));
+    B.push([0, 1, 2, 3].map((i) => Math.max(0, Math.min(2.9, ((y[at0 + i] * N.sd[at0 + i] + N.mu[at0 + i]) * Math.PI) / 3))));
+    if (g >= gA - 6) for (let i = 0; i < 3; i++) place[i].push(y[at0 + 4 + i] * N.sd[at0 + 4 + i] + N.mu[at0 + 4 + i]);
   }
-  return { t0, Y: out, B };
+  // the phone stands still: what most of the swing says of it
+  const [az, up, far] = place.map(med);
+  return { t0, Y: out, B, phone: { round: -dir * az * 0.1, h: 0.65 + 0.15 * up, D: 2.2 * Math.exp(0.2 * far) } };
 }
 
 // ---------- one body ----------
@@ -140,7 +144,7 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
   // the elbows and knees: an arm pointing at the lens says little about its bend, so the camera that sees it from the side counts most;
   // a leg stands across both, and there the camera counts that looks along the hinge of the knee
   let bend = null;
-  if (keys.every((key) => L[key].B)) {
+  {
     const ends = [['lsh', 'lwr'], ['rsh', 'rwr'], ['lhip', 'lank', 'lknee'], ['rhip', 'rank', 'rknee']];
     bend = t.map((tk, k) => { const P = keys.map((key) => bendAt(L[key], maps[key] ? maps[key](tk) : tk)); return ends.map(([a, b, m], i) => { const v = sub(J[k][O[b]], J[k][O[a]]), l = len(v) || 1, h = m && cross(v, sub(J[k][O[m]], J[k][O[a]])), hl = m && (len(h) || 1); let s = 0, w = 0; keys.forEach((key, q) => { const c = ALONG[key], z = m ? 0.05 + (h[c] / hl) ** 2 : 1.12 - (v[c] / l) ** 2; s += z * P[q][i]; w += z; }); return s / w; }); });
     if (n > 8) for (let i = 0; i < 4; i++) { const s = whittaker(Float64Array.from(bend, (b) => b[i]), w1, lambdaFor(fs, i < 2 ? 10 : 7)); for (let k = 0; k < n; k++) bend[k][i] = s[k]; }
@@ -148,7 +152,7 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
   // how freely the hands may be moved to bring the elbows to their bend: along what no camera sees they give most
   J = oneBody(J, kA, bend, [0, 1, 2].map((c) => (mids ? 3 : keys.some((key) => ALONG[key] !== c) ? 0.35 : 0.04)), keys.length > 1);
   for (const f of J) for (const q of f) q[2] += 0.0415 * H; // from the ankles to the ground they stand on
-  return toLandmarks(J, base, hand, V, keys);
+  return toLandmarks(J, base, hand, V, keys, kA);
 }
 
 /**
@@ -203,22 +207,25 @@ export function oneBody(J, kA = 0, bend = null, hold = [0.35, 0.35, 0.35], legs 
 }
 
 /** The 17 joints as the 33 landmarks the rest of the app reads; face, fingers and heels hang on the joints they belong to. */
-function toLandmarks(J, base, hand, V, keys) {
+const HEEL = 0.06; // metres: how far behind and below the ankle the heel is when the foot is flat
+function toLandmarks(J, base, hand, V, keys, kA = 0) {
   const left = hand === 'left', n = J.length;
   const MAP = { lsh: LM.lsh, rsh: LM.rsh, lel: LM.lel, rel: LM.rel, lwr: LM.lwr, rwr: LM.rwr, lhip: LM.lhip, rhip: LM.rhip, lknee: LM.lknee, rknee: LM.rknee, lank: LM.lank, rank: LM.rank, ltoe: LM.ltoe, rtoe: LM.rtoe };
   const real = (j) => (left ? MIRROR33[j] ?? j : j);
+  const flat = [['lank', 'ltoe'], ['rank', 'rtoe']].map(([a, b]) => med(J.slice(Math.max(0, kA - 3), kA + 4).map((f) => { const d = sub(f[O[left ? a.replace(/^./, (c) => (c === 'l' ? 'r' : 'l')) : a]], f[O[left ? b.replace(/^./, (c) => (c === 'l' ? 'r' : 'l')) : b]]); return Math.atan2(d[2], Math.hypot(d[0], d[1])); })));
   return Array.from({ length: n }, (_, k) => {
     const f = J[k], b = base?.[k], out = new Array(33);
     const vis = (j) => b?.[j]?.[3] ?? 0.9;
     for (const [name, j] of Object.entries(MAP)) { const q = real(j); out[q] = [...f[O[name]], vis(q)]; }
-    // the head: the middle of the ears sits above and a little in front of where the neck meets the skull
-    const up = sub(f[O.head], f[O.neck]), l = len(up) || 1, uz = up.map((c) => c / l), lat = sub(f[O.lsh], f[O.rsh]);
-    const ears = add(f[O.head], uz, 0.055), face = b ? [LM.lear, LM.rear].map((j) => b[j]) : null, bc = face ? mid(face[0], face[1]) : null;
+    // the face goes with the ears
+    const ears = f[O.ears], face = b ? [LM.lear, LM.rear].map((j) => b[j]) : null, bc = face ? mid(face[0], face[1]) : null;
     for (let j = 0; j <= 10; j++) { const q = b?.[j]; out[j] = q && bc ? [...add(ears, sub(q, bc)), q[3]] : [...add(ears, [0, j === 0 ? 0.1 : 0, 0]), 0.5]; }
-    void lat;
     // the hands from the wrists, the heels from the ankles
     for (const [w, js] of [[LM.lwr, [17, 19, 21]], [LM.rwr, [18, 20, 22]]]) for (const j of js) { const o = b ? sub(b[j], b[w]) : [0, 0, -0.06]; out[j] = [...add(out[w], len(o) < 0.25 ? o : [0, 0, -0.06]), vis(j)]; }
-    for (const [a, toe, heel] of [[LM.lank, LM.ltoe, LM.lheel], [LM.rank, LM.rtoe, LM.rheel]]) { const A = out[a], T = out[toe], dx = sub(A, T), h = Math.hypot(dx[0], dx[1]) || 1; out[heel] = [A[0] + (dx[0] / h) * 0.05, A[1] + (dx[1] / h) * 0.05, A[2] - 0.055, vis(heel)]; }
+    for (const [a, toe, heel, i] of [[LM.lank, LM.ltoe, LM.lheel, 0], [LM.rank, LM.rtoe, LM.rheel, 1]]) { // (the foot turns as one piece: up on the toe, the heel comes up round the ankle)
+      const A = out[a], d = sub(A, out[toe]), h = Math.hypot(d[0], d[1]) || 1, w = Math.atan2(d[2], h) - flat[i], back = HEEL * (Math.cos(w) + Math.sin(w)), down = HEEL * (Math.cos(w) - Math.sin(w));
+      out[heel] = [A[0] + (d[0] / h) * back, A[1] + (d[1] / h) * back, A[2] - down, vis(heel)];
+    }
     return out;
   });
 }

@@ -16,7 +16,7 @@ import { clubIn3D } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { finderSize, headPath, smoothHeads, takeHeads } from './clubhead.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
-import { bodyOnPicture, phoneOf } from './onpicture.js';
+import { bodyOnPicture, phoneOf, seenPhone } from './onpicture.js';
 import { handsOfPair, offPicture, pairPhones } from './pair.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
@@ -208,8 +208,8 @@ function clubViews(V, fused) {
     const v = V[key], { tr, cal } = v, h = tr.heads;
     const at = key === fused.base ? (k) => k : (k) => { const tv = v.tmap ? v.tmap(fused.t[k]) : fused.t[k], j = Math.max(0, Math.min(v.t.length - 2, nearestIndex(v.t, tv) - (v.t[nearestIndex(v.t, tv)] > tv ? 1 : 0))); return j + (tv - v.t[j]) / (v.t[j + 1] - v.t[j] || 1); };
     // where that phone stood, from the golfer as solved: hardly ever exactly in line
-    const lm = fused.frames.map((_, k) => tr.lm[Math.round(at(k))]), phone = v.phone || phoneOf(fused.frames, lm, { view: key, W: tr.W, H: tr.H, cal });
-    return { view: key, club: tr.club, lm: tr.lm, fs: v.fs, L: h.L * h.q, W: tr.W, H: tr.H, s: cal.s, dir: cal.dir, phone, at };
+    const lm = fused.frames.map((_, k) => tr.lm[Math.round(at(k))]), seen = seenPhone(v), phone = v.phone || phoneOf(fused.frames, lm, { view: key, W: tr.W, H: tr.H, cal, seen });
+    return { view: key, club: tr.club, lm: tr.lm, fs: v.fs, L: h.L * h.q, W: tr.W, H: tr.H, s: cal.s, dir: cal.dir, phone, seen, at };
   });
 }
 
@@ -285,7 +285,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       const canonClub = () => tr.club.map((c) => ({ grip: toCanon(cal, c.grip[0], c.grip[1]), head: toCanon(cal, c.head[0], c.head[1]), conf: c.conf }));
       if (tr.club) v.club = canonClub();
       // the golfer in 3D from this camera alone (body3d.js), read from the body model's untouched readings
-      if (kind === 'swing') v.lift = liftView(v, hand);
+      if (kind === 'swing') { v.lift = liftView(v, hand); v.heightM = profile.heightM; }
       // the clubhead itself, found in the pictures: from here on it is the end of the club (clubhead.js)
       if (kind === 'swing' && tr.heads && tr.club) {
         try {
