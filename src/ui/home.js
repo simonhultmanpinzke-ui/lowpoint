@@ -816,7 +816,7 @@ export function progressScreen({ topBar, go }) {
   const current = allSwings.filter((l) => l.scoreV >= 2);
   const swings = current.length >= 2 ? current : allSwings;
   const mixed = swings.some((l) => !(l.scoreV >= 2)) && swings.some((l) => l.scoreV >= 2);
-  const chartBox = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'Progress'), h('h2', {}, 'Score ', h('em', {}, 'over time')));
+  const chartBox = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Progress'), h('h2', {}, 'Score ', h('em', {}, 'over time')));
   if (tracking && swings.length >= 2) {
     const x = swings.map((_, i) => i + 1);
     chartBox.append(lineChart({ series: [{ name: 'Swing score', color: 'var(--accent)', x, y: swings.map((l) => l.score) }], xLabel: 'lesson', xUnit: '', unit: '', aria: 'Swing score by lesson', height: 220 }));
@@ -828,14 +828,14 @@ export function progressScreen({ topBar, go }) {
       h('button', { class: 'btn primary', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('progress'); }) }, 'See Pro')));
   }
 
-  const badges = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Earned'), h('h2', {}, 'Badges'),
+  const badges = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '03'), 'Earned'), h('h2', {}, 'Badges'),
     h('div', { class: 'badges' }, Object.entries(BADGES).map(([id, b]) => {
       const got = W().badges[id];
       return h('div', { class: 'badge-tile' + (got ? ' got' : '') }, h('span', { class: 'badge-ic' }, got ? medal() : lock()), h('b', {}, b.name), h('span', { class: 'note' }, got ? `Earned ${fmtDate(got)}` : b.how));
     })));
 
   const rows = h('div', { class: 'lesson-list' });
-  const list = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '03'), 'Saved'), h('h2', {}, 'Your ', h('em', {}, 'lessons')), rows);
+  const list = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'Saved'), h('h2', {}, 'Your ', h('em', {}, 'lessons')), rows);
   if (!all.length) rows.append(h('p', { class: 'empty' }, 'No lessons yet. Analyse a swing or a stroke from Home and it is saved here.'));
   for (const l of all) {
     rows.append(h('button', { class: 'lesson-row', onclick: () => go('lesson', l.id) },
@@ -843,7 +843,8 @@ export function progressScreen({ topBar, go }) {
       h('span', { class: 'lr-main' }, h('b', {}, l.kind === 'swing' ? `Swing · ${clubName(l.club)}` : 'Putting'), h('span', { class: 'note' }, l.fixes?.[0]?.title || 'No major faults')),
       h('span', { class: 'lr-meta' }, h('span', { class: 'tier-chip ' + l.tier }, LESSON_TIERS[l.tier].name), h('span', { class: 'note' }, fmtDate(l.at)))));
   }
-  main.append(h('div', { class: 'prog-cols' }, chartBox, badges), list);
+  // the tab is called Lessons: they come first, the trend and the badges after
+  main.append(list, h('div', { class: 'prog-cols' }, chartBox, badges));
   if (all.length) {
     main.append(h('div', { class: 'danger-row' }, h('button', { class: 'linkish', onclick: async () => {
       const sh = openSheet({ title: 'Delete lesson history?' });

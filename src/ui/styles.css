@@ -2918,3 +2918,6 @@ html[data-screen="workspace"][data-tab="swing"] .toast .toast-lvl { margin: 0; w
 html[data-screen="workspace"][data-tab="swing"] .toast.big .toast-title { display: none; }
 @media (orientation: landscape) and (max-height: 500px) { html[data-screen="workspace"][data-tab="swing"] .toasts { top: 58px; } }
 @media (orientation: landscape) and (max-height: 500px) { .scene .pencil { height: 60px; } }
+.lessons-tab > .ladder + .sec, .lessons-tab > .sec { margin-top: 40px; }
+@media (orientation: landscape) and (max-height: 500px) { .page > .sec, .prog-cols > .sec { margin-top: 30px; } }
+.lesson-row .lr-main .note { white-space: normal; text-overflow: clip; overflow: visible; }

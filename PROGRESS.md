@@ -1432,4 +1432,5 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Back on Terms, Privacy and a saved lesson (Terms and Privacy had no way out but the logo). Analysing has one button, Cancel, and leaving it
   any other way now stops the work: before, it finished in the background and pulled you to its result.
 - The tab you are on kept its icon's inner lines (they were drawn in the bar's colour). Titles are bold again everywhere.
+- The Lessons tab opens on the lessons; they were at the bottom, under the levels, the chart and the badges.
 - Not checked: the putting lesson on its side (no putting clip here), a real iPhone.
