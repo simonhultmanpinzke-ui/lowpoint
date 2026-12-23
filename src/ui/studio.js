@@ -1,8 +1,8 @@
 // The swing studio: the golfer's video, the 3D golfer and the sequence chart side by side, one to three of them at a time and
 // all on one clock. Nothing but a small label lies over the pictures: a bar with what is drawn, the fixes, the drawing tools and
 // the rest; the positions, the timeline and the transport; and the numbers at the frame shown. Upright those stand over and
-// under the pictures. With the phone on its side the bar goes down the left edge and the numbers down the right, and the studio
-// takes the whole screen by itself. It lives in the lesson.
+// under the pictures, with the tools along the bottom edge. With the phone on its side the numbers and the tools go down the
+// right. It is a section of its own that takes the whole screen; a tap on the picture leaves only the timeline round it.
 import { h, s, clear } from './dom.js';
 import { Viewer3D } from './viewer3d.js';
 import { drawOverlay, startIndex, swingBox } from './overlay.js';
@@ -13,7 +13,7 @@ import { createFilm } from './film.js';
 import { popMenu, closeMenu } from './menu.js';
 import { lock } from './sheet.js';
 import { play as beep, haptic } from './sound.js';
-import { phoneSim, density } from '../util/device.js';
+import { density } from '../util/device.js';
 import { VIEW_NAMES } from '../engine/analysis.js';
 import { nearestIndex, clamp, isNum } from '../util/math.js';
 
@@ -23,8 +23,7 @@ const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(
 
 const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.125, '⅛×']];
 const I = {
-  x: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
-  grow: ['M14.5 4.5h5v5M9.5 19.5h-5v-5M19.2 4.8l-5.7 5.7M4.8 19.2l5.7-5.7'],
+  nums: ['M4 5.5h7v5.5H4zM13 5.5h7v5.5h-7zM4 13.5h7V19H4zM13 13.5h7V19h-7z'],
   person: ['M12 2.6a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8z', 'M4.8 9.2c4.7 1 9.7 1 14.4 0M9.9 10v4.4L8.4 21.2M14.1 10v4.4l1.5 6.8M9.9 14.4h4.2'],
   spark: ['M10 3.8c.7 4.3 2.3 5.9 6.6 6.6-4.3.7-5.9 2.3-6.6 6.6-.7-4.3-2.3-5.9-6.6-6.6 4.3-.7 5.9-2.3 6.6-6.6z', 'M18 15c.3 2 1 2.7 3 3-2 .3-2.7 1-3 3-.3-2-1-2.7-3-3 2-.3 2.7-1 3-3z'],
   share: ['M12 14.5V3.6M8.2 7L12 3.4 15.8 7M7.5 10.5H5.5v9.5h13v-9.5h-2'],
@@ -57,10 +56,10 @@ function along(xs, ys, x) {
  * @param o { R: the analysis, ws: what the lesson remembers ({ T, layers, compare, speed, studio }), S: lead and trail landmarks,
  *   posList: [{ id, short, name, t }], ideal: the fixed swing or null, fixes: [{ title, P, a }], title, sub, clubName,
  *   locked: the chart and most numbers need Pro, onUnlock(), onPos(id) }
- * @returns { el, setT, selectPos, showFix, stop, grow, dispose }
+ * @returns { el, setT, selectPos, showFix, share, clean, stop, place, dispose }
  */
 export function createStudio(o) {
-  const { R, ws, S, posList, ideal, fixes = [], title = '', sub = '', clubName = '', locked = false, onUnlock, onPos } = o, kind = R.kind;
+  const { R, ws, S, posList, ideal, fixes = [], clubName = '', locked = false, onUnlock, onPos, onClean } = o, kind = R.kind;
   const M = R.views[R.master], t0 = M.t[0], t1 = M.t[M.t.length - 1], cams = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
   const solid = !!R.fused && (!!R.fused.solved || R.fused.mode === 'two-view'), seq = !!R.sequence?.t?.length, kinds = [...cams, ...(solid ? ['3d'] : []), ...(seq ? ['ks'] : [])];
   const NAME = { '3d': '3D golfer', ks: 'Kinematic sequence' }, SHORT = { '3d': '3D', ks: 'KS' }; cams.forEach((k) => { NAME[k] = VIEW_NAMES[k]; SHORT[k] = VIEW_NAMES[k]; });
@@ -70,7 +69,7 @@ export function createStudio(o) {
   if (!isNum(ws.T)) ws.T = t0; if (!SPEEDS.some(([v]) => v === ws.speed)) ws.speed = was.speed || 0.25; if (ws.loop === undefined) ws.loop = was.loop !== false;
   const on = (id) => st.ids.slice(0, st.n).includes(id), marks = posList.filter((p) => isNum(p.t)), KEYS = kind === 'swing' ? ['P1', 'P4', 'P7'] : ['address', 'top', 'impact'];
   const SIDES = [['fo', 'Face on'], ['dtl', 'Down the line'], ['tgt', 'From the target'], ['back', 'From behind you'], ['top', 'From above']], STYLES = [['body', 'Figure'], ['skeleton', 'Skeleton'], ['xray', 'See-through']];
-  let playing = false, turn = 0, kF = 0, lastAsk = 0, viewer = null, film = null, full = null, flat = null, byTurn = false;
+  let playing = false, turn = 0, kF = 0, lastAsk = 0, viewer = null, film = null, flat = null, bare = false;
 
   // ---------- the parts of the stage ----------
   const surf = {}, pane = {};
@@ -90,7 +89,7 @@ export function createStudio(o) {
     // the golfer as large as fits between the controls with the clubhead's path in the pane, where it may run under the glass; never smaller than the whole picture
     const fit = () => {
       const rh = Math.max(40, ht - a - b), c = Math.min(w / W, rh / H); if (!box || whole) return (base = settle({ s: c, x: 0, y: 0 }));
-      const A = box.all, B = box.body, near = 0.75 * Math.min(w / (B[2] - B[0]), rh / (B[3] - B[1])), far = Math.min(w / (A[2] - A[0]), (ht - 12) / (A[3] - A[1]), rh / (B[3] - B[1])), z = clamp(Math.max(far, near), c, 4 * c), q = z > far * 1.02 ? B : A;
+      const A = box.all, B = box.body, near = 0.75 * Math.min(w / (B[2] - B[0]), rh / (B[3] - B[1])), far = Math.min(w / (A[2] - A[0]), (ht - 12) / (A[3] - A[1]), rh / (B[3] - B[1])), z0 = clamp(Math.max(far, near), c, 4 * c), full = rh / H, z = full > z0 && full < z0 * 1.45 && full * (B[2] - B[0]) < w * 0.98 ? full : z0, q = z > far * 1.02 ? B : A;
       // the ball stands clear of the timeline where the picture can go up that far: the club at impact is what a golfer looks for
       const mid = a + rh / 2 - (z * (B[1] + B[3])) / 2, lo = 6 - z * A[1], hi = ht - 6 - z * A[3], y = Math.min(mid, Math.max(ht - b - 5 - z * A[3], a * 0.6 - z * B[1]));
       base = settle({ s: z, x: w / 2 - (z * (q[0] + q[2])) / 2, y: lo <= hi ? clamp(y, lo, hi) : y }); return base;
@@ -123,7 +122,7 @@ export function createStudio(o) {
       g = null;
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    el.addEventListener('wheel', (e) => { if (!full && !e.ctrlKey) return; e.preventDefault(); const m = at(e), q = own2 || base; g = { m }; zoom(q.s * Math.exp(-e.deltaY * 0.0022), m, q); g = null; }, { passive: false });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); const m = at(e), q = own2 || base; g = { m }; zoom(q.s * Math.exp(-e.deltaY * 0.0022), m, q); g = null; }, { passive: false });
 
     return {
       el, d, box, request, compose, canvas: cv,
@@ -191,7 +190,7 @@ export function createStudio(o) {
   }
   const lying = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
   function place() {
-    const low = lying.matches && el.clientWidth > 520; if (low !== flat) { flat = low; el.classList.toggle('flat', flat); spots.hidden = flat ? !saved().spotsFlat : saved().spots === false; }
+    const low = lying.matches && el.clientWidth > 420; if (low !== flat) { flat = low; el.classList.toggle('flat', flat); spots.hidden = flat ? !saved().spotsFlat : saved().spots === false; }
     el.dataset.n = st.n; const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return; stage.classList.toggle('low', H < 350);
     const ids = st.ids.slice(0, st.n); for (const id of ids) surface(id);
     const cs = cells(ids, W, H);
@@ -215,10 +214,15 @@ export function createStudio(o) {
   const setCompare = (m) => { ws.compare = m; if (!on('3d')) show('3d'); surface('3d'); viewer.setCompare(m); drawFix(); say(SAY[m]); };
   const more = (e) => popMenu(e.currentTarget, [
     { label: 'Swing positions', on: !spots.hidden, act: () => { const v = spots.hidden; spots.hidden = !v; save(flat ? { spotsFlat: v } : { spots: v }); place(); } }, { label: 'Frames of the swing', on: !!film && !film.el.hidden, act: () => { const v = !film || film.el.hidden; showFilm(v); save({ film: v }); place(); } }, '-',
-    { label: surf[cams[0]]?.whole ? 'The golfer, as large as it fits' : 'The whole picture', act: () => reframe() }, { label: 'Share a picture of this', act: () => share() }], { label: 'More' });
-  const out = btn('st-ib st-out', 'grow', 'Open on the whole screen', () => (full ? shrink() : grow())), fixB = btn('st-ib st-spark', 'spark', 'Your fixes on the swing', coach), drawFix = () => fixB.classList.toggle('lit', !!ws.compare && ws.compare !== 'you');
+    { label: surf[cams[0]]?.whole ? 'The golfer, as large as it fits' : 'The whole picture', act: () => reframe() }], { label: 'More' });
+  // the tools: a drawing over its name, along the bottom edge
+  const tool = (cls, name, word, label, act) => btn(`st-t ${cls}`, name, label, act, h('span', {}, word));
+  const fixB = tool('st-spark', 'spark', 'Fixes', 'Your fixes on the swing', coach), drawFix = () => fixB.classList.toggle('lit', !!ws.compare && ws.compare !== 'you');
+  const allB = tool('st-all', 'nums', 'Show all', 'All the numbers', () => { const v = !el.classList.contains('all'); beep('tap'); haptic('select'); save({ all: v }); drawAll(v); });
+  const drawAll = (v) => { el.classList.toggle('all', v); allB.setAttribute('aria-pressed', String(v)); allB.lastElementChild.textContent = v ? 'Show less' : 'Show all'; };
   const panes = h('div', { class: 'st-panes' }), stage = h('div', { class: 'st-stage' }, panes), ink = createInk(stage, { onOpen: (v) => { el.classList.toggle('inking', v); if (v) stop(); } });
-  const bar = h('div', { class: 'st-bar' }, out, h('div', { class: 'st-title' }, h('b', {}, title), h('span', {}, sub)), btn('st-ib', 'person', 'What is drawn on the swing', overlays), fixB, ink.btn, btn('st-ib st-more-b', 'more', 'More', more)); drawFix();
+  ink.btn.className = 'st-t st-compass'; ink.btn.append(h('span', {}, 'Draw'));
+  const tools = h('div', { class: 'st-tools', role: 'toolbar', 'aria-label': 'Tools' }, tool('', 'person', 'Lines', 'What is drawn on the swing', overlays), fixB, ink.btn, allB, tool('st-more-b', 'more', 'More', 'More', more)); drawFix();
   const chip = h('p', { class: 'st-say', role: 'status' }); let sayT = 0;
   const say = (text) => { chip.textContent = text; chip.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => chip.classList.remove('on'), 2600); };
 
@@ -251,7 +255,8 @@ export function createStudio(o) {
 
   stage.append(ink.canvas, chip, ink.rail);
   const nums = createNumbers({ R, clubName, heightCm: Math.round((R.heightM || 0) * 100), go: (k) => { stop(); setT(R.fused.t[k]); }, free: locked ? ['pelvisTurn', 'pelvisSway'] : null, onLocked: () => onUnlock?.() });
-  const el = h('section', { class: 'st', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' }, bar, stage, ctl, nums.ok ? nums.el : null), slot = h('div', { class: 'st-slot', id: 'player' }, el);
+  const el = h('section', { class: 'st', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' }, stage, ctl, nums.ok ? nums.el : null, tools);
+  allB.hidden = !nums.ok; drawAll(!!was.all);
 
   // ---------- the clock ----------
   let atPos;
@@ -302,24 +307,16 @@ export function createStudio(o) {
   /** a fix from the lesson: the fixed swing over the golfer's own, from the side that shows it, at its position */
   function showFix(a) { if (!on('3d')) show('3d'); setCompare('both'); st.cam = a.cam; viewer.setPreset(a.cam); selectPos(a.at); say(a.label); }
 
-  // ---------- the whole screen ----------
-  function grow(turned = false) {
-    if (full) return; byTurn = turned === true; closeMenu(); slot.style.height = `${slot.offsetHeight}px`; full = h('div', { class: 'st-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Swing studio' }); document.body.append(full); full.append(el); el.classList.add('full'); document.documentElement.classList.add('st-lock');
-    out.replaceChildren(ic('x')); out.setAttribute('aria-label', 'Back to the lesson'); out.title = 'Back to the lesson'; beep('tap'); haptic('select'); touch(); place();
-    // it is widest with the phone on its side: a computer's phone is turned at once (src/shell.js), a real one is asked for, the first few times
-    if (phoneSim) { try { window.parent.lpStudio?.(true); } catch { /* on its own */ } } else if (window.innerHeight > window.innerWidth * 1.3 && window.innerWidth < 600) { const n = saved().turned || 0; if (n < 3) { save({ turned: n + 1 }); say('Turn the phone for the wide view'); } }
-  }
-  function shrink() {
-    if (!full) return; if (phoneSim) try { window.parent.lpStudio?.(false); } catch { /* on its own */ }
-    closeMenu(); ink.setOpen(false); el.classList.remove('full'); slot.append(el); full.remove(); full = null; slot.style.height = ''; document.documentElement.classList.remove('st-lock');
-    out.replaceChildren(ic('grow')); out.setAttribute('aria-label', 'Open on the whole screen'); out.title = 'Open on the whole screen'; touch(); place();
-  }
-  // in the lesson a finger moving up or down scrolls the page; on the whole screen every move is the studio's
-  // turning the phone on its side opens the studio on the whole screen, turning it back goes back to the lesson
-  const onTurn = () => { if (lying.matches) { if (!full && el.offsetParent && !document.querySelector('.scrim:not(.out)')) grow(true); } else if (full && byTurn) shrink(); };
-  lying.addEventListener('change', onTurn);
-  if (lying.matches) setTimeout(() => { if (el.isConnected) onTurn(); }, 400); // the phone was on its side already
-  const touch = () => { const v = viewer && !viewer.failed ? viewer.renderer.domElement : null; if (v) v.style.touchAction = full ? 'none' : 'pan-y'; };
+  // ---------- only the swing ----------
+  // a tap on a picture takes away everything but the timeline and the transport, another brings it back; two quick taps are the
+  // picture's own (the golfer or the whole of it)
+  function clean(v) { if (bare === v) return; bare = v; el.classList.toggle('bare', v); onClean?.(v); if (!v) chip.classList.remove('on'); if (v && !saved().bare) { save({ bare: 1 }); say('Tap the picture again for the rest'); } }
+  let tapAt = null, tapT = 0;
+  panes.addEventListener('pointerdown', (e) => { tapAt = tapAt && tapAt.id !== e.pointerId ? null : e.button || e.target.closest('button, .st-ks, .st-shut') ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
+  panes.addEventListener('pointerup', (e) => {
+    const p = tapAt; tapAt = null; if (!p || p.id !== e.pointerId || performance.now() - p.t > 280 || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) return;
+    if (tapT) { clearTimeout(tapT); tapT = 0; return; } tapT = setTimeout(() => { tapT = 0; if (el.isConnected && !ink.isOpen()) { haptic('select'); clean(!bare); } }, 330);
+  }, true);
 
   // ---------- a picture to share ----------
   async function share() {
@@ -342,14 +339,17 @@ export function createStudio(o) {
   }
 
   const onKey = (e) => {
-    if (!el.isConnected || !el.offsetParent && !full || document.querySelector('.scrim:not(.out), .st-menu-back:not(.out)') || e.target.closest?.('input:not([type="range"]), select, textarea, [contenteditable]')) return;
-    if (e.key === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); playing ? stop() : start(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(e.shiftKey ? -10 : -1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(e.shiftKey ? 10 : 1); } else if (e.key === 'Escape' && full) { e.preventDefault(); shrink(); }
+    if (!el.isConnected || !el.offsetParent || document.querySelector('.scrim:not(.out), .st-menu-back:not(.out)') || e.target.closest?.('input:not([type="range"]), select, textarea, [contenteditable]')) return;
+    if (e.key === ' ') { if (e.target.closest?.('button')) return; e.preventDefault(); playing ? stop() : start(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(e.shiftKey ? -10 : -1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(e.shiftKey ? 10 : 1); } else if (e.key === 'Escape' && bare) { e.preventDefault(); clean(false); }
   };
   document.addEventListener('keydown', onKey);
-  let q = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(() => { place(); touch(); }); }); ro.observe(stage); ro.observe(slot);
+  let q = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(place); }); ro.observe(stage);
+  lying.addEventListener('change', place);
   drawSpeed(); if (was.film) showFilm(true);
+  // it is widest with the phone on its side, which is worth saying the first few times
+  if (window.innerHeight > window.innerWidth * 1.3 && window.innerWidth < 600) { const n = was.turned || 0; if (n < 2) { save({ turned: n + 1 }); setTimeout(() => { if (el.offsetParent) say('Turn the phone for the wide view'); }, 1200); } }
   return {
-    el: slot, setT, selectPos, showFix, stop, grow, shrink, place, isFull: () => !!full,
-    dispose() { stop(); shrink(); closeMenu(); clearTimeout(sayT); document.removeEventListener('keydown', onKey); lying.removeEventListener('change', onTurn); ro.disconnect(); ink.dispose(); film?.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(slot); },
+    el, setT, selectPos, showFix, share, clean, stop, place,
+    dispose() { stop(); closeMenu(); clearTimeout(sayT); clearTimeout(tapT); document.removeEventListener('keydown', onKey); lying.removeEventListener('change', place); ro.disconnect(); ink.dispose(); film?.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(el); },
   };
 }

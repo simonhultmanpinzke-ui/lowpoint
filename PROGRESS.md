@@ -1404,3 +1404,17 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Wording: chest and pelvis everywhere, "Club head speed" always the one at impact, no "drop it here" on a phone, no mention of Claude being
   missing in the briefing.
 - Not done: the iPhone's own text size setting is still ignored. It touches every size in the stylesheet, so it is a job of its own.
+
+## Round 61 (2026-12-23): the analysis pages, simpler, with the swing on the whole screen
+
+- Simon: start a loop on the design; the analysis pages are too much; the swing in video and 3D should take the whole screen, not be something
+  you scroll past; better on its side.
+- One slim bar (back, three sections, share) in place of a bar with six things over a row with five. Sections: **Swing**, **Lesson**, **Numbers**.
+  The briefing is a row in the lesson and the plan its "Open your plan"; Back from either goes to the lesson.
+- Swing is exactly one screen and cannot scroll. The pictures went from 400 to 442 points tall on a 393 x 852 phone, and to 655 with a tap on the
+  picture, which leaves only the timeline and the transport; another tap brings the rest back. The tools stand along the bottom edge with their
+  names. One row of numbers, "Show all" for the rest. The old second full-screen view is gone: there is nothing left for it to do.
+- On its side: the sections down the left edge, the numbers and tools down the right, on every section. Lesson: the low point beside its words.
+- A fix opened from the lesson has Back to the lesson, where you left it. Each section keeps its place.
+- The clock at the top of the iPhone was never set: black on the black screens, and white on the cream ones with the phone in dark mode
+  (`src/native/bars.js`, SystemBars). Not seen on a real iPhone yet.

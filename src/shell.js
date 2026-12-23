@@ -3,7 +3,7 @@
 // points). The app is loaded again inside that screen, so it gets the phone's layout, the phone's safe areas
 // and the phone's behaviour (src/util/device.js phoneSim). A window too short for the phone scales it down;
 // the app inside keeps its 393 x 852 either way. A button beside it turns the phone on its side and back, on any
-// screen. When the swing studio takes the whole screen the phone is turned by itself, as a golfer would hold it.
+// screen.
 const W = 393, H = 852, B = 13, PW = W + 2 * B, PH = H + 2 * B;
 
 const css = `
@@ -97,10 +97,7 @@ const turn = (v) => {
   fit();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) phone.animate([{ transform: `${was} rotate(${v ? 90 : -90}deg)` }, { transform: `${phone.style.transform} rotate(0deg)` }], { duration: 460, easing: 'cubic-bezier(0.3, 0.75, 0.2, 1)' });
 };
-let byStudio = false;
-turnB.addEventListener('click', () => { byStudio = false; turn(!side); });
-// the studio (src/ui/studio.js) says when it opens on the whole screen and when it closes
-window.lpStudio = (open) => { if (open) { if (!side && innerWidth > innerHeight) { byStudio = true; turn(true); } } else if (byStudio) { byStudio = false; turn(false); } };
+turnB.addEventListener('click', () => turn(!side));
 // The status bar and the home bar are black on a light screen and white on a dark one, as a well-made app
 // sets them: the colour behind them is read from the app (its backgrounds at that point, front to back).
 const rgba = (c) => {

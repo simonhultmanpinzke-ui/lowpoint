@@ -23,6 +23,7 @@ import { bestUnlock, applyUnlock, purchaseUnlock, coachNote, rescoreLesson, CLUB
 import { scoreDiagnosis, SCORE_MIN_CONF } from '../engine/score.js';
 import { planView } from './home.js';
 import { play, haptic } from './sound.js';
+import { barsOver } from '../native/bars.js';
 
 let cleanup = null;
 export function disposeWorkspace() { if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; } }
@@ -38,7 +39,7 @@ const STATUS = [
 // grey in the tables: shown, but too unsure to score or coach on
 const LOW_CONF = SCORE_MIN_CONF;
 
-export function renderWorkspace(root, state, { topBar, go }) {
+export function renderWorkspace(root, state, { go, back }) {
   disposeWorkspace();
   const R = state.result;
   if (!state.diag) state.diag = diagnose(R, R.launch);
@@ -46,7 +47,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
   const kind = R.kind;
   const S = sides(R.hand);
   const ws = state.ws || (state.ws = {
-    tab: 'analysis', sel: kind === 'swing' ? 'P4' : 'top', T: null,
+    tab: state.revealFly ? 'lesson' : 'swing', sel: kind === 'swing' ? 'P4' : 'top', T: null,
   });
   const disposers = [];
   cleanup = () => disposers.forEach((f) => f());
@@ -63,7 +64,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
     try { ideal = idealSwing(R, (D.focus || []).filter((f, i) => !(tier === 'snapshot' && i > 0))); } catch (e) { console.warn('fixed swing skipped', e); }
   }
   const fixed3D = (id) => ideal?.applied?.find((a) => a.id === id) || null;
-  let show3D = () => {}, studio = null;
+  let studio = null;
 
   // ---------- positions ----------
   const posList = kind === 'swing'
@@ -76,11 +77,12 @@ export function renderWorkspace(root, state, { topBar, go }) {
   if (!isNum(ws.T)) ws.T = (posList.find((p) => p.id === ws.sel && isNum(p.t)) || posList[0]).t;
 
   // ---------- frame ----------
-  // four sections with short names, so they fit a phone: the lesson, every number (positions, the full
-  // table and the motion charts), the written briefing and the practice plan
-  const tabs = [['analysis', 'Lesson'], ['numbers', 'Numbers'], ['briefing', 'Briefing']].concat(T.plan ? [['plan', 'Plan']] : []);
+  // three sections: the swing by itself on the whole screen, the lesson (the score and the fixes) and every number. The written
+  // briefing and the practice plan are pages of the lesson, opened from it.
+  const tabs = [['swing', kind === 'swing' ? 'Swing' : 'Stroke'], ['lesson', 'Lesson'], ['numbers', 'Numbers']], pages = ['briefing', ...(T.plan ? ['plan'] : [])];
   const lockedTab = (id) => !full && (id === 'numbers' || id === 'briefing');
-  if (!tabs.some(([id]) => id === ws.tab)) ws.tab = 'analysis';
+  if (!tabs.some(([id]) => id === ws.tab) && !pages.includes(ws.tab)) ws.tab = 'lesson';
+  const lit = () => (pages.includes(ws.tab) ? 'lesson' : ws.tab);
   const tabSeg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Sections' });
   const panels = {};
   // the selected section sits on a pill that slides to the tab you pick
@@ -88,11 +90,11 @@ export function renderWorkspace(root, state, { topBar, go }) {
   const segPill = h('span', { class: 'pill', 'aria-hidden': 'true' });
   let pillPlaced = false;
   const placePill = () => {
-    const b = tabBtns[ws.tab];
+    const b = tabBtns[lit()];
     if (!b || !b.offsetWidth) return;
     if (!pillPlaced) segPill.style.transition = 'none';
     segPill.style.width = b.offsetWidth + 'px';
-    segPill.style.transform = `translateX(${b.offsetLeft}px)`;
+    segPill.style.height = b.offsetHeight + 'px'; segPill.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px)`;
     if (!pillPlaced) { void segPill.offsetWidth; segPill.style.transition = ''; pillPlaced = true; }
   };
   const drawTabs = () => {
@@ -100,60 +102,63 @@ export function renderWorkspace(root, state, { topBar, go }) {
       tabSeg.classList.add('has-pill');
       tabSeg.append(segPill);
       for (const [id, label] of tabs) {
-        tabBtns[id] = h('button', { role: 'tab', onclick: () => { if (ws.tab === id) return; play('tap'); haptic('select'); showTab(id); } }, label, lockedTab(id) ? lock() : null);
+        tabBtns[id] = h('button', { role: 'tab', onclick: () => { if (ws.tab === id) { window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); return; } play('tap'); haptic('select'); showTab(id); } }, label, lockedTab(id) ? lock() : null);
         tabSeg.append(tabBtns[id]);
       }
       new ResizeObserver(() => placePill()).observe(tabSeg);
     }
-    for (const [id] of tabs) { tabBtns[id].setAttribute('aria-selected', String(ws.tab === id)); tabBtns[id].setAttribute('aria-pressed', String(ws.tab === id)); }
+    for (const [id] of tabs) { tabBtns[id].setAttribute('aria-selected', String(lit() === id)); tabBtns[id].setAttribute('aria-pressed', String(lit() === id)); }
     requestAnimationFrame(placePill);
   };
   const body = h('main', { class: 'page wide' });
-  const title = kind === 'swing' ? `${state.sample ? 'Sample swing' : 'Full swing'} · ${clubLabel(R.club)}` : 'Putting';
-  root.append(topBar(title, null, { back: true }), h('div', { class: 'ws-tabs' }, tabSeg, h('button', { class: 'btn ws-new', 'aria-label': 'New analysis', title: 'New analysis', onclick: () => go('home') }, icon('plus'), h('span', {}, 'New analysis'))), body);
+  // one slim bar: back, the sections, and sharing the picture of the swing
+  const backT = h('span', {}), backB = h('button', { type: 'button', class: 'ws-ib', onclick: () => { const to = pages.includes(ws.tab) ? 'lesson' : came; if (to) { play('tap'); showTab(to); } else go(...back.to); } }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M15 5l-7 7 7 7' })), backT);
+  const shareB = h('button', { type: 'button', class: 'ws-ib ws-share', 'aria-label': 'Share a picture of this', onclick: () => { play('tap'); studio?.share(); } }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M12 14.5V3.8M8 7.4l4-3.9 4 3.9M7.4 10.8H5.6v9.4h12.8v-9.4h-1.8' })));
+  root.append(h('header', { class: 'ws-bar' }, backB, tabSeg, shareB), body);
+  const page = document.documentElement, at = {}; let came = null; // the section a tap on a fix or a position left from
+  disposers.push(() => { delete page.dataset.tab; delete root.dataset.bare; });
 
-  function showTab(id) {
-    ws.tab = id;
-    drawTabs();
-    const first = !Object.keys(panels).length;
+  function showTab(id, by = null) {
+    const from = ws.tab, first = !Object.keys(panels).length; if (!first) at[from] = window.scrollY;
+    ws.tab = id; page.dataset.tab = id; barsOver(id === 'swing'); const sub = pages.includes(id); came = by;
+    backB.setAttribute('aria-label', `Back to ${sub || came === 'lesson' ? 'the lesson' : came ? 'the numbers' : back.name}`); drawTabs();
     if (!panels[id]) { panels[id] = lockedTab(id) ? lockedPanel(id) : build[id](); body.append(panels[id]); }
     for (const [k, el] of Object.entries(panels)) el.classList.toggle('hidden', k !== id);
-    if (!first) { const el = panels[id]; el.classList.remove('screen-in'); void el.offsetWidth; el.classList.add('screen-in'); el.addEventListener('animationend', () => el.classList.remove('screen-in'), { once: true }); }
-    if (id !== 'analysis') stop(); else studio?.place();
-    window.scrollTo(0, 0);
+    if (id !== 'swing') { stop(); studio?.clean(false); } else studio?.place();
+    if (!first && id !== 'swing') { const el = panels[id]; el.classList.remove('screen-in'); void el.offsetWidth; el.classList.add('screen-in'); el.addEventListener('animationend', () => el.classList.remove('screen-in'), { once: true }); }
+    window.scrollTo(0, sub ? 0 : at[id] || 0); // a section is where you left it
   }
 
   // =============================================================================================
   // Analysis
   let stop = () => {};
   const build = {};
-  build.analysis = () => {
-    // the swing studio first: it has its own column (sticky beside the lesson on a computer), and the lesson reads beside it or
-    // under it: the low point, the score strip, the fixes and what to do next
-    const panel = h('div', { class: 'lesson-page', role: 'tabpanel' });
-    const videoCol = h('div', { class: 'lesson-video' });
-    const main = h('div', { class: 'ws lesson-main' });
-    panel.append(videoCol, main);
-    main.append(lowPointFig());
-    if (lesson) main.append(scoreStrip());
-    main.append(focusSection());
-
+  build.swing = () => {
     const seen = (D.focus || []).filter((f, i) => !(tier === 'snapshot' && i > 0));
-    const angle = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
     studio = createStudio({
       R, ws, S, posList, ideal,
       fixes: seen.map((f) => ({ title: f.title, P: f.evidence?.[0]?.P, a: fixed3D(f.id) })),
-      title: state.sample ? 'Sample swing' : kind === 'swing' ? 'Full swing' : 'Putting',
-      sub: [...(kind === 'swing' ? [clubLabel(R.club)] : []), ...['fo', 'dtl', 'oh'].filter((k) => R.views[k]).map((k) => angle[k])].filter(Boolean).join(' · '),
       clubName: kind === 'swing' ? clubLabel(R.club) : '',
-      locked: !full, onUnlock: unlock, onPos: (id) => { ws.sel = id; },
+      locked: !full, onUnlock: unlock, onPos: (id) => { ws.sel = id; }, onClean: (v) => { if (v) root.dataset.bare = '1'; else delete root.dataset.bare; },
     });
     stop = studio.stop;
     disposers.push(() => studio.dispose());
-    videoCol.append(studio.el);
-    if (state.sample) videoCol.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
+    return h('div', { class: 'swing-page', role: 'tabpanel' }, studio.el);
+  };
+  // from the lesson and the numbers to the swing: a position, or a fix on the golfer's own swing in 3D
+  const land = () => { studio.el.classList.remove('landed'); void studio.el.offsetWidth; studio.el.classList.add('landed'); };
+  const jumpTo = (P) => { showTab('swing', ws.tab); ws.sel = P; studio.selectPos(P); land(); };
+  const show3D = (a) => { showTab('swing', ws.tab); studio.showFix(a); land(); };
+
+  build.lesson = () => {
+    const main = h('div', { class: 'ws lesson-main', role: 'tabpanel' });
+    const angle = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
+    main.append(h('p', { class: 'ws-what' }, [state.sample ? 'Sample swing' : kind === 'swing' ? 'Full swing' : 'Putting', ...(kind === 'swing' ? [clubLabel(R.club)] : []), views.length > 1 ? 'both angles' : angle[views[0]]].filter(Boolean).join(' · ')));
+    if (lesson) main.append(scoreStrip());
+    main.append(lowPointFig(), focusSection());
+    if (state.sample) main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
     if (R.fused?.mode !== 'two-view' && kind === 'swing') {
-      videoCol.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'One camera sees most of it. '), `Film ${R.views.fo ? 'down the line' : 'face on'} at the same time and every turn and tilt is measured from both sides.`)));
+      main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'One camera sees most of it. '), `Film ${R.views.fo ? 'down the line' : 'face on'} at the same time and every turn and tilt is measured from both sides.`)));
     }
 
     // the golfer's build, and which tour ranges it moved
@@ -167,29 +172,25 @@ export function renderWorkspace(root, state, { topBar, go }) {
           : 'Nothing about your build moved the tour ranges in this lesson.')));
     }
 
-    // what to do next, then how this analysis was made
-    main.append(...[nextCard(), aboutCard()].filter(Boolean));
-
-    // from the lesson to the studio: a position, or a fix on the golfer's own swing in 3D
-    const land = () => {
-      if (getComputedStyle(videoCol).position !== 'sticky') videoCol.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
-      // a gold ring breathes once round the stage when you arrive, so the eye lands where the tap took it
-      setTimeout(() => { studio.el.classList.remove('landed'); void studio.el.offsetWidth; studio.el.classList.add('landed'); }, reduced() ? 0 : 450);
-    };
-    jumpTo = (P) => { showTab('analysis'); ws.sel = P; studio.selectPos(P); land(); };
-    show3D = (a) => { showTab('analysis'); studio.showFix(a); land(); };
-    return panel;
+    // what to do next, the written briefing, then how this analysis was made
+    main.append(...[nextCard(), briefRow(), aboutCard()].filter(Boolean));
+    return main;
   };
+
+  /** the way to the written briefing, a page of the lesson */
+  function briefRow() {
+    return h('button', { type: 'button', class: 'brief-row', onclick: () => { play('tap'); showTab('briefing'); } },
+      h('span', {}, h('b', {}, 'The full briefing'), h('small', {}, 'Your lesson written out, with the numbers behind it')), lockedTab('briefing') ? lock() : null,
+      s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M9 5l7 7-7 7' })));
+  }
 
   /** what the studio keeps for Pro: a credit is the golfer's to spend, so it only points at the button for it */
   async function unlock() {
     if (!lesson) return;
-    if (bestUnlock(lesson, 'indepth')) { studio?.shrink(); showTab('analysis'); document.querySelector('.strip-actions')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }); return; }
+    if (bestUnlock(lesson, 'indepth')) { showTab('lesson'); document.querySelector('.strip-actions')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }); return; }
     const l = await purchaseUnlock(lesson, 'indepth', { views, reason: 'Pro opens this lesson in full, and every lesson after it.' });
     if (l) setTimeout(() => go('workspace'), reduced() ? 0 : 700);
   }
-
-  let jumpTo = () => {};
 
   // ---------- the score strip ----------
   // One line under the video: the dial, a word for it and how the measurements sit against the tour. A tap
@@ -576,7 +577,7 @@ export function renderWorkspace(root, state, { topBar, go }) {
       const rows = D.table.filter((r) => r.P === sel);
       rowsBox.append(h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'baseline', margin: '14px 0 4px' } },
         h('h2', {}, posName(sel)),
-        h('button', { class: 'btn ghost', onclick: () => jumpTo(sel) }, icon('play'), 'Show in the player')));
+        h('button', { class: 'btn ghost', onclick: () => jumpTo(sel) }, icon('play'), 'Watch it')));
       rowsBox.append(h('p', { class: 'note' }, kind === 'swing' ? 'Tour range, ▲ P power model, ▲ C classic model' : 'Tour range, ▲ P power model, ▲ A arc model'));
       if (!rows.length) {
         rowsBox.append(h('p', { class: 'empty' }, kind === 'swing' ? 'Nothing is measured at this position with the views you gave.' : 'Nothing is measured in this phase with the views you gave. Try “Whole stroke”, “Top” or “Impact”.'));

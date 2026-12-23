@@ -1,5 +1,6 @@
 // App shell and the flow: home → import → mark → analyse → workspace.
-import { h, s, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
+import { barsOver } from '../native/bars.js';
+import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
@@ -60,14 +61,13 @@ function barMe() {
 
 const personIcon = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('aria-hidden', 'true'); sv.innerHTML = '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6"/>'; return sv; };
 
-/** The last screen with the tab bar: where Back in a lesson goes. */
+/** The last screen with the tab bar: where Back in an analysis goes. */
 let lastTab = ['home'];
 const TAB_NAMES = { home: 'Home', library: 'Library', progress: 'Lessons', lesson: 'Lessons' };
 
-function topBar(ctx, right, { dark = false, back = false } = {}) {
+function topBar(ctx, right, { dark = false } = {}) {
   return h('header', { class: 'bar' + (dark ? ' dark' : '') },
-    back ? h('button', { type: 'button', class: 'bar-back', 'aria-label': `Back to ${TAB_NAMES[lastTab[0]]}`, onclick: () => go(...lastTab) }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M15 5l-7 7 7 7' })), TAB_NAMES[lastTab[0]])
-      : h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
+    h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
     ctx ? h('div', { class: 'ctx' }, ctx) : null,
     h('div', { class: 'spacer' }),
     right || null,
@@ -188,6 +188,7 @@ export function go(screen, arg) {
   r.dataset.screen = screen;
   // the page itself knows the screen too: home locks the page so it cannot scroll or bounce
   document.documentElement.dataset.screen = screen;
+  barsOver(/^(record|draw|reveal)$/.test(screen));
   window.scrollTo(0, 0);
   const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
   if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
@@ -201,7 +202,7 @@ export function go(screen, arg) {
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
-  if (screen === 'workspace') return renderWorkspace(r, state, { topBar, go });
+  if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] } });
   if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording, sample: trySample }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
     const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
