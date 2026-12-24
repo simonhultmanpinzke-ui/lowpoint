@@ -1575,3 +1575,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - [x] Drawing upright: the picture ends above the time line, so feet and ball are never behind it
 - [x] Marking: the frame leaves room for its own slider above the button; dot names no longer cut at the picture's edge; the slider no longer runs off a 320 px screen; Back and Next in one row
 - [x] Larger text: the position's name and Watch wrap as wholes on a 320 px phone. The app is light only, so there is no dark mode to check; studio P buttons are 37 to 40 px wide and 44 high
+
+## Round 79 (design loop round 18: a new golfer's first minutes, moving between screens)
+- [x] Distances in centimetres or inches everywhere (You, Distances): src/ui/units.js turns what the engine writes in inches on its way to the page (numbers, tables, charts, sentences, drills, spoken labels). Default from the phone's region (US, GB, CA, IE: inches); a choice made before in the player is kept. test/units.test.mjs. The intro's drawings still say inches
+- [x] Dates in English on a phone set to another language ("torsdag 24 dec." stood over English words)
+- [x] Home's entrance plays when the app opens and when there is a new score; on every other return the buttons were held back about 0.8 s, now 0.2 s (filmed frame by frame)
+- Seen and left: intro, the name page (more air over "Your first lesson is on us"), import, first lesson, empty pages. The studio is black for a moment while the sample's video loads; only seen with software drawing, to check on an iPhone

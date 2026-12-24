@@ -1,6 +1,7 @@
 // The numbers under the swing viewer: one tile a number, coloured against the tour at the swing positions, a sheet to pick
 // and order them, and a page for each with its course through the swing.
 import { h, s, clear } from './dom.js';
+import { units, setUnits, shown } from './units.js';
 import { openSheet } from './sheet.js';
 import { play, haptic } from './sound.js';
 import { lineChart } from './charts.js';
@@ -11,7 +12,6 @@ import { judge } from '../engine/score.js';
 const isNum = Number.isFinite, KEY = 'lowpoint:numbers';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const write = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...o })); } catch { /* private mode */ } };
-export const units = () => (read().units === 'cm' ? 'cm' : 'in');
 
 /** A value as the tiles write it: whole degrees and miles an hour, inches to a tenth, the tempo as a ratio. */
 export function say(id, v) {
@@ -20,7 +20,7 @@ export function say(id, v) {
   const u = LIVE[id].unit, a = Math.abs(v);
   if (u === '°') return `${Math.round(a)}°`;
   if (u === 'mph') return `${Math.round(a)}`;
-  return units() === 'cm' ? `${(a * 2.54).toFixed(1)} cm` : `${a.toFixed(1)}″`;
+  return units() === 'cm' ? `${shown(a).toFixed(1)} cm` : `${a.toFixed(1)}″`;
 }
 const GROUPS = [['body', 'Body'], ['more', 'More of the body'], ['club', 'Club and hands']];
 /** The arrow beside a number outside the tour range, so its colour is not the only sign. */
@@ -99,7 +99,7 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
     strip.addEventListener('touchmove', (e) => { if (held) e.preventDefault(); }, { passive: false });
     const drop = () => { clearTimeout(timer); if (!held) return; held.classList.remove('held'); held = null; strip.style.touchAction = ''; pick = [...strip.children].map((c) => c.dataset.id); };
     for (const n of ['pointerup', 'pointercancel']) strip.addEventListener(n, drop);
-    const unitBtn = h('button', { type: 'button', class: 'st-chip', onclick: () => { write({ units: units() === 'in' ? 'cm' : 'in' }); unitBtn.textContent = unitText(); const p = pick; redraw(); pick = p; } }), unitText = () => `Units: ${units() === 'in' ? 'inches' : 'centimetres'}`; unitBtn.textContent = unitText();
+    const unitBtn = h('button', { type: 'button', class: 'st-chip', onclick: () => { setUnits(units() === 'in' ? 'cm' : 'in'); unitBtn.textContent = unitText(); const p = pick; redraw(); pick = p; } }), unitText = () => `Units: ${units() === 'in' ? 'inches' : 'centimetres'}`; unitBtn.textContent = unitText();
     const sw = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(ranges), 'aria-label': 'Show the tour ranges', onclick: () => { ranges = !ranges; write({ ranges }); sw.setAttribute('aria-checked', String(ranges)); redraw(); } }, h('i'));
     const done = () => { show = pick.slice(); if (!putt) write({ show }); draw(); sh.close(); };
     sh.body.append(

@@ -1,4 +1,5 @@
 // Home, progress and the legal pages.
+import { dateLang } from './units.js';
 import { gsap } from 'gsap';
 import { h, s, svgFrom, fmtVal, fmtRange, clear } from './dom.js';
 import { reduced, flame, medal, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
@@ -13,7 +14,7 @@ import { LESSON_TIERS } from '../store/catalog.js';
 import { lineChart, tourBand } from './charts.js';
 import { puttScene } from './puttscene.js';
 
-const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(dateLang(), { day: 'numeric', month: 'short' });
 
 // The home screen: a greeting, the two choices (swing, putt), the library and the last few
 // lessons. Nothing else.
@@ -52,6 +53,7 @@ export function todayLine() {
   return ['Every upload gets a ', h('b', {}, 'free quick check'), '.'];
 }
 
+let greeted = null; // what Home last showed: the same again is a return, not an arrival
 export function homeScreen({ pick, go, name, openMe }) {
   const past = lessons();
   const now = new Date();
@@ -59,7 +61,7 @@ export function homeScreen({ pick, go, name, openMe }) {
   const nameEl = h('mark', { class: 'hl' }, em2(who + punct));
   const greet = h('h1', { class: 'greet' }, lead, ' ', h('br', { class: 'greet-br' }), nameEl);
   const date = h('p', { class: 'home-date' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }),
-    now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }));
+    now.toLocaleDateString(dateLang(), { weekday: 'long', day: 'numeric', month: 'short' }));
 
   // the two choices, each with a small moving drawing of its own, then the library of your own swings
   const arrow = () => h('span', { class: 'hg-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
@@ -95,8 +97,16 @@ export function homeScreen({ pick, go, name, openMe }) {
   const hd = homeHeader({ name, openMe, go });
   // entrance: built once the screen is in the document, so GSAP reads the real resting positions
   let tl = null, gone = false;
+  // the full entrance is for opening the app and for a new score; on every return it held the buttons back by a second
+  const stamp = `${past.length}:${past[0]?.id || ''}`, again = greeted === stamp; greeted = stamp;
   queueMicrotask(() => {
     if (gone) return;
+    if (again) {
+      if (!reduced()) splitWords(greet); // set the same way as after the entrance
+      nameEl.style.setProperty('--hl', 1); goRow.classList.add('live'); greet.classList.add('settled'); trend.start(false);
+      if (!reduced()) main.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
+      return;
+    }
     tl = gsap.timeline({ onComplete: () => { goRow.classList.add('live'); greet.classList.add('settled'); gsap.set([...goRow.children], { clearProps: 'transform,opacity' }); } });
     if (!reduced()) {
       const ws = splitWords(greet);
@@ -234,13 +244,13 @@ export function scoreTrend({ go }) {
   };
   return {
     el,
-    start() {
+    start(play = true) {
       ro = new ResizeObserver(() => {
         if (el.clientWidth === W0 && el.clientHeight === H0) return;
-        draw(!drawn); drawn = true;
+        draw(play && !drawn); drawn = true;
       });
       ro.observe(el);
-      countUp();
+      if (play) countUp();
     },
     dispose() { if (ro) ro.disconnect(); if (anim) anim.kill(); if (cu) cu.kill(); },
   };

@@ -1,6 +1,7 @@
 // The lesson: the swing studio (videos, 3D, sequence and live numbers), the score and the fixes, every measurement against the
 // tour, the positions table, motion charts and the coaching briefing.
 import { h, s, clear, icon, fmtVal, fmtRange } from './dom.js';
+import { units, dateLang } from './units.js';
 import { createStudio } from './studio.js';
 import { focusStills } from './overlay.js';
 import { tourBand, lineChart, pathChart } from './charts.js';
@@ -117,6 +118,9 @@ export function renderWorkspace(root, state, { go, back }) {
   root.append(h('header', { class: 'ws-bar' }, backB, tabSeg, shareB), body);
   const page = document.documentElement, at = {}; let came = null; // the section a tap on a fix or a position left from
   disposers.push(() => { delete page.dataset.tab; delete root.dataset.bare; });
+  // inches or centimetres, changed in the player: the pages already written are written again when they are next opened
+  const rewrite = () => { for (const id of Object.keys(panels)) if (id !== 'swing') { panels[id].remove(); delete panels[id]; } if (ws.tab !== 'swing') showTab(ws.tab, came); };
+  document.addEventListener('lowpoint:units', rewrite); disposers.push(() => document.removeEventListener('lowpoint:units', rewrite));
 
   function showTab(id, by = null) {
     const from = ws.tab, first = !Object.keys(panels).length; if (!first) at[from] = window.scrollY;
@@ -218,7 +222,7 @@ export function renderWorkspace(root, state, { go, back }) {
       s('path', { class: 'lp-arc solid', d: `M${lx - 190} 4 Q${lx} ${2 * G - 4} ${lx + 190} 4` }),
       s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),
       s('path', { class: 'lp-flag', d: `M${W - 14} ${G}V${G - 34}l-15 6 15 6` }),
-      s('text', { class: 'lp-txt', x: clamp((z0 + z1) / 2, mixed ? 130 : 84, W - (mixed ? 130 : 84)), y: G + 33, 'text-anchor': 'middle' }, tour.lo >= 0 ? `target ${span(tour.lo, tour.hi)}` : mixed ? `target ${(-tour.lo).toFixed(1)} in behind to ${tour.hi.toFixed(1)} ahead` : `target ${span(-tour.hi, -tour.lo)} behind`),
+      s('text', { class: 'lp-txt', x: clamp((z0 + z1) / 2, mixed ? 130 : 84, W - (mixed ? 130 : 84)), y: G + 33, 'text-anchor': 'middle' }, tour.lo >= 0 ? `target ${span(tour.lo, tour.hi)}` : mixed ? `target ${(-tour.lo).toFixed(1)} in behind to ${tour.hi.toFixed(1)} in ahead` : `target ${span(-tour.hi, -tour.lo)} behind`),
       s('line', { class: 'lp-lead', x1: lx, y1: G - 50, x2: lx, y2: G }),
       s('circle', { class: 'lp-ball', cx: BX, cy: G - 0.84 * K, r: 0.84 * K }),
       s('circle', { class: 'lp-mark', cx: lx, cy: G, r: 6.5 }),
@@ -273,7 +277,7 @@ export function renderWorkspace(root, state, { go, back }) {
     if (rc) {
       const dv = lesson.score - rc.score;
       delta = h('span', { class: 'side-delta' + (dv > 0 ? ' up' : dv < 0 ? ' down' : '') },
-        h('b', { class: 'num' }, `${dv > 0 ? '+' : dv < 0 ? '−' : '±'}${Math.abs(dv)}`), ` since ${new Date(rc.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`);
+        h('b', { class: 'num' }, `${dv > 0 ? '+' : dv < 0 ? '−' : '±'}${Math.abs(dv)}`), ` since ${new Date(rc.at).toLocaleDateString(dateLang(), { day: 'numeric', month: 'short' })}`);
     }
     const from = { free: 'Your first lesson, on us', recheck: 'Your free re-check', pro: 'Included with Pro', member: 'Member lesson', 'credit-indepth': 'Lesson credit', 'credit-lesson': 'Lesson credit' }[lesson.unlockedBy];
     const more = h('div', { class: 'strip-more', id: 'strip-more', hidden: true }, key, lostBox, clubBox,
@@ -443,7 +447,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const rcOpen = lesson.recheckUntil && !lesson.recheckUsed && Date.parse(lesson.recheckUntil) > Date.now();
     const when = D.focus.length ? 'once the fixes feel natural' : 'whenever you want a fresh read';
     steps.push(['Film again', rcOpen
-      ? `From the same camera spots ${when}. Your free re-check is open until ${new Date(lesson.recheckUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.`
+      ? `From the same camera spots ${when}. Your free re-check is open until ${new Date(lesson.recheckUntil).toLocaleDateString(dateLang(), { day: 'numeric', month: 'long' })}.`
       : `From the same camera spots ${when}, to see what changed.`, null]);
     if (nLater) {
       const areas = [...new Set(D.later.map((f) => f.area))].slice(0, 4);
@@ -536,7 +540,7 @@ export function renderWorkspace(root, state, { go, back }) {
     });
     const cell = new Map(D.table.map((r) => [r.id + '|' + r.P, r]));
     const panel = h('section', { class: 'card pad mx', style: { '--n': cols.length } });
-    const unitName = (u) => (u === '\u00b0' ? 'degrees' : u === '%' ? 'per cent' : u === '×' || u === ': 1' ? '' : u || '');
+    const unitName = (u) => (u === '\u00b0' ? 'degrees' : u === '%' ? 'per cent' : u === '×' || u === ': 1' ? '' : u === 'in' ? units() : u || '');
     // a cell is about 32 px wide: whole numbers from 10 up, the unit once beside the name
     const short = (v, unit) => { const f = parseFloat(fmtVal(v, unit).replace('−', '-')); return !Number.isFinite(f) ? '' : Math.abs(f) >= 10 ? String(Math.round(f)).replace('-', '−') : String(f).replace('-', '−'); };
     const range = (r, unit) => { const T = r.ref?.tour; return T ? `Tour ${fmtRange(T.lo, T.hi, unit)}${r.ref?.build ? ', adjusted for your build' : ''}` : 'No tour range for this one'; };

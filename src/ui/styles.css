@@ -843,7 +843,7 @@ mark.hl::before { content: none; }
   .scene-you { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); place-items: center; }
   .you-art { display: grid; place-items: center; height: 100%; width: 100%; position: relative; }
 }
-.you-free { display: flex; align-items: center; gap: 9px; margin: 4px 0 0; font-size: 15px; opacity: 0.88; }
+.you-free { display: flex; align-items: center; gap: 9px; margin: 14px 0 0; font-size: 15px; opacity: 0.88; }
 .you-free .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tracer); box-shadow: 0 0 10px var(--tracer); }
 
 /* ---------- the greeting home ---------- */

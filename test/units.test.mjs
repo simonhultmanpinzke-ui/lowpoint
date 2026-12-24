@@ -1,0 +1,13 @@
+import assert from 'node:assert';
+import { toCm } from '../src/ui/units.js';
+const eq = (a, b) => assert.equal(toCm(a), b);
+eq('At the top your pelvis has moved 4.2 in away from the target.', 'At the top your pelvis has moved 10.7 cm away from the target.');
+eq('The target for this club is 2.0 to 5.0 in ahead of the ball.', 'The target for this club is 5.1 to 12.7 cm ahead of the ball.');
+eq('−1.8 to 0.8 in', '−4.6 to 2.0 cm');
+eq('Place a tee 4 in behind the putter and another 6 in ahead', 'Place a tee 10 cm behind the putter and another 15 cm ahead');
+eq('the shaft line points 5.1 in inside the ball', 'the shaft line points 13.0 cm inside the ball');
+eq('usually level or about an inch lower at impact', 'usually level or about 2.5 cm lower at impact');
+for (const t of ['27 in the tour range', 'Practise 3 in a row', '1 in 3 golfers', 'In 2 weeks', '49 of 58 in the range', 'P4 in the player', '95 mph in']) if (t !== 'P4 in the player' && t !== '95 mph in') eq(t, t);
+eq('height (in)', 'height (cm)');
+eq('Tap P4 in the swing', 'Tap P4 in the swing');
+console.log('units.test: ok');

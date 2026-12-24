@@ -1,4 +1,5 @@
 // App shell and the flow: home → import → mark → analyse → workspace.
+import { units, setUnits } from './units.js';
 import { barsOver } from '../native/bars.js';
 import { followTextSize } from '../util/textsize.js';
 import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
@@ -57,6 +58,8 @@ function barMe() {
 
 const personIcon = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('aria-hidden', 'true'); sv.innerHTML = '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6"/>'; return sv; };
 
+// a saved lesson standing under the You sheet is written again in the unit just chosen
+document.addEventListener('lowpoint:units', () => { if (document.documentElement.dataset.screen === 'lesson') { const y = window.scrollY; go(...lastTab); window.scrollTo(0, y); } });
 /** The last screen with the tab bar: where Back in an analysis goes. */
 let lastTab = ['home'];
 const TAB_NAMES = { home: 'Home', library: 'Library', progress: 'Lessons', lesson: 'Lessons' };
@@ -104,6 +107,7 @@ function openMe() {
       row('Name', nameIn),
       row('Swing', seg2([['right', 'Right'], ['left', 'Left']], () => state.hand, (v) => { state.hand = v; }, 'Which way you swing')),
       row('Height', h('span', { class: 'me-unit' }, height, 'cm'), 'Scales the 3D model'),
+      row('Distances', seg2([['cm', 'cm'], ['in', 'Inches']], units, setUnits, 'Distances in centimetres or inches'), 'In your lessons and numbers'),
       row('Sound', sound)),
     h('div', { class: 'me-group' },
       link('Plans and restore purchases', () => { sh.close(); openPlans({}); }),

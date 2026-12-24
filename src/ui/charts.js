@@ -1,4 +1,5 @@
 // Charts: tour-band ruler, line charts with crosshair, and x–y path charts. Plain SVG, text in text inks.
+import { units } from './units.js';
 import { h, s } from './dom.js';
 import { fmtVal } from './dom.js';
 
@@ -59,6 +60,7 @@ function bandSvg({ v, ref, unit, others = [], W = 260, words = false, tone = 'va
 // ---------------------------------------------------------------------------------------------
 // Line chart with a hover crosshair.
 
+const cm = (v) => (isNum(v) ? v * 2.54 : v);
 let tipEl = null;
 function tip() { if (!tipEl) { tipEl = h('div', { class: 'tip', role: 'status' }); tipEl.style.display = 'none'; document.body.append(tipEl); } return tipEl; }
 
@@ -66,6 +68,7 @@ function tip() { if (!tipEl) { tipEl = h('div', { class: 'tip', role: 'status' }
  * @param o { series:[{name,color,x[],y[]}], xLabel, yLabel, unit, xUnit, marks:[{x,label}], height, W, yZero }
  */
 export function lineChart(o) {
+  if (o.unit === 'in' && units() === 'cm') o = { ...o, unit: 'cm', series: o.series.map((q) => ({ ...q, y: Array.from(q.y, cm) })) };
   // drawn about as wide as it stands, so the words keep their size on a phone
   const W = o.W || (window.innerWidth < 700 ? 380 : 640), H = o.height || 240, m = { l: W < 500 ? 38 : 48, r: 14, t: 10, b: 34 };
   // the height is set by what is drawn: a value outside the stretch shown used to squash the lines
@@ -134,6 +137,7 @@ export function lineChart(o) {
  * @param o { paths:[{name,color,pts:[[x,y]], dashed}], refLines:[{name, p0, p1, color}], xLabel, yLabel, unit, height }
  */
 export function pathChart(o) {
+  if (o.unit === 'in' && units() === 'cm') { const pt = (p) => [cm(p[0]), cm(p[1])]; o = { ...o, unit: 'cm', paths: o.paths.map((p) => ({ ...p, pts: p.pts.map(pt) })), refLines: (o.refLines || []).map((r) => ({ ...r, p0: pt(r.p0), p1: pt(r.p1) })) }; }
   const W = 420, H = o.height || 300, m = 34;
   const all = [...o.paths.flatMap((p) => p.pts), ...(o.refLines || []).flatMap((r) => [r.p0, r.p1])].filter((p) => isNum(p[0]) && isNum(p[1]));
   if (all.length < 2) return h('div', { class: 'empty' }, 'Not enough data for this chart.');

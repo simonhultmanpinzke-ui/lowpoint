@@ -1,3 +1,4 @@
+import { units, shown, say } from './units.js';
 // Small DOM helpers. All text goes in as text nodes; nothing from data is parsed as HTML.
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -8,16 +9,16 @@ export function h(tag, attrs = {}, ...kids) {
     else if (k === 'style' && typeof v === 'object') for (const [p, val] of Object.entries(v)) { if (p.startsWith('--')) el.style.setProperty(p, String(val)); else el.style[p] = val; }
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else if (k === 'text') el.textContent = v;
-    else el.setAttribute(k, v === true ? '' : v);
+    else el.setAttribute(k, v === true ? '' : k === 'aria-label' || k === 'title' ? say(String(v)) : v);
   }
-  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : say(String(c)));
   return el;
 }
 const NS = 'http://www.w3.org/2000/svg';
 export function s(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) el.setAttribute(k, v);
-  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) el.setAttribute(k, k === 'aria-label' ? say(String(v)) : v);
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(say(String(c))));
   return el;
 }
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -68,6 +69,7 @@ export const ART = {
 
 export function fmtVal(v, unit) {
   if (v == null || !Number.isFinite(v)) return '—';
+  if (unit === 'in') { v = shown(v); unit = units(); }
   const a = Math.abs(v);
   const d = unit === 's' ? 2 : unit === '×' || unit === ': 1' || unit === '× shoulders' ? 2 : a >= 100 ? 0 : 1;
   let t = v.toFixed(d);
