@@ -1585,4 +1585,4 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 ## Round 80 (design loop round 19: the key, the intro and the shared picture in cm)
 - [x] Numbers: the key (you, tour range, the model swings P and C) stands above the bars it explains; it was the last line of the page
 - [x] The intro's pelvis sway follows the phone's region too; the shared picture seen in cm
-- Looked at, nothing to change: the studio opens whole (the black moment was this machine drawing 3D in software), the shared picture
+- Looked at, nothing to change: the studio opens whole (the black moment was this machine drawing 3D in software), the shared picture, the putting lesson and its numbers in cm (test clip through the real import)
