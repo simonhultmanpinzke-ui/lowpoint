@@ -1462,3 +1462,19 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - A putt was given full-swing tips while it was analysed. It has its own now.
 - Putting numbers: each is measured once, so the full table is a plain list. The low point's target reads "2.5 behind to 0.3 ahead".
 - The putting lesson was opened from a real import, upright and on its side (a full swing from behind stands in for a putt: layout only).
+
+## Round 66 (2026-12-24): Simon's two circles, from his iPhone
+
+- "Change the font circled in the photo and where that font appears anywhere else" (Library, "Your swings"): the thin word beside a violet serif
+  italic. Titles everywhere are now the bold Bricolage alone, one colour (pages, sheets, section heads, coach's note, drill feel, intro). The thin
+  weight came from an old `h1:not(.greet)` rule that beat the newer one. Fraunces is left in the wordmark and in home's greeting, which he did not
+  circle on the home screenshot.
+- Home chart: "100" stood on "SWING SCORE" and 90 and 80 behind the big number. The scale is at the right edge now. The last date moved to the
+  heading (the golfer's club swung through it). Two lessons on one day say "since last swing", not "since Dec 23" on Dec 23. The "?" after his
+  name was cut off.
+- One header on every tab (streak, plan, you), as on Home. The level is on the Lessons tab.
+- Library: "Analyse a swing" opens the import, not Home; "Delete video" asks first; the sheet's main button is across. Lessons list: no "In-depth" tag
+  on every row.
+- Import upright: a chosen clip is a small still, so camera 2 stays in sight. Marking upright: the picture first, the steps under it, the button fixed.
+- Filming on its side: the quality label lay over the words under the box. Intro: tips of letters showed before the words rose; a ticket's label wrapped.
+- `scratchpad` seed: his streak, eight scores and clock (22:01, Dec 23), so home is checked with data like his.

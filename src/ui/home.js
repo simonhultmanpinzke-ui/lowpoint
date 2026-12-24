@@ -100,7 +100,7 @@ export function homeScreen({ pick, go, name, openMe }) {
     if (!reduced()) {
       const ws = splitWords(greet);
       tl.from(date, { opacity: 0, y: 8, duration: 0.5, ease: 'power2.out' }, 0.05)
-        .fromTo(ws, { yPercent: 110, rotate: 3 }, { yPercent: 0, rotate: 0, duration: 0.9, ease: 'expo.out', stagger: 0.07 }, 0.1)
+        .fromTo(ws, { yPercent: 165, rotate: 3 }, { yPercent: 0, rotate: 0, duration: 0.9, ease: 'expo.out', stagger: 0.07 }, 0.1)
         .fromTo(nameEl, { '--hl': 0 }, { '--hl': 1, duration: 0.55, ease: 'power3.out' }, 0.62)
         .fromTo([...goRow.children], { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'expo.out', stagger: 0.08 }, 0.35);
     } else { nameEl.style.setProperty('--hl', 1); goRow.classList.add('live'); greet.classList.add('settled'); }
@@ -128,15 +128,17 @@ export function scoreTrend({ go }) {
   let meta = null;
   if (last) {
     const d = prev ? last.score - prev.score : null;
+    // two lessons on one day: "since Dec 23" on Dec 23 said nothing
+    const since = prev && fmtDate(prev.at) === fmtDate(last.at) ? 'since last swing' : prev ? `since ${fmtDate(prev.at)}` : '';
     const delta = d == null ? null : h('span', { class: 'ht-delta ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') },
-      d > 0 ? `▲ ${d} since ${fmtDate(prev.at)}` : d < 0 ? `▼ ${-d} since ${fmtDate(prev.at)}` : `Same as ${fmtDate(prev.at)}`);
+      d > 0 ? `▲ ${d} ${since}` : d < 0 ? `▼ ${-d} ${since}` : 'No change');
     meta = h('span', { class: 'ht-meta ht-meta-low' }, delta, h('span', { class: 'ht-date' }, fmtDate(last.at)));
   }
   const score = last
     ? h('button', { class: 'ht-score', onclick: () => go('lesson', last.id), 'aria-label': `Swing score ${last.score}, ${fmtDate(last.at)}. Open the lesson` }, num)
     : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'No score yet'));
   const right = showLine ? '' : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'After your first swing';
-  const hd = h('div', { class: 'ht-hd' }, h('span', {}, 'Swing score'), right ? h('span', { class: 'ht-r' }, right) : null);
+  const hd = h('div', { class: 'ht-hd' }, h('span', {}, showLine ? `Swing score · ${fmtDate(last.at)}` : 'Swing score'), right ? h('span', { class: 'ht-r' }, right) : null);
   const svg = s('svg', { class: 'ht-plot', 'aria-hidden': 'true' });
   const hits = h('div', { class: 'ht-hits' });
   // the line fills the whole score area and the number is drawn over it; the empty .ht-chart holds the room
@@ -171,7 +173,8 @@ export function scoreTrend({ go }) {
     if (H < 72) return;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const band0 = 12, band1 = H - 24;
-    const x0 = 44, x1 = W - 28;
+    // the scale stands at the right edge, clear of the number and the heading on the left
+    const x0 = 44, x1 = W - (showLine ? 56 : 28);
     if (!showLine) {
       // the outline of a line still to come
       const yA = band1 - 6, yB = band0 + 8;
@@ -189,7 +192,7 @@ export function scoreTrend({ go }) {
     const step = hi - lo > 30 ? 20 : 10;
     for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) {
       svg.append(s('line', { class: 'ht-grid', x1: 0, x2: W, y1: Y(g), y2: Y(g) }),
-        s('text', { class: 'ht-gl', x: 20, y: Y(g) - 4 }, String(g)));
+        s('text', { class: 'ht-gl', x: W - 20, y: Y(g) - 4, 'text-anchor': 'end' }, String(g)));
     }
     const P = pts.map((l, i) => [X(i), Y(l.score)]);
     const lineD = `M0 ${P[0][1]} L` + P.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join(' L');
@@ -209,7 +212,7 @@ export function scoreTrend({ go }) {
       hits.append(h('button', { class: 'ht-hit', style: { left: p[0] + 'px', top: p[1] + 'px' }, onclick: () => go('lesson', l.id), 'aria-label': `Swing score ${l.score}, ${fmtDate(l.at)}` }));
       return c;
     });
-    // the dates under the line's ends; the change since the last lesson sits after the first one
+    // the first date under the line's start, the change after it. The last date is in the heading: at this end the golfer's club swings through it
     const firstDate = s('text', { class: 'ht-x', x: P[0][0], y: H - 6, 'text-anchor': 'start' }, fmtDate(pts[0].at));
     svg.append(firstDate);
     if (date) date.hidden = true;
@@ -218,7 +221,6 @@ export function scoreTrend({ go }) {
       try { w = firstDate.getBBox().width; } catch { /* not laid out */ }
       delta.classList.add('in-chart'); delta.style.left = P[0][0] + w + 10 + 'px'; el.append(delta);
     }
-    svg.append(s('text', { class: 'ht-x', x: P[P.length - 1][0], y: H - 6, 'text-anchor': 'end' }, fmtDate(last.at)));
     if (animate && !reduced()) {
       const len = line.getTotalLength();
       anim = gsap.timeline()
@@ -851,7 +853,7 @@ export function progressScreen({ topBar, go }) {
     rows.append(h('button', { class: 'lesson-row', onclick: () => go('lesson', l.id) },
       h('span', { class: 'score-chip num' }, String(l.score)),
       h('span', { class: 'lr-main' }, h('b', {}, l.kind === 'swing' ? `Swing · ${clubName(l.club)}` : 'Putting'), h('span', { class: 'note' }, l.fixes?.[0]?.title || 'No major faults')),
-      h('span', { class: 'lr-meta' }, h('span', { class: 'tier-chip ' + l.tier }, LESSON_TIERS[l.tier].name), h('span', { class: 'note' }, fmtDate(l.at)))));
+      h('span', { class: 'lr-meta' }, l.tier === 'indepth' ? null : h('span', { class: 'tier-chip ' + l.tier }, LESSON_TIERS[l.tier].name), h('span', { class: 'note' }, fmtDate(l.at)))));
   }
   // the tab is called Lessons: they come first, the trend and the badges after
   main.append(list, h('div', { class: 'prog-cols' }, chartBox, badges));
@@ -892,7 +894,7 @@ export function lessonScreen(id, { topBar, go }) {
         f.effort ? h('span', { class: 'effort ' + (quick ? 'quick' : 'change') }, h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i', { class: 'on' }), h('i', { class: quick ? '' : 'on' }), h('i')), quick ? 'Quick fix' : l.kind === 'swing' ? 'Swing change' : 'Stroke change') : null,
         h('span', { class: 'fix-area' }, f.area)),
       h('h3', { class: 'fix-title' }, f.title),
-      ev?.ref ? h('div', { class: 'fix-gauge' }, h('div', { class: 'fg-hd' }, h('span', {}, ev.label), h('span', { class: 'num' }, h('b', {}, fmtVal(ev.v, ev.unit)), h('span', { class: 'muted' }, ` · tour ${fmtVal(ev.ref.lo, ev.unit)} to ${fmtVal(ev.ref.hi, ev.unit)}`))), tourBand({ v: ev.v, ref: ev.ref, unit: ev.unit })) : h('p', { class: 'small' }, f.what),
+      ev?.ref ? h('div', { class: 'fix-gauge' }, h('div', { class: 'fg-hd' }, h('span', {}, ev.label), h('span', { class: 'num' }, h('b', {}, fmtVal(ev.v, ev.unit)), h('span', { class: 'muted' }, ` · tour ${fmtVal(ev.ref.lo, ev.unit)} to ${fmtVal(ev.ref.hi, ev.unit)}`))), tourBand({ v: ev.v, ref: ev.ref, unit: ev.unit, words: true })) : h('p', { class: 'small' }, f.what),
       T.drills && f.fix ? h('p', { class: 'fix-do' }, h('b', {}, 'Fix '), f.fix) : null,
       T.drills && f.drill ? h('div', { class: 'fix-drill' }, h('span', { class: 'eyebrow' }, T.plan && DRILL_L[withDrill.indexOf(f)] ? `Drill ${DRILL_L[withDrill.indexOf(f)]}` : 'Drill'), h('p', {}, f.drill), f.retest ? h('p', { class: 'note' }, f.retest) : null) : null));
   })));
@@ -962,7 +964,7 @@ const PRIVACY = {
 // ---------------------------------------------------------------------------------------------
 // The library: your own swing and putt videos, newest first, kept on this phone with the lesson each made.
 const VIEW_NAME = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
-export function libraryScreen({ topBar, go, analyse, sample }) {
+export function libraryScreen({ topBar, go, analyse, sample, pick }) {
   const urls = [];
   const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const grid = h('div', { class: 'lib-grid' });
@@ -979,7 +981,7 @@ export function libraryScreen({ topBar, go, analyse, sample }) {
     clear(grid);
     if (!clips.length) {
       grid.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Film a swing with the plus, or analyse one, and its video lands here.'),
-        h('button', { class: 'btn primary', onclick: () => go('home') }, 'Analyse a swing')));
+        h('button', { class: 'btn primary', onclick: () => (pick ? pick('swing') : go('home')) }, 'Analyse a swing')));
       return;
     }
     for (const c of clips) {
@@ -992,6 +994,12 @@ export function libraryScreen({ topBar, go, analyse, sample }) {
       grid.append(card);
     }
   };
+  // a deleted video cannot be brought back, so the first tap only asks
+  const delBtn = (doIt) => {
+    let sure = 0;
+    const b = h('button', { class: 'btn ghost', onclick: () => { if (sure) { clearTimeout(sure); return doIt(); } haptic('select'); b.textContent = 'Tap again to delete'; b.classList.add('is-bad'); sure = setTimeout(() => { sure = 0; b.textContent = 'Delete video'; b.classList.remove('is-bad'); }, 4000); } }, 'Delete video');
+    return b;
+  };
   const openClip = async (c) => {
     const b = await clipBlob(c.id);
     if (!b) return;
@@ -1002,7 +1010,7 @@ export function libraryScreen({ topBar, go, analyse, sample }) {
     const hasLesson = !!lessonById(c.lessonId);
     sh.body.append(v, h('p', { class: 'note' }, VIEW_NAME[c.view] || c.view),
       h('div', { class: 'sheet-actions' },
-        h('button', { class: 'btn ghost', onclick: async () => { await deleteClip(c.id); sh.close(); draw(); } }, 'Delete video'),
+        delBtn(async () => { await deleteClip(c.id); sh.close(); draw(); }),
         h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { blob: b, title: `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(c.at)}`, from: 'library' }); } }, 'Draw on it'),
         hasLesson ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson')
           : c.recorded && analyse ? h('button', { class: 'btn primary', onclick: () => { sh.close(); analyse(b, c.view); } }, 'Analyse this swing') : null));

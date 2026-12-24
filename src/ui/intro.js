@@ -89,7 +89,7 @@ export function tracer(svg, d, { cls = '', w = 2 } = {}) {
 /** rise words into place on a timeline */
 export function riseWords(tl, el, at, { stagger = 0.06, dur = 0.8 } = {}) {
   const ws = splitWords(el);
-  tl.fromTo(ws, { yPercent: 115, rotate: 4 }, { yPercent: 0, rotate: 0, duration: dur, ease: 'expo.out', stagger }, at);
+  tl.fromTo(ws, { yPercent: 165, rotate: 3 }, { yPercent: 0, rotate: 0, duration: dur, ease: 'expo.out', stagger }, at);
   const marks = el.querySelectorAll('.hl');
   if (marks.length) tl.fromTo(marks, { '--hl': 0 }, { '--hl': 1, duration: 0.55, ease: 'power3.out' }, `>-0.2`);
   return ws;
@@ -1045,7 +1045,7 @@ function sceneFix() {
   const ring = s('svg', { viewBox: '0 0 140 140', class: 'ring-big', 'aria-hidden': 'true' }, s('circle', { cx: 70, cy: 70, r: R, class: 'ring-track' }), arc);
   const score = h('span', { class: 'ring-num num' }, '0');
   const ringWrap = h('div', { class: 'ring-wrap' }, ring, h('div', { class: 'ring-txt' }, score, h('span', { class: 'ring-lbl' }, 'SCORE')));
-  const fixes = [['FIX 1 · SWING CHANGE', 'Early extension', 'Seat on the chair'], ['FIX 2 · QUICK FIX', 'Tempo', 'Count 1-2-3, then hit']];
+  const fixes = [['1 · SWING CHANGE', 'Early extension', 'Seat on the chair'], ['2 · QUICK FIX', 'Tempo', 'Count 1-2-3, then hit']];
   const tickets = fixes.map(([n, t, d], i) => h('div', { class: 'ticket', style: { '--r': `${[-3, 2, -1][i]}deg` } }, h('span', { class: 'tk-n' }, n), h('b', {}, t), h('span', { class: 'tk-d' }, d)));
   const pencil = s('svg', { viewBox: '0 0 240 80', class: 'pencil', 'aria-hidden': 'true', preserveAspectRatio: 'none' },
     s('path', { d: 'M18 44C10 18 70 6 130 8C196 10 236 24 228 46C220 70 150 76 92 72C40 68 8 58 20 34', pathLength: 1 }));

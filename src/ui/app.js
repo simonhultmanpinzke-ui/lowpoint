@@ -44,20 +44,14 @@ const VIEWS_FOR = { swing: ['fo', 'dtl'], putt: ['fo', 'dtl', 'oh'] };
 const VIEW_ORDER = (kind) => VIEWS_FOR[kind];
 const CLUBS = CLUB_LIST;
 
+/** The same three on every tab as on Home: the streak, the plan, you. The level is on the Lessons tab. */
 function barMe() {
-  const L = levelFor();
-  const st = liveStreak();
-  const me = h('button', { class: 'mechip', onclick: () => go('progress'), 'aria-label': `${L.name}, ${L.xp} XP${st ? `, ${st}-day streak` : ''}. Open your lessons.` },
-    h('span', { class: 'mechip-ring', style: { '--p': Math.round(L.progress * 100) } }, h('b', { class: 'num' }, String(L.i + 1))),
-    h('span', { class: 'mechip-name' }, L.name),
-    st ? h('span', { class: 'mechip-streak num' }, flame(), String(st)) : null);
-  const sub = activeSub();
-  const plan = sub
-    ? h('button', { class: 'tier-chip ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans({ focus: isPro() ? 'pro' : 'member' }) }, isPro() ? 'Pro' : 'Member')
-    : h('button', { class: 'pill plans', onclick: () => openPlans({ focus: 'lessons' }) }, 'Plans');
-  const initial = state.name.trim().charAt(0).toUpperCase();
-  const av = h('button', { class: 'avatar small', onclick: openMe, 'aria-label': 'You: name, settings and plans' }, initial || personIcon());
-  return h('div', { class: 'bar-me' }, me, plan, av);
+  const st = liveStreak(), sub = activeSub(), initial = state.name.trim().charAt(0).toUpperCase();
+  return h('div', { class: 'bar-me' },
+    st ? h('button', { class: 'pill streak', onclick: () => go('progress'), 'aria-label': `${st}-day streak. Open your lessons.` }, flame(), h('span', { class: 'num' }, String(st))) : null,
+    sub ? h('button', { class: 'pill tier ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans({ focus: isPro() ? 'pro' : 'member' }) }, isPro() ? 'Pro' : 'Member')
+      : h('button', { class: 'pill plans', onclick: () => openPlans({ focus: 'lessons' }) }, 'Plans'),
+    h('button', { class: 'avatar', onclick: openMe, 'aria-label': 'You: name, settings and plans' }, initial || personIcon()));
 }
 
 const personIcon = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('aria-hidden', 'true'); sv.innerHTML = '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6"/>'; return sv; };
@@ -207,7 +201,7 @@ export function go(screen, arg) {
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
   if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] } });
-  if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording, sample: trySample }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
+  if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording, sample: trySample, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
     const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
     screenDispose = rs.dispose;
@@ -267,6 +261,7 @@ function pick(kind) {
 // ---------------------------------------------------------------------------------------------
 
 function importScreen() {
+  if (!state.kind) state.kind = 'swing'; // opened without a choice: a swing, not an error
   const kind = state.kind;
   const views = VIEWS_FOR[kind];
   const err = h('p', { class: 'error', role: 'alert' });
@@ -582,9 +577,9 @@ async function markScreen(r, idx) {
   const fit = () => {
     const col = stage.parentElement;
     if (!col) return;
-    // on a phone the steps sit above the frame, so leave room for them and the button below
+    // on a phone the title sits above the frame and the button under it
     const narrow = window.innerWidth <= 960;
-    const maxW = col.clientWidth, low = window.innerHeight < 500 && window.innerWidth > window.innerHeight, maxH = low ? Math.max(200, window.innerHeight - 142) : Math.max(320, window.innerHeight * (narrow ? 0.62 : 0.74)); // on its side: the frame and its slider in one view
+    const maxW = col.clientWidth, low = window.innerHeight < 500 && window.innerWidth > window.innerHeight, maxH = low ? Math.max(200, window.innerHeight - 142) : Math.max(320, window.innerHeight * (narrow ? 0.54 : 0.74)); // on its side: the frame and its slider in one view
     const k = Math.min(maxW / w, maxH / hgt);
     cv.style.width = Math.floor(w * k) + 'px';
     cv.style.height = Math.floor(hgt * k) + 'px';

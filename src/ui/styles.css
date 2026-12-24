@@ -1773,7 +1773,7 @@ h1:not(.greet) { line-height: 1; }
 .rchip-t { font-size: 15px; color: var(--ink); font-weight: 560; }
 /* ---------- the library ---------- */
 .library .lib-hd { margin: 8px 0 20px; }
-.library .lib-hd h1 em { color: var(--data); }
+
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .lib-card { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
 .lib-media { position: relative; display: block; aspect-ratio: 3 / 4; border: 1px solid var(--ink); border-radius: var(--radius); overflow: hidden; background: var(--night, #141414); }
@@ -2988,3 +2988,48 @@ html.bigger .num-hd .seg button { padding-inline: 6px; letter-spacing: -0.02em; 
 .lp-fig .lp-txt { font-size: 13px; } .lp-fig .lp-num { font: 600 24px/1 var(--font-display); letter-spacing: -0.02em; fill: var(--ink); }
 .lp-fig .lp-cap { padding-bottom: 8px; }
 .fix-rows > .fix-row { border-radius: 0; }
+
+/* ---------- round 66: one face for titles ----------
+   Simon, 2026-12-24: the thin word beside a violet serif italic is out, here and everywhere it stood. Titles are the bold
+   Bricolage alone, in one colour. Fraunces is left in two places: "point" in the wordmark and home's greeting. */
+h1:not(.greet), h2, .shout, .sheet-title, .scene .voice { font-weight: 760; letter-spacing: -0.028em; }
+:is(h1:not(.greet), h2, .shout, .focus-title, .fix-title, .mega, .side-word, .reveal-word, .sheet-title, .voice, .later h3, .next-steps h3, .lvl-name, .you-q, .lp-fig .lp-say) em,
+h1:not(.greet) em, h2 em, .voice em, .shout em, .sheet-title em {
+  font: inherit; font-style: normal; font-stretch: inherit; font-variation-settings: normal; letter-spacing: inherit; color: inherit;
+}
+.lp-fig .lp-say em { color: var(--data); }
+.pencil-note, .coach-quote p, .fix-drill .feel, .sp-tag, .p-name, .side-word, .reveal-word, .sd-aa, .name-in {
+  font-family: var(--font-display); font-style: normal; font-stretch: 92%; font-variation-settings: normal; letter-spacing: -0.015em;
+}
+.coach-quote p { font-weight: 560; font-size: 21px; line-height: 1.28; } .fix-drill .feel { font-weight: 560; font-size: 17px; line-height: 1.35; } .sp-tag { font-weight: 600; } .pencil-note { font-weight: 640; font-size: 23px; }
+.home .ht-none { font-family: var(--font-display); font-style: normal; font-weight: 640; font-stretch: 88%; font-variation-settings: normal; }
+/* the greeting's last letter leans out of its box; on an iPhone it was cut off */
+.greet mark.hl { padding-right: 0.09em; } .greet em .wi { padding-right: 0.14em; margin-right: -0.14em; } .greet.settled .wi { will-change: auto; }
+.home-date { gap: 14px; }
+/* one header on every tab */
+.bar-me { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 640px) { .bar:not(.dark) { padding-left: 20px; padding-right: 20px; } .bar .brand { padding-left: 0; } }
+h1:not(.greet), h2, .shout, .sheet-title { word-spacing: 0.06em; }
+.tk-n { white-space: nowrap; } .btn.is-bad { color: var(--bad-ink); }
+/* a sheet's three choices, upright: the main one across, the other two under it */
+@media (max-width: 560px) and (orientation: portrait) {
+  .sheet-actions:has(> :nth-child(3)) { display: grid; grid-template-columns: 1fr 1fr; } .sheet-actions:has(> :nth-child(3)) > .btn { width: 100%; }
+  .sheet-actions:has(> :nth-child(3)) > .btn.primary { grid-column: 1 / -1; order: -1; min-height: 50px; } .sheet-actions:has(> :nth-child(3)) > .btn.ghost { order: 1; }
+}
+/* marking, upright: the picture you mark comes first, what to do is under it, and the button stays in reach */
+@media (max-width: 960px) and (orientation: portrait) {
+  .prep.mark { display: flex; flex-direction: column; gap: 0; } .mark-hd { display: contents; } .mark-hd .mark-at { align-self: flex-start; }
+  .mark-hd h1 { margin: 4px 0 12px; } .mark-stage { order: 1; margin-bottom: 18px; } .mark-todo { order: 2; } .mark-hd .note { order: 3; } .mark-hd .btn.ghost.sm { order: 3; align-self: flex-start; } .mark-more { order: 4; margin-top: 18px; }
+  .mark-go { order: 5; position: sticky; bottom: 0; z-index: 3; margin: 18px -20px 0; padding: 12px 20px calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))); background: var(--bg); box-shadow: 0 -1px 0 var(--hair); }
+  .page:has(> .prep.mark) { padding-bottom: 0; }
+}
+/* a chosen clip, upright: a small still beside its name, so the second camera stays in sight */
+@media (max-width: 640px) and (orientation: portrait) {
+  .drop.filled { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-content: center; gap: 4px 16px; min-height: 0; } .drop.filled > * { grid-column: 2; }
+  .drop.filled > video { grid-column: 1; grid-row: 1 / span 4; align-self: center; width: 84px; height: 112px; max-height: none; object-fit: cover; }
+  .drop.filled .name { margin: 0; }
+}
+/* filming on its side: the quality in the corner over the box, clear of the words under it */
+@media (orientation: landscape) and (max-height: 500px) { .rec-info { bottom: auto; top: 12px; } }
+@media (max-width: 960px) and (orientation: portrait) { .prep.mark { align-items: stretch; } .mark-stage { width: 100%; min-width: 0; } .prep.mark .mark-go { width: auto; } }
+@media (max-width: 640px) and (orientation: portrait) { .drop .opt { top: 14px; right: 16px; } }
