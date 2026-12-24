@@ -36,6 +36,7 @@ export const ICON = {
   expand: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9.2 6.8M2.5 13.5l4.3-4.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   layers: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14 5.2 8 8.4 2 5.2zM2 8.2l6 3.2 6-3.2M2 11.2l6 3.2 6-3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
   plus: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  cam: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.2h5.6A1.4 1.4 0 0 1 10 5.6v4.8a1.4 1.4 0 0 1-1.4 1.4H3a1.4 1.4 0 0 1-1.4-1.4V5.6A1.4 1.4 0 0 1 3 4.2zM10 7.2l4.2-2.4v6.4L10 8.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
   cube: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6 13.6 4.8v6.4L8 14.4 2.4 11.2V4.8zM2.4 4.8 8 8l5.6-3.2M8 8v6.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
   prev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3 5.5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   next: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5.5 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -47,14 +48,17 @@ export const icon = (name) => svgFrom(ICON[name]);
 
 export const LOGO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 16.5C8 12 11 10 19.5 7.5" fill="none" stroke="var(--lead)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>`;
 
-// Top-down camera placement diagrams (target to the right). Ball, golfer, camera.
-const golferTop = (x, y) => `<g><ellipse cx="${x}" cy="${y}" rx="15" ry="7" fill="var(--fill-2)" stroke="var(--ink-3)"/><circle cx="${x}" cy="${y}" r="5.5" fill="var(--ink-3)"/></g>`;
-const cam = (x, y, rot) => `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-9" y="-6" width="14" height="12" rx="2.5" fill="var(--ink)"/><path d="M5 -3 L11 -6 L11 6 L5 3z" fill="var(--ink)"/></g>`;
-const target = (x, y) => `<g><path d="M${x - 26} ${y}h22" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray="3 3"/><path d="M${x - 6} ${y - 4}l6 4-6 4" fill="none" stroke="var(--ink-3)" stroke-width="1.5"/></g>`;
+// Where the camera stands, seen from above: the golfer, the ball, the line to the target, and what the camera sees.
+const golferTop = (y) => `<path d="M43 ${y + 3} 58 ${y + 19} 60 ${y + 19} 77 ${y + 3}" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><rect x="39" y="${y - 7}" width="42" height="15" rx="7.5" fill="var(--ink)"/><circle cx="60" cy="${y}" r="7.5" fill="var(--accent)" stroke="var(--ink)" stroke-width="2.5"/>`;
+const line = (y) => `<path d="M74 ${y}h44" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="3 4" fill="none"/><path d="m115 ${y - 5} 6 5-6 5" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+const ballAt = (x, y) => `<circle cx="${x}" cy="${y}" r="4" fill="#FFF" stroke="var(--ink)" stroke-width="1.6"/>`;
+const cam = (x, y, rot) => `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-10" y="-7" width="15" height="14" rx="3.5" fill="var(--ink)"/><path d="M6.5 -3.5 12 -7V7L6.5 3.5z" fill="var(--ink)"/></g>`;
+const wide = (d) => `<path d="${d}" fill="var(--sulfur)"/>`;
+const camSvg = (label, body) => `<svg viewBox="0 0 126 112" role="img" aria-label="${label}">${body}</svg>`;
 export const CAM_DIAGRAM = {
-  fo: `<svg viewBox="0 0 200 110" role="img" aria-label="Face on: camera in front of you, level with your chest, square to the target line"><path d="M20 62H180" stroke="var(--hair-strong)"/>${golferTop(100, 40)}<circle cx="104" cy="62" r="3.5" fill="var(--ink)"/>${target(186, 62)}${cam(100, 98, -90)}</svg>`,
-  dtl: `<svg viewBox="0 0 200 110" role="img" aria-label="Down the line: camera behind you on your hand line, pointing at the target"><path d="M20 62H180" stroke="var(--hair-strong)"/><path d="M20 52H180" stroke="var(--lead)" stroke-dasharray="2 3" opacity=".6"/>${golferTop(100, 40)}<circle cx="104" cy="62" r="3.5" fill="var(--ink)"/>${target(186, 62)}${cam(26, 52, 0)}</svg>`,
-  oh: `<svg viewBox="0 0 200 110" role="img" aria-label="Overhead: camera straight above the putter and ball, looking down"><path d="M20 62H180" stroke="var(--hair-strong)"/>${golferTop(100, 30)}<rect x="88" y="56" width="18" height="5" rx="1.5" fill="var(--ink-2)"/><circle cx="113" cy="58.5" r="3.5" fill="var(--ink)"/>${target(186, 62)}<g transform="translate(100 92)"><rect x="-8" y="-8" width="16" height="12" rx="2.5" fill="var(--ink)"/><circle cx="0" cy="-2" r="3" fill="var(--surface)"/></g></svg>`,
+  fo: camSvg('Face on: camera in front of you, level with your chest, square to the target line', `${wide('M60 92 18 14a6 6 0 0 1 5-9h74a6 6 0 0 1 5 9z')}<path d="M60 47v13" stroke="var(--ink)" stroke-width="2"/>${golferTop(28)}${line(64)}${ballAt(60, 64)}${cam(60, 98, -90)}`),
+  dtl: camSvg('Down the line: camera behind you on your hand line, pointing at the target', `${wide('M22 58 96 14a6 6 0 0 1 9 5v78a6 6 0 0 1-9 5z')}<path d="M60 58v13" stroke="var(--ink)" stroke-width="2"/>${golferTop(39)}${line(75)}${ballAt(60, 75)}${cam(13, 58, 0)}`),
+  oh: camSvg('Overhead: camera straight above the putter and ball, looking down', `<rect x="24" y="46" width="80" height="54" rx="8" fill="var(--sulfur)"/><path d="M24 58v-4a8 8 0 0 1 8-8h4M92 46h4a8 8 0 0 1 8 8v4M104 88v4a8 8 0 0 1-8 8h-4M36 100h-4a8 8 0 0 1-8-8v-4" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/><path d="M59 42v28" stroke="var(--ink)" stroke-width="2"/>${golferTop(24)}<rect x="55" y="66" width="6" height="18" rx="2" fill="var(--ink)"/>${line(75)}${ballAt(68, 75)}`),
 };
 
 export const ART = {

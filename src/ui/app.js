@@ -276,7 +276,7 @@ function importScreen() {
         camK,
         h('div', { class: 'name' }, VIEW_NAMES[v]),
         h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])),
-        h('div', { class: 'hint' }, 'The putting lab: face angle, path and strike from a phone held straight above the ball.'),
+        h('div', { class: 'hint' }, 'Face angle, path and strike, from a phone held straight above the ball.'),
         h('button', { class: 'btn', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'The putting lab and launch-monitor data come with Pro.' })) go('import'); } }, lock(), 'Unlock with Pro'));
     }
     const input = h('input', { type: 'file', accept: 'video/*,.mov,.mp4,.m4v', class: 'sr', id: 'file-' + v });
@@ -304,9 +304,9 @@ function importScreen() {
         box.append(vid, h('div', { class: 'row' }, h('span', { class: 'hint' }, f.name), h('button', { class: 'btn ghost', onclick: (e) => { e.preventDefault(); delete state.files[v]; render(); updateCont(); } }, 'Remove')));
       } else {
         box.append(h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])), h('div', bad ? { class: 'hint drop-bad', role: 'alert' } : { class: 'hint' }, bad ? `“${bad}” can’t be opened. Try another video, or save it again as an MP4.` : {
-          fo: 'Camera in front of you, square to the target line, at hip to chest height. Whole body, club and ball in frame.',
-          dtl: kind === 'swing' ? 'Camera behind you on your hand line, pointing at the target, at hip height.' : 'Camera behind you on your hand line, pointing at the target, at waist height.',
-          oh: 'Phone straight above the putter and ball, lens down, with the ball and a stroke length either side in frame.',
+          fo: 'In front of you, at hip to chest height. Fit your whole body, the club and the ball.',
+          dtl: `Behind you, in line with your hands and pointing at the target, at ${kind === 'swing' ? 'hip' : 'waist'} height.`,
+          oh: 'Straight above the ball, lens down. Fit a stroke length on both sides of it.',
         }[v]), h('div', { class: 'drop-cta' }, h('span', { class: 'drop-btn' }, icon('plus'), 'Choose a video'), matchMedia('(hover: hover) and (pointer: fine)').matches ? h('span', {}, 'or drop it here') : null));
       }
       box.append(input);
@@ -391,7 +391,7 @@ function importScreen() {
           h('div', { class: 'field' }, h('label', { for: 'height' }, 'Height (cm)'), heightIn),
           kind === 'swing' ? h('div', { class: 'field' }, h('label', { for: 'club' }, 'Club'), clubSel, h('span', { class: 'note' }, 'The tour ranges and your score are for this club.')) : null,
           h('div', { class: 'field' }, h('label', { for: 'cap' }, 'Recorded at'), capSel)),
-        h('label', { class: 'check' }, same, h('span', {}, h('b', {}, 'Same ' + (kind === 'swing' ? 'swing' : 'stroke') + ', filmed at the same time'), h('br'), h('span', { class: 'note' }, 'Leave off if you filmed separate swings one camera at a time. The views are then matched by position instead of by clock.'))),
+        h('label', { class: 'check' }, same, h('span', {}, h('b', {}, 'Same ' + (kind === 'swing' ? 'swing' : 'stroke') + ', filmed at the same time'), h('br'), h('span', { class: 'note' }, `Leave this off if each camera filmed a different ${kind === 'swing' ? 'swing' : 'stroke'}.`))),
         isPro()
           ? h('details', { class: 'disclose', style: { marginTop: '18px' } },
             h('summary', {}, kind === 'swing' ? 'Launch monitor data (optional)' : 'Putting analyser data (optional)'),

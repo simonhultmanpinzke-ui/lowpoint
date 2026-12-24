@@ -1,6 +1,6 @@
 // Home, progress and the legal pages.
 import { gsap } from 'gsap';
-import { h, s, fmtVal, fmtRange, clear } from './dom.js';
+import { h, s, svgFrom, fmtVal, fmtRange, clear } from './dom.js';
 import { reduced, flame, medal, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
 import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
@@ -561,7 +561,10 @@ export function progressScreen({ topBar, go, pick }) {
   } else if (tracking) {
     chartBox.append(h('p', { class: 'muted' }, 'Your trend appears after your second swing lesson.'));
   } else {
-    chartBox.append(h('div', { class: 'locked' }, lock(), h('p', {}, 'Progress tracking comes with Pro: your score and your fixes over time, side by side.'),
+    // the line to come, dashed because it is not drawn from their swings; only its end is theirs: the last score
+    const last = swings[swings.length - 1]?.score;
+    const ghost = svgFrom(`<svg class="lk-line" viewBox="0 0 320 104" aria-hidden="true"><path class="g" d="M0 22H320M0 56H320M0 90H320"/><path class="l" d="M0 88C34 84 48 60 82 66s50 14 84-10 44-6 70-14 34-16 52-18"/><circle cx="288" cy="24" r="6"/>${last ? `<text x="288" y="50" text-anchor="middle">${last}</text>` : ''}</svg>`);
+    chartBox.append(h('div', { class: 'locked lk-chart' }, ghost, h('p', {}, lock(), 'Your score from swing to swing, and your fixes side by side, come with Pro.'),
       h('button', { class: 'btn primary', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('progress'); }) }, 'See Pro')));
   }
 

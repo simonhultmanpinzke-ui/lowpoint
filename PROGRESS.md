@@ -1549,3 +1549,10 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   "Ready" and the check come when the clip has opened.
 - No camera: the import tile is gone there, its panel already offers "Choose a video". Numbers: "Motion charts" is "Charts" (it ran to the edge at 1.3 text).
 - Home's see-through score over its line is Simon's own pick (2026-12-17): leave it.
+
+## Round 75 (design loop round 14: putting, the free tier, the reveal)
+- [x] Import: camera drawings redrawn from above (golfer, ball, target line, what the camera sees), shorter words, badges at the card's edge, full-width right/left choice, selects with an inset arrow, no gap under the go row
+- [x] A low point that was not measured no longer leads the lesson with an empty drawing: one line after the focus
+- [x] Numbers inside sentences use the sentence's face; phase buttons as wide as their words; marking steps in one column
+- [x] Free: the locked chart shows a dashed line ending on the last score; the header stays on one line at 320 px; three numbers share the strip
+- [x] Reveal, plans, badges looked at on four shapes: nothing to change. aud.cjs and all tests pass
