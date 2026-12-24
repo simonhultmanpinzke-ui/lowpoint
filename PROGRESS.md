@@ -1581,3 +1581,8 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - [x] Dates in English on a phone set to another language ("torsdag 24 dec." stood over English words)
 - [x] Home's entrance plays when the app opens and when there is a new score; on every other return the buttons were held back about 0.8 s, now 0.2 s (filmed frame by frame)
 - Seen and left: intro, the name page (more air over "Your first lesson is on us"), import, first lesson, empty pages. The studio is black for a moment while the sample's video loads; only seen with software drawing, to check on an iPhone
+
+## Round 80 (design loop round 19: the key, the intro and the shared picture in cm)
+- [x] Numbers: the key (you, tour range, the model swings P and C) stands above the bars it explains; it was the last line of the page
+- [x] The intro's pelvis sway follows the phone's region too; the shared picture seen in cm
+- Looked at, nothing to change: the studio opens whole (the black moment was this machine drawing 3D in software), the shared picture

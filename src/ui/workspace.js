@@ -620,9 +620,11 @@ export function renderWorkspace(root, state, { go, back }) {
       const fold = (title, list, open) => (list.length ? h('details', { class: 'disclose pd-fold', open: open || null }, h('summary', {}, title, h('span', { class: 'muted num' }, list.length)), grouped(list)) : null);
       const marked = rows.some((r) => refOthers(r.ref).length);
       // what is off the range first, in full; what is fine and what is only an estimate wait behind a tap
-      rowsBox.append(...[out.length + near.length ? h('div', { class: 'mgroup pd-off' }, [...out, ...near].map((r) => metricRow(r, kind))) : null,
+      // the key stands above the bars it explains, not at the end of a long page
+      rowsBox.append(...[rows.length ? h('p', { class: 'pd-key small muted' }, h('span', {}, h('i', { class: 'k-you', 'aria-hidden': 'true' }), 'You'), h('span', {}, h('i', { class: 'k-band', 'aria-hidden': 'true' }), 'Tour range'), marked ? h('span', { class: 'k-two' }, h('i', { class: 'k-mark', 'aria-hidden': 'true' }), h('span', {}, kind === 'swing' ? 'Model swings: ' : 'Model strokes: ', h('b', {}, 'P'), ' power, ', h('b', {}, kind === 'swing' ? 'C' : 'A'), kind === 'swing' ? ' classic' : ' arc')) : null) : null,
+        out.length + near.length ? h('div', { class: 'mgroup pd-off' }, [...out, ...near].map((r) => metricRow(r, kind))) : null,
         fold('In the tour range', ok, !(out.length + near.length)), fold('Not scored', rest, !(ok.length + near.length + out.length)),
-        h('p', { class: 'pd-key small muted' }, h('i', { class: 'k-band' }), 'Tour range', marked ? (kind === 'swing' ? ' · P power model · C classic model' : ' · P power model · A arc model') : '')].filter(Boolean));
+      ].filter(Boolean));
     };
     draw();
     card.append(seg, rowsBox);

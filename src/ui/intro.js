@@ -1,6 +1,7 @@
 // The opening screen (every launch) and the first-run intro (six tap-through scenes and a name step).
 // Loud on purpose: colour blocks, a shot tracer, giant numerals. See DESIGN.md, "Sunday broadcast".
 // Everything here is illustration; the only real numbers are the tour references in scene 4.
+import { units, shown } from './units.js';
 import { gsap } from 'gsap';
 import { h, s } from './dom.js';
 import { poseSVG, playSwing, POSE_IDS, POSE_INFO } from './poses.js';
@@ -176,11 +177,11 @@ export function splash(root, { onDone }) {
   };
 
   // the measurements beside the body: name, side of the screen (0 left, 1 right), anchor joint, format
-  const fmtSway = (v) => (Math.abs(v) < 0.05 ? '0.0' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1));
+  const fmtSway = (x, v = shown(x)) => (Math.abs(v) < 0.05 ? '0.0' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1));
   const CALLOUTS = [
     { key: 'chest', label: 'CHEST TURN', side: 0, unit: '°', at: (pr) => mid2(pr[11], pr[12]) },
     { key: 'pelvis', label: 'PELVIS TURN', side: 0, unit: '°', at: (pr) => mid2(pr[23], pr[24]) },
-    { key: 'sway', label: 'PELVIS SWAY', side: 0, unit: ' in', at: (pr) => mid2(pr[23], pr[24]), fmt: fmtSway },
+    { key: 'sway', label: 'PELVIS SWAY', side: 0, unit: units() === 'cm' ? ' cm' : ' in', at: (pr) => mid2(pr[23], pr[24]), fmt: fmtSway },
     { key: 'xFactor', label: 'X-FACTOR', side: 1, unit: '°', at: (pr) => lerp3(mid2(pr[11], pr[12]), mid2(pr[23], pr[24]), 0.45) },
     { key: 'armShaft', label: 'ARM–SHAFT', side: 1, unit: '°', at: (pr) => pr[15] },
   ].map((c) => ({ ...c, s: 0, n: 0 }));

@@ -3190,3 +3190,6 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 .prep.mark .stage { overflow: visible; } .prep.mark .stage canvas { border-radius: inherit; } .scrub input[type="range"] { min-width: 0; }
 .lp-cap span:last-child { white-space: nowrap; }
 .pd-hd { flex-wrap: wrap; } .pd-hd h2 { flex: 1 1 0; min-width: 3.4em; } .lib-player { min-width: 150px; }
+/* the key over the bars: a dot, a band and the two marks, as they are drawn */
+.pd-key { gap: 6px 16px; margin: 10px 0 2px; padding: 0; border: 0; font-size: 13px; } .pd-key > span { display: inline-flex; align-items: center; gap: 6px; } .pd-key b { font-weight: 600; color: var(--ink); }
+.k-you { width: 10px; height: 10px; border-radius: 50%; background: var(--ink-2); } .k-mark { width: 0; height: 0; border: 4px solid transparent; border-top: 0; border-bottom: 7px solid var(--ink-2); }
