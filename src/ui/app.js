@@ -23,6 +23,7 @@ import { levelFor } from '../store/rewards.js';
 import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, clearHistory } from '../store/wallet.js';
 import { startStore, isTestMode } from '../store/purchases.js';
 import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
+import { liveTrack } from './livetrack.js';
 
 const root = () => document.getElementById('app');
 
@@ -270,7 +271,7 @@ function importScreen() {
   const views = VIEWS_FOR[kind];
   const err = h('p', { class: 'error', role: 'alert' });
   const cont = h('button', { class: 'btn primary large', onclick: () => start() }, 'Continue');
-  const updateCont = () => { cont.disabled = !views.some((v) => state.files[v]); };
+  const updateCont = () => { const n = views.filter((v) => state.files[v]).length; cont.disabled = !n; sameRow.hidden = n < 2; };
 
   const dropFor = (v, i) => {
     const camK = h('span', { class: 'drop-k' }, `Camera ${i + 1}`);
@@ -352,6 +353,8 @@ function importScreen() {
     h('option', { value: 'real', selected: state.capture === 'real' }, 'Normal speed'));
   capSel.addEventListener('change', () => { state.capture = capSel.value; });
   const same = h('input', { type: 'checkbox', checked: state.sameMoment });
+  // whether two clips are of one swing is a question for two clips
+  const sameRow = h('label', { class: 'check' }, same, h('span', {}, h('b', {}, 'Same ' + (kind === 'swing' ? 'swing' : 'stroke') + ', filmed at the same time'), h('br'), h('span', { class: 'note' }, `Leave this off if each camera filmed a different ${kind === 'swing' ? 'swing' : 'stroke'}.`)));
   same.addEventListener('change', () => { state.sameMoment = same.checked; });
 
   const lmFields = kind === 'swing'
@@ -395,7 +398,7 @@ function importScreen() {
           h('div', { class: 'field' }, h('label', { for: 'height' }, 'Height (cm)'), heightIn),
           kind === 'swing' ? h('div', { class: 'field' }, h('label', { for: 'club' }, 'Club'), clubSel, h('span', { class: 'note' }, 'The tour ranges and your score are for this club.')) : null,
           h('div', { class: 'field' }, h('label', { for: 'cap' }, 'Recorded at'), capSel)),
-        h('label', { class: 'check' }, same, h('span', {}, h('b', {}, 'Same ' + (kind === 'swing' ? 'swing' : 'stroke') + ', filmed at the same time'), h('br'), h('span', { class: 'note' }, `Leave this off if each camera filmed a different ${kind === 'swing' ? 'swing' : 'stroke'}.`))),
+        sameRow,
         isPro()
           ? h('details', { class: 'disclose', style: { marginTop: '18px' } },
             h('summary', {}, kind === 'swing' ? 'Launch monitor data (optional)' : 'Putting analyser data (optional)'),
@@ -786,9 +789,10 @@ async function processScreen(r) {
   const title = h('h1', {}, 'Reading ', h('em', {}, state.kind === 'swing' ? 'your swing' : 'your stroke'));
   const lede = h('p', { class: 'lede' }, `Every frame is tracked at full resolution: body, ${state.kind === 'swing' ? 'club' : 'putter'}, ${views.length > 1 ? 'then the 3D model and ' : 'then '}the measurements. Keep this screen open.`);
   const card = h('div', { class: 'card pad green-card' }, h('div', { class: 'green-top' }, stage, pctEl), green, list);
+  const live = liveTrack({ label: VIEW_NAMES[views[0]] });
   // nothing else to press here: the one button stops the analysis
   r.append(topBar(null, null, { bare: true, back: { name: 'Cancel', label: 'Cancel the analysis', go: () => go('import') } }), h('main', { class: 'page narrow analysing' },
-    h('div', { class: 'an-words' }, eyebrow, title, lede), card,
+    h('div', { class: 'an-words' }, eyebrow, title, lede), live.el, card,
     h('div', { class: 'tip-card' }, h('span', { class: 'eyebrow' }, 'From the tour'), tip)));
   let cur = null;
   const session = {
@@ -796,13 +800,21 @@ async function processScreen(r) {
     views: Object.fromEntries(views.map((v) => [v, state.views[v]])),
   };
   try {
+    // their own setup from the start, while the body model loads
+    try {
+      const v0 = state.views[views[0]], k = Math.min(1, 960 / Math.max(v0.src.width, v0.src.height)), c0 = document.createElement('canvas');
+      c0.width = Math.round(v0.src.width * k); c0.height = Math.round(v0.src.height * k);
+      await v0.src.drawFrame(v0.addressFrame, c0.getContext('2d'), c0.width, c0.height);
+      if (!ctl.signal.aborted) live.frame(c0, c0.width, c0.height, null);
+    } catch { /* it comes with the tracking */ }
     const res = await processSession(session, {
       signal: ctl.signal,
       onStage: (name, v) => {
         stage.lastChild.textContent = name + (v ? `: ${VIEW_NAMES[v].toLowerCase()}` : '') + '…';
-        if (v) { cur = v; for (const k of views) items[k].st.textContent = k === v ? 'Tracking' : items[k].st.textContent; }
+        if (v) { cur = v; live.name(VIEW_NAMES[v]); for (const k of views) items[k].st.textContent = k === v ? 'Tracking' : items[k].st.textContent; }
         if (!v && cur) { items[cur].st.textContent = 'Done'; items[cur].bar.firstChild.style.width = '100%'; setTotal(0.92 + 0.06 * Math.random()); }
       },
+      onFrame: live.frame,
       onProgress: (f) => {
         if (!cur) return;
         const i = views.indexOf(cur);
@@ -821,6 +833,7 @@ async function processScreen(r) {
     state.briefing = null;
     state.ws = null;
     state.stills = null;
+    live.el.classList.add('done');
     await buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal: ctl.signal });
     if (ctl.signal.aborted) return;
     go('reveal');

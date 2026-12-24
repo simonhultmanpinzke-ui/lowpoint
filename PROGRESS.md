@@ -1619,3 +1619,10 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   so nothing floats over the lines. The kinematic sequence's key stands in the order your parts peak.
 - Series colours: violet, orange, teal, ochre (#6460D8 #E85F2E #0F9BB0 #B07A00); all four pass 3:1 on the card and the colour-blind check.
 - Not seen on screen: the face-on putting charts (no face-on putting clip), only their numbers in a small harness.
+
+## Round 85: the wait
+
+- While a swing is analysed the page showed a putt and a tip. It now also shows the golfer's own video being read: the frame the
+  tracker is on, with the body it found and the way the hands have gone (`livetrack.js`, fed by `onFrame` in `trackView`).
+  The whole analysis took as long with it as without (180 s both, sample clip, this machine).
+- "Same swing, filmed at the same time" is asked only when there are two clips.

@@ -226,9 +226,9 @@ function clubViews(V, fused) {
 
 /**
  * @param session { kind, hand, heightM, club, sameMoment, views:{fo,dtl,oh}, cams }
- * @param hooks { onStage(name, viewKey), onProgress(frac), signal }
+ * @param hooks { onStage(name, viewKey), onProgress(frac), onFrame(canvas, w, h, points), signal }
  */
-export async function processSession(session, { onStage = () => {}, onProgress = () => {}, signal } = {}) {
+export async function processSession(session, { onStage = () => {}, onProgress = () => {}, onFrame = null, signal } = {}) {
   const kind = session.kind;
   const hand = session.hand || 'right';
   const profile = { hand, heightM: session.heightM || 1.78 };
@@ -244,6 +244,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     const tr = await trackView(vs.src, {
       view: key, window: vs.window, seed: vs.seed, signal, headFs: kind === 'swing' ? vs.src.fileFps / vs.timeScale : 0,
       onProgress: (f) => onProgress((done + f) / keys.length),
+      onFrame,
     });
     done++;
     // real time, sample rate

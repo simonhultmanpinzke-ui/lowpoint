@@ -311,7 +311,7 @@ export function suggestClub(gray, W, H, f, o = {}) {
  * Dense pass over the window: body pose every frame, club or putter tracking when seeded.
  * @param seed { kind:'club'|'putter', ...points in SOURCE pixels, at frame seed.frame }
  */
-export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0 }) {
+export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0, onFrame = null }) {
   const { w, h, s } = analysisSize(src.width, src.height, maxSide);
   const { c, ctx } = makeCanvas(w, h);
   const i0 = Math.max(0, window.start), i1 = Math.min(src.frameCount - 1, window.end);
@@ -369,6 +369,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
       lm.push(pose.lm.map((p) => [p[0] * w, p[1] * h, p[2], p[3]]));
       world.push(pose.world);
     } else { lm.push(null); world.push(null); }
+    if (onFrame) onFrame(c, w, h, lm[k]); // to look at only: the picture and the points are the tracker's own
     if (needGray) {
       const g = toGray(ctx.getImageData(0, 0, w, h));
       if (k === seedK) {
