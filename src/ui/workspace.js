@@ -649,25 +649,27 @@ export function renderWorkspace(root, state, { go, back }) {
         const xMin = ms(R.P.P4.t) - 120, xMax = 80;
         const ser = [['Pelvis', 'var(--s1)', seq.pelvis, 'pelvis'], ['Chest', 'var(--s2)', seq.thorax, 'thorax'], ['Lead arm', 'var(--s3)', seq.arm, 'arm'], ['Club', 'var(--s4)', seq.club, 'club']]
           .filter(([, , y]) => y)
-          .map(([name, color, y, key]) => ({ name, color, x: seq.t.map(ms), y, peak: seq.peaks[key] ? { x: seq.peaks[key].tMs, y: seq.peaks[key].v } : null }));
+          .map(([name, color, y, key]) => ({ name, color, x: seq.t.map(ms), y, peak: seq.peaks[key] ? { x: seq.peaks[key].tMs, y: seq.peaks[key].v } : null }))
+          // the key reads in the order the parts peak
+          .sort((a, b) => (a.peak?.x ?? 1e9) - (b.peak?.x ?? 1e9));
         const good = ['pelvis', 'thorax', 'arm', 'club'].filter((k) => seq.peaks[k]).join() === seq.order.join();
-        panel.append(card('Kinematic sequence', 'Rotation speed of each segment in the downswing. Efficient swings peak in order: pelvis, chest, arm, club.',
-          lineChart({ series: ser, xLabel: 'ms from impact', xUnit: 'ms', unit: '°/s', marks: mk, xMin, xMax, yZero: true, aria: 'Kinematic sequence: rotation speed of pelvis, chest, lead arm and club in the downswing' }),
-          `Peak order: ${seq.order.map((k) => ({ pelvis: 'pelvis', thorax: 'chest', arm: 'lead arm', club: 'club' })[k]).join(' → ')}${good ? ', the same order as tour players.' : '. Tour players peak pelvis, chest, arm, then club.'}`));
+        panel.append(card('Kinematic sequence', good ? 'How fast each part turns on the way down. Yours peak in the same order as tour players: pelvis, chest, lead arm, club.' : 'How fast each part turns on the way down, in the order yours peak. Tour players peak pelvis, chest, lead arm, then club.',
+          lineChart({ series: ser, xLabel: 'ms from impact', xUnit: 'ms', unit: '°/s', marks: mk, xMin, xMax, yZero: true, read: { peak: true, label: 'Top speed in °/s, first to last' }, aria: 'Kinematic sequence: rotation speed of pelvis, chest, lead arm and club in the downswing' }),
+          null));
       }
       const xr = { xMin: R.P.P1.t - 0.25, xMax: R.P.P10.t + 0.25 };
       if (R.series?.pelvis) {
         const T = R.fused.t;
         panel.append(card('Turn through the swing', 'Pelvis and chest rotation from the target line. Positive is closed (turned away from the target).',
-          lineChart({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: T, y: R.series.pelvis }, { name: 'Chest', color: 'var(--s2)', x: T, y: R.series.thorax }], xLabel: 's from impact', xUnit: 's', unit: '°', marks: ['P1', 'P4', 'P7', 'P10'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, aria: 'Pelvis and chest rotation over time' })));
+          lineChart({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: T, y: R.series.pelvis }, { name: 'Chest', color: 'var(--s2)', x: T, y: R.series.thorax }], xLabel: 's from impact', xUnit: 's', unit: '°', marks: ['P1', 'P4', 'P7', 'P10'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P4.t, label: 'At the top, P4' }, aria: 'Pelvis and chest rotation over time' })));
       }
       if (R.fused) {
         const F = R.fused, kA = R.P.P1.k;
         const fm = F.t.map((_, k) => frameMetrics(F, k, kA, R.hand));
         if (R.views.fo) panel.append(card('Side to side', 'Movement toward (+) and away from the target since address, face on.',
-          lineChart({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisSway) }, { name: 'Chest', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.thoraxSway) }, { name: 'Head', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headSway) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, aria: 'Pelvis, chest and head sway over time' })));
+          lineChart({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisSway) }, { name: 'Chest', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.thoraxSway) }, { name: 'Head', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headSway) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P4.t, label: 'At the top, P4' }, aria: 'Pelvis, chest and head sway over time' })));
         if (R.views.dtl) panel.append(card('Toward the ball and up', 'Pelvis movement toward the ball (+) and height change since address. Pelvis moving toward the ball before impact is early extension.',
-          lineChart({ series: [{ name: 'Pelvis thrust', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisThrust) }, { name: 'Pelvis lift', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.pelvisLift) }, { name: 'Head height', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headLift) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, aria: 'Pelvis thrust, pelvis lift and head height over time' })));
+          lineChart({ series: [{ name: 'Pelvis thrust', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisThrust) }, { name: 'Pelvis lift', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.pelvisLift) }, { name: 'Head height', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headLift) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P7.t, label: 'At impact, P7' }, aria: 'Pelvis thrust, pelvis lift and head height over time' })));
       }
       const V = R.views.dtl;
       if (V) {
@@ -683,7 +685,7 @@ export function renderWorkspace(root, state, { go, back }) {
           const g = [c.grip[0] * M_TO_IN, c.grip[1] * M_TO_IN], hd = [c.head[0] * M_TO_IN, c.head[1] * M_TO_IN];
           // the plane only as tall as the hands' path: drawn from the ground it made the path a small mark in the middle
           const at = (y) => [hd[0] + (g[0] - hd[0]) * (y - hd[1]) / (g[1] - hd[1]), y];
-          if (ys.length && Math.abs(g[1] - hd[1]) > 4) ref.push({ name: 'Shaft plane at address', p0: at(Math.min(...ys) - 4), p1: at(Math.max(...ys) + 4), color: 'var(--plane)' });
+          if (ys.length && Math.abs(g[1] - hd[1]) > 4) ref.push({ name: 'Shaft plane at address', p0: at(Math.min(...ys) - 4), p1: at(Math.max(...ys) + 4), color: 'var(--ink-3)' });
         }
         panel.append(card('Hand path, down the line', 'Where your hands travel going back and coming down. Coming down above the backswing path is over the top; well below it is stuck.',
           pathChart({ paths: [{ name: 'Backswing (P1–P4)', color: 'var(--s1)', pts: back }, { name: 'Downswing (P4–P7)', color: 'var(--s2)', pts: down }], refLines: ref, xLabel: 'toward the ball (in)', yLabel: 'height (in)', unit: 'in', height: 340 })));
@@ -704,22 +706,22 @@ export function renderWorkspace(root, state, { go, back }) {
           [say(mb, 'Backstroke'), say(mf, 'Forward stroke')].filter(Boolean).join('. ') + '.'));
       }
       if (se.tiltFO) panel.append(card('Shoulder tilt, face on', 'Change in the angle of your shoulder line since address. Positive: lead shoulder lower.',
-        lineChart({ series: [{ name: 'Shoulder tilt', color: 'var(--s1)', x: se.tiltFO.t, y: se.tiltFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.tiltFO.phases), aria: 'Shoulder tilt over time' })));
+        lineChart({ series: [{ name: 'Shoulder tilt', color: 'var(--s1)', x: se.tiltFO.t, y: se.tiltFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.tiltFO.phases), read: se.tiltFO.phases.impact ? { x: se.tiltFO.phases.impact.t, label: 'At impact' } : null, aria: 'Shoulder tilt over time' })));
       if (se.putterX) panel.append(card('Stroke profile', 'Putter head position along the target line, from address. Backstroke is negative.',
-        lineChart({ series: [{ name: 'Putter head', color: 'var(--s1)', x: se.putterX.t, y: se.putterX.x }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.putterX.phases), aria: 'Putter head position over time' })));
+        lineChart({ series: [{ name: 'Putter head', color: 'var(--s1)', x: se.putterX.t, y: se.putterX.x }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.putterX.phases), read: se.putterX.phases.top ? { x: se.putterX.phases.top.t, label: 'At the top of the backstroke' } : null, aria: 'Putter head position over time' })));
       if (se.overhead) {
         const o = se.overhead, kA = o.phases.address.k, kF = o.phases.finish?.k ?? o.cx.length - 1;
         const pts = []; for (let k = kA; k <= kF; k++) pts.push([o.cx[k], o.cy[k]]);
         const xs = pts.map((p) => p[0]);
         panel.append(card('Putter path from above', 'Centre of the putter face seen from overhead. The dashed line is the target line through the ball; positive is away from you.',
-          pathChart({ paths: [{ name: 'Putter path', color: 'var(--s1)', pts }], refLines: [{ name: 'Target line', p0: [Math.min(...xs), 0], p1: [Math.max(...xs), 0], color: 'var(--plane)' }], xLabel: 'along the target line (in)', yLabel: 'across (in)', unit: 'in', height: 260 })));
+          pathChart({ paths: [{ name: 'Putter path', color: 'var(--s1)', pts }], refLines: [{ name: 'Target line', p0: [Math.min(...xs), 0], p1: [Math.max(...xs), 0], color: 'var(--ink-3)' }], xLabel: 'along the target line (in)', yLabel: 'across (in)', unit: 'in', height: 260 })));
         panel.append(card('Face angle', 'Putter face relative to the target line, from overhead. Positive is open.',
-          lineChart({ series: [{ name: 'Face angle', color: 'var(--s2)', x: o.t, y: o.face }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(o.phases), aria: 'Face angle over time' })));
+          lineChart({ series: [{ name: 'Face angle', color: 'var(--s2)', x: o.t, y: o.face }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(o.phases), read: o.phases.impact ? { x: o.phases.impact.t, label: 'At impact' } : null, aria: 'Face angle over time' })));
       }
       if (se.headFO) panel.append(card('Head movement, face on', 'Head position since address. Tour putters keep it within about 0.3 in until well after impact.',
-        lineChart({ series: [{ name: 'Side to side', color: 'var(--s1)', x: se.headFO.t, y: se.headFO.lat }, { name: 'Up and down', color: 'var(--s2)', x: se.headFO.t, y: se.headFO.ver }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.headFO.phases), aria: 'Head movement over time' })));
+        lineChart({ series: [{ name: 'Side to side', color: 'var(--s1)', x: se.headFO.t, y: se.headFO.lat }, { name: 'Up and down', color: 'var(--s2)', x: se.headFO.t, y: se.headFO.ver }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.headFO.phases), read: se.headFO.phases.impact ? { x: se.headFO.phases.impact.t, label: 'At impact' } : null, aria: 'Head movement over time' })));
       if (se.wristFO) panel.append(card('Lead wrist, face on', 'Change in the angle between the lead forearm and the shaft. Flat means arms and putter moved as one.',
-        lineChart({ series: [{ name: 'Wrist angle', color: 'var(--s1)', x: se.wristFO.t, y: se.wristFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.wristFO.phases), aria: 'Lead wrist angle over time' })));
+        lineChart({ series: [{ name: 'Wrist angle', color: 'var(--s1)', x: se.wristFO.t, y: se.wristFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.wristFO.phases), read: se.wristFO.phases.impact ? { x: se.wristFO.phases.impact.t, label: 'At impact' } : null, aria: 'Lead wrist angle over time' })));
     }
     if (!panel.children.length) panel.append(h('div', { class: 'card empty' }, 'No motion charts are available for the views you gave.'));
     return panel;

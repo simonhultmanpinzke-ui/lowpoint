@@ -29,7 +29,7 @@
   --plane: #6a4ce2;
   --hand: #0aac23;
   --data-gold: #FFD23F;   /* the clubhead dot, on video and in 3D */
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s1: #6460D8; --s2: #E85F2E; --s3: #0F9BB0; --s4: #B07A00;
   --good: #0aac23; --good-ink: #006c10;
   --warn: #fbb315; --warn-ink: #8a5a00;
   --bad: #dc3c3d;  --bad-ink: #b3261e;
@@ -3256,3 +3256,11 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 .lp-fig .lp-mark { stroke: var(--ink); stroke-width: 2; } .lp-fig .lp-say em { color: var(--accent-ink); }
 .lp-fig .lp-num { paint-order: stroke; stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; }
 .coach-quote { padding: 18px 20px 20px; border: 0; border-radius: var(--radius); background: var(--sulfur); color: var(--ink); } .coach-quote p { max-width: 46ch; text-wrap: pretty; }
+/* charts: the key above the lines carries their numbers, at one moment or under the finger */
+.motion .card h3 { font: 720 25px/1.05 var(--font-display); font-stretch: 88%; letter-spacing: -0.02em; margin: 0 0 6px; }
+.read-when { margin: 14px 0 8px; font: 500 11px/1.35 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+.read-key { display: flex; gap: 10px 18px; margin: 0 0 14px; } .read-key > div { display: grid; gap: 5px; flex: 0 1 auto; min-width: 0; }
+.read-key span { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.1; color: var(--ink-2); white-space: nowrap; }
+.read-key i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.read-key b { font: 760 24px/1 var(--font-display); font-stretch: 84%; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.read-key.in-order { justify-content: space-between; gap: 8px; } .read-key.in-order b { font-size: 20px; }

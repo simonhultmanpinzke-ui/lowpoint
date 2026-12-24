@@ -1611,3 +1611,11 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   yellow in both.
 - The low point in a lesson is drawn as on Home: your club in orange with the shaft caught on the way through, the target in violet.
 - Scores on the Library's pictures are violet, as everywhere else.
+
+## Round 84: the charts
+
+- Charts under Numbers were the weakest page left: stock colours, a key at the top and the answer in small type at the foot. The key now
+  carries the numbers (`read` in `lineChart`): each line's value at the top or at impact, and under a finger those at that moment,
+  so nothing floats over the lines. The kinematic sequence's key stands in the order your parts peak.
+- Series colours: violet, orange, teal, ochre (#6460D8 #E85F2E #0F9BB0 #B07A00); all four pass 3:1 on the card and the colour-blind check.
+- Not seen on screen: the face-on putting charts (no face-on putting clip), only their numbers in a small harness.

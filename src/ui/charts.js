@@ -70,7 +70,7 @@ function tip() { if (!tipEl) { tipEl = h('div', { class: 'tip', role: 'status' }
 export function lineChart(o) {
   if (o.unit === 'in' && units() === 'cm') o = { ...o, unit: 'cm', series: o.series.map((q) => ({ ...q, y: Array.from(q.y, cm) })) };
   // drawn about as wide as it stands, so the words keep their size on a phone
-  const W = o.W || (window.innerWidth < 700 ? 380 : 640), H = o.height || 240, m = { l: W < 500 ? 38 : 48, r: 14, t: 10, b: 34 };
+  const W = o.W || (window.innerWidth < 700 ? 380 : 640), H = o.height || 240, m = { l: W < 500 ? 38 : 48, r: 14, t: o.marks?.length ? 24 : 10, b: 34 };
   // the height is set by what is drawn: a value outside the stretch shown used to squash the lines
   const inX = (x) => isNum(x) && x >= (o.xMin ?? -Infinity) && x <= (o.xMax ?? Infinity);
   const xs = o.series.flatMap((q) => q.x).filter(isNum), ys = o.series.flatMap((q) => q.y.filter((_, i) => inX(q.x[i]))).filter(isNum);
@@ -94,21 +94,56 @@ export function lineChart(o) {
   }
   if (o.xLabel) g.push(s('text', { x: W - m.r, y: H - 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, o.xLabel));
   if (o.unit) g.push(s('text', { x: m.l - 8, y: H - 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink-2)' }, o.unit === '°' ? 'deg' : o.unit));
+  let lastMk = -99;
   for (const mk of o.marks || []) {
     if (!isNum(mk.x) || mk.x < x0 || mk.x > x1) continue;
     g.push(s('line', { x1: X(mk.x), x2: X(mk.x), y1: m.t, y2: H - m.b, stroke: 'var(--hair-strong)', 'stroke-width': 1 }));
-    g.push(s('text', { x: X(mk.x) + 4, y: m.t + 11, 'font-size': 11, fill: 'var(--ink-2)', 'font-weight': 600 }, mk.label));
+    // the names stand above the plot, clear of the lines; one that would touch the last one is left out
+    if (X(mk.x) - lastMk < 22) continue; lastMk = X(mk.x);
+    g.push(s('text', { x: X(mk.x), y: m.t - 9, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink-2)', 'font-weight': 600 }, mk.label));
   }
   for (const q of o.series) {
     let d = '';
     q.x.forEach((x, i) => { if (!isNum(x) || !isNum(q.y[i]) || x < x0 || x > x1) return; d += (d ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(q.y[i]).toFixed(1); });
-    g.push(s('path', { d, fill: 'none', stroke: q.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    g.push(s('path', { d, fill: 'none', stroke: q.color, 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     if (q.peak) g.push(s('circle', { cx: X(q.peak.x), cy: Y(q.peak.y), r: 4.5, fill: q.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
   }
   const cross = s('line', { y1: m.t, y2: H - m.b, stroke: 'var(--ink-3)', 'stroke-width': 1, visibility: 'hidden' });
   const dots = o.series.map((q) => s('circle', { r: 4, fill: q.color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }));
   const hit = s('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' });
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.aria || o.series.map((q) => q.name).join(', ') }, g, cross, dots, hit);
+  // with o.read the key above the chart carries the values: at rest those at one moment (or each line's peak),
+  // under a finger those under it, so nothing has to float beside the finger and cover the lines
+  const near = (q, xv) => { let bi = -1, bd = Infinity; q.x.forEach((x, j) => { const dd = Math.abs(x - xv); if (dd < bd && isNum(q.y[j])) { bd = dd; bi = j; } }); return bi; };
+  if (o.read) {
+    const dec = o.unit === 'in' || o.unit === 'cm' ? 1 : 0, u = o.unit === 'in' || o.unit === 'cm' ? ' ' + o.unit : o.unit === '°' ? '°' : ''; // a speed's unit stands once, in the line above
+    const say = (v) => (isNum(v) ? (Math.abs(v) < 0.5 / 10 ** dec ? 0 : v).toFixed(dec).replace('-', '−') + u : '–');
+    const vals = o.series.map(() => h('b', { class: 'num' }));
+    const when = h('p', { class: 'read-when' });
+    const rest = () => {
+      cross.setAttribute('visibility', 'hidden');
+      o.series.forEach((q, i) => {
+        const j = o.read.peak ? -1 : near(q, o.read.x);
+        vals[i].textContent = say(o.read.peak ? q.peak?.y : q.y[j]);
+        if (j < 0) return dots[i].setAttribute('visibility', 'hidden');
+        dots[i].setAttribute('cx', X(q.x[j])); dots[i].setAttribute('cy', Y(q.y[j])); dots[i].setAttribute('visibility', 'visible');
+      });
+      when.textContent = o.read.label;
+    };
+    const at = (e) => {
+      const r = svg.getBoundingClientRect(), px = Math.min(W - m.r, Math.max(m.l, (e.clientX - r.left) / r.width * W)), xv = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+      cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+      o.series.forEach((q, i) => { const j = near(q, xv); if (j < 0) return; vals[i].textContent = say(q.y[j]); dots[i].setAttribute('cx', X(q.x[j])); dots[i].setAttribute('cy', Y(q.y[j])); dots[i].setAttribute('visibility', 'visible'); });
+      const n = Math.abs(xv), t = o.xUnit === 'ms' ? `${n.toFixed(0)} ms` : `${n.toFixed(2)} s`;
+      when.textContent = (n < (o.xUnit === 'ms' ? 4 : 0.004) ? 'At impact' : `${t} ${xv < 0 ? 'before' : 'after'} impact`) + (o.unit === '°/s' ? ', °/s' : '');
+    };
+    hit.style.touchAction = 'pan-y';
+    hit.addEventListener('pointerdown', at); hit.addEventListener('pointermove', at);
+    for (const k of ['pointerleave', 'pointerup', 'pointercancel']) hit.addEventListener(k, rest);
+    rest();
+    const key = h('div', { class: 'read-key' + (o.read.peak ? ' in-order' : '') }, o.series.map((q, i) => h('div', {}, h('span', {}, h('i', { style: { background: q.color } }), q.name), vals[i])));
+    return h('div', { class: 'chart' }, when, key, svg);
+  }
   const T = tip();
   hit.addEventListener('pointermove', (e) => {
     const r = svg.getBoundingClientRect();
@@ -181,7 +216,8 @@ function niceTicks(a, b, n) {
   for (let v = Math.floor(a / st) * st; v <= b + st * 0.5; v += st) out.push(+v.toFixed(10));
   return out;
 }
-function fmtTick(v) {
+const fmtTick = (v) => tickText(v).replace('-', '−');
+function tickText(v) {
   const a = Math.abs(v);
   if (a < 0.005) return '0';
   if (a >= 10000) return (v / 1000).toFixed(0) + 'K';
