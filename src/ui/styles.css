@@ -3358,3 +3358,13 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 .mv-base { stroke: var(--hair-strong); } .mv-tour { fill: var(--band); } .mv-arrow { fill: none; stroke: var(--mv); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .mv-then { fill: var(--surface); stroke: var(--ink-2); stroke-width: 2; } .mv-now { fill: var(--mv); stroke: var(--surface); stroke-width: 2; }
 .mv-t { font: 400 12px var(--font-ui); fill: var(--ink-2); } .mv-t.on { font-weight: 650; fill: var(--ink); }
 @media (orientation: landscape) and (max-height: 500px) { .since-l { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
+/* a long sheet keeps its close button, and its name, while it scrolls */
+.sheet { --pt: 26px; --px: 24px; } @media (orientation: landscape) and (max-height: 500px) { .sheet.clip-sheet { --pt: 18px; --px: 18px; } }
+.sheet-bar { position: sticky; z-index: 5; top: calc(-1 * var(--pt)); height: 0; margin: calc(-1 * var(--pt)) calc(-1 * var(--px)) var(--pt); } .st-pick .sheet-bar { display: none; }
+.sheet-bar::before { content: ""; position: absolute; inset: -2px 0 auto; height: 64px; background: var(--bg); border-bottom: 1px solid var(--hair); opacity: 0; transition: opacity 0.18s var(--ease); pointer-events: none; } .sheet.scrolled .sheet-bar::before { opacity: 1; }
+.sheet-bar .sheet-x { top: 14px; } .sheet-bar-t { position: absolute; left: var(--px); right: 64px; top: 0; height: 62px; display: flex; align-items: center; font: 700 20px/1.1 var(--font-display); letter-spacing: -0.02em; opacity: 0; transform: translateY(6px); transition: opacity 0.18s var(--ease), transform 0.25s var(--expo); pointer-events: none; }
+.sheet.titled .sheet-bar-t { opacity: 1; transform: none; } @media (prefers-reduced-motion: reduce) { .sheet-bar::before, .sheet-bar-t { transition: none; } }
+/* two swings side by side on the smallest phones too */
+@media (max-width: 360px) { .lib-grid { grid-template-columns: 1fr 1fr; gap: 14px 12px; } .lib-new { left: 6px; bottom: 6px; padding: 7px 10px; font-size: 12px; } }
+/* a short, wide phone: the camera's numbers stay off the hint, and headings keep clear of their buttons */
+@media (orientation: landscape) and (max-width: 740px) { .rec-info { display: none; } .rec-status { left: 8px; top: 8px; max-width: 108px; padding: 8px 6px 8px 22px; font-size: 12px; line-height: 1.25; } .rec-status::before { left: 8px; } .library .lib-hd .shout { font-size: 34px; } .lvl-card .lvl-name { font-size: 18px; } .lvl-top, .lvl-foot { flex-wrap: wrap; gap: 4px 12px; } .lvl-top > *, .lvl-foot > * { white-space: nowrap; } }

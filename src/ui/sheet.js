@@ -14,8 +14,17 @@ export function openSheet({ title, label, wide = false, onClose } = {}) {
   const prev = document.activeElement;
   const body = h('div', { class: 'sheet-body' });
   const closeBtn = h('button', { class: 'sheet-x', 'aria-label': 'Close' }, s('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, s('path', { d: 'M4 4l8 8M12 4l-8 8', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' })));
+  const barTitle = h('span', { class: 'sheet-bar-t', 'aria-hidden': 'true' });
   const panel = h('div', { class: 'sheet' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': label || title || 'Dialog', tabindex: '-1' },
-    h('div', { class: 'grabber', 'aria-hidden': 'true' }), closeBtn, title ? h('h2', { class: 'sheet-title' }, title) : null, body);
+    // the bar stays while the sheet scrolls, so the way out is always there and the title never goes missing
+    h('div', { class: 'sheet-bar' }, barTitle, closeBtn),
+    h('div', { class: 'grabber', 'aria-hidden': 'true' }), title ? h('h2', { class: 'sheet-title' }, title) : null, body);
+  panel.addEventListener('scroll', () => {
+    const big = panel.querySelector('.sheet-title'), y = panel.scrollTop;
+    if (big && barTitle.textContent !== big.textContent) barTitle.textContent = big.textContent;
+    panel.classList.toggle('scrolled', y > 6);
+    panel.classList.toggle('titled', !!big && y > big.offsetTop + big.offsetHeight - 40);
+  }, { passive: true });
   const scrim = h('div', { class: 'scrim' }, panel);
   let closed = false;
   const close = (value) => {
