@@ -15,6 +15,7 @@ ios/App/App/public/
 *.mkv
 # the sample swing is drawn by a computer (tools/sample)
 !assets/sample/*.mp4
+!assets/open/*.mp4
 corpus/
 scratchpad/testdata/
 scratchpad/**/img/
