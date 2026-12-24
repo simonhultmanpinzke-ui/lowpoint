@@ -216,8 +216,13 @@ export function renderWorkspace(root, state, { go, back }) {
     const v = row.v;
     const lx = X(v), z0 = X(tour.lo), z1 = Math.max(z0 + 4, X(tour.hi));
     const mixed = tour.lo < 0 && tour.hi > 0, span = (a, b) => `${a.toFixed(1)} to ${b.toFixed(1)} in`;
+    // the shaft caught at even moments on the way through, as on Home; none behind the number
+    const shafts = [0.14, 0.23, 0.32, 0.41, 0.59, 0.68, 0.77, 0.86].map((q) => {
+      const x = lx - 190 + 380 * q, y = 4 + 4 * q * (1 - q) * (G - 4), k = 0.34;
+      return s('line', { class: 'lp-shaft', x1: x, y1: y, x2: x + (lx - x) * k, y2: y + (-30 - y) * k, opacity: (0.4 - Math.abs(q - 0.5) * 0.7).toFixed(2) });
+    });
     const kids = [
-      s('rect', { class: 'lp-turf', x: 0, y: G, width: W, height: 14 }),
+      ...shafts, s('rect', { class: 'lp-turf', x: 0, y: G, width: W, height: 14 }),
       s('rect', { class: 'lp-zone', x: z0, y: G, width: z1 - z0, height: 14 }),
       s('path', { class: 'lp-arc solid', d: `M${lx - 190} 4 Q${lx} ${2 * G - 4} ${lx + 190} 4` }),
       s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),

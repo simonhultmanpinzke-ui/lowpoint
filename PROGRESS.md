@@ -1604,3 +1604,10 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The badges are nine ball markers, each with its own drawing (`src/ui/badges.js`), coloured once earned; the same coin
   stands in the toast when one is earned.
 - A date without a time is read as that day where the phone is (it was a day early west of London).
+
+## Round 83: the sample swing next to the saved lesson
+
+- A new lesson and a saved one drew the same things differently. The drill now has its own box and the coach's note stands on
+  yellow in both.
+- The low point in a lesson is drawn as on Home: your club in orange with the shaft caught on the way through, the target in violet.
+- Scores on the Library's pictures are violet, as everywhere else.

@@ -3246,3 +3246,13 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 .c-orange { --cc: var(--accent); } .c-violet { --cc: #A9A6F2; } .c-sulfur { --cc: var(--sulfur); } .c-green { --cc: #8FCB9B; }
 /* a badge just earned, in the toast */
 .toast .chip.badge { padding-left: 5px; gap: 8px; } .toast .chip.badge .coin { width: 34px; height: 34px; flex: none; }
+/* a score is violet wherever it stands */
+.lib-sc { color: var(--data); font-weight: 760; font-stretch: 84%; font-size: 19px; }
+.fix-do, .fix-drill p, .coachnote p { text-wrap: pretty; }
+/* one lesson, one look: the drill in its own box and the coach on yellow, in the new lesson as in the saved one.
+   The low point is drawn as on Home: your club in orange, the target in violet */
+.fix-row .fix-drill { padding: 14px 16px; border: 0; border-radius: 18px; background: var(--bg); }
+.lp-fig .lp-arc.solid { stroke: var(--accent); stroke-width: 3.2; } .lp-shaft { stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
+.lp-fig .lp-mark { stroke: var(--ink); stroke-width: 2; } .lp-fig .lp-say em { color: var(--accent-ink); }
+.lp-fig .lp-num { paint-order: stroke; stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; }
+.coach-quote { padding: 18px 20px 20px; border: 0; border-radius: var(--radius); background: var(--sulfur); color: var(--ink); } .coach-quote p { max-width: 46ch; text-wrap: pretty; }
