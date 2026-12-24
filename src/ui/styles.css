@@ -3326,3 +3326,24 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
   .unlock-won { left: 0; translate: none; justify-items: start; width: 330px; } .won-coins { justify-content: flex-start; } .won-coins li { flex-basis: 64px; } .won-coins .coin { width: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { .unlock-mid, .unlock-say { transition: none !important; } }
+/* no lesson can come from this clip: their own picture, what is wrong, what helps, the way on */
+.trouble-page { max-width: 620px; }
+.trouble { display: grid; gap: 18px; }
+.tr-pic { position: relative; height: clamp(130px, 23dvh, 300px); border-radius: var(--radius); overflow: hidden; background: #1A1917; }
+.tr-pic video { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(0.92) brightness(0.82); }
+.tr-pic.none { background: var(--fill-2); } .tr-pic.none video, .tr-pic.none .tr-frame { display: none; }
+.tr-pic:has(.tr-cam) { background: var(--surface); } .tr-cam { height: 100%; display: grid; place-items: center; } .tr-cam svg { height: 88%; width: auto; }
+.tr-frame { position: absolute; inset: 16px; --c: #FAFAFA; background: linear-gradient(var(--c) 0 0) 0 0 / 26px 2.5px, linear-gradient(var(--c) 0 0) 0 0 / 2.5px 26px, linear-gradient(var(--c) 0 0) 100% 0 / 26px 2.5px, linear-gradient(var(--c) 0 0) 100% 0 / 2.5px 26px, linear-gradient(var(--c) 0 0) 0 100% / 26px 2.5px, linear-gradient(var(--c) 0 0) 0 100% / 2.5px 26px, linear-gradient(var(--c) 0 0) 100% 100% / 26px 2.5px, linear-gradient(var(--c) 0 0) 100% 100% / 2.5px 26px; background-repeat: no-repeat; }
+.tr-tag { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; padding: 7px 11px; border-radius: var(--r-pill); background: rgba(26, 25, 23, 0.82); color: #FAFAFA; font: 500 11.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.tr-words h1 { margin: 8px 0 10px; outline: none; text-wrap: balance; } .tr-p { margin: 0; font-size: 16.5px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.tr-free { display: inline-block; margin: 14px 0 0; padding: 9px 14px; border-radius: 14px; background: var(--sulfur); font-weight: 600; font-size: 14.5px; }
+.tr-tips { margin: 18px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); } .tr-tips li { padding: 12px 0; border-bottom: 1px solid var(--hair); font-size: 15.5px; line-height: 1.35; }
+.tr-more { margin-top: 14px; } .tr-more summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; color: var(--ink-2); cursor: pointer; } .tr-more p { margin: 0; overflow-wrap: anywhere; }
+.tr-go { display: grid; gap: 10px; } .tr-go .btn { width: 100%; }
+@media (orientation: portrait) { .tr-go { position: sticky; bottom: 0; z-index: 2; margin: 0 -20px; padding: 10px 20px calc(10px + var(--sab, env(safe-area-inset-bottom, 0px))); background: linear-gradient(transparent, var(--bg) 14px); padding-top: 22px; margin-top: -12px; } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .trouble-page { max-width: none; } .trouble { grid-template: "pic words" auto "go words" auto "more words" 1fr / minmax(0, 0.85fr) minmax(0, 1fr); gap: 14px 28px; } .tr-more { grid-area: more; margin: 0; } .tr-words { grid-area: words; } .tr-go { grid-area: go; grid-template-columns: 1fr 1fr; }
+  .tr-pic { grid-area: pic; height: calc(100dvh - 170px); min-height: 130px; } .tr-words h1 { font-size: 30px; } .tr-go .btn { padding-inline: 10px; }
+}
+@media (orientation: portrait) and (max-height: 640px) { .trouble-page { padding-top: 12px; } .trouble { gap: 14px; } .tr-pic { height: 104px; } .tr-frame { inset: 11px; } .tr-tag { bottom: 9px; } .tr-words h1 { font-size: 28px; margin: 6px 0; } .tr-go { gap: 8px; } .tr-go .btn { min-height: 46px; } }
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .tr-pic { height: calc(100dvh - 205px); } .tr-go { grid-template-columns: 1fr; gap: 8px; } .tr-go .btn { min-height: 46px; } }

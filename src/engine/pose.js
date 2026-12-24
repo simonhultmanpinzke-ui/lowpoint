@@ -7,14 +7,16 @@ export { LM, N_LM };
 import { isMobile } from '../util/device.js';
 export { isMobile };
 
+// what this phone or browser cannot do, as against what is wrong with the clip
+const fail = (text) => Object.assign(new Error(text), { code: 'device' });
 let shared = null; // { landmarker, model, delegate }
 let tsCounter = 0;
 
 async function create(model, delegate) {
   const wasmBase = new URL('mp/wasm', document.baseURI).href;
-  if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run the body model. Update iOS, or analyse on a computer.');
+  if (typeof WebAssembly === 'undefined') throw fail('This browser cannot run the body model. Update iOS, or analyse on a computer.');
   const fileset = await FilesetResolver.forVisionTasks(wasmBase);
-  if (String(fileset.wasmLoaderPath || '').includes('_nosimd')) throw new Error('This browser is too old for the body model. Update iOS, or analyse on a computer.');
+  if (String(fileset.wasmLoaderPath || '').includes('_nosimd')) throw fail('This browser is too old for the body model. Update iOS, or analyse on a computer.');
   return PoseLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: new URL(`models/pose_${model}.wasm`, document.baseURI).href, delegate },
     runningMode: 'VIDEO',
@@ -36,7 +38,7 @@ export async function loadPose(model = 'heavy', onStatus = () => {}) {
     const c = document.createElement('canvas');
     let gl = null;
     try { gl = c.getContext('webgl2') || c.getContext('webgl'); } catch {}
-    if (!gl) throw new Error('This phone browser has WebGL switched off, which the body model needs. Try Safari, or analyse on a computer.');
+    if (!gl) throw fail('This phone browser has WebGL switched off, which the body model needs. Try Safari, or analyse on a computer.');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   // GPU first on computers; phones use the CPU (steadier memory); a test harness may ask for the CPU
@@ -44,7 +46,7 @@ export async function loadPose(model = 'heavy', onStatus = () => {}) {
   try {
     landmarker = await create(model, delegate);
   } catch (e) {
-    if (delegate === 'CPU') throw new Error('The body model could not start on this browser. ' + (e?.message || 'Try analysing on a computer.'));
+    if (delegate === 'CPU') throw fail('The body model could not start on this browser. ' + (e?.message || 'Try analysing on a computer.'));
     delegate = 'CPU';
     landmarker = await create(model, 'CPU');
   }
@@ -73,7 +75,7 @@ export function detectPose(src, prefer = null, stepMs = 4) {
     if (!isMobile) throw e;
     try { shared.landmarker.close(); } catch {}
     shared = null;
-    throw new Error('The body model could not read this video on this phone. Try a short H.264 clip (Settings, Camera, Formats, Most Compatible) or analyse on a computer.');
+    throw fail('The body model could not read this video on this phone. Try a short H.264 clip (Settings, Camera, Formats, Most Compatible) or analyse on a computer.');
   }
   if (!res || !res.landmarks || !res.landmarks.length) return null;
   let best = 0;

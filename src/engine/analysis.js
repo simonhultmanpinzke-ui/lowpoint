@@ -1,7 +1,7 @@
 // Runs a whole session: per-view tracking → smoothing → calibration → events → alignment → 3D fusion → metrics.
 import { VideoSource, analysisSize } from './video.js';
 import { loadPose, detectPose, resetTracking } from './pose.js';
-import { scanView, slowOdds, trackView, smoothTrack, solveClubTrack, suggestClub } from './track.js';
+import { clipError, scanView, slowOdds, trackView, smoothTrack, solveClubTrack, suggestClub } from './track.js';
 import { findClub, sceneFrames } from './clubmark.js';
 import { toGray } from './club.js';
 import { calibrateView, canonSeries, toCanon, sides, syncByVertical, fuse3D, fuseClub } from './geometry.js';
@@ -272,7 +272,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       v.cal = cal;
       v.ohc = C.map((p) => ({ heel: cal.to(p.heel), toe: cal.to(p.toe), ball: cal.to(p.ball), ballMoved: p.ballMoved, conf: p.conf }));
     } else {
-      if (!tr.lm.some(Boolean)) throw new Error(`${VIEW_NAMES[key]}: no golfer was found in this clip.`);
+      if (!tr.lm.some(Boolean)) throw clipError('no-golfer', `${VIEW_NAMES[key]}: no golfer was found in this clip.`);
       const cal = calibrateView(tr, addrK, profile);
       v.cal = cal;
       v.canon = canonSeries(tr, cal);

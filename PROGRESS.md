@@ -1641,3 +1641,12 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The first free lesson was covered by an orange card (level, streak, five chips) for four seconds, right as its first fix came up.
   The level, the points and the badges now land one by one under the score (`showWon` in `reveal.js`), and nothing covers the lesson.
   The score screen stays about two and a half seconds longer when there are badges; a tap still skips it. Drills keep their small card.
+
+## Round 88: a clip no lesson can come from
+
+- A clip of someone standing at address, with no swing in it, used to get a lesson and a score; a one-picture clip showed a line of
+  program text ("Cannot read properties of undefined"). `clipProblem` in `track.js` now looks at the first pass over the clip: nobody in it, or (full swings only)
+  hands that move less than about a third of the upper body's length. Tests in `engine.test.mjs`; both sample clips still go through.
+- The page (`trouble.js`) shows the golfer's own picture in grey, what is wrong, three things that help, and the way on. It covers a clip with
+  nobody in it, one with no swing, a file that will not open, a phone the body model cannot start on, and anything else (with the technical text folded away).
+- Not covered: someone who moves about but never swings, and a putt clip with no putt.

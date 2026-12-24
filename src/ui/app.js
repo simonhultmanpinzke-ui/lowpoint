@@ -24,6 +24,7 @@ import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, clear
 import { startStore, isTestMode } from '../store/purchases.js';
 import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
 import { liveTrack } from './livetrack.js';
+import { troublePage } from './trouble.js';
 
 const root = () => document.getElementById('app');
 
@@ -453,7 +454,9 @@ async function markScreen(r, idx) {
       await guess();
     }
   } catch (e) {
-    clear(main).append(h('div', { class: 'card pad' }, h('h2', {}, 'This video could not be read'), h('p', { class: 'error' }, e.message || String(e)), h('button', { class: 'btn primary', onclick: () => go('import') }, 'Choose another video')));
+    if (e?.name === 'AbortError' || !main.isConnected) return;
+    console.error(e);
+    showTrouble(main, e, v, () => go('mark', idx));
     return;
   }
   // the golfer may have left while the clip was being read: draw nothing for a screen that is gone
@@ -753,6 +756,21 @@ const PUTT_TIPS = [
   'The shoulders rock and the wrists stay quiet: arms and putter move as one piece.',
 ];
 
+/** No lesson can come from this clip: say why in its place, and take the golfer on (trouble.js). */
+function showTrouble(main, e, v, again) {
+  const gone = screenDispose;
+  const t = troublePage(e, {
+    kind: state.kind, view: v, viewName: VIEW_NAMES[v], file: state.files[v], free: !W().freeLessonUsed && !isPro(), again,
+    choose: () => { play('tap'); delete state.files[v]; const vs = state.views[v]; if (vs) { try { vs.src.dispose(); } catch { /* ignore */ } delete state.views[v]; } go('import'); },
+    film: () => { play('tap'); go('record'); },
+  });
+  screenDispose = () => { gone?.(); t.dispose(); };
+  main.className = 'page trouble-page';
+  clear(main).append(t.el);
+  window.scrollTo(0, 0);
+  t.el.querySelector('h1').focus({ preventScroll: true });
+}
+
 async function processScreen(r) {
   const views = VIEW_ORDER(state.kind).filter((v) => state.views[v] && state.files[v]);
   const items = {};
@@ -840,8 +858,9 @@ async function processScreen(r) {
   } catch (e) {
     if (e && e.name === 'AbortError') return;
     console.error(e);
-    play('soft');
-    stage.replaceChildren(h('span', { class: 'error' }, `Analysis stopped: ${e.message || e}`));
+    if (!stage.isConnected) return;
+    clearInterval(tipTimer);
+    showTrouble(r.querySelector('main'), e, cur || views[0], () => go('process'));
   }
 }
 

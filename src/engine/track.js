@@ -21,6 +21,25 @@ function makeCanvas(w, h) {
   return { c, ctx };
 }
 
+/** What a clip can fail on, with a code the screen turns into words. */
+export const clipError = (code, text) => Object.assign(new Error(text), { code });
+
+/**
+ * A clip no lesson can come from, told from the first look at it: nobody in it, or (for a full swing) hands that hardly leave
+ * their place. The hands of a full swing travel about two lengths of the
+ * upper body, those of a chip most of one; about a third of one is no swing.
+ * A clip of someone standing still used to get a lesson and a score.
+ */
+export function clipProblem(samples, view, kind) {
+  if (view === 'oh') return null;
+  const seen = samples.filter((x) => x.lm);
+  if (!seen.length || seen.length < 0.05 * samples.length) return 'no-golfer';
+  if (kind !== 'swing') return null;
+  const mid = (lm, a, b, c) => (lm[a][c] + lm[b][c]) / 2, torso = seen.map(({ lm }) => Math.hypot(mid(lm, 11, 12, 0) - mid(lm, 23, 24, 0), mid(lm, 11, 12, 1) - mid(lm, 23, 24, 1))).sort((x, y) => x - y)[seen.length >> 1] || 0.2;
+  const far = [0, 1].map((c) => { const v = medianFilter(seen.map(({ lm }) => (mid(lm, 15, 16, c) - mid(lm, 23, 24, c)) / torso), 3); return Math.max(...v) - Math.min(...v); });
+  return Math.hypot(...far) < 0.35 ? 'no-swing' : null;
+}
+
 /**
  * Fast scan of a whole clip at low resolution to find the motion and the address frame.
  * slow: how many times slower than life the file plays, when that is known.
@@ -54,7 +73,10 @@ export async function scanView(src, { view, kind = 'swing', slow = null, onProgr
     return samples;
   };
   const find = (S, st) => findSwing(S, view, src.fileFps / st, { kind, slow }), long = stride > 1.5 * usual;
-  let samples = await pass(0, N, stride, 0, long ? 0.7 : 1), r = find(samples, stride);
+  let samples = await pass(0, N, stride, 0, long ? 0.7 : 1);
+  const bad = clipProblem(samples, view, kind);
+  if (bad) throw clipError(bad, bad === 'no-golfer' ? 'No golfer was found in this clip.' : 'Nothing in this clip moves like a swing.');
+  let r = find(samples, stride);
   // a long clip is looked through in big steps, in which a downswing at normal speed is one or two: look again, closely, where the swing is
   const fine = Math.max(1, Math.round((src.fileFps * r.slow) / 30));
   if (long && stride > 1.5 * fine) {

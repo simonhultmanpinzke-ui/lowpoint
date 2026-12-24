@@ -6,7 +6,7 @@ import { computeSwingMetrics, topOfHill } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
-import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
+import { smoothTrack, clipProblem, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale, looksLikeSwing } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -1054,6 +1054,28 @@ ok(_clubTurns(() => null, 40, 80, 60) === null, 'a club that was not seen gives 
   ok(!looksLikeSwing(clip((i) => body(i > 12 && i < 18 ? 0.2 : 0.5, 0.5))), 'one arm in the air: still a stroke');
   ok(!looksLikeSwing(clip((i) => body(i > 28 ? 0.2 : 0.5))), 'arms up after the putt is over: still a stroke');
   ok(!looksLikeSwing({ address: 0, end: 9, samples: [{ i: 1, lm: null }] }) && !looksLikeSwing(null), 'no body found: nothing to say');
+}
+
+// ---------- clips no lesson can come from ----------
+console.log('\nClips with nothing to measure');
+{
+  // the hands swing out from the hips and up by `reach` upper-body lengths; the rest jitters by 1%
+  let sd = 9; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647 - 0.5);
+  const clip = (n, reach, seen = () => true) => Array.from({ length: n }, (_, i) => {
+    if (!seen(i)) return { i, lm: null, energy: 0 };
+    const lm = Array.from({ length: 33 }, () => [0.5, 0.5, 0, 0.99]), set = (j, x, y) => { lm[j] = [x + 0.004 * rnd(), y + 0.004 * rnd(), 0, 0.99]; };
+    const u = Math.sin((Math.PI * i) / Math.max(1, n - 1)) * reach * 0.2;
+    set(11, 0.46, 0.35); set(12, 0.54, 0.35); set(23, 0.47, 0.55); set(24, 0.53, 0.55); set(15, 0.5 + u * 0.6, 0.6 - u * 0.8); set(16, 0.51 + u * 0.6, 0.6 - u * 0.8);
+    return { i, lm, energy: 0 };
+  });
+  ok(clipProblem(clip(40, 2), 'fo', 'swing') === null, 'a full swing is let through');
+  ok(clipProblem(clip(40, 0.7), 'fo', 'swing') === null, 'so is a chip');
+  ok(clipProblem(clip(40, 0), 'fo', 'swing') === 'no-swing', 'someone standing still is no swing');
+  ok(clipProblem(clip(1, 0), 'fo', 'swing') === 'no-swing', 'nor is a single picture');
+  ok(clipProblem(clip(40, 0), 'fo', 'putt') === null, 'a putt hardly moves the hands and is let through');
+  ok(clipProblem(clip(40, 0, () => false), 'fo', 'swing') === 'no-golfer' && clipProblem([], 'dtl', 'putt') === 'no-golfer', 'nobody in the picture');
+  ok(clipProblem(clip(40, 2, (i) => i > 25), 'dtl', 'swing') === null, 'a golfer who walks in late is still a golfer');
+  ok(clipProblem(clip(40, 0, () => false), 'oh', 'putt') === null, 'the overhead view needs no body');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');
