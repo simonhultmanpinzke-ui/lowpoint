@@ -8,7 +8,7 @@ import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { smoothTrack, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
-import { guessTimeScale } from '../src/engine/analysis.js';
+import { guessTimeScale, looksLikeSwing } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
 import { LM } from '../src/engine/landmarks.js';
 import { anchorImpact } from '../src/engine/club3d.js';
@@ -1042,6 +1042,16 @@ ok(_clubTurns(() => null, 40, 80, 60) === null, 'a club that was not seen gives 
   ok(topOfHill(row(hill(28, 5, 420), hill(58, 9, 900)), 5, 50) === 28, 'a chest that speeds up again after the strike peaked before it');
   ok(topOfHill(row(hill(20, 4, 60), hill(58, 14, 900)), 5, 50) === 50, 'a small bump on the way up is not the peak');
   ok(topOfHill(row(hill(28, 5, 420), hill(44, 4, 900)), 5, 50) === 44, 'a higher hill inside the window is the peak');
+}
+
+{ // a full swing sent in as a putt is noticed, a stroke is not
+  const body = (wr, one = wr) => { const lm = Array.from({ length: 33 }, () => [0.5, 0.5, 0, 1]); for (const k of [11, 12]) lm[k][1] = 0.3; for (const k of [23, 24]) lm[k][1] = 0.5; lm[15][1] = wr; lm[16][1] = one; return lm; };
+  const clip = (f) => ({ address: 5, end: 25, samples: Array.from({ length: 40 }, (_, i) => ({ i, lm: f(i) })) });
+  ok(looksLikeSwing(clip((i) => body(i > 12 && i < 18 ? 0.2 : 0.5))), 'both hands over the shoulders: a full swing');
+  ok(!looksLikeSwing(clip(() => body(0.5))), 'hands low all the way: a stroke');
+  ok(!looksLikeSwing(clip((i) => body(i > 12 && i < 18 ? 0.2 : 0.5, 0.5))), 'one arm in the air: still a stroke');
+  ok(!looksLikeSwing(clip((i) => body(i > 28 ? 0.2 : 0.5))), 'arms up after the putt is over: still a stroke');
+  ok(!looksLikeSwing({ address: 0, end: 9, samples: [{ i: 1, lm: null }] }) && !looksLikeSwing(null), 'no body found: nothing to say');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

@@ -2,7 +2,7 @@
 import { barsOver } from '../native/bars.js';
 import { followTextSize } from '../util/textsize.js';
 import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
-import { openView, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
+import { openView, looksLikeSwing, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
 import { drawScreen } from './selfdraw.js';
@@ -708,6 +708,13 @@ async function markScreen(r, idx) {
     h('div', { class: 'stack', style: { marginTop: '12px' } },
       h('div', { class: 'field' }, h('label', { for: 'ts' }, 'Recorded at'), timeSel, speedSum),
       h('p', { class: 'note' }, `File: ${Math.round(vs.src.fileFps)} fps, ${vs.src.width}×${vs.src.height}, ${vs.src.frameCount} frames. Motion found in frames ${win.start}–${win.end}.`)));
+  // the wrong button on Home would score a full swing as a stroke: say so before the work, and take the clip along
+  const mixUp = state.kind === 'putt' && !isOH && looksLikeSwing(vs.scan)
+    ? h('div', { class: 'mix-up', role: 'status' }, h('p', {}, h('b', {}, 'This looks like a full swing. '), 'A putting lesson would score it wrong.'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { play('tap'); disposeViews(); state.kind = 'swing'; delete state.files.oh; state.launch = {}; go('mark', 0); } }, 'Analyse as a swing'))
+    : null;
+  if (mixUp) { next.classList.remove('primary', 'large'); if (idx + 1 === views.length) next.textContent = 'Analyse as a putt'; }
+  if (mixUp) main.append(mixUp);
   main.append(h('div', { class: 'prep mark' },
     head,
     h('div', { class: 'mark-stage' }, stage, h('div', { class: 'scrub' }, scrubL, prevF, range, nextF, fLabel)),

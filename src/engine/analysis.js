@@ -55,6 +55,17 @@ export function guessTimeScale(fileFps, motionFileSec, kind, captureFps = 240, d
   return { scale: slow, reason: `assumed ${captureFps} fps slow motion` };
 }
 
+/** a clip sent in as a putt that shows a full swing: both hands get above the shoulders, which no stroke does */
+export function looksLikeSwing(scan) {
+  let n = 0;
+  for (const { i, lm } of scan?.samples || []) {
+    if (!lm || i < (scan.address ?? 0) || i > (scan.end ?? Infinity)) continue;
+    const sh = (lm[11][1] + lm[12][1]) / 2, hip = (lm[23][1] + lm[24][1]) / 2, up = sh - 0.05 * Math.abs(hip - sh);
+    if (lm[15][1] < up && lm[16][1] < up) n++;
+  }
+  return n >= 3;
+}
+
 export async function openView(file, view, { kind, onProgress = () => {}, signal, captureFps = 240 } = {}) {
   const src = new VideoSource(file);
   await src.open();

@@ -1556,3 +1556,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - [x] Numbers inside sentences use the sentence's face; phase buttons as wide as their words; marking steps in one column
 - [x] Free: the locked chart shows a dashed line ending on the last score; the header stays on one line at 320 px; three numbers share the strip
 - [x] Reveal, plans, badges looked at on four shapes: nothing to change. aud.cjs and all tests pass
+
+## Round 76 (design loop round 15: the wrong button, the briefing, levels)
+- Preview updated 2026-12-24 03:46Z with rounds 66 to 75 (version 1798084011-d706).
+- [x] A full swing sent in as a putt was scored as a stroke: `looksLikeSwing` (analysis.js, both hands over the shoulders between address and the end) says so on the marking page and takes the clip to the swing analysis
+- [x] Briefing: it claimed "a look at the frames" when it was made from the numbers alone; every fold has its arrow at the right; "your next lesson" areas had a lock for Pro golfers too
+- [x] Levels: a line of steps in place of a pile of pills. Import seen at 1.3 text and sideways

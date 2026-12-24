@@ -448,7 +448,7 @@ export function renderWorkspace(root, state, { go, back }) {
     if (nLater) {
       const areas = [...new Set(D.later.map((f) => f.area))].slice(0, 4);
       steps.push(['Your next lesson', `${nLater === 1 ? 'One more pattern was' : `${nLater} more patterns were`} spotted and saved. Your next lesson picks up from here.`,
-        h('div', { class: 'later-areas' }, areas.map((a) => h('span', { class: 'chip' }, lock(), a)))]);
+        h('div', { class: 'later-areas' }, areas.map((a) => h('span', { class: 'chip' }, a)))]);
     }
     return h('section', { class: 'next-card sec', 'aria-labelledby': 'next-h' },
       h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Then'),
@@ -722,9 +722,14 @@ export function renderWorkspace(root, state, { go, back }) {
     const doc = h('div', { class: 'doc' });
     const actions = h('div', { class: 'row' });
     const seen = h('div');
-    panel.append(h('h1', {}, 'Coaching ', h('em', {}, 'briefing')), h('p', { class: 'lede', style: { marginBottom: '8px' } }, kind === 'swing'
-      ? `Written from ${Object.keys(R.views).length === 2 ? 'both camera angles' : 'your video'}, every measurement at P1 to P10 and a look at the frames themselves.`
-      : 'Written from every camera angle you gave, the stroke measurements and a look at the frames themselves.'), actions, stateEl, doc, seen);
+    // the frames are named only when they were looked at: a briefing made on the phone comes from the numbers alone
+    const lede = h('p', { class: 'lede', style: { marginBottom: '8px' } });
+    const from = (looked) => {
+      const cams = Object.keys(R.views).length > 1 ? 'every camera angle' : 'your video', nums = kind === 'swing' ? 'every measurement at P1 to P10' : 'every measurement of the stroke';
+      lede.textContent = looked ? `Written from ${cams}, ${nums} and a look at the frames themselves.` : `Written from ${cams} and ${nums}.`;
+    };
+    from(false);
+    panel.append(h('h1', {}, 'Coaching ', h('em', {}, 'briefing')), lede, actions, stateEl, doc, seen);
     // the written briefing reads first; the diagnosis behind it folds away in three parts, so the page is
     // the briefing and not the same fixes twice
     const fold = (title, note, card) => h('details', { class: 'disclose brief-fold' }, h('summary', {}, title), note ? h('p', { class: 'note' }, note) : null, card);
@@ -742,7 +747,7 @@ export function renderWorkspace(root, state, { go, back }) {
     if (D.unconfirmed?.length) {
       const ucard = h('div', { class: 'card' });
       D.unconfirmed.forEach((f) => ucard.append(findingCard(f, -1)));
-      details.append(fold(`Not confirmed by this video (${D.unconfirmed.length})`, `Measured with low confidence, so they are left out of the priorities. ${confirmHint(R)}`, ucard));
+      details.append(fold(`Readings that were unclear (${D.unconfirmed.length})`, `Measured with low confidence, so they are left out of the priorities. ${confirmHint(R)}`, ucard));
     }
     panel.append(details);
 
@@ -750,6 +755,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const setState = (spin, text) => { clear(stateEl); if (spin) stateEl.append(h('span', { class: 'spinner' })); if (text) stateEl.append(h('span', {}, text)); };
     const showLocal = (why) => {
       const md = localBriefing(R, D);
+      from(false);
       renderMarkdown(doc, md); cards();
       state.briefing = { md, local: true, why };
       setState(false, why);
@@ -792,13 +798,13 @@ export function renderWorkspace(root, state, { go, back }) {
       if (state.briefing && !force) {
         renderMarkdown(doc, state.briefing.md); cards();
         if (state.briefing.why) setState(false, state.briefing.why); else setState(false, '');
-        showSeen(state.briefing.visual);
+        showSeen(state.briefing.visual); from(!!state.briefing.visual);
         drawActions(false);
         return;
       }
       setState(true, 'Connecting to Claude');
       const sample = await getSample();
-      if (!sample) { showLocal('This briefing is built from your measurements.'); drawActions(false); return; }
+      if (!sample) { showLocal(''); drawActions(false); return; }
       ctl = new AbortController();
       disposers.push(() => ctl && ctl.abort());
       drawActions(true);
@@ -813,7 +819,7 @@ export function renderWorkspace(root, state, { go, back }) {
           if (e && (e.code === 'not_granted' || e.code === 'sampling_disabled' || e.code === 'rate_limited' || e.code === 'session_expired')) throw e;
           visual = null; // the written briefing still works from the numbers
         }
-        showSeen(visual);
+        showSeen(visual); from(!!visual);
         setState(true, 'Writing the briefing. This takes a minute or two.');
         let md = '';
         let pending = false;

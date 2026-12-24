@@ -3153,3 +3153,24 @@ select.input { -webkit-appearance: none; appearance: none; padding-right: 40px; 
 .fr-meas b { white-space: nowrap; } .tr-line { text-wrap: balance; }
 @media (max-width: 640px) and (orientation: portrait) { .pseg:not(:has(> :nth-child(7))) { display: flex; justify-content: space-between; } .pseg:not(:has(> :nth-child(7))) button { flex: 1 1 auto; min-width: 0; padding-inline: 9px; text-align: center; } }
 @media (max-width: 350px) { .pseg:not(:has(> :nth-child(7))) { flex-wrap: nowrap; gap: 0; } .pseg:not(:has(> :nth-child(7))) button { padding-inline: 3px; font-size: 12.5px; letter-spacing: -0.03em; } }
+/* a full swing sent in as a putt: said over the marking, with the way across */
+.mix-up { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin: 0 0 20px; padding: 16px 18px; border-radius: 22px; background: var(--sulfur); color: var(--ink); }
+.mix-up p { flex: 1 1 220px; margin: 0; font-size: 15px; line-height: 1.4; }
+@media (max-width: 640px) and (orientation: portrait) { .mix-up { margin-bottom: 16px; } .mix-up .btn { width: 100%; } }
+.mix-up + .prep .mark-go .btn:last-child { flex: 1; }
+/* every fold opens the same way: its arrow at the right, down when shut, up when open */
+details.disclose summary::before { content: none; }
+details.disclose summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 auto; border: solid var(--ink-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 0.2s; }
+details.disclose[open] summary::after { transform: rotate(-135deg); margin-top: 5px; }
+details.disclose summary:has(> .muted:last-child, > .note:last-child)::after { margin-left: 0; } details.disclose summary > :is(.muted, .note):last-child { margin-left: auto; }
+.fix-gauge .fg-hd b { font: 700 15px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+/* the levels as the steps they are: one line down, filled as far as you have come */
+.lessons-tab .lvl-card .ladder { display: grid; gap: 0; margin: 14px 0 0; padding-top: 6px; border-top: 1px solid var(--hair); }
+.lessons-tab .lvl-card .ladder li { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 0 0 28px; border-radius: 0; background: none; color: var(--ink-2); font: 500 15px/1.2 var(--font-ui); }
+.lessons-tab .lvl-card .ladder li::before { content: ""; position: absolute; left: 7px; top: -18px; width: 2px; height: 36px; background: var(--hair-strong); } .lessons-tab .lvl-card .ladder li:first-child::before { content: none; }
+.lessons-tab .lvl-card .ladder li::after { content: ""; position: absolute; left: 2px; top: 50%; width: 12px; height: 12px; margin-top: -6px; box-sizing: border-box; border: 2px solid var(--hair-strong); border-radius: 50%; background: var(--surface); }
+.lessons-tab .lvl-card .ladder li:is(.past, .now) { color: var(--ink); } .lessons-tab .lvl-card .ladder li:is(.past, .now)::before { background: var(--ink); } .lessons-tab .lvl-card .ladder li.past::after { border-color: var(--ink); background: var(--ink); }
+.lessons-tab .lvl-card .ladder li.now { font-weight: 700; } .lessons-tab .lvl-card .ladder li.now::after { left: 0; width: 16px; height: 16px; margin-top: -8px; border: 0; background: var(--accent); }
+.lessons-tab .lvl-card .ladder li .note { font: 500 13px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-2); opacity: 1; }
+.reading > :is(.row, .state):empty { display: none; }
+.lessons-tab .lvl-card .ladder li::after { z-index: 1; }
