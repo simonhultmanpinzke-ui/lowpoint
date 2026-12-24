@@ -1050,8 +1050,9 @@ function sceneFix() {
   const pencil = s('svg', { viewBox: '0 0 240 80', class: 'pencil', 'aria-hidden': 'true', preserveAspectRatio: 'none' },
     s('path', { d: 'M18 44C10 18 70 6 130 8C196 10 236 24 228 46C220 70 150 76 92 72C40 68 8 58 20 34', pathLength: 1 }));
   const note = h('span', { class: 'pencil-note' }, 'start here');
+  tickets[0].append(pencil); // round the whole ticket: over the list it cut through the words
   const c = copyBlock({ kicker: '4  ·  FIX IT', shout: '1 to 3 fixes.', voice: ['The ones that matter most, ', em('a drill'), ' for each.'], detail: 'One at a time, then a 2-week plan of short daily sessions.' });
-  const el = frame('paper', h('div', { class: 'art-fix' }, ringWrap, h('div', { class: 'tickets' }, tickets[0], pencil, note, tickets[1])), c.nodes);
+  const el = frame('paper', h('div', { class: 'art-fix' }, ringWrap, h('div', { class: 'tickets' }, tickets[0], note, tickets[1])), c.nodes);
   return {
     el, theme: 'light',
     enter(tl) {

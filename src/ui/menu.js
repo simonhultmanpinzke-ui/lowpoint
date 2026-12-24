@@ -13,6 +13,9 @@ export function popMenu(anchor, items, { label = 'Menu' } = {}) {
     some ? h('i', { class: 'st-tick', 'aria-hidden': 'true' }, i.on ? s('svg', { viewBox: '0 0 16 16' }, s('path', { d: 'M3 8.5l3.2 3.2L13 4.8' })) : null) : null, i.icon || null, h('span', {}, i.label, i.sub ? h('small', {}, i.sub) : null))));
   const list = h('div', { class: 'st-menu', role: 'menu', 'aria-label': label }, rows), back = h('div', { class: 'st-menu-back' }, list);
   document.body.append(back);
+  // too long for a phone on its side: the parts stand beside each other, so nothing is under the fold
+  const cut = rows.findIndex((r) => r.tagName === 'HR');
+  if (cut > 0 && list.scrollHeight > window.innerHeight - 16) { list.classList.add('cols'); list.replaceChildren(h('div', {}, rows.slice(0, cut)), h('div', {}, rows.slice(cut + 1))); }
   const a = anchor.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, w = list.offsetWidth, ht = list.offsetHeight, below = H - a.bottom - 14 >= ht || a.top < H - a.bottom;
   const side = a.left < 60 && a.height > 34 && a.top > 120 && W - a.right > w + 20; // a button on the left edge opens its menu to the right
   const x = side ? a.right + 8 : a.left + a.width / 2 < W / 2 ? a.left : a.right - w, y = side ? a.top + a.height / 2 - ht / 2 : below ? a.bottom + 8 : a.top - ht - 8;

@@ -1510,3 +1510,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The line on the ball turns with its real spin. The putter's stroke length follows the putt's speed (ball 1.7 × head, tempo two to one).
 - A finger on a touch screen left buttons in their hover colour; hover rules now ask for a pointer that can hover.
 - Larger text: Library's two buttons ran off the page. Recording settings sideways are two columns.
+
+## Round 70 (2026-12-24): menus sideways, the intro's ring
+
+- A studio menu too long for a phone on its side stands in two columns ("Lines" hid its last two choices under the fold).
+- Intro, "1 to 3 fixes": the hand-drawn ring goes round the whole ticket; it cut through the words.
+- Checking the intro with a frozen clock (`seed.cjs`) stops GSAP, so the words never rise: use `intro2.cjs` for it.

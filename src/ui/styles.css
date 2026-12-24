@@ -3099,3 +3099,5 @@ html.bigger .lib-do { flex-wrap: wrap; } html.bigger .library .lib-hd { display:
 html.bigger .lesson-hd { gap: 16px; } html.bigger .lesson-hd .dial { --d: 92px; }
 .drop:not(.filled) { align-content: start; }
 .hgp-ball { stroke: #1B1A20; stroke-width: 1.2; } .hgp-shade { fill: #0B0B14; } .hgp-shadow { fill: #0B0B14; } .hgp-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.st-menu.cols { display: grid; grid-template-columns: auto auto; gap: 0 6px; max-width: calc(100vw - 16px); } .st-menu.cols > div + div { border-left: 1px solid rgba(255, 255, 255, 0.13); padding-left: 6px; }
+.ticket { position: relative; } .scene .ticket .pencil { left: -30px; top: -19px; width: calc(100% + 46px); height: calc(100% + 38px); } .tickets { gap: 24px; } .pencil-note { top: -46px; }
