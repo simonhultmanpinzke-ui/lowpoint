@@ -108,8 +108,11 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
   function drawGuide() {
     const W = stage.clientWidth, H = stage.clientHeight;
     if (!W || !H) return;
-    const bw = Math.min(W * 0.7, H * 0.62), bh = Math.min(H * 0.78, bw * 1.5);
-    const x = (W - bw) / 2, y = (H - bh) / 2 - H * 0.01, r = 18, c = Math.min(34, bw * 0.16);
+    // upright, the box keeps clear of the status line above it and of its own words and the frame rate below
+    const up = innerHeight >= innerWidth, top = up ? 58 : 14, foot = !up || H < 340 ? 32 : 64;
+    const bw = Math.min(W * 0.7, H * 0.62), bh = Math.min(H - top - foot, H * 0.78, bw * 1.5);
+    const x = (W - bw) / 2, y = top + (H - top - foot - bh) / 2, r = 18, c = Math.min(34, bw * 0.16);
+    root.classList.toggle('low', up && H < 340);
     boxPx = { x, y, w: bw, h: bh };
     boxSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const corner = (cx, cy, dx, dy) => `M${cx} ${cy + dy * c}V${cy + dy * r}Q${cx} ${cy} ${cx + dx * r} ${cy}H${cx + dx * c}`;
@@ -476,9 +479,9 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
       say(manualRec ? `Recording ${mmss(t - manualRec.t0)}` : 'Tap the button to record');
       return;
     }
-    if (!armed) return say('Paused. Tap the button to watch for swings again');
-    if (pose && !poseSlow && poseLooks > 1 && t - seenAt > 3) return say('Step into the box: whole body and club in view');
-    say(clips.length ? `Watching · ${clips.length} ${clips.length === 1 ? 'swing' : 'swings'} saved` : 'Watching. Just swing, each one is saved');
+    if (!armed) return say('Paused. Tap the button to go on');
+    if (pose && !poseSlow && poseLooks > 1 && t - seenAt > 3) return say('Step into the box');
+    say(clips.length ? `Watching · ${clips.length} ${clips.length === 1 ? 'swing' : 'swings'} saved` : 'Just swing, each one is saved');
   }
 
   // ------------------------------------------------------------------ modes and the button

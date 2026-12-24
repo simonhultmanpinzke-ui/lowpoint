@@ -519,7 +519,7 @@ export function planDay(lesson, d, { compact = false, title, brief = false, toda
     const brieflyDrill = brief && d.kind === 'practice' && it.reps;
     const letter = brieflyDrill && Number.isInteger(it.fix) && it.fix >= 0 ? DRILL_L[it.fix] : null;
     wrap.append(h('div', { class: 'planitem' + (letter ? ' by-drill' : '') }, box, letter
-      ? h('div', {}, h('div', { class: 'planitem-t' }, h('span', { class: 'pd-l sm', 'aria-hidden': 'true' }, letter), `Drill ${letter} · ${it.reps}`),
+      ? h('div', {}, h('div', { class: 'planitem-t' }, h('span', { class: 'pd-l sm', role: 'img', 'aria-label': `Drill ${letter}` }, letter), it.reps),
         h('div', { class: 'note pi-for' }, it.title))
       : h('div', {}, h('div', { class: 'planitem-t' }, it.title), h('div', { class: 'note' }, it.detail))));
   });

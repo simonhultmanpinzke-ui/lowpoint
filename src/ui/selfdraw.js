@@ -368,15 +368,15 @@ export function drawScreen({ go, blob, title, from }) {
     if (!f) return;
     const P = makePane(f);
     panes.push(P); stage.append(P.el); stage.classList.add('two');
-    setActive(P); syncCompare();
-    say('Tap a side to scrub it on its own. Play runs both', 3500);
+    setActive(P); syncCompare(); foldTools(true); // two golfers need the width the tools take
+    say('Tap a side to move it on its own. Play runs both.', 3500);
   } });
   function toggleCompare() {
     if (panes.length > 1) {
       const P = panes.pop();
       P.video.pause(); P.el.remove(); URL.revokeObjectURL(P.src);
       for (let i = history.length - 1; i >= 0; i--) if (history[i].P === P) history.splice(i, 1);
-      stage.classList.remove('two'); setActive(panes[0]); panes[0].el.classList.remove('is-active'); syncCompare();
+      stage.classList.remove('two'); setActive(panes[0]); panes[0].el.classList.remove('is-active'); syncCompare(); foldTools(false);
       return;
     }
     pickSecond.click();
@@ -466,11 +466,12 @@ export function drawScreen({ go, blob, title, from }) {
     else if (tool) { inkOf[tool] = c; closeColours(); }
     syncTools(); syncColours();
   }
-  const fold = btn('sd-fold', 'Hide the tools', svgIcon('M6 15l6-6 6 6'), () => {
-    const hidden = rail.classList.toggle('folded');
+  const fold = btn('sd-fold', 'Hide the tools', [svgIcon('M6 15l6-6 6 6'), svgIcon('M4 20l1-4.2L16.6 4.2a1.7 1.7 0 0 1 2.4 0l.8.8a1.7 1.7 0 0 1 0 2.4L8.2 19 4 20M14.4 6.4l3.2 3.2')], () => foldTools(!rail.classList.contains('folded')));
+  function foldTools(hidden) {
+    rail.classList.toggle('folded', hidden);
     if (hidden) closeColours();
     fold.setAttribute('aria-label', hidden ? 'Show the tools' : 'Hide the tools'); fold.title = fold.getAttribute('aria-label');
-  });
+  }
   const rail = h('div', { class: 'sd-rail', role: 'toolbar', 'aria-label': 'Drawing tools', 'aria-orientation': 'vertical' }, none, h('div', { class: 'sd-tools' }, toolBtns), fold);
 
   // time, scrubber and the frame wheel, over the bottom of the picture

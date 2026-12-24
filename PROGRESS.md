@@ -1562,3 +1562,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - [x] A full swing sent in as a putt was scored as a stroke: `looksLikeSwing` (analysis.js, both hands over the shoulders between address and the end) says so on the marking page and takes the clip to the swing analysis
 - [x] Briefing: it claimed "a look at the frames" when it was made from the numbers alone; every fold has its arrow at the right; "your next lesson" areas had a lock for Pro golfers too
 - [x] Levels: a line of steps in place of a pile of pills. Import seen at 1.3 text and sideways
+
+## Round 77 (design loop round 16: filming, comparing, rewards)
+- [x] Compare: the pair ends above the time line, the drawing tools fold to a pencil, the hint sits under the golfers, unusable undo/clear buttons are hidden
+- [x] Filming: the box keeps clear of the status line and its own words (it overlapped the frame rate on a 320 px phone); shorter status texts that are never cut; sideways the status is at the left edge
+- [x] Reward card: a drill is one light line, a new level is an ember card with the level's name large and the seven steps; its small form checked in the studio
+- [x] Plan: "A Drill A" said the letter twice. Library, Lessons and Home seen empty. aud.cjs: nothing new; the 13 tests pass

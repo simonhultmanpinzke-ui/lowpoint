@@ -2,7 +2,7 @@
 // and small motion helpers shared by the screens.
 import { h, s, clear } from './dom.js';
 import { play, haptic } from './sound.js';
-import { levelFor } from '../store/rewards.js';
+import { levelFor, LEVELS } from '../store/rewards.js';
 
 export const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -120,12 +120,15 @@ export function celebrate(events, { title } = {}) {
   const fromP = L.next ? Math.max(0, (before - L.from) / (L.next.at - L.from)) : 1;
   const xpEl = h('b', { class: 'num' }, '+0');
   const fill = h('i', { style: { width: (level ? 0 : fromP * 100) + '%' } });
+  // an everyday tick is one quiet line; a new level is the one that gets the colour and the size
   const card = h('div', { class: 'toast' + (level ? ' big' : ''), role: 'status' },
     h('div', { class: 'toast-hd' },
-      h('span', { class: 'toast-xp' }, xpEl, h('span', {}, ' XP')),
-      title ? h('span', { class: 'toast-title' }, title) : null),
-    h('div', { class: 'toast-lvl' }, h('span', {}, level ? `New level: ${level.name}` : L.name), h('span', { class: 'muted num' }, L.next ? `${L.next.at - L.xp} XP to ${L.next.name}` : `${L.xp} XP`)),
-    h('div', { class: 'meter' }, fill),
+      h('div', { class: 'toast-t' },
+        level ? h('span', { class: 'toast-sub' }, 'New level') : null,
+        h('b', {}, level ? level.name : title || L.name),
+        level ? null : h('span', { class: 'toast-sub' }, L.next ? `${L.next.at - L.xp} XP to ${L.next.name}` : `${L.xp} XP`)),
+      h('span', { class: 'toast-xp' }, xpEl, ' XP')),
+    level ? h('div', { class: 'toast-steps', 'aria-hidden': 'true' }, LEVELS.map((_, i) => h('i', { class: i <= L.i ? 'on' : '' }))) : h('div', { class: 'meter' }, fill),
     streak || badges.length ? h('div', { class: 'toast-chips' },
       streak ? h('span', { class: 'chip streak' }, flame(), `${streak.n}-day streak`) : null,
       badges.map((b) => h('span', { class: 'chip badge' }, medal(), b.name))) : null);
