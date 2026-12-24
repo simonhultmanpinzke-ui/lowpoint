@@ -7,10 +7,18 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // ---------------------------------------------------------------------------------------------
 // Tour band: where your value sits against the tour range, with the model-swing marks.
 
-export function tourBand({ v, ref, unit, others = [], W = 260, words = false, tone = 'var(--ink)', tight = false }) {
+/** Drawn at the width it stands in, and again when that changes, so its marks and words keep their size. */
+export function tourBand(o) {
+  const el = h('div', { class: 'band' }, bandSvg(o));
+  let was = 0;
+  new ResizeObserver(() => { const W = Math.round(el.clientWidth); if (W > 60 && W !== was) { was = W; el.replaceChildren(bandSvg({ ...o, W })); } }).observe(el);
+  return el;
+}
+
+function bandSvg({ v, ref, unit, others = [], W = 260, words = false, tone = 'var(--ink)', tight = false }) {
   const H = 34, padX = 6;
   const vals = [v, ref?.lo, ref?.hi, ref?.mean, ...others.map((o) => o.v)].filter(isNum);
-  if (!vals.length) return h('div', { class: 'band' });
+  if (!vals.length) return '';
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const span = Math.max(hi - lo, ref ? (ref.hi - ref.lo) * 0.8 : 1, 1e-3);
   lo -= span * 0.18; hi += span * 0.18;
@@ -45,7 +53,7 @@ export function tourBand({ v, ref, unit, others = [], W = 260, words = false, to
     kids.push(w(you, 'You', true), w(mid, 'Tour'));
   }
   const svg = s('svg', { viewBox: `0 0 ${W} ${tight && !marks.length ? 26 : H + 8}`, role: 'img', 'aria-label': `You ${fmtVal(v, unit)}; tour ${ref ? fmtVal(ref.lo, unit) + ' to ' + fmtVal(ref.hi, unit) : 'no reference'}` }, kids);
-  return h('div', { class: 'band' }, svg);
+  return svg;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -307,7 +307,7 @@ details.disclose[open] summary::before { transform: rotate(45deg); }
 .status.good { color: var(--good-ink); }
 .status.warn { color: var(--warn-ink); }
 .status.bad { color: var(--bad-ink); }
-.band svg { width: 100%; height: 34px; display: block; overflow: visible; }
+.band svg { width: 100%; height: auto; display: block; overflow: visible; }
 
 /* findings */
 .finding { padding: 18px 20px; }
@@ -410,10 +410,6 @@ button.tier-chip { cursor: pointer; min-height: 30px; }
 .stage-legend i { width: 14px; height: 3px; border-radius: 2px; }
 
 /* today (returning golfers) */
-.today { margin-top: 36px; padding: 22px; border-radius: 28px; background: var(--surface-2); border: 1px solid var(--hair); }
-.today-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.today-card { text-align: left; padding: 16px 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--hair); display: flex; flex-direction: column; gap: 8px; color: var(--ink); }
-.today-card .note { margin: 0; }
 .linkcard { cursor: pointer; font: inherit; transition: transform 0.3s var(--spring), box-shadow 0.3s; }
 @media (hover: hover) { .linkcard:hover { transform: translateY(-2px); box-shadow: var(--shadow); } }
 .lvl-name { font: 600 24px/1.1 var(--font-display); letter-spacing: -0.035em; }
@@ -427,8 +423,6 @@ button.tier-chip { cursor: pointer; min-height: 30px; }
 .streak-big.on { color: var(--accent-ink); }
 .score-mini { font: 600 34px/1 var(--font-display); letter-spacing: -0.04em; color: var(--accent-ink); }
 .recheck-note { margin: 14px 0 0; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--accent-soft) 55%, transparent); font-size: 14px; }
-.today-foot { margin-top: 10px; }
-.today .planday { margin-top: 14px; }
 
 /* practice plan */
 .plan-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -1130,7 +1124,6 @@ body:has(.tabbar) .toasts { bottom: calc(86px + var(--sab, env(safe-area-inset-b
 .fix-title { margin: 0; font: 600 clamp(21px, 2.1vw, 26px)/1.12 var(--font-display); letter-spacing: -0.035em; text-wrap: balance; }
 .fix-gauge .fg-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13.5px; color: var(--ink-2); }
 .fix-gauge .fg-hd b { font: 600 15px/1 var(--font-mono); color: var(--ink); }
-.fix-gauge .band svg { height: auto; }
 .drill-more summary { cursor: pointer; width: fit-content; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .drill-more p { margin: 4px 0 0; }
 .fix-do { margin: 0; font-size: 16px; line-height: 1.45; }
@@ -1305,7 +1298,7 @@ details.brief-fold > .note { margin: 10px 0 12px; }
 .strip > div { flex: 1 0 calc((100% - (var(--cols, 4) - 1) * 1px) / var(--cols, 4)); background: var(--surface); border-right: 0; }
 @media (max-width: 360px) {
 }
-.planitem .pi-for { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.planitem .pi-for { text-wrap: pretty; }
 .planitem.by-drill > div { min-width: 0; }
 .seg button[aria-pressed="true"] .save { color: var(--accent); }
 
@@ -1343,7 +1336,7 @@ h2 { font-family: var(--font-display); font-weight: 600; font-size: clamp(26px, 
 /* panels: soft and rounded, a hairline edge, no hard shadow */
 .card { border-radius: var(--radius); border: 1px solid var(--hair); box-shadow: none; }
 .player.card { border-color: var(--hair); }
-.today, .next-card { box-shadow: none; }
+.next-card { box-shadow: none; }
 @media (max-width: 640px) { .sheet, .sheet.wide { border-radius: 30px 30px 0 0; } }
 .field label, .field .lbl { font: 560 13px/1.2 var(--font); letter-spacing: -0.01em; color: var(--ink-2); }
 
@@ -1355,7 +1348,6 @@ h2 { font-family: var(--font-display); font-weight: 600; font-size: clamp(26px, 
 .meter, .meter > i { border-radius: var(--r-pill); }
 
 /* ---------- home ---------- */
-.today { margin-top: 32px; }
 
 /* ---------- import: two camera cards, then you and the club ---------- */
 .imp-hd { max-width: 760px; }
@@ -1560,7 +1552,6 @@ button.fr-head { cursor: pointer; transition: background 0.2s var(--ease); }
 .fr-body[hidden] { display: none; }
 @keyframes fr-open { from { opacity: 0; transform: translateY(-6px); } }
 .fix-row .fix-do { font-size: 15px; }
-.fix-row .fix-gauge .band svg { width: 100%; }
 /* the drill is plain text on a rule, not a box inside a box */
 .fix-row .fix-drill { padding: 2px 0 2px 14px; border: 0; border-left: 2px solid var(--ink); border-radius: 0; background: none; }
 .fix-row .fix-drill p { font-size: 14.5px; }
@@ -2162,7 +2153,7 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 .plan-price { font: 400 56px/0.9 var(--font-display); letter-spacing: 0.005em; }
 .plan.is-primary { box-shadow: inset 0 0 0 2px var(--ink); }
 .plan.is-gold { position: relative; isolation: isolate; overflow: hidden; background: var(--data); color: #FFFFFF; box-shadow: none; }
-.plan.is-gold h4, .plan.is-gold .note, .plan.is-gold .muted, .plan.is-gold li { color: rgba(255, 255, 255, 0.86); }
+.plan.is-gold h4, .plan.is-gold .note, .plan.is-gold .muted, .plan.is-gold li { color: rgba(255, 255, 255, 0.95); }
 
 /* ---------- the opening and the intro: every scene its own colour ---------- */
 .wm-xl .wm-pt { color: var(--accent); }
@@ -2212,15 +2203,15 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 .sp-tag { text-wrap: balance; max-width: 22ch; margin-left: auto; margin-right: auto; }
 
 /* ---------- surfaces: every box is a limestone slab with big corners and no hairline ---------- */
-.card, .drop, .drop.filled, .strip, .today, .today-card, .planday, .pd, .locked, .badge-tile, .coachnote, .testcard,
+.card, .drop, .drop.filled, .strip, .planday, .pd, .locked, .badge-tile, .coachnote, .testcard,
 .tip-card, .lesson-bar, .drill-card, .me-group, .fix-card, .fix-drill, .later, .next-card, .fix-rows, .tip,
 .imp-you .check, .imp-you .locked-row, .imp-you details.disclose, .v3d, .lib-media, .home-stage, .ticket {
   border: 0; box-shadow: none;
 }
-.card, .drop, .drop.filled, .today, .next-card, .fix-card, .fix-rows, .lesson-bar, .strip, .me-group, .testcard,
+.card, .drop, .drop.filled, .next-card, .fix-card, .fix-rows, .lesson-bar, .strip, .me-group, .testcard,
 .planday, .pd, .badge-tile { background: var(--surface); border-radius: var(--radius); }
 /* a box inside a slab sits a step darker, on the canvas grey */
-.today .today-card, .fix-card .fix-drill, .card .drill-card, .card .tip-card, .drop .check, .imp-you .check,
+.fix-card .fix-drill, .card .drill-card, .card .tip-card, .drop .check, .imp-you .check,
 .imp-you .locked-row, .imp-you details.disclose { background: var(--surface-2); border-radius: 20px; }
 .imp-you .check, .imp-you .locked-row, .imp-you details.disclose { background: var(--surface); }
 .drop { transition: background 0.2s, transform 0.35s var(--spring); }
@@ -2942,7 +2933,7 @@ html.bigger .num-hd .seg button { padding-inline: 6px; letter-spacing: -0.02em; 
 .mx-c { min-width: 0; min-height: 34px; margin: 2px 1px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 13px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; cursor: pointer; }
 .mx-c.lc { color: var(--ink-2); font-weight: 400; }
 .mx-c.c1, .mx-key i.c1 { box-shadow: inset 0 0 0 1.5px var(--warn); }
-.mx-c.c2, .mx-key i.c2 { background: var(--bad); color: var(--surface); font-weight: 600; }
+.mx-c.c2, .mx-key i.c2 { background: #CF3032; color: #FFFFFF; font-weight: 600; }
 .mx-c[aria-expanded="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
 .mx-row.one { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 5px 0; }
 .mx-row.one .mx-c { min-width: 64px; min-height: 36px; padding: 0 10px; font-size: 14px; }
@@ -3108,7 +3099,6 @@ html.bigger .lesson-hd { gap: 16px; } html.bigger .lesson-hd .dial { --d: 92px; 
 .pseg button { position: relative; } .pdot { position: absolute; bottom: 4px; left: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--bad); }
 details.pd-fold { border: 0; border-top: 1px solid var(--hair); border-radius: 0; background: none; padding: 14px 0 12px; } .pd-fold > summary { font-size: 15px; } .pd-fold > summary .muted { font-weight: 500; margin-left: auto; } .pd-fold[open] > summary { margin-bottom: 10px; }
 .pd-key { display: flex; align-items: center; gap: 0 6px; flex-wrap: wrap; margin: 4px 0 0; border-top: 1px solid var(--hair); padding-top: 12px; } .k-band { width: 22px; height: 10px; border-radius: 4px; background: var(--band); }
-.mrow .band svg { height: auto; }
 @media (min-width: 561px) and (max-width: 760px) { .pseg { display: flex; flex-wrap: nowrap; } .pseg button { flex: 1; min-width: 0; padding: 0; } }
 .mrow .nm small::first-letter { text-transform: uppercase; }
 .mrow .band rect { fill: color-mix(in srgb, var(--ink) 15%, transparent); } .mrow .k-band, .k-band { background: color-mix(in srgb, var(--ink) 15%, transparent); }
@@ -3124,3 +3114,4 @@ details.pd-fold { border: 0; border-top: 1px solid var(--hair); border-radius: 0
   .ticket { padding: 9px 12px; } .tk-n { letter-spacing: 0; white-space: nowrap; font-size: 10.5px; } .ticket b { font-size: 17px; } .tk-d { font-size: 12.5px; white-space: nowrap; } .scene .ticket .pencil { left: -20px; width: calc(100% + 36px); }
   .flame-wrap { width: 84px; margin: 6px 0 0 14px; } .xp-pop { font-size: 11px; padding: 5px 8px; } .ladder-tick { gap: 5px; margin-top: 10px; } .ladder-tick li { padding: 5px 9px; font-size: 11.5px; }
 }
+@media (max-width: 350px) { .st-num .n { font-size: 10.5px; letter-spacing: -0.03em; } .st-num .w { font-size: 10.5px; letter-spacing: -0.02em; } }

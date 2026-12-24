@@ -399,7 +399,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const meas = ev && tour ? h('span', { class: 'fr-meas' }, h('span', {}, `${ev.label} `, h('b', { class: 'num' }, fmtVal(ev.v, ev.unit))), ' ', h('span', { class: 'nw fr-tour' }, `tour ${fmtRange(tour.lo, tour.hi, ev.unit)}`)) : null;
     const head = h('button', { class: 'fr-head', 'aria-expanded': 'false', 'aria-controls': `fr-${f.id}` },
       still, h('span', { class: 'fr-t' }, h('b', { class: 'fr-title' }, f.title), meas), chev());
-    const gauge = ev && tour ? h('div', { class: 'fix-gauge' }, tourBand({ v: ev.v, ref: tour, unit: ev.unit, others: refOthers(ev.ref), W: window.innerWidth < 700 ? 300 : 460, words: true })) : null;
+    const gauge = ev && tour ? h('div', { class: 'fix-gauge' }, tourBand({ v: ev.v, ref: tour, unit: ev.unit, others: refOthers(ev.ref), words: true })) : null;
     const feel = f.feel ? String(f.feel).replace(/^[“"]|[”"]$/g, '') : '';
     const body = h('div', { class: 'fr-body', id: `fr-${f.id}`, hidden: true }, meta);
     if (T.drills) {
@@ -894,7 +894,7 @@ function metricRow(r, kind) {
   return h('div', { class: 'mrow' + (low ? ' lowconf' : ''), title: cat.def || '' },
     h('div', { class: 'nm' }, r.label, h('small', {}, [signs, low ? 'estimate' : ''].filter(Boolean).join(' · ') || ' ')),
     h('div', { class: 'val' }, fmtVal(r.v, unit), h('small', {}, st)),
-    ref?.tour || others.length ? tourBand({ v: r.v, ref: ref?.tour || null, unit, others, tight: true, W: window.innerWidth < 640 ? Math.max(230, window.innerWidth - 84) : 260, tone: low || r.level < 1 ? 'var(--ink)' : r.level === 1 ? 'var(--warn)' : 'var(--bad)' }) : null);
+    ref?.tour || others.length ? tourBand({ v: r.v, ref: ref?.tour || null, unit, others, tight: true, tone: low || r.level < 1 ? 'var(--ink)' : r.level === 1 ? 'var(--warn)' : 'var(--bad)' }) : null);
 }
 
 function findingCard(f, i) {

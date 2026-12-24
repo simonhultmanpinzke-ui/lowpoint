@@ -1528,3 +1528,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Lesson cards: the tour range starts at the left edge when it falls on its own line.
 - Drawing on the swing: the tools lay over the 3D picture's buttons and there was no way out but the same button. They take the place of the viewer's
   own tools now (the row at the bottom, the right column sideways) with a Done; the time controls stay live, so a drawing can be put on another moment.
+
+## Round 72 (2026-12-24): range bars, the plan calendar
+
+- Range bars are drawn at the width they stand in (ResizeObserver in `tourBand`): a saved lesson sideways had labels twice the size of its headings.
+- Plan calendar: today's tile was pushed down and shorter than its row by an old `.today` style nothing else used; removed. A drill's fault wraps.
+- An automatic look check of every screen at three sizes (cut text, contrast, small type): the Pro card, the table's red cells and two labels at 320 px.
