@@ -1586,3 +1586,13 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - [x] Numbers: the key (you, tour range, the model swings P and C) stands above the bars it explains; it was the last line of the page
 - [x] The intro's pelvis sway follows the phone's region too; the shared picture seen in cm
 - Looked at, nothing to change: the studio opens whole (the black moment was this machine drawing 3D in software), the shared picture, the putting lesson and its numbers in cm (test clip through the real import)
+
+## Round 81: Home before the first swing, Lessons and the empty pages
+
+- Home with no score drew a dashed line that meant nothing. It now draws what the app is named after: ground, ball,
+  the clubhead's arc and the low point 4 in ahead of the ball (`lowPointArt` in `home.js`; ball and gap to one scale,
+  the arc steeper than real). It fits down to 48 px of height, without words under 132 px.
+- Compared every main screen with Home. Lessons was the weakest: black discs, all alike. The score is now Home's violet
+  number, with the step up or down on the lesson before of the same kind and scoring.
+- The empty Library has Home's golfer, the empty Lessons card the low point drawing at its foot.
+- Small phone on its side: the arrow stood on "Self analysis". Fixed. The white clubhead looked like a beak at the finish; now dark.

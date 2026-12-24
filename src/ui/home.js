@@ -125,6 +125,55 @@ export function homeScreen({ pick, go, name, openMe }) {
  *  before sits along the bottom of the chart. Each point opens its lesson. Without Pro the line is a dashed outline
  *  with a way to Pro; before any lesson, the same outline and no number. The drawing fits whatever height Home has
  *  left, and steps aside on a phone too short for it. Simon's pick (the preview of 2026-12-17 10:51). */
+/** Before the first swing: what the app is named after. The clubhead comes down, takes the ball, and bottoms out a
+ *  little ahead of it. The ball and the gap (4 in, inside the tour's 2 to 5) are drawn to one scale; the arc is
+ *  steeper than a real one, which would lie nearly flat across a phone. Returns its entrance, or null. */
+function lowPointArt(svg, W, H, words, animate) {
+  const small = H < 132, foot = small ? 6 : 26, G = H - foot, r = small ? 7 : 11;
+  const bx = W * (small ? 0.4 : 0.39), lx = bx + (4 / 0.84) * r;
+  // the arc: an ellipse whose lowest point is the low point, a hair under the ground
+  const ry = Math.max(G * 1.15, 90), rx = Math.max(W * 0.62, 230), cy = G + 3 - ry;
+  const at = (a, k = 1) => [lx + rx * k * Math.sin(a), cy + ry * k * Math.cos(a)];
+  const path = (a0, a1) => Array.from({ length: 49 }, (_, i) => at(a0 + ((a1 - a0) * i) / 48).map((v) => v.toFixed(1)).join(' ')).join(' L');
+  const A0 = -1.12, A1 = 1.0, id = 'flp' + Math.random().toString(36).slice(2, 7);
+  const stop = (o, a) => s('stop', { offset: o, 'stop-color': 'var(--accent)', 'stop-opacity': a });
+  svg.append(s('defs', {}, s('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: at(A0)[0], x2: at(A1)[0], y1: 0, y2: 0 }, stop(0, 0), stop(0.42, 1), stop(0.62, 1), stop(1, 0.12))));
+  svg.append(s('rect', { class: 'flp-turf', x: 0, y: G, width: W, height: H - G }));
+  // the shaft, caught at even moments on the way through, like a strobe picture
+  const shafts = [-0.86, -0.66, -0.47, -0.29, -0.12, 0.05, 0.22, 0.4, 0.6].map((a) => {
+    let k = 0.52; // cut short of the words above it
+    while (words && k < 0.92 && at(a, k)[0] < words.x && at(a, k)[1] < words.y) k += 0.04;
+    const [x1, y1] = at(a), [x2, y2] = at(a, k);
+    return s('line', { class: 'flp-shaft', x1, y1, x2, y2, opacity: (0.42 - Math.abs(a) * 0.36).toFixed(2) });
+  });
+  const arc = s('path', { class: 'flp-arc', d: 'M' + path(A0, A1), stroke: `url(#${id})` });
+  const ball = s('circle', { class: 'flp-ball', cx: bx, cy: G - r, r });
+  const mark = s('g', { class: 'flp-low' }, s('circle', { class: 'ht-halo', cx: lx, cy: G + 1, r: 13 }), s('circle', { class: 'ht-dot last', cx: lx, cy: G + 1, r: small ? 5 : 6.5 }));
+  svg.append(...shafts, arc, s('line', { class: 'flp-ground', x1: 0, x2: W, y1: G, y2: G }), ball, mark);
+  const names = small ? [] : [s('text', { class: 'flp-t', x: bx, y: G + 18, 'text-anchor': 'middle' }, 'Ball'), s('text', { class: 'flp-t on', x: lx - 7, y: G + 18 }, 'Low point')];
+  svg.append(...names);
+  if (!animate) return null;
+  const len = arc.getTotalLength();
+  return gsap.timeline()
+    .fromTo(arc, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 0.9, ease: 'power2.in', clearProps: 'strokeDasharray,strokeDashoffset' }, 0.6)
+    .from(shafts, { opacity: 0, duration: 0.25, stagger: 0.075, ease: 'none' }, 0.72)
+    .from(mark, { scale: 0, transformOrigin: '50% 50%', duration: 0.5, ease: 'back.out(2.2)' }, 1.3)
+    .from(names, { opacity: 0, duration: 0.4, stagger: 0.1 }, 1.4);
+}
+
+/** The same drawing along the foot of a card, as wide as the card is. */
+function lowPointFoot() {
+  const svg = s('svg', { class: 'ht-plot', 'aria-hidden': 'true' }), box = h('div', { class: 'low-foot' }, svg);
+  let was = 0, tl = null;
+  new ResizeObserver(() => {
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || W === was) return;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); if (tl) tl.kill();
+    tl = lowPointArt(svg, W, H, null, !was && !reduced()); was = W;
+  }).observe(box);
+  return box;
+}
+
 const scoreDigits = (el, t) => el.replaceChildren(...[...t].map((ch) => h('span', { class: 'ht-dg' }, ch)));
 export function scoreTrend({ go }) {
   const all = lessons().filter((l) => l.kind === 'swing' && Number.isFinite(l.score)).slice().reverse();
@@ -147,7 +196,7 @@ export function scoreTrend({ go }) {
   }
   const score = last
     ? h('button', { class: 'ht-score', onclick: () => go('lesson', last.id), 'aria-label': `Swing score ${last.score}, ${fmtDate(last.at)}. Open the lesson` }, num)
-    : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'No score yet'));
+    : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'Find your ', h('br'), 'low point'));
   const right = showLine ? '' : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'After your first swing';
   const hd = h('div', { class: 'ht-hd' }, h('span', {}, showLine ? `Swing score · ${fmtDate(last.at)}` : 'Swing score'), right ? h('span', { class: 'ht-r' }, right) : null);
   const svg = s('svg', { class: 'ht-plot', 'aria-hidden': 'true' });
@@ -178,9 +227,10 @@ export function scoreTrend({ go }) {
     if (!W || !H) return;
     W0 = W; H0 = H;
     // too little room for a line: the number alone, and on the shortest phones nothing
-    el.classList.toggle('no-plot', H < 72);
-    el.classList.toggle('gone', H < 64);
+    el.classList.toggle('no-plot', !!last && H < 72);
+    el.classList.toggle('gone', H < (last ? 64 : 48));
     svg.replaceChildren(); hits.replaceChildren();
+    if (!last) { el.classList.toggle('bare', H < 132); if (H >= 48) { svg.setAttribute('viewBox', `0 0 ${W} ${H}`); if (anim) anim.kill(); const w = score.firstChild, a = el.getBoundingClientRect(), b = w.getBoundingClientRect(); anim = lowPointArt(svg, W, H, b.width ? { x: b.right - a.left + 10, y: b.bottom - a.top + 8 } : null, animate && !reduced()); } return; }
     if (H < 72) return;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const band0 = 12, band1 = H - 24;
@@ -586,12 +636,18 @@ export function progressScreen({ topBar, go, pick }) {
 
   const rows = h('div', { class: 'lesson-list' });
   if (!all.length) rows.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'No lessons yet'), h('p', {}, 'Every swing or stroke you analyse is saved here, with its score and its fixes.'),
-    h('button', { class: 'btn primary', onclick: () => (pick ? pick('swing') : go('home')) }, 'Analyse a swing')));
+    h('button', { class: 'btn primary', onclick: () => (pick ? pick('swing') : go('home')) }, 'Analyse a swing'), lowPointFoot()));
   const SHOW = 5;
+  // up or down on the lesson of the same kind before it, where both were scored the same way
+  const step = (l) => {
+    const was = all.slice(all.indexOf(l) + 1).find((x) => x.kind === l.kind && (x.scoreV || 1) === (l.scoreV || 1));
+    const d = was ? l.score - was.score : 0;
+    return d ? h('span', { class: 'lr-step num ' + (d > 0 ? 'up' : 'down'), 'aria-label': `${d > 0 ? 'up' : 'down'} ${Math.abs(d)}` }, `${d > 0 ? '▲' : '▼'} ${Math.abs(d)}`) : null;
+  };
   const row = (l) => h('button', { class: 'lesson-row', onclick: () => go('lesson', l.id) },
-    h('span', { class: 'score-chip num' }, String(l.score)),
+    h('span', { class: 'lr-score num' }, String(l.score)),
     h('span', { class: 'lr-main' }, h('b', {}, l.kind === 'swing' ? clubName(l.club) || 'Swing' : 'Putting'), h('span', { class: 'note' }, l.fixes?.[0]?.title || 'No major faults')),
-    h('span', { class: 'lr-meta' }, l.tier === 'indepth' ? null : h('span', { class: 'tier-chip ' + l.tier }, LESSON_TIERS[l.tier].name), h('span', { class: 'note' }, fmtDate(l.at))));
+    h('span', { class: 'lr-meta' }, l.tier === 'indepth' ? null : h('span', { class: 'tier-chip ' + l.tier }, LESSON_TIERS[l.tier].name), h('span', { class: 'note' }, fmtDate(l.at)), step(l)));
   // the newest few, so the trend under them stays in reach; the rest on a tap
   const first = all.length > SHOW + 1 ? all.slice(0, SHOW) : all;
   for (const l of first) rows.append(row(l));
@@ -754,7 +810,7 @@ export function libraryScreen({ topBar, go, analyse, sample, pick }) {
     if (gone) return;
     clear(grid);
     if (!clips.length) {
-      grid.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Film a swing with the plus, or analyse one, and its video lands here.'),
+      grid.append(h('div', { class: 'lib-empty has-golfer' }, swingIcon(), h('b', { class: 'lib-empty-hd' }, 'Nothing here yet'), h('p', {}, 'Film a swing with the plus, or analyse one, and its video lands here.'),
         h('button', { class: 'btn primary', onclick: () => (pick ? pick('swing') : go('home')) }, 'Analyse a swing')));
       return;
     }
