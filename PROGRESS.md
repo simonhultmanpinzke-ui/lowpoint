@@ -1676,3 +1676,17 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - A putt's top and impact lie close together, so the names over the timeline lay on each other. `spread()` in `studio.js` pushes them apart; the marks stay where they are.
 - Without Pro, a putt showed two full-swing numbers (hip turn, hip sway); it now shows head sway and shoulder tilt.
 - On a short, wide phone the timeline runs under the numbers too, so there is room to scrub.
+
+## Round 93: the opening is a film
+
+- The drawn replay is gone. The opening is now a 3D golfer filmed with real light on a course (Blender, `tools/opening`), cut like a game intro, with the app's
+  dots, numbers, tracer and name drawn on top live (`openfilm.js`), so they stay sharp and match the picture frame by frame (`requestVideoFrameCallback`).
+- The film is fetched whole before it plays: jumping to the strike needs a server that sends parts of a file, and not every one does.
+- Later launches start at the strike; "Replay the intro" shows the whole film first. No film, no autoplay, or reduced motion: a still and the name.
+- `reshape.js` (the drawn opening's swing) was removed with its test; the new test checks that the dots cover every frame of the film's shots.
+- The scanned trainers carried makers' marks, so the golfer wears plain white leather shoes painted in `tex.py`; the crowd's shoes were changed too.
+- Files: 3.4 MB upright, 2.2 MB sideways, 8.8 s at 30 a second. A film takes about an hour and a half to render on four cores (`film.py`), six minutes to grade.
+
+## Round 94: Library and Lessons say their name once
+
+- "Library / Your swings" and "Lessons / Your lessons" said the same thing twice; the small line is gone and the content starts higher.

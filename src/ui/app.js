@@ -113,7 +113,7 @@ function openMe() {
       row('Sound', sound)),
     h('div', { class: 'me-group' },
       link('Plans and restore purchases', () => { sh.close(); openPlans({}); }),
-      link('Replay the intro', () => { sh.close(); runIntro(); }),
+      link('Replay the intro', () => { sh.close(); splash(document.body, { onDone: () => runIntro() }); }),
       link('Terms of Use', () => { sh.close(); go('terms'); }),
       link('Privacy Policy', () => { sh.close(); go('privacy'); }),
       link('Credits', () => { sh.close(); openCredits(); })),
@@ -939,7 +939,7 @@ export function boot() {
   const legal = /^#(terms|privacy)$/.test(location.hash);
   const first = () => { if (!legal && (/[?&]intro\b/.test(q) || !introSeen())) runIntro(); else route(); };
   if (legal || /[?&]nosplash\b/.test(q)) first();
-  else splash(document.body, { onDone: first });
+  else splash(document.body, { onDone: first, short: introSeen() && !/[?&]intro\b/.test(q) });
   // keep the bar's level, streak and plan current after purchases and rewards
   onWallet(() => {
     const el = document.querySelector('.bar-me'); if (el) el.replaceWith(barMe());

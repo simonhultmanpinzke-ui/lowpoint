@@ -14,7 +14,6 @@ import { smoothClub2D } from '../src/engine/smooth.js';
 import { LM } from '../src/engine/landmarks.js';
 import { anchorImpact } from '../src/engine/club3d.js';
 import { pickFocus, diagnose } from '../src/engine/diagnose.js';
-import { reshapeSwing, finishFrame, lowFrame, measure } from '../src/ui/reshape.js';
 import { refFor, clubCategory } from '../src/data/reference.js';
 import { scoreDiagnosis, credit, SCORE_MIN_CONF } from '../src/engine/score.js';
 import { grade } from '../src/engine/diagnose.js';
@@ -606,66 +605,16 @@ console.log('\nDiagnosis never throws');
   ok(!thrown, thrown ? `diagnosis threw: ${thrown.message}` : `${runs} random swings and putts diagnosed without an error`);
 }
 
-console.log('\nOpening swing (wider arms, fuller wrap)');
-{
-  // the demo swing as the app decodes it
-  const d = JSON.parse(fs.readFileSync(new URL('../assets/demo-swing.json', import.meta.url), 'utf8'));
-  const bin = Buffer.from(d.data, 'base64'), q = new Int16Array(bin.buffer, bin.byteOffset, bin.length >> 1);
-  const v3 = (o) => [q[o] * d.scale, q[o + 1] * d.scale, q[o + 2] * d.scale];
-  const frames = [];
-  for (let k = 0; k < d.frames; k++) { const o = k * d.stride, lm = []; for (let j = 0; j < 33; j++) lm.push(v3(o + j * 3)); frames.push({ lm, butt: v3(o + 99), head: v3(o + 102), toe: v3(o + 105), face: v3(o + 108) }); }
-  const D = { fps: d.fps, P: d.P, ball: d.ball, frames };
-  const before = JSON.stringify(D.frames[d.P.P4]);
-  const R = reshapeSwing(D);
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  ok(JSON.stringify(D.frames[d.P.P4]) === before, 'the captured data is not changed (the home demo keeps it)');
-  let bone = 0, club = 0, grip = 0, bad = 0, shw = 0, leg = 0, feet = 0;
-  R.frames.forEach((f, k) => {
-    const o = D.frames[k];
-    for (const [a, b] of [[11, 13], [13, 15], [12, 14], [14, 16]]) bone = Math.max(bone, Math.abs(dist(f.lm[a], f.lm[b]) - dist(o.lm[a], o.lm[b])));
-    club = Math.max(club, Math.abs(dist(f.butt, f.head) - dist(o.butt, o.head)));
-    shw = Math.max(shw, Math.abs(dist(f.lm[11], f.lm[12]) - dist(o.lm[11], o.lm[12])));
-    for (const [a, b] of [[23, 25], [25, 27], [24, 26], [26, 28]]) leg = Math.max(leg, Math.abs(dist(f.lm[a], f.lm[b]) - dist(o.lm[a], o.lm[b])));
-    for (const j of [27, 28, 29, 30, 31, 32]) feet = Math.max(feet, dist(f.lm[j], o.lm[j]));
-    grip = Math.max(grip, Math.abs(dist(mid(f.lm[15], f.lm[16]), f.butt) - dist(mid(o.lm[15], o.lm[16]), o.butt)));
-    if (f.lm.flat().some((x) => !Number.isFinite(x)) || f.head[2] < -0.005) bad++;
-  });
-  ok(bone < 0.001, `arm bones keep their length (worst ${(bone * 1000).toFixed(2)} mm)`);
-  ok(club < 0.001 && grip < 0.001, 'the club stays the same length and in the hands');
-  ok(shw < 0.001, `the shoulders keep their width (worst ${(shw * 1000).toFixed(2)} mm)`);
-  ok(leg < 0.001 && feet === 0, `leg bones keep their length (worst ${(leg * 1000).toFixed(2)} mm) and the feet stay planted`);
-  ok(bad === 0, 'no frame has a bad number or a clubhead under the ground');
-  const P = d.P, kLow = lowFrame(D);
-  let same = true;
-  for (let k = P.P6 + 2; k <= kLow + 2; k++) if (JSON.stringify(R.frames[k]) !== JSON.stringify(D.frames[k])) same = false;
-  ok(same, `the strike is the captured one (frames ${P.P6 + 2}–${kLow + 2} untouched)`);
-  const width = (F, k) => dist(mid(F[k].lm[15], F[k].lm[16]), mid(F[k].lm[11], F[k].lm[12]));
-  ok(width(R.frames, P.P4) > width(D.frames, P.P4) + 0.03, `wider at the top: hands ${width(D.frames, P.P4).toFixed(2)} → ${width(R.frames, P.P4).toFixed(2)} m from the sternum`);
-  const fin = finishFrame(D);
-  const thru = P.P9 + 8;
-  ok(width(R.frames, thru) > width(D.frames, thru) + 0.025, `wider through the ball: ${width(D.frames, thru).toFixed(2)} → ${width(R.frames, thru).toFixed(2)} m (frame ${thru})`);
-  ok(width(R.frames, fin) > width(D.frames, fin) + 0.02, `wider at the finish: ${width(D.frames, fin).toFixed(2)} → ${width(R.frames, fin).toFixed(2)} m`);
-  const ang = (F, k) => { const r = mid(F[k].lm[15], F[k].lm[16]), s = mid(F[k].lm[11], F[k].lm[12]); return Math.atan2(r[1] - s[1], r[0] - s[0]) * DEG; };
-  ok(ang(R.frames, fin) < ang(D.frames, fin) - 15, `arms further round at the finish: ${ang(D.frames, fin).toFixed(0)}° → ${ang(R.frames, fin).toFixed(0)}° (frame ${fin}, before P10 at ${P.P10})`);
-  ok(R.P.P10 === fin && fin > P.P9 && fin < P.P10, 'the replay finishes at the fullest wrap, before the arms unwind');
-  // the numbers the opening shows sit in the tour ranges of data/reference.js
-  const m0 = measure(D.frames[P.P4], D.frames[P.P1]), m = measure(R.frames[P.P4], R.frames[P.P1]);
-  ok(m0.sway < -6 && Math.abs(m.sway) < 1, `no hip sway: pelvis ${m0.sway.toFixed(1)} → ${m.sway.toFixed(1)} in at the top (tour −1.8 to 0.8)`);
-  // the knees go with the hip turn, not sideways: across the backswing neither drifts more than 3 cm away
-  // from the target; at the top the lead knee has come forward (toward the ball) and the trail knee back
-  const A = R.frames[P.P1].lm;
-  let side = 0;
-  for (let k = P.P1; k <= P.P4; k++) for (const j of [25, 26]) side = Math.min(side, R.frames[k].lm[j][0] - A[j][0]);
-  const fwd = (j) => (R.frames[P.P4].lm[j][1] - A[j][1]) * 100;
-  ok(side > -0.03, `knees stay over the feet in the backswing (most drift ${(side * 100).toFixed(1)} cm, was ${(D.frames[P.P4].lm[25][0] - D.frames[P.P1].lm[25][0]) * 100 | 0} cm)`);
-  ok(fwd(25) >= 2 && fwd(26) <= -1, `at the top the lead knee is ${fwd(25).toFixed(1)} cm forward and the trail knee ${(-fwd(26)).toFixed(1)} cm back`);
-  ok(m.chest >= 85 && m.chest <= 105, `chest turn at the top ${m.chest.toFixed(0)}° (tour 85–105)`);
-  ok(m.pelvis >= 38 && m.pelvis <= 55, `pelvis turn at the top ${m.pelvis.toFixed(0)}° (tour 38–55)`);
-  ok(m.xFactor >= 38 && m.xFactor <= 58, `X-factor at the top ${m.xFactor.toFixed(0)}° (tour 38–55, power model 48–62)`);
-  ok(m.leadBend <= 22 && m.armShaft >= 74 && m.armShaft <= 100, `lead elbow ${m.leadBend.toFixed(0)}° bent (tour 0–22), arm–shaft ${m.armShaft.toFixed(0)}° (tour 74–100)`);
-  const v = dist(R.frames[P.P7].head, R.frames[P.P7 - 1].head) * d.fps / 0.44704;
-  ok(v >= 84 && v <= 100, `club speed at impact ${v.toFixed(0)} mph (7-iron tour 84–96)`);
+console.log('\nThe opening film: the dots and numbers fit the pictures');
+for (const o of ['p', 'l']) {
+  const D = JSON.parse(fs.readFileSync(new URL(`../assets/open/open-${o}.json`, import.meta.url), 'utf8')), S = D.shots, order = Object.values(S), n = (s) => Math.round((s[1] - s[0]) * D.fps);
+  ok(order.every((s, i) => s[1] > s[0] && (i === 0 ? s[0] === 0 : Math.abs(s[0] - order[i - 1][1]) < 1e-3)) && Math.abs(order.at(-1)[1] - D.end) < 1e-3, `open-${o}: the shots follow on each other to the end (${D.end.toFixed(1)} s)`);
+  ok(D.joints.length === n(S.top) && D.joints.every((j) => j.length === 2 * D.names.length && j.every(Number.isFinite)), `open-${o}: every joint on every frame of the backswing shot (${D.joints.length})`);
+  const on = D.joints.flat().filter((v) => v > 0 && v < 1).length / D.joints.flat().length;
+  ok(on > 0.97, `open-${o}: the golfer is in the picture there (${(on * 100).toFixed(0)} % of the points)`);
+  ok(D.flightAt.length === n(S.fly) && D.flightAt.every((f) => f.length === 2 * D.flight), `open-${o}: the ball's flight on every frame of its shot`);
+  ok(D.hit > S.hit[0] && D.hit < S.hit[1], `open-${o}: the ball is struck inside the close-up (${D.hit} s)`);
+  ok(D.nums.chest >= 85 && D.nums.chest <= 105 && D.nums.hip >= 38 && D.nums.hip <= 55 && Math.abs(D.nums.tempo - 3) < 0.15, `open-${o}: chest ${D.nums.chest}°, hips ${D.nums.hip}°, tempo ${D.nums.tempo} : 1, as tour players`);
 }
 
 console.log('\nPlayback speed read off the downswing');
