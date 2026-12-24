@@ -239,6 +239,14 @@ export function createStudio(o) {
   // ---------- the timeline, the transport and the layout ----------
   const pct = (T) => ((T - t0) / (t1 - t0 || 1)) * 100, clock = h('span', { class: 'st-clock' }, '0.000'), fill = h('i', { class: 'fill' }), thumb = h('i', { class: 'thumb' });
   const range = h('input', { type: 'range', min: t0, max: t1, step: 'any', value: ws.T, 'aria-label': 'Time in the swing' }), track = h('div', { class: 'st-track' }, h('i', { class: 'rail' }), fill, marks.map((p) => h('i', { class: 'mk' + (KEYS.includes(p.id) ? ' key' : ''), style: { left: `${pct(p.t)}%` } }, KEYS.includes(p.id) ? h('em', {}, p.short) : null)), thumb, range);
+  // the names over the marks stand apart where two moments are close (the top and the impact of a putt)
+  const spread = () => {
+    const em = [...track.querySelectorAll('.mk em')].filter((e) => e.offsetWidth), W = track.clientWidth; if (em.length < 2 || !W) return;
+    const w = em.map((e) => e.offsetWidth / 2), c0 = em.map((e) => (parseFloat(e.parentNode.style.left) / 100) * W), c = c0.slice();
+    for (let n = 0; n < 12; n++) for (let i = 1; i < c.length; i++) { const over = c[i - 1] + w[i - 1] + 5 - (c[i] - w[i]); if (over > 0.5) { c[i - 1] -= over / 2; c[i] += over / 2; } }
+    em.forEach((e, i) => { e.style.marginLeft = `${(c[i] - c0[i]).toFixed(1)}px`; });
+  };
+  new ResizeObserver(spread).observe(track);
   // the thumb is drawn to a position when it comes near one: those are the frames the tour ranges are for
   let near = null;
   range.addEventListener('input', () => {
@@ -261,7 +269,7 @@ export function createStudio(o) {
   const ctl = h('div', { class: 'st-ctl' }, h('div', { class: 'st-time' }, strip, spots, h('div', { class: 'st-line' }, clock, track)), h('div', { class: 'st-row' }, h('div', { class: 'st-pace' }, speedB, loopB), h('div', { class: 'st-go' }, prevB, playB, nextB), layB));
 
   stage.append(ink.canvas, chip);
-  const nums = createNumbers({ R, clubName, heightCm: Math.round((R.heightM || 0) * 100), go: (k) => { stop(); setT(R.fused.t[k]); }, free: locked ? ['pelvisTurn', 'pelvisSway'] : null, onLocked: () => onUnlock?.() });
+  const nums = createNumbers({ R, clubName, heightCm: Math.round((R.heightM || 0) * 100), go: (k) => { stop(); setT(R.fused.t[k]); }, free: locked ? (kind === 'putt' ? ['headSway', 'shTilt'] : ['pelvisTurn', 'pelvisSway']) : null, onLocked: () => onUnlock?.() });
   const el = h('section', { class: 'st', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' }, stage, ctl, nums.ok ? nums.el : null, tools, ink.rail);
   allB.hidden = !nums.ok; drawAll(!!was.all);
 

@@ -1670,3 +1670,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   orange pages out of six. "Fix it" is now the lesson's own first fix, its number sliding into the tour range; "Keep at it" is seven days ticked off and the levels as one line.
 - On a phone held sideways the camera map was too small to read; it now has the whole right side. The golfer's feet no longer stand on the words on small phones.
 - To photograph the intro, do not fix the browser's clock: GSAP stops with it and the pages never change.
+
+## Round 92: the putting lesson on every phone size
+
+- A putt's top and impact lie close together, so the names over the timeline lay on each other. `spread()` in `studio.js` pushes them apart; the marks stay where they are.
+- Without Pro, a putt showed two full-swing numbers (hip turn, hip sway); it now shows head sway and shoulder tilt.
+- On a short, wide phone the timeline runs under the numbers too, so there is room to scrub.

@@ -2804,7 +2804,7 @@ html[data-tab="swing"] .ws-share { visibility: visible; }
 @media (max-width: 560px) { .pseg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } .pseg button { min-width: 0; padding: 0; } }
 @media (max-width: 350px) { .st-num .n, .st-num .w { letter-spacing: -0.02em; } .st-num .w { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } }
 @media (max-height: 600px) { .st.all:not(.flat) .st-nums { max-height: 130px; } }
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 620px) { .st.flat .st-clock, .st.flat .st-tog { display: none; } .st.flat .st-track .mk em { font-size: 11px; } .st.flat .st-track .mk.key:nth-of-type(n+4) em { display: none; } }
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 620px) { .st.flat .st-clock, .st.flat .st-tog { display: none; } .st.flat .st-track .mk em { font-size: 11px; } }
 .st.flat button.st-num { height: 62px; }
 
 /* the intro with the phone on its side: the words on the left, the picture on the right, sized by the height there is */
@@ -3398,3 +3398,5 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 }
 .if-next > span:last-child { white-space: nowrap; }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .if-drill { display: none; } .if-t { font-size: 19px; } .if-ring { width: 52px; height: 52px; } .if-score { font-size: 20px; } .if-next { gap: 8px; padding: 10px 14px; } .if-next > span:last-child { font-size: 13px; } }
+/* a short, wide phone: the timeline runs under the numbers as well, so there is room to scrub */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .st.flat:not(.bare) { grid-template: "stage nums" minmax(0, 1fr) "stage tools" auto "ctl ctl" auto / minmax(0, 1fr) 104px; } .st.flat:not(.bare) .st-ctl { border-top: 1px solid rgba(255, 255, 255, 0.1); } .st.flat:not(.bare) .st-tools { padding-bottom: 2px; } }
