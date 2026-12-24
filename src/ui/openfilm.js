@@ -22,10 +22,12 @@ const inn = (u, a, b) => out((u - a) / (b - a));
 export function openFilm(el, { short = false, onName, onEnd }) {
   const up = innerHeight >= innerWidth, file = `demo/open-${up ? 'p' : 'l'}`;
   const video = h('video', { class: 'sp-film', playsinline: '', preload: 'auto', 'aria-hidden': 'true', tabindex: '-1' }), cv = h('canvas', { class: 'sp-cv', 'aria-hidden': 'true' }), still = h('img', { class: 'sp-film', alt: '' });
+  // the film's own first picture stands there while the film loads, so a slow connection never shows a black screen
+  const first = h('img', { class: 'sp-film', alt: '', src: `${file}-${short ? 'hit' : 'first'}.jpg` }); video.style.opacity = '0';
   video.muted = true; video.defaultMuted = true; video.setAttribute('muted', ''); video.disableRemotePlayback = true;
-  el.prepend(video, cv);
+  el.prepend(first, video, cv);
   const g = cv.getContext('2d');
-  let D = null, W = 0, H = 0, dpr = 1, box = null, gone = false, named = false, over = false, struck = false, now = -1, url = '';
+  let started = false, D = null, W = 0, H = 0, dpr = 1, box = null, gone = false, named = false, over = false, struck = false, now = -1, url = '';
   const size = () => {
     dpr = Math.min(2, devicePixelRatio || 1); W = el.clientWidth || innerWidth; H = el.clientHeight || innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     // the film covers the screen; what does not fit goes mostly off the top (object-position in styles.css says the same)
@@ -89,19 +91,21 @@ export function openFilm(el, { short = false, onName, onEnd }) {
     if (F >= D.end - 0.05 && !over) { over = true; onEnd?.(); }
   };
   // the picture on the screen and the dots on top are the same frame: the browser says which one it just showed
-  const frames = 'requestVideoFrameCallback' in HTMLVideoElement.prototype, seen = (_, m) => { if (gone) return; now = m.mediaTime; draw(now + 1e-3); video.requestVideoFrameCallback(seen); };
-  const tick = () => { if (!gone && !frames && !video.paused) draw(video.currentTime); };
-  const fallback = () => { if (gone || over) return; over = true; video.pause(); still.src = `${file}.jpg`; video.replaceWith(still); g.clearRect(0, 0, W, H); if (!named) { named = true; onName?.(); } gsap.delayedCall(2, () => onEnd?.()); };
+  const show = () => { if (!started) { started = true; video.style.opacity = ''; clearTimeout(late); } };
+  const frames = 'requestVideoFrameCallback' in HTMLVideoElement.prototype, seen = (_, m) => { if (gone || over) return; show(); now = m.mediaTime; draw(now + 1e-3); video.requestVideoFrameCallback(seen); };
+  const tick = () => { if (!gone && !over && !frames && !video.paused) { show(); draw(video.currentTime); } };
+  const fallback = () => { if (gone || over) return; over = true; clearTimeout(late); video.pause(); still.src = `${file}.jpg`; video.replaceWith(still); g.clearRect(0, 0, W, H); if (!named) { named = true; onName?.(); } gsap.delayedCall(2, () => onEnd?.()); };
+  const late = setTimeout(fallback, short ? 3500 : 8000); // nobody waits longer than this for a film
   const ready = (async () => {
     try {
       // (the whole film first: jumping into it needs a server that sends parts of a file, and not every one does)
-      const [r, m] = await Promise.all([fetch(`${file}.json`), fetch(`${file}.mp4`)]); if (!r.ok || !m.ok) throw new Error('no film'); D = await r.json(); url = URL.createObjectURL(new Blob([await m.arrayBuffer()], { type: 'video/mp4' })); if (gone) return false; size();
+      const [r, m] = await Promise.all([fetch(`${file}.json`), fetch(`${file}.mp4`)]); if (!r.ok || !m.ok) throw new Error('no film'); D = await r.json(); url = URL.createObjectURL(new Blob([await m.arrayBuffer()], { type: 'video/mp4' })); if (gone || over) return false; size();
       await new Promise((ok, no) => { video.addEventListener('loadedmetadata', ok, { once: true }); video.addEventListener('error', no, { once: true }); video.src = url; video.load(); setTimeout(no, 4000); });
       if (short) await new Promise((ok) => { video.addEventListener('seeked', ok, { once: true }); video.currentTime = D.shots.hit[0] + 0.01; setTimeout(ok, 800); });
-      if (frames) video.requestVideoFrameCallback(seen); else gsap.ticker.add(tick);
+      if (gone || over) return false; if (frames) video.requestVideoFrameCallback(seen); else gsap.ticker.add(tick);
       video.addEventListener('ended', () => { draw(D.end); }); video.addEventListener('error', fallback, { once: true });
       const t0 = video.currentTime, slow = setTimeout(() => { if (video.currentTime - t0 < 0.05) fallback(); }, 2500); await video.play(); video.addEventListener('timeupdate', () => clearTimeout(slow), { once: true }); return true;
     } catch { fallback(); return false; }
   })();
-  return { ready, video, stop() { gone = true; removeEventListener('resize', size); gsap.ticker.remove(tick); video.pause(); video.removeAttribute('src'); video.load?.(); if (url) URL.revokeObjectURL(url); } };
+  return { ready, video, stop() { gone = true; clearTimeout(late); removeEventListener('resize', size); gsap.ticker.remove(tick); video.pause(); video.removeAttribute('src'); video.load?.(); if (url) URL.revokeObjectURL(url); } };
 }

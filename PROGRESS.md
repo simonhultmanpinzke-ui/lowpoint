@@ -1690,3 +1690,7 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 ## Round 94: Library and Lessons say their name once
 
 - "Library / Your swings" and "Lessons / Your lessons" said the same thing twice; the small line is gone and the content starts higher.
+
+## Round 95: nothing black before the film
+
+- The opening's first picture (55 KB) stands there while the film loads; the film takes over on its first frame. If it has not started after 8 s (3.5 s on later launches), the last picture and the name show instead.
