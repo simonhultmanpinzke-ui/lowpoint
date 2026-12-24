@@ -159,9 +159,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const angle = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
     main.append(h('p', { class: 'ws-what' }, [state.sample ? 'Sample swing' : kind === 'swing' ? 'Full swing' : 'Putting', ...(kind === 'swing' ? [clubLabel(R.club)] : []), views.length > 1 ? 'both angles' : angle[views[0]]].filter(Boolean).join(' · ')));
     if (lesson) main.append(scoreStrip());
-    // a measured low point leads; one this video could not give says so in a line, after the focus
-    const low = lowPointFig();
-    main.append(...(low.classList.contains('need3d') ? [focusSection(), low] : [low, focusSection()]));
+    main.append(focusSection());
     if (state.sample) main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
     if (R.fused?.mode !== 'two-view' && kind === 'swing') {
       main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'One camera sees most of it. '), `Film ${R.views.fo ? 'down the line' : 'face on'} at the same time and every turn and tilt is measured from both sides.`)));
@@ -202,50 +200,6 @@ export function renderWorkspace(root, state, { go, back }) {
   // One line under the video: the dial, a word for it and how the measurements sit against the tour. A tap
   // opens the rest (the counts, where the points went, the club it was judged as, the lesson's tier). What
   // unlocks more stays in view under it, never folded.
-  // The low-point drawing that leads every result: the ground, the ball, the club's arc and where it
-  // bottoms out (orange), against the target zone for this club. Values in inches, ahead of the ball +.
-  function lowPointFig() {
-    const P = kind === 'swing' ? 'P7' : 'impact';
-    const row = D.table.find((r) => r.id === 'lowPoint' && r.P === P);
-    // with a face-on clip the advice to film face on was no help: say what was missing
-    if (!(row && isNum(row.v) && row.conf >= LOW_CONF)) return h('p', { class: 'need3d' }, icon('cam'), h('span', {}, h('b', {}, 'Low point not measured. '), R.views.fo ? `The ${kind === 'swing' ? 'clubhead' : 'putter head'} was not clear enough through impact to mark it. Film in good light, in slow motion if your phone has it, with the whole ${kind === 'swing' ? 'club' : 'putter'} and the ball in view.` : `Film face on with the whole ${kind === 'swing' ? 'club' : 'putter'} in view and Lowpoint marks the low point here.`));
-    const tour = row?.ref?.tour || (kind === 'swing' ? { lo: 2, hi: 5 } : { lo: -2.5, hi: 0.3 });
-    // drawn at one scale, the ball included, so the distances can be read off it; the flag is the target's side
-    const W = 360, G = 122, BX = 150, K = 17;
-    const X = (v) => BX + clamp(v, -8, 11) * K;
-    const v = row.v;
-    const lx = X(v), z0 = X(tour.lo), z1 = Math.max(z0 + 4, X(tour.hi));
-    const mixed = tour.lo < 0 && tour.hi > 0, span = (a, b) => `${a.toFixed(1)} to ${b.toFixed(1)} in`;
-    // the shaft caught at even moments on the way through, as on Home; none behind the number
-    const shafts = [0.14, 0.23, 0.32, 0.41, 0.59, 0.68, 0.77, 0.86].map((q) => {
-      const x = lx - 190 + 380 * q, y = 4 + 4 * q * (1 - q) * (G - 4), k = 0.34;
-      return s('line', { class: 'lp-shaft', x1: x, y1: y, x2: x + (lx - x) * k, y2: y + (-30 - y) * k, opacity: (0.4 - Math.abs(q - 0.5) * 0.7).toFixed(2) });
-    });
-    const kids = [
-      ...shafts, s('rect', { class: 'lp-turf', x: 0, y: G, width: W, height: 14 }),
-      s('rect', { class: 'lp-zone', x: z0, y: G, width: z1 - z0, height: 14 }),
-      s('path', { class: 'lp-arc solid', d: `M${lx - 190} 4 Q${lx} ${2 * G - 4} ${lx + 190} 4` }),
-      s('line', { class: 'lp-ground', x1: 0, y1: G, x2: W, y2: G }),
-      s('path', { class: 'lp-flag', d: `M${W - 14} ${G}V${G - 34}l-15 6 15 6` }),
-      s('text', { class: 'lp-txt', x: clamp((z0 + z1) / 2, mixed ? 130 : 84, W - (mixed ? 130 : 84)), y: G + 33, 'text-anchor': 'middle' }, tour.lo >= 0 ? `target ${span(tour.lo, tour.hi)}` : mixed ? `target ${(-tour.lo).toFixed(1)} in behind to ${tour.hi.toFixed(1)} in ahead` : `target ${span(-tour.hi, -tour.lo)} behind`),
-      s('line', { class: 'lp-lead', x1: lx, y1: G - 50, x2: lx, y2: G }),
-      s('circle', { class: 'lp-ball', cx: BX, cy: G - 0.84 * K, r: 0.84 * K }),
-      s('circle', { class: 'lp-mark', cx: lx, cy: G, r: 6.5 }),
-      s('text', { class: 'lp-num', x: clamp(lx, 40, W - 40), y: G - 58, 'text-anchor': 'middle' }, `${Math.abs(v).toFixed(1)} in`),
-    ];
-    const svg = s('svg', { viewBox: `0 0 ${W} 162`, role: 'img', 'aria-label': `Low point ${Math.abs(v).toFixed(1)} inches ${v >= 0 ? 'ahead of' : 'behind'} the ball; target ${tour.lo} to ${tour.hi}` }, ...kids);
-    let say, sub;
-    const side = (x) => `${Math.abs(x).toFixed(1)} in ${x >= 0 ? 'ahead of' : 'behind'} the ball`;
-    const zone = `The target ${kind === 'swing' ? 'for this club ' : ''}is ${tour.lo >= 0 ? `${span(tour.lo, tour.hi)} ahead of the ball` : tour.hi <= 0 ? `${span(-tour.hi, -tour.lo)} behind the ball` : `${side(tour.lo)} to ${side(tour.hi)}`}.`;
-    if (v < tour.lo) { say = ['You bottom out ', h('em', {}, 'early'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
-    else if (v > tour.hi) { say = ['You bottom out ', h('em', {}, 'late'), '.']; sub = `Your ${kind === 'swing' ? 'club' : 'putter'} bottoms out ${side(v)}. ${zone}`; }
-    else { say = ['Your low point is ', h('em', {}, 'on target'), '.']; sub = `It sits ${side(v)}. ${zone}`; }
-    const club = kind === 'swing' ? CLUB_LIST.find(([id]) => id === R.club)?.[1] : 'Putter';
-    return h('figure', { class: 'lp-fig' },
-      h('figcaption', { class: 'lp-cap' }, h('span', {}, 'Low point' + (club ? ` · ${club}` : '')), h('span', {}, `${Math.round(row.conf * 100)}% sure`)),
-      svg, h('p', { class: 'lp-say' }, ...say), h('p', { class: 'lp-sub' }, sub));
-  }
-
   function scoreStrip() {
     const label = kind === 'swing' ? 'Swing score' : 'Putting score';
     const dial = scoreDial({ label });

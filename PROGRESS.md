@@ -1626,3 +1626,12 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   tracker is on, with the body it found and the way the hands have gone (`livetrack.js`, fed by `onFrame` in `trackView`).
   The whole analysis took as long with it as without (180 s both, sample clip, this machine).
 - "Same swing, filmed at the same time" is asked only when there are two clips.
+
+## Round 86: no measured low point, and Home scrolls
+
+- The low point is no longer measured, scored, listed, drawn, turned into a fix or sent to the briefing (Simon, 2026-12-24: it was
+  inaccurate). `withoutLowPoint` in `wallet.js` hides it in lessons saved before. Those keep the score they got. Home's drawing before the
+  first swing stays, as a picture without numbers. `events.js` still uses the bottom of the arc to time impact; nothing shows it.
+- Home scrolls (`homeMore` in `home.js`): friends Simon showed the app to all tried to. The next heading stands above the bar on every
+  size. With lessons: the last lesson's first fix with its drill, then the last swings. Before the first: the sample swing, and where
+  to put the phone. The score number is sized to the room it has, so it never meets the line under it.

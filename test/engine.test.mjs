@@ -173,6 +173,7 @@ if (HAS_FX) {
     const m = r.metrics[id]; if (!m) { console.log('    (no ' + id + ')'); continue; }
     console.log(`    ${m.label}: ` + Object.entries(m.values).map(([P, x]) => `${P} ${x.v.toFixed(1)}`).join(', '));
   }
+  ok(!r.metrics.lowPoint, 'the low point is not reported');
   ok(Object.keys(r.metrics).length > 15, `${Object.keys(r.metrics).length} metrics computed from one view`);
 }
 
@@ -721,17 +722,18 @@ console.log('\nThe swing score: a tour swing scores like one');
   const c1 = credit(61, R, 6), c2 = credit(80, R, 6);
   ok(c1 > 0.5 && c1 < 0.8 && c2 < 0.1, `credit falls away: ${c1.toFixed(2)} one range-and-tolerance out, ${c2.toFixed(2)} far out`);
   // a table built from tour means (the club's own) with confident values
-  const ids = ['pelvisRot', 'thoraxRot', 'spineDTL', 'shaftLean', 'handsAhead', 'armShaft', 'tempoRatio', 'ballPos', 'stanceRatio', 'headSway', 'pelvisSway', 'attackAngle', 'lowPoint', 'topShaftElev', 'leadElbow'];
-  const Ps = { pelvisRot: ['P4', 'P7'], thoraxRot: ['P4', 'P7'], spineDTL: ['P1', 'P4', 'P7'], shaftLean: ['P7'], handsAhead: ['P7'], armShaft: ['P5', 'P6'], tempoRatio: ['P7'], ballPos: ['P1'], stanceRatio: ['P1'], headSway: ['P4', 'P7'], pelvisSway: ['P4', 'P7'], attackAngle: ['P7'], lowPoint: ['P7'], topShaftElev: ['P4'], leadElbow: ['P4'] };
+  const ids = ['pelvisRot', 'thoraxRot', 'spineDTL', 'shaftLean', 'handsAhead', 'armShaft', 'tempoRatio', 'ballPos', 'stanceRatio', 'headSway', 'pelvisSway', 'attackAngle', 'topShaftElev', 'leadElbow'];
+  const Ps = { pelvisRot: ['P4', 'P7'], thoraxRot: ['P4', 'P7'], spineDTL: ['P1', 'P4', 'P7'], shaftLean: ['P7'], handsAhead: ['P7'], armShaft: ['P5', 'P6'], tempoRatio: ['P7'], ballPos: ['P1'], stanceRatio: ['P1'], headSway: ['P4', 'P7'], pelvisSway: ['P4', 'P7'], attackAngle: ['P7'], topShaftElev: ['P4'], leadElbow: ['P4'] };
   const table = (club, f) => ids.flatMap((id) => Ps[id].map((P) => { const ref = refFor(id, P, club); const v = f(id, P, ref.tour); return { id, P, label: id, v, conf: 0.85, ref, ...grade(v, ref.tour) }; }));
   const tour = scoreDiagnosis({ table: table('driver', (id, P, t) => t.mean), findings: [] });
   ok(tour.score >= 95, `a driver swing at the tour means scores ${tour.score}`);
   // the same driver swing judged against 7-iron ranges scores lower: the club matters
   const asIron = scoreDiagnosis({ table: table('7i', (id, P, t) => refFor(id, P, 'driver').tour.mean), findings: [] });
-  ok(asIron.score < tour.score - 5, `judged as a 7-iron it scores ${asIron.score}`);
+  // (it cost 7 points while the low point was measured; without it, attack angle and ball position carry the difference)
+  ok(asIron.score < tour.score - 2, `judged as a 7-iron it scores ${asIron.score}`);
   // a tour swing measured with video noise (each value off by up to a tolerance) still scores high
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
-  const tol = { pelvisRot: 7, thoraxRot: 7, spineDTL: 4, shaftLean: 4, handsAhead: 1.5, armShaft: 8, tempoRatio: 0.3, ballPos: 6, stanceRatio: 0.1, headSway: 0.8, pelvisSway: 0.9, attackAngle: 2.5, lowPoint: 2, topShaftElev: 8, leadElbow: 7 };
+  const tol = { pelvisRot: 7, thoraxRot: 7, spineDTL: 4, shaftLean: 4, handsAhead: 1.5, armShaft: 8, tempoRatio: 0.3, ballPos: 6, stanceRatio: 0.1, headSway: 0.8, pelvisSway: 0.9, attackAngle: 2.5, topShaftElev: 8, leadElbow: 7 };
   const noisy = scoreDiagnosis({ table: table('driver', (id, P, t) => t.mean + 2 * rnd() * (t.hi - t.lo) / 2 + 2 * rnd() * tol[id]), findings: [] });
   ok(noisy.score >= 85, `with video noise a tour swing still scores ${noisy.score}`);
   // a clearly faulty swing: every value two ranges out

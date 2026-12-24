@@ -133,7 +133,7 @@ const SWING_RULES = [
     },
     what: (g) => `In the downswing the club works well behind your hands${g('shaftPointsP5', 'P5') ? `: at P5 the shaft points ${fmt(Math.abs(g('shaftPointsP5', 'P5').v))} in inside the ball` : ''}${g('trailElbowP6', 'P6') ? `, and the trail elbow is ${fmt(Math.abs(g('trailElbowP6', 'P6').v))} in ${g('trailElbowP6', 'P6').v >= 0 ? 'in front of' : 'behind'} the trail hip at P6` : ''}.`,
     why: 'When the club gets too far behind the body, the body has to stop rotating to let the arms catch up, and the hands have to flip the face closed.',
-    effect: 'Blocks to the right, then hooks when the hands over-react; fat shots from a low point that moves back.',
+    effect: 'Blocks to the right, then hooks when the hands over-react; fat shots when the club reaches the ground early.',
     cause: 'Too much lateral slide in transition, a trail shoulder that drops, or the arms getting too deep at the top.',
     fix: 'Keep the trail elbow in front of the trail hip and keep rotating the chest through impact so the arms stay in front of you.',
     drill: 'Feet-together swings at 70%: they kill the slide and force rotation. Then a "split-hands" drill to feel the trail arm in front of the body.',
@@ -165,18 +165,17 @@ const SWING_RULES = [
     title: 'Not enough shift to the lead side through impact',
     area: 'Body',
     test: (g, R) => {
-      const ps = g('pelvisSway', 'P7'), com = g('com', 'P7'), lp = g('lowPoint', 'P7');
+      const ps = g('pelvisSway', 'P7'), com = g('com', 'P7');
       // a driver is hit from further back in the stance than an iron, so it asks for less shift
       const psLo = (refFor('pelvisSway', 'P7', R.club)?.tour?.lo ?? 2.8) - 0.8, comLo = refFor('com', 'P7', R.club)?.tour?.lo ?? 52;
       let score = 0; const ev = [];
       if (ps && ps.v < psLo) { score += Math.min(2, (psLo - ps.v) / 1.2 + 0.7); ev.push(['pelvisSway', 'P7']); }
       if (com && com.v < comLo) { score += Math.min(1.5, (comLo - com.v) / 8 + 0.5); ev.push(['com', 'P7']); }
-      if (lp && R.cat !== 'driver' && lp.v < 0.5) { score += 0.8; ev.push(['lowPoint', 'P7']); }
       return score > 0.8 ? { score, ev, extra: { tour: refFor('pelvisSway', 'P7', R.club)?.tour?.mean ?? 3.9 } } : null;
     },
     what: (g, x) => `At impact your pelvis is only ${fmt(g('pelvisSway', 'P7')?.v)} in toward the target from address${g('com', 'P7') ? `, with the body's centre of mass about ${fmt(g('com', 'P7').v, 0)}% of the way to the lead foot` : ''}. Tour players arrive about ${fmt(x.tour ?? 3.9, 1)} in forward with most of their mass toward the lead side.`,
-    why: 'If the pelvis does not move forward, the low point of the swing stays behind the ball. The hands then have to flip to make contact.',
-    effect: 'Fat or thin iron shots, high weak flight, a low point behind the ball.',
+    why: 'If the pelvis does not move forward, the club reaches the ground too early. The hands then have to flip to make contact.',
+    effect: 'Fat or thin iron shots, high weak flight, ground before ball.',
     cause: 'Reverse pivot at the top, fear of hitting it fat, or a downswing that starts by turning in place.',
     fix: 'Start the downswing with a small bump of the lead hip toward the target, then turn. Finish with almost all of your weight on the lead foot and the trail toe just touching.',
     drill: 'Step drill: start with feet together, step toward the target with the lead foot as the club reaches the top, then swing. Hold the finish for 3 seconds.',
@@ -826,7 +825,7 @@ export function diagnose(result, launch = null) {
   const R = { cat: clubCategory(result.club), sequence: result.sequence, club: result.club, build: result.build, two: result.fused?.mode === 'two-view' && !result.composite };
   // launch-monitor values override the video estimates of the same thing
   if (launch && result.kind === 'swing') {
-    const lmMap = { clubPath: 'clubPath', attackAngle: 'attackAngle', clubSpeed: 'clubSpeed', lowPoint: 'lowPoint' };
+    const lmMap = { clubPath: 'clubPath', attackAngle: 'attackAngle', clubSpeed: 'clubSpeed' };
     for (const [k, id] of Object.entries(lmMap)) {
       if (isNum(launch[k])) {
         if (!M[id]) M[id] = { id, label: id, values: {} };

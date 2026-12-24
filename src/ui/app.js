@@ -200,7 +200,7 @@ export function go(screen, arg) {
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
   if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
   const tabs = (id) => tabBar(id, { go, openMe, plus: openNew });
-  if (screen === 'home') { const hs = homeScreen({ pick, go, name: state.name, openMe }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
+  if (screen === 'home') { const hs = homeScreen({ pick, go, name: state.name, openMe, sample: trySample }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
   if (screen === 'import') return r.append(...importScreen());
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
@@ -358,7 +358,7 @@ function importScreen() {
   same.addEventListener('change', () => { state.sameMoment = same.checked; });
 
   const lmFields = kind === 'swing'
-    ? [['clubSpeed', 'Club speed', 'mph'], ['ballSpeed', 'Ball speed', 'mph'], ['clubPath', 'Club path', '° (+ in-to-out)'], ['faceAngle', 'Face angle', '° (+ open)'], ['attackAngle', 'Attack angle', '°'], ['dynamicLoft', 'Dynamic loft', '°'], ['launch', 'Launch angle', '°'], ['spin', 'Spin rate', 'rpm'], ['spinAxis', 'Spin axis', '° (+ right)'], ['carry', 'Carry', 'yd'], ['lowPoint', 'Low point', 'in (+ ahead)'], ['impactHeight', 'Impact height', 'mm'], ['impactOffset', 'Impact offset', 'mm (+ toe)']]
+    ? [['clubSpeed', 'Club speed', 'mph'], ['ballSpeed', 'Ball speed', 'mph'], ['clubPath', 'Club path', '° (+ in-to-out)'], ['faceAngle', 'Face angle', '° (+ open)'], ['attackAngle', 'Attack angle', '°'], ['dynamicLoft', 'Dynamic loft', '°'], ['launch', 'Launch angle', '°'], ['spin', 'Spin rate', 'rpm'], ['spinAxis', 'Spin axis', '° (+ right)'], ['carry', 'Carry', 'yd'], ['impactHeight', 'Impact height', 'mm'], ['impactOffset', 'Impact offset', 'mm (+ toe)']]
     : [['faceImpact', 'Face at impact', '° (+ open)'], ['pathImpact', 'Path at impact', '° (+ in-to-out)'], ['faceAim', 'Face aim at address', '°'], ['riseAngle', 'Attack angle', '°'], ['dynamicLoft', 'Dynamic loft', '°'], ['skid', 'Skid distance', 'in'], ['ballSpeed', 'Ball speed', 'mph']];
   const lmGrid = h('div', { class: 'form' }, lmFields.map(([k, label, unit]) => {
     const inp = h('input', { class: 'input num', type: 'number', step: 'any', id: 'lm-' + k, value: state.launch[k] ?? '', inputmode: 'decimal' });

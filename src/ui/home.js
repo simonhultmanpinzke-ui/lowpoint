@@ -1,7 +1,7 @@
 // Home, progress and the legal pages.
 import { dateLang } from './units.js';
 import { gsap } from 'gsap';
-import { h, s, svgFrom, fmtVal, fmtRange, clear } from './dom.js';
+import { h, s, svgFrom, fmtVal, fmtRange, clear, CAM_DIAGRAM } from './dom.js';
 import { reduced, flame, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
 import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
@@ -56,7 +56,7 @@ export function todayLine() {
 }
 
 let greeted = null; // what Home last showed: the same again is a return, not an arrival
-export function homeScreen({ pick, go, name, openMe }) {
+export function homeScreen({ pick, go, name, openMe, sample }) {
   const past = lessons();
   const now = new Date();
   const [lead, who, punct] = greeting(name, now);
@@ -95,7 +95,11 @@ export function homeScreen({ pick, go, name, openMe }) {
   const trend = scoreTrend({ go });
 
   // (no line under the greeting: the score below has the room, as Simon had it in the preview of 2026-12-17 10:51)
-  const main = h('main', { class: 'home' }, h('div', { class: 'home-top' }, date, greet), trend.el, goRow);
+  const main = h('div', { class: 'home' }, h('div', { class: 'home-top' }, date, greet), trend.el, goRow);
+  // under the buttons there is more to scroll to, and its first line shows above the bar: everyone Simon showed the app
+  // to tried to scroll here (2026-12-24)
+  const more = homeMore({ go, pick, sample });
+  const page = h('main', { class: 'home-page' }, main, more.el);
   const hd = homeHeader({ name, openMe, go });
   // entrance: built once the screen is in the document, so GSAP reads the real resting positions
   let tl = null, gone = false;
@@ -119,7 +123,53 @@ export function homeScreen({ pick, go, name, openMe }) {
     } else { nameEl.style.setProperty('--hl', 1); goRow.classList.add('live'); greet.classList.add('settled'); }
     trend.start();
   });
-  return { els: [hd, main], dispose: () => { gone = true; if (tl) tl.kill(); trend.dispose(); } };
+  return { els: [hd, page], dispose: () => { gone = true; more.dispose(); if (tl) tl.kill(); trend.dispose(); } };
+}
+
+/** Home, further down: what to practise today or the last lesson's first fix, then the last few swings. Before the
+ *  first lesson: a finished one to look at, and where to put the phone. */
+function homeMore({ go, pick, sample }) {
+  const el = h('div', { class: 'home-more' }), urls = [];
+  let gone = false;
+  const all = lessons(), last = all.find((l) => l.kind === 'swing' && l.fixes?.length) || all.find((l) => l.fixes?.length);
+  const sec = (title, link, ...body) => h('section', { class: 'hm-sec' }, h('div', { class: 'hm-hd' }, h('h2', {}, title), link), ...body);
+  const link = (text, on) => h('button', { type: 'button', class: 'hm-link', onclick: on }, text);
+  if (last) {
+    const f = last.fixes[0], ev = f.ev?.[0], T = LESSON_TIERS[last.tier] || {};
+    el.append(sec('Work on this next', null, h('button', { type: 'button', class: 'hm-fix', onclick: () => go('lesson', last.id) },
+      h('span', { class: 'eyebrow' }, `${last.kind === 'swing' ? clubName(last.club) || 'Swing' : 'Putting'} · ${fmtDate(last.at)}`),
+      h('b', { class: 'hm-t' }, f.title),
+      ev?.ref ? h('span', { class: 'fix-gauge' }, h('span', { class: 'fg-hd' }, h('span', {}, ev.label), h('span', { class: 'num' }, h('b', {}, fmtVal(ev.v, ev.unit)), h('span', { class: 'muted' }, ` · tour ${fmtRange(ev.ref.lo, ev.ref.hi, ev.unit)}`))), tourBand({ v: ev.v, ref: ev.ref, unit: ev.unit, words: true })) : null,
+      T.drills && f.drill ? h('span', { class: 'hm-drill' }, h('span', { class: 'eyebrow' }, 'Drill'), f.drill) : h('span', { class: 'hm-drill' }, f.what),
+      h('span', { class: 'hm-go' }, 'Open the lesson'))));
+  }
+  if (!all.length && sample) {
+    const v = h('video', { class: 'lib-thumb', muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true', src: 'demo/sample-fo.mp4#t=1.27' });
+    v.muted = true;
+    const go1 = h('span', { class: 'hm-go' }, 'Open the sample');
+    const b = h('button', { type: 'button', class: 'hm-sample', onclick: () => { if (b.disabled) return; b.disabled = true; sample(go1).finally(() => { b.disabled = false; }); } },
+      h('span', { class: 'lib-media' }, v), h('span', { class: 'hm-words' }, h('b', { class: 'hm-t' }, 'A swing, taken apart'), h('span', { class: 'note' }, 'Play it frame by frame, turn it in 3D, then read the lesson.'), go1));
+    el.append(sec('See a finished swing', null, b));
+  }
+  if (!all.length) {
+    el.append(sec('Where to put the phone', null, h('div', { class: 'hm-cams' }, [['fo', 'Face on', 'In front of you, at hip to chest height.'], ['dtl', 'Down the line', 'Behind your hands, pointing at the target.']].map(([v, n, w]) =>
+      h('button', { type: 'button', class: 'hm-cam', onclick: () => pick('swing') }, svgFrom(CAM_DIAGRAM[v]), h('b', {}, n), h('span', { class: 'note' }, w))))));
+  }
+  // the last few videos, once the store has answered; none, no section
+  listClips().then((clips) => {
+    if (gone || !clips.length) return;
+    const groups = new Map();
+    for (const c of clips) { const g = groups.get(c.lessonId); if (g) g.push(c); else groups.set(c.lessonId, [c]); }
+    el.append(sec('Your last swings', link('All', () => go('library')), h('div', { class: 'hm-row' }, [...groups.values()].slice(0, 6).map((g) => {
+      const c = [...g].sort((a, b) => VIEW_ORDER.indexOf(a.view) - VIEW_ORDER.indexOf(b.view))[0], l = lessonById(c.lessonId), n = clipTitle(c, l);
+      const v = h('video', { class: 'lib-thumb', muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true' });
+      v.muted = true;
+      clipBlob(c.id).then((b) => { if (!b || gone) return; const u = URL.createObjectURL(b); urls.push(u); v.src = `${u}#t=${c.recorded ? (c.swingAt || 0) + 0.6 : 0.1}`; });
+      return h('button', { type: 'button', class: 'hm-clip', 'aria-label': `${n}, ${fmtDate(c.at)}${c.score != null ? ', score ' + c.score : ''}`, onclick: () => (l ? go('lesson', l.id) : go('library')) },
+        h('span', { class: 'lib-media' }, v, c.score != null ? h('span', { class: 'lib-sc num' }, String(c.score)) : null), h('b', {}, n), h('span', { class: 'note' }, fmtDate(c.at)));
+    }))));
+  }).catch(() => {});
+  return { el, dispose() { gone = true; urls.forEach((u) => URL.revokeObjectURL(u)); } };
 }
 
 /** The swing score on Home, with no box around it: the latest score big, a little see-through and outlined, drawn
@@ -127,11 +177,11 @@ export function homeScreen({ pick, go, name, openMe }) {
  *  before sits along the bottom of the chart. Each point opens its lesson. Without Pro the line is a dashed outline
  *  with a way to Pro; before any lesson, the same outline and no number. The drawing fits whatever height Home has
  *  left, and steps aside on a phone too short for it. Simon's pick (the preview of 2026-12-17 10:51). */
-/** Before the first swing: what the app is named after. The clubhead comes down, takes the ball, and bottoms out a
- *  little ahead of it. The ball and the gap (4 in, inside the tour's 2 to 5) are drawn to one scale; the arc is
+/** Before the first swing: what the app is named after, as a drawing only (the app does not measure it). The clubhead
+ *  comes down, takes the ball, and bottoms out a little ahead of it. The ball and the gap (4 in, inside the tour's 2 to 5) are drawn to one scale; the arc is
  *  steeper than a real one, which would lie nearly flat across a phone. Returns its entrance, or null. */
 function lowPointArt(svg, W, H, words, animate) {
-  const small = H < 132, foot = small ? 6 : 26, G = H - foot, r = small ? 7 : 11;
+  const small = H < 132, foot = small ? 6 : 14, G = H - foot, r = small ? 7 : 11;
   const bx = W * (small ? 0.4 : 0.39), lx = bx + (4 / 0.84) * r;
   // the arc: an ellipse whose lowest point is the low point, a hair under the ground
   const ry = Math.max(G * 1.15, 90), rx = Math.max(W * 0.62, 230), cy = G + 3 - ry;
@@ -152,15 +202,12 @@ function lowPointArt(svg, W, H, words, animate) {
   const ball = s('circle', { class: 'flp-ball', cx: bx, cy: G - r, r });
   const mark = s('g', { class: 'flp-low' }, s('circle', { class: 'ht-halo', cx: lx, cy: G + 1, r: 13 }), s('circle', { class: 'ht-dot last', cx: lx, cy: G + 1, r: small ? 5 : 6.5 }));
   svg.append(...shafts, arc, s('line', { class: 'flp-ground', x1: 0, x2: W, y1: G, y2: G }), ball, mark);
-  const names = small ? [] : [s('text', { class: 'flp-t', x: bx, y: G + 18, 'text-anchor': 'middle' }, 'Ball'), s('text', { class: 'flp-t on', x: lx - 7, y: G + 18 }, 'Low point')];
-  svg.append(...names);
   if (!animate) return null;
   const len = arc.getTotalLength();
   return gsap.timeline()
     .fromTo(arc, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 0.9, ease: 'power2.in', clearProps: 'strokeDasharray,strokeDashoffset' }, 0.6)
     .from(shafts, { opacity: 0, duration: 0.25, stagger: 0.075, ease: 'none' }, 0.72)
-    .from(mark, { scale: 0, transformOrigin: '50% 50%', duration: 0.5, ease: 'back.out(2.2)' }, 1.3)
-    .from(names, { opacity: 0, duration: 0.4, stagger: 0.1 }, 1.4);
+    .from(mark, { scale: 0, transformOrigin: '50% 50%', duration: 0.5, ease: 'back.out(2.2)' }, 1.3);
 }
 
 /** The same drawing along the foot of a card, as wide as the card is. */
@@ -198,8 +245,8 @@ export function scoreTrend({ go }) {
   }
   const score = last
     ? h('button', { class: 'ht-score', onclick: () => go('lesson', last.id), 'aria-label': `Swing score ${last.score}, ${fmtDate(last.at)}. Open the lesson` }, num)
-    : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'Find your ', h('br'), 'low point'));
-  const right = showLine ? '' : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'After your first swing';
+    : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'Film your ', h('br'), 'first swing'));
+  const right = showLine ? '' : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'No score yet';
   const hd = h('div', { class: 'ht-hd' }, h('span', {}, showLine ? `Swing score · ${fmtDate(last.at)}` : 'Swing score'), right ? h('span', { class: 'ht-r' }, right) : null);
   const svg = s('svg', { class: 'ht-plot', 'aria-hidden': 'true' });
   const hits = h('div', { class: 'ht-hits' });
@@ -232,6 +279,9 @@ export function scoreTrend({ go }) {
     el.classList.toggle('no-plot', !!last && H < 72);
     el.classList.toggle('gone', H < (last ? 64 : 48));
     svg.replaceChildren(); hits.replaceChildren();
+    // the number is as tall as the room between its heading and the change under it, never taller
+    num.style.fontSize = '';
+    if (last && H >= 72) { const room = (H - 48) / 0.74, css = parseFloat(getComputedStyle(num).fontSize); if (room < css) num.style.fontSize = Math.max(56, room).toFixed(1) + 'px'; }
     if (!last) { el.classList.toggle('bare', H < 132); if (H >= 48) { svg.setAttribute('viewBox', `0 0 ${W} ${H}`); if (anim) anim.kill(); const w = score.firstChild, a = el.getBoundingClientRect(), b = w.getBoundingClientRect(); anim = lowPointArt(svg, W, H, b.width ? { x: b.right - a.left + 10, y: b.bottom - a.top + 8 } : null, animate && !reduced()); } return; }
     if (H < 72) return;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);

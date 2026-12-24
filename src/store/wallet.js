@@ -20,11 +20,21 @@ const fresh = () => ({
   purchases: [], // { productId, at, txn, test }
 });
 
+// The low point is no longer measured (Simon, 2026-12-24: it was wrong), so lessons saved before that stop showing it too
+const isLow = (x) => /^low point$/i.test(x?.label || '') || x?.id === 'lowPoint';
+function withoutLowPoint(st) {
+  for (const l of st.lessons || []) {
+    for (const k of ['strengths', 'lost']) if (Array.isArray(l[k])) l[k] = l[k].filter((x) => !isLow(x));
+    for (const f of l.fixes || []) if (Array.isArray(f.ev)) f.ev = f.ev.filter((x) => !isLow(x));
+  }
+  return st;
+}
+
 let state = fresh();
 const subs = new Set();
 let db = null, dbDoc = null, saveTimer = null;
 
-try { const raw = localStorage.getItem(KEY); if (raw) state = { ...fresh(), ...JSON.parse(raw) }; } catch { /* storage may be unavailable */ }
+try { const raw = localStorage.getItem(KEY); if (raw) state = withoutLowPoint({ ...fresh(), ...JSON.parse(raw) }); } catch { /* storage may be unavailable */ }
 
 export const W = () => state;
 export function onWallet(fn) { subs.add(fn); return () => subs.delete(fn); }
@@ -56,7 +66,7 @@ export async function connectCloud() {
     const remote = snap.exists ? snap.data() : null;
     dbDoc = doc; // saves start only after the read has answered
     if (remote && (remote.updatedAt || 0) > (state.updatedAt || 0)) {
-      state = { ...fresh(), ...JSON.parse(JSON.stringify(remote)) };
+      state = withoutLowPoint({ ...fresh(), ...JSON.parse(JSON.stringify(remote)) });
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
       emit();
       return;

@@ -47,7 +47,6 @@ export const SWING_METRICS = {
   shaftLean: { label: 'Shaft lean', group: 'Club', unit: '°', pos: 'hands ahead', neg: 'hands behind', needs: 'club-fo', def: 'Shaft angle from vertical, face on.' },
   handsAhead: { label: 'Hands ahead of clubhead', group: 'Club', unit: 'in', pos: 'ahead', neg: 'behind', needs: 'club-fo', def: 'How far the hands lead the clubhead toward the target at impact.' },
   attackAngle: { label: 'Attack angle', group: 'Club', unit: '°', pos: 'up', neg: 'down', needs: 'club-fo', def: 'Vertical direction of the clubhead through impact, face on. Estimated from video.' },
-  lowPoint: { label: 'Low point', group: 'Club', unit: 'in', pos: 'ahead of ball', neg: 'behind ball', needs: 'club-fo', def: 'Where the clubhead’s arc bottoms out relative to the ball. Estimated from video.' },
   clubPath: { label: 'Club path', group: 'Club', unit: '°', pos: 'in-to-out', neg: 'out-to-in', needs: 'club3d', def: 'Horizontal direction of the clubhead through impact. Estimated from video, surest with both cameras.' },
   clubSpeed: { label: 'Clubhead speed', group: 'Club', unit: 'mph', pos: '', neg: '', needs: 'club-fo', def: 'Estimated from video; motion blur makes this approximate.' },
   p2HeadVsHands: { label: 'Clubhead vs hands at P2', group: 'Plane', unit: 'in', pos: 'outside hands', neg: 'inside hands', needs: 'club-dtl', def: 'Down the line: where the clubhead sits relative to the hands when the shaft is parallel.' },
@@ -143,7 +142,7 @@ export function stanceLine(F, kA, S) {
 
 /** What a swing can physically produce, in each metric's unit. Outside these a reading is a failed measurement. */
 const PLAUSIBLE = {
-  ballPos: [-60, 160], stanceRatio: [0.45, 2.6], clubSpeed: [25, 160], attackAngle: [-20, 20], lowPoint: [-15, 15],
+  ballPos: [-60, 160], stanceRatio: [0.45, 2.6], clubSpeed: [25, 160], attackAngle: [-20, 20],
   clubPath: [-25, 25], shaftLean: [-50, 50], handsAhead: [-12, 16], tempoRatio: [0.8, 8], backswingTime: [0.3, 2],
   // a full swing comes down in 0.2 to 0.45 s; longer means the clip's speed is set wrong (slow motion)
   downswingTime: [0.12, 0.6], trailHeelTiming: [-700, 900], armShaft: [35, 200],
@@ -370,7 +369,8 @@ export function computeSwingMetrics(ctx) {
     put('handsAhead', 'P7', (c7.grip[0] - c7.head[0]) * M_TO_IN * 0.85, c7.conf * 0.7);
     const la = vp('fo', kA, S.leadAnk), ta = vp('fo', kA, S.trailAnk);
     put('ballPos', 'P1', (c1.head[0] - ta[0]) / ((la[0] - ta[0]) || 1e-6) * 100, c1.conf * 0.9);
-    // attack angle & low point from the clubhead arc near impact (±25 ms real time)
+    // attack angle from the clubhead arc near impact (±25 ms real time). The arc's lowest point is not reported: Simon
+    // found it wrong on real swings (2026-12-24), and a few frames of a blurred clubhead cannot place it
     const fsr = 1 / ((T[n - 1] - T[0]) / (n - 1));
     const w = Math.max(2, Math.round(0.025 * fsr));
     const pts = [];
@@ -382,7 +382,6 @@ export function computeSwingMetrics(ctx) {
       const slope = 2 * fit.a * xb + fit.b;
       const cf = mean(pts.map((q) => q[2])) * 0.5;
       put('attackAngle', 'P7', Math.atan(slope) * DEG, cf);
-      if (fit.a > 1e-4) put('lowPoint', 'P7', (-fit.b / (2 * fit.a) - xb) * M_TO_IN, cf * 0.8);
       // clubhead speed (FO plane only gives a lower bound unless both views)
       const ka = Math.max(0, kImp - w), kb = Math.min(n - 1, kImp);
       const ca = vclub('fo', ka), cb = vclub('fo', kb);
@@ -488,8 +487,7 @@ export function computeSwingMetrics(ctx) {
     if (st) {
       const cs = []; for (let k = Math.max(0, kImp - w); k <= Math.min(n - 1, kImp + w); k++) cs.push(C7[k]?.conf ?? 0);
       const cf = Math.min(1, 1.15 * mean(cs)), q = two ? [0.85, 0.8, 0.6, 0.85, 0.85, 0.8] : hasFO ? [0.8, 0.65, 0.4, 0.8, 0.75, 0.7] : [0, 0, 0.35, fsr >= 100 ? 0.4 : 0, 0.8, 0.75];
-      for (const id of ['lowPoint', 'attackAngle', 'clubPath', 'clubSpeed']) delete out[id];
-      if (q[0]) put('lowPoint', 'P7', st.low * M_TO_IN, cf * q[0]);
+      for (const id of ['attackAngle', 'clubPath', 'clubSpeed']) delete out[id];
       if (q[1]) put('attackAngle', 'P7', st.attack, cf * q[1]);
       put('clubPath', 'P7', st.path, cf * q[2]);
       if (q[3]) put('clubSpeed', 'P7', st.speed * 2.23694, cf * q[3]);
@@ -744,7 +742,7 @@ export function limitConfidence(metrics, ctx) {
           if (Number.isFinite(r) && (r < 0.7 || r > 1.3)) cap = Math.min(cap, 0.32);
         }
       }
-      if (/^(attackAngle|lowPoint|clubPath|clubSpeed|shaftLean|handsAhead)$/.test(id) && pos === 'P7'
+      if (/^(attackAngle|clubPath|clubSpeed|shaftLean|handsAhead)$/.test(id) && pos === 'P7'
         && (e.method === 'hands return to address' || lowRate)) cap = Math.min(cap, 0.35);
       x.conf = Number.isFinite(x.conf) ? Math.min(cap, x.conf) : 0;
     }

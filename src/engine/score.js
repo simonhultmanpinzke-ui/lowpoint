@@ -18,7 +18,7 @@ const TOL = {
   thoraxBend: 4, spineTilt: 5, shoulderTilt: 5, pelvisTilt: 4, spineDTL: 4,
   leadKnee: 7, trailKnee: 7, leadHeelTop: 0.4, trailHeelImpact: 0.5, trailHeelTiming: 40, leadFootSpin: 8, com: 8,
   leadElbow: 7, trailElbow: 9, armShaft: 8, armHang: 1.2,
-  ballPos: 6, stanceRatio: 0.1, shaftLean: 4, handsAhead: 1.5, attackAngle: 2.5, lowPoint: 2, clubPath: 3, clubSpeed: 9,
+  ballPos: 6, stanceRatio: 0.1, shaftLean: 4, handsAhead: 1.5, attackAngle: 2.5, clubPath: 3, clubSpeed: 9,
   p2HeadVsHands: 2, shaftPointsP3: 3, shaftPointsP5: 3, p6HeadVsHands: 2, handPathP5: 1.5, trailElbowP6: 1.5, handleRise: 1.2,
   topShaftAim: 8, topShaftElev: 8, handDepthTop: 2, handHeightTop: 2, bsPlane: 5, dsPlane: 5, planeShift: 5,
   tempoRatio: 0.3, backswingTime: 0.08, downswingTime: 0.03, transitionLead: 40,
@@ -29,12 +29,12 @@ const TOL = {
 
 /**
  * How much each metric counts toward the score. 3: a fundamental of the strike (turn, posture through
- * impact, lag, shaft lean, low point, tempo). 2: set-up and positions that feed those. 1 (the default):
+ * impact, lag, shaft lean, tempo). 2: set-up and positions that feed those. 1 (the default):
  * detail. Peak rotation speeds and clubhead speed say more about strength than about technique.
  */
 const WEIGHT = {
   pelvisRot: 3, thoraxRot: 3, xFactor: 2, pelvisThrust: 3, spineDTL: 3, headSway: 2, headLift: 2,
-  pelvisSway: 2, com: 2, leadElbow: 2, armShaft: 3, shaftLean: 3, handsAhead: 2, attackAngle: 2, lowPoint: 3,
+  pelvisSway: 2, com: 2, leadElbow: 2, armShaft: 3, shaftLean: 3, handsAhead: 2, attackAngle: 2,
   clubPath: 3, tempoRatio: 3, shaftPointsP5: 2, handPathP5: 2, p6HeadVsHands: 2, topShaftElev: 2, topShaftAim: 2,
   thoraxBend: 2, spineTilt: 2, ballPos: 2, stanceRatio: 2, leadKnee: 2, trailElbow: 1.5, handleRise: 2, armHang: 1.5,
   dsPlane: 1.5, bsPlane: 1.5, planeShift: 1.5,
@@ -42,7 +42,7 @@ const WEIGHT = {
   backswingTime: 0.6, downswingTime: 0.6,
   // putting
   faceImpact: 3, pathImpact: 2, faceToPath: 2, tempoRatio_putt: 3, shoulderPlaneDiff: 2, wristBreak: 2, headLateral: 2,
-  impactOffset: 2, lowPoint_putt: 1.5,
+  impactOffset: 2,
 };
 /** Positions that decide a swing count fully; the passing positions count a little less. */
 const POS_W = { P1: 1, P2: 0.6, P3: 0.6, P4: 1, P5: 0.7, P6: 0.8, P7: 1, P8: 0.6, P9: 0.4, P10: 0.4 };

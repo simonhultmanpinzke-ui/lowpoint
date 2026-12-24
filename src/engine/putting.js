@@ -34,7 +34,6 @@ export const PUTT_METRICS = {
   shaftLeanAddr: { label: 'Shaft lean at address', group: 'Set-up', unit: '°', pos: 'hands ahead', neg: 'hands behind', def: 'Shaft angle from vertical, face on.' },
   shaftLeanImpact: { label: 'Shaft lean at impact', group: 'Strike', unit: '°', pos: 'hands ahead', neg: 'hands behind', def: 'Shaft angle from vertical at impact. Less lean than at address usually means the wrists released.' },
   riseAngle: { label: 'Attack angle', group: 'Strike', unit: '°', pos: 'up', neg: 'down', def: 'Vertical direction of the putter head at impact. Estimated from video.' },
-  lowPoint: { label: 'Low point', group: 'Strike', unit: 'in', pos: 'ahead of ball', neg: 'behind ball', def: 'Bottom of the putter head’s arc relative to the ball. Estimated from video.' },
   wristBackstroke: { label: 'Wrist hinge going back', group: 'Arms & wrists', unit: '°', pos: 'hinged', neg: 'pushed', def: 'Change in the angle between the lead forearm and the shaft by the end of the backstroke. Zero means arms and putter moved as one piece.' },
   wristBreak: { label: 'Wrist release at impact', group: 'Arms & wrists', unit: '°', pos: 'released (head passing hands)', neg: 'held', def: 'Change in the lead forearm–shaft angle at impact compared with address.' },
   forearmShaft: { label: 'Forearm–shaft line', group: 'Set-up', unit: '°', pos: 'shaft more upright', neg: 'shaft flatter', def: 'Down the line: angle between the trail forearm and the shaft at address. Close to 0° means the forearms and shaft form one line.' },
@@ -292,7 +291,7 @@ export function computePuttMetrics(V, fused, hand, profile = {}) {
       put('ballPos', 'address', (ballX - ta[0]) / ((la[0] - ta[0]) || 1e-6) * 100, 0.8 * C[kA].conf);
       const le = pt(F, kA, S.leadEye);
       put('ballVsLeadEye', 'address', (ballX - le[0]) * M_TO_IN, 0.75 * le[2] * C[kA].conf);
-      // attack angle and low point from the head's arc around impact (±60 ms)
+      // attack angle from the head's arc around impact (±60 ms)
       const fs = 1 / ((F.t[F.t.length - 1] - F.t[0]) / (F.t.length - 1));
       const w = Math.max(3, Math.round(0.06 * fs));
       const ks = range(F, Math.max(0, kI - w), Math.min(F.t.length - 1, kI + w));
@@ -301,7 +300,6 @@ export function computePuttMetrics(V, fused, hand, profile = {}) {
         const q = quad(xs, zs);
         const xb = C[kA].head[0];
         put('riseAngle', 'impact', Math.atan(2 * q.a * xb + q.b) * DEG, 0.3);
-        if (q.a > 0.05) put('lowPoint', 'impact', (-q.b / (2 * q.a) - xb) * M_TO_IN, 0.25);
       }
     }
   }
