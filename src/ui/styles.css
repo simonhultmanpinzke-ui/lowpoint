@@ -3111,3 +3111,6 @@ details.pd-fold { border: 0; border-top: 1px solid var(--hair); border-radius: 0
 }
 @media (max-width: 350px) { .st-num .n { font-size: 10.5px; letter-spacing: -0.03em; } .st-num .w { font-size: 10.5px; letter-spacing: -0.02em; } }
 .plist[hidden] { display: none; }
+.drop .drop-bad { color: var(--bad-ink); overflow-wrap: anywhere; } .drop-ok[hidden] { display: none; }
+/* no camera: its panel offers "Choose a video", so the import tile would say it twice */
+.recorder.no-cam .rec-tray:not(:has(video, canvas, img)) { visibility: hidden; }

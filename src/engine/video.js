@@ -23,7 +23,7 @@ export class VideoSource {
     await new Promise((res, rej) => {
       if (v.readyState >= 1) return res();
       v.addEventListener('loadedmetadata', res, { once: true });
-      v.addEventListener('error', () => rej(new Error('This video could not be decoded by the browser. Try exporting it as H.264 (Most Compatible) or MP4.')), { once: true });
+      v.addEventListener('error', () => rej(new Error('Lowpoint can’t play this file. Try another video, or save this one again as an MP4.')), { once: true });
     });
     this.width = v.videoWidth;
     this.height = v.videoHeight;

@@ -1542,3 +1542,10 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Shared picture: signed with the wordmark, and says the position and the club.
 - On a computer, light corners showed inside the phone's frame: a clip on the opening inside the rounded frame. No clip at rest, and the screen is dark behind.
 - Filming: the hint under the box no longer repeats the camera, which the button below says.
+
+## Round 74 (2026-12-24): when something goes wrong, larger text
+
+- Import: a file that cannot be opened said "Ready" with a black picture and failed on the next page in technical words. Its own card says so at once;
+  "Ready" and the check come when the clip has opened.
+- No camera: the import tile is gone there, its panel already offers "Choose a video". Numbers: "Motion charts" is "Charts" (it ran to the edge at 1.3 text).
+- Home's see-through score over its line is Simon's own pick (2026-12-17): leave it.

@@ -506,7 +506,7 @@ export function renderWorkspace(root, state, { go, back }) {
   // motion charts
   build.numbers = () => {
     const wrap = h('div', { class: 'stack numbers', role: 'tabpanel' });
-    const ways = [['pos', kind === 'swing' ? 'By position' : 'By phase'], ['table', 'Full table'], ['charts', 'Motion charts']];
+    const ways = [['pos', kind === 'swing' ? 'By position' : 'By phase'], ['table', 'Full table'], ['charts', 'Charts']];
     if (!ways.some(([id]) => id === ws.num)) ws.num = 'pos';
     const seg = h('div', { class: 'seg num-seg', role: 'tablist', 'aria-label': 'How to look at the numbers' });
     const host = h('div', {});

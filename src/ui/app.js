@@ -281,7 +281,7 @@ function importScreen() {
     }
     const input = h('input', { type: 'file', accept: 'video/*,.mov,.mp4,.m4v', class: 'sr', id: 'file-' + v });
     const box = h('label', { class: 'drop', for: 'file-' + v });
-    let url = null;
+    let url = null, bad = ''; // bad: the name of a file that could not be opened
     const render = () => {
       if (url) { URL.revokeObjectURL(url); url = null; }
       clear(box);
@@ -289,16 +289,21 @@ function importScreen() {
       box.classList.toggle('filled', !!f);
       if (v === 'oh' || (kind === 'putt' && v !== 'fo')) box.append(h('span', { class: 'opt' }, v === 'oh' ? 'face and path' : 'recommended'));
       if (kind === 'swing' && v === 'dtl') box.append(h('span', { class: 'opt' }, 'recommended'));
-      if (f) camK.textContent = `Camera ${i + 1} · ready`; else camK.textContent = `Camera ${i + 1}`;
+      camK.textContent = `Camera ${i + 1}`;
+      box.classList.toggle('bad', !!bad);
       box.append(camK, h('div', { class: 'name' }, VIEW_NAMES[v]));
-      if (f) box.append(h('span', { class: 'drop-ok', 'aria-hidden': 'true' }, check()));
       if (f) {
         const vid = h('video', { muted: true, playsinline: true, preload: 'metadata' });
+        const tick = h('span', { class: 'drop-ok', 'aria-hidden': 'true', hidden: true }, check());
+        // ready only once the clip opens; one that cannot be opened says so here, not on the next page
+        vid.addEventListener('loadedmetadata', () => { tick.hidden = false; camK.textContent = `Camera ${i + 1} · ready`; }, { once: true });
+        vid.addEventListener('error', () => { if (state.files[v] !== f) return; delete state.files[v]; bad = f.name; play('soft'); render(); updateCont(); }, { once: true });
+        box.append(tick);
         vid.src = url = URL.createObjectURL(f);
         vid.addEventListener('loadeddata', () => { vid.currentTime = Math.min(0.5, vid.duration / 2); });
         box.append(vid, h('div', { class: 'row' }, h('span', { class: 'hint' }, f.name), h('button', { class: 'btn ghost', onclick: (e) => { e.preventDefault(); delete state.files[v]; render(); updateCont(); } }, 'Remove')));
       } else {
-        box.append(h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])), h('div', { class: 'hint' }, {
+        box.append(h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])), h('div', bad ? { class: 'hint drop-bad', role: 'alert' } : { class: 'hint' }, bad ? `“${bad}” can’t be opened. Try another video, or save it again as an MP4.` : {
           fo: 'Camera in front of you, square to the target line, at hip to chest height. Whole body, club and ball in frame.',
           dtl: kind === 'swing' ? 'Camera behind you on your hand line, pointing at the target, at hip height.' : 'Camera behind you on your hand line, pointing at the target, at waist height.',
           oh: 'Phone straight above the putter and ball, lens down, with the ball and a stroke length either side in frame.',
@@ -308,7 +313,7 @@ function importScreen() {
     };
     // a picked clip lands with a small settle and a check, so the choice feels taken
     const landed = () => { if (reduced()) return; box.classList.remove('just'); void box.offsetWidth; box.classList.add('just'); play('tick'); haptic('light'); };
-    input.addEventListener('change', () => { if (input.files[0]) { state.files[v] = input.files[0]; render(); updateCont(); landed(); } });
+    input.addEventListener('change', () => { if (input.files[0]) { bad = ''; state.files[v] = input.files[0]; render(); updateCont(); landed(); } });
     box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
     box.addEventListener('dragleave', () => box.classList.remove('over'));
     box.addEventListener('drop', (e) => {
@@ -317,7 +322,7 @@ function importScreen() {
       if (!f) return;
       // a dropped file skips the picker's filter: only a video is taken
       if (!/^video\//.test(f.type) && !/\.(mov|mp4|m4v|webm)$/i.test(f.name)) { err.textContent = `${f.name} is not a video.`; play('soft'); return; }
-      err.textContent = '';
+      err.textContent = ''; bad = '';
       state.files[v] = f; render(); updateCont(); landed();
     });
     render();
@@ -441,7 +446,7 @@ async function markScreen(r, idx) {
       await guess();
     }
   } catch (e) {
-    clear(main).append(h('div', { class: 'card pad' }, h('h2', {}, 'This video could not be read'), h('p', { class: 'error' }, e.message || String(e)), h('button', { class: 'btn', onclick: () => go('import') }, 'Back to import')));
+    clear(main).append(h('div', { class: 'card pad' }, h('h2', {}, 'This video could not be read'), h('p', { class: 'error' }, e.message || String(e)), h('button', { class: 'btn primary', onclick: () => go('import') }, 'Choose another video')));
     return;
   }
   // the golfer may have left while the clip was being read: draw nothing for a screen that is gone
