@@ -1,4 +1,4 @@
-// The opening film: a cartoon golfer made and filmed in 3D (tools/opening), with what the app sees drawn on top of it live:
+// The opening film: a golfer made and filmed in 3D (tools/opening), with what the app sees drawn on top of it live:
 // the tracking dots, the swing's own numbers, club speed at impact, the ball's flight and the name.
 // demo/open-p.mp4 is cut for a phone held upright, open-l.mp4 for one on its side; open-p.json / open-l.json hold where
 // every joint of the golfer is on each frame, projected through the same camera, so the dots sit on the body.
@@ -9,7 +9,7 @@ import { haptic } from './sound.js';
 const LEAD = [['lsh', 'lel'], ['lel', 'lwr'], ['lhip', 'lknee'], ['lknee', 'lank'], ['lank', 'ltoe']];
 const TRAIL = [['rsh', 'rel'], ['rel', 'rwr'], ['rhip', 'rknee'], ['rknee', 'rank'], ['rank', 'rtoe']];
 const MID = [['lsh', 'rsh'], ['lhip', 'rhip'], ['lsh', 'lhip'], ['rsh', 'rhip']];
-const HOT = '#FF5A2E', INK = '#F2F3F6', BLUE = '#4aa3ff', PINK = '#ff7ab4', CASE = 'rgba(11,11,12,0.62)';
+const HOT = '#FF5A2E', INK = '#F2F3F6', BLUE = '#8cc4ff', PINK = '#ffb3d0';
 const MONO = '"Martian Mono", ui-monospace, Menlo, monospace', SHOUT = '"Bricolage Grotesque", "Arial Narrow", sans-serif';
 const clamp = (x) => Math.max(0, Math.min(1, x)), out = (x) => 1 - (1 - clamp(x)) ** 3;
 /** how far u has come from a to b, eased at the end */
@@ -18,8 +18,8 @@ const inn = (u, a, b) => out((u - a) / (b - a));
 /** the tracking on one frame, u seconds in: each joint pops up (at: its place on screen), then the lines grow between them */
 function body(g, D, at, u, k, fade) {
   const line = (a, b, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
-  const grow = (pairs, col, t0) => pairs.forEach(([a, b], i) => { const p = inn(u, t0 + i * 0.05, t0 + 0.28 + i * 0.05); if (p <= 0) return; const A = at[a], B = at[b], E = [A[0] + (B[0] - A[0]) * p, A[1] + (B[1] - A[1]) * p]; line(A, E, CASE, 5.4 * k); line(A, E, col, 2.8 * k); });
-  grow(MID, INK, 0.5); grow(LEAD, BLUE, 0.55); grow(TRAIL, PINK, 0.55);
+  const grow = (pairs, col, t0) => pairs.forEach(([a, b], i) => { const p = inn(u, t0 + i * 0.05, t0 + 0.28 + i * 0.05); if (p <= 0) return; const A = at[a], B = at[b]; line(A, [A[0] + (B[0] - A[0]) * p, A[1] + (B[1] - A[1]) * p], col, 2.4 * k); });
+  grow(MID, 'rgba(242,243,246,0.85)', 0.5); grow(LEAD, BLUE, 0.55); grow(TRAIL, PINK, 0.55);
   D.names.forEach((n, i) => {
     if (n === 'neck') return; // it lies on the head's dot at the top
     const p = clamp((u - 0.16 - i * 0.028) / 0.22); if (p <= 0) return; const q = at[n], back = 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2, col = n === 'club' || n === 'head' ? INK : n[0] === 'l' ? BLUE : PINK;
@@ -64,12 +64,10 @@ export function openFilm(el, { short = false, onName, onEnd }) {
     rows.forEach(([name, v, unit, a, dir, dy], i) => {
       const p = inn(u, 0.85 + i * 0.13, 1.25 + i * 0.13); if (p <= 0) return;
       const fs = small ? 26 : 32, x = dir > 0 ? Math.min(W - 96, a[0] + side * 0.62) : Math.max(16, a[0] - side * 0.62 - 84), y = a[1] + dy * H, n = v * inn(u, 0.85 + i * 0.13, 1.45 + i * 0.13), us = Math.round(fs * (i === 2 ? 0.6 : 0.8)), face = `800 ${fs}px ${SHOUT}`, name1 = `600 ${small ? 9 : 10}px ${MONO}`;
-      g.font = name1; let full = g.measureText(name).width; g.font = face; full = Math.max(full, g.measureText(i === 2 ? v.toFixed(1) : String(v)).width + us * (i === 2 ? 1.15 : 0.5)); const ex = dir > 0 ? x - 10 : x + full + 12;
-      g.globalAlpha = fade * p; if (i < 2) { const e = [a[0] + (ex - a[0]) * p, a[1] + (y - a[1]) * p]; line(a, e, CASE, 4.4); line(a, e, HOT, 2); g.fillStyle = HOT; g.beginPath(); g.arc(a[0], a[1], 2.6, 0, 7); g.fill(); }
-      // on an ink slab: the course behind is bright
-      g.fillStyle = 'rgba(11,10,11,0.82)'; g.beginPath(); g[g.roundRect ? 'roundRect' : 'rect'](x - 10, y - fs * 0.62 - 17, full + 22, fs * 0.96 + 27, 12); g.fill();
-      g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = name1; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillText(name, x, y - fs * 0.62);
-      const txt = i === 2 ? n.toFixed(1) : String(Math.round(n)); g.font = face; g.fillStyle = '#fff'; g.fillText(txt, x, y + fs * 0.34); const tw = g.measureText(txt).width; g.fillStyle = HOT; g.font = `800 ${us}px ${SHOUT}`; g.fillText(unit, x + tw + 1, y + fs * (i === 2 ? 0.34 : 0.26));
+      g.font = name1; let full = g.measureText(name).width; g.font = face; full = Math.max(full, g.measureText(String(v)).width + us * 0.5); const ex = dir > 0 ? x - 8 : x + full + 8;
+      g.globalAlpha = fade * p; if (i < 2) { line(a, [a[0] + (ex - a[0]) * p, a[1] + (y - a[1]) * p], HOT, 1.4); g.fillStyle = HOT; g.beginPath(); g.arc(a[0], a[1], 2.6, 0, 7); g.fill(); }
+      g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 10; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = name1; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillText(name, x, y - fs * 0.62);
+      const txt = i === 2 ? n.toFixed(1) : String(Math.round(n)); g.font = face; g.fillStyle = '#fff'; g.fillText(txt, x, y + fs * 0.34); const tw = g.measureText(txt).width; g.fillStyle = HOT; g.font = `800 ${us}px ${SHOUT}`; g.fillText(unit, x + tw + 1, y + fs * (i === 2 ? 0.34 : 0.26)); g.shadowBlur = 0;
     });
     g.restore();
   }
@@ -78,8 +76,8 @@ export function openFilm(el, { short = false, onName, onEnd }) {
     const u = F - D.hit; if (u < 0) return;
     if (u < 0.2) { g.fillStyle = `rgba(255,244,226,${0.5 * (1 - u / 0.2) ** 2})`; g.fillRect(0, 0, W, H); }
     const end = D.shots.pose[0], a = inn(u, 0.02, 0.2) * (1 - inn(F, end - 0.2, end)); if (a <= 0) return;
-    const wide = W > H, fs = Math.min(104, wide ? H * 0.24 : W * 0.23), x = wide ? W * 0.075 : 22, y = wide ? H * 0.80 : H * 0.955, pop = 1 + 0.25 * (1 - inn(u, 0, 0.3));
-    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(pop, pop); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = 16; g.textAlign = 'left'; g.font = `600 11px ${MONO}`; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillText('CLUB SPEED', 2, -fs * 0.86); g.font = `800 ${fs}px ${SHOUT}`; g.fillStyle = '#fff'; const t = String(Math.round(D.nums.mph * (0.82 + 0.18 * inn(u, 0, 0.3)))); g.fillText(t, 0, 0); const w = g.measureText(t).width; g.font = `700 ${fs * 0.26}px ${SHOUT}`; g.fillText('mph', w + 6, 0); g.restore();
+    const wide = W > H, fs = Math.min(104, wide ? H * 0.24 : W * 0.23), x = wide ? W * 0.075 : 22, y = wide ? H * 0.80 : H * 0.90, pop = 1 + 0.25 * (1 - inn(u, 0, 0.3));
+    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(pop, pop); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = 16; g.textAlign = 'left'; g.font = `600 11px ${MONO}`; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillText('CLUB SPEED', 2, -fs * 0.86); g.font = `800 ${fs}px ${SHOUT}`; g.fillStyle = '#fff'; const t = String(Math.round(D.nums.mph * (0.82 + 0.18 * inn(u, 0, 0.3)))); g.fillText(t, 0, 0); const w = g.measureText(t).width; g.font = `700 ${fs * 0.26}px ${SHOUT}`; g.fillStyle = HOT; g.fillText('mph', w + 6, 0); g.restore();
   }
   // ---- the ball's flight as a hot line, from the tee to where it is now
   function flight(F, s) {

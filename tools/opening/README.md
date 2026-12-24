@@ -1,16 +1,14 @@
 # The opening film
 
-`assets/open/open-p.mp4` (upright) and `open-l.mp4` (sideways) are rendered here with Blender's Cycles on the CPU
-(Python 3.13 with `bpy` 5.3, `numpy`, `scipy`, `scikit-image`, `pillow`). Everything in them is made by these files; nothing is downloaded.
-`src/ui/openfilm.js` plays the films and draws the dots, numbers, ball flight and name on top, live, from `open-p.json` / `open-l.json`.
+`assets/open/open-p.mp4` (upright) and `open-l.mp4` (sideways) are rendered here with Blender's Cycles (the `bpy` 5.3 Python package, CPU).
+`src/ui/openfilm.js` plays them and draws the dots, numbers, ball flight and name on top, live, from `open-p.json` / `open-l.json`.
 
-- `swing.py`: the swing. A 7-iron, built from where tour players' bodies are at P1 to P10 (`src/data/reference.js`) and joined by smooth
-  curves. `state(t)` gives every joint, the club and all turns. `python swing.py` prints each position; `sk.py` draws it flat, front and behind;
-  `clear.py` says how close the club comes to the body.
-- `golfer.py`: the cartoon golfer, shaped from distance fields (`sdf.py`). Clothes and arms are made anew for every picture, so nothing creases or
-  tears; head, shoes, collar and club are solid. `look.py` photographs one moment, `clip.py` films the whole swing in one plain take.
-- `course.py`: grass, hills, trees, clouds, flag, sky, ball.
-- `film.py`: the shots (camera, lens, how fast the swing runs). `final.sh` renders both films, about an hour each on four cores; a frame already
-  there is skipped. Then `encode.sh FP open-p`, `pack.py FP 648 1404 app/open-p.json`, `stills.py FP p app`, and copy `app/` to `assets/open/`.
+1. `tour.js` and `tourshape.js` carry the captured swing (CMU, `assets/demo-swing.json`) to tour positions and a 3 : 1 tempo; `export.cjs` writes it out as
+   bones and club at 240 a second (`swing.json`). `golfer.js` and `pose.js` are the test renderer's poser.
+2. `hero.py` dresses and moves the golfer, `world.py` builds the course, `film.py` holds the six shots (camera, lens, light, how fast the swing runs)
+   and renders: `python film.py p 648 1404 14 FP 0 264 1`. A frame already there is skipped.
+3. `post.py FP GP` grades the frames, ffmpeg joins them with a key frame at every cut, `pack.py` writes the joint positions.
 
-The golfer is nobody in particular: keep it that way (no real player's face, name, logo or outfit).
+Paths to the assets are at the top of `mh.py`, `build.mjs` and `export.cjs`. The assets are not in the repository:
+the body, clothes, shoes, hair and skins are MakeHuman's (CC0; from `anny` on PyPI and `ara3d-data` on npm). The course, cap, ball, club and
+clothing colours are made here. The golfer is nobody in particular: keep it that way (no real player's face, name, logo or outfit).

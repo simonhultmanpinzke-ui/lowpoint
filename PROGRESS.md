@@ -1699,11 +1699,7 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 
 - The intro's first page showed the pale 3D figure right after the film, a step down. It now shows a phone filming the opening's golfer: the backswing plays, the joints are found, it holds at the top and swings on (`filmLoop` in `openfilm.js`). The 3D figure keeps its own page, "P1 to P10", where it is what the app makes.
 
-## Round 97: a cartoon golfer with a professional swing
+## Round 97: a cartoon golfer, tried and taken out
 
-- Simon did not like the realistic golfer: the swing looked off and the person looked weird. Both are gone, with the scanned body, clothes and course.
-- The new swing is not captured and bent; it is built from where tour players' bodies are at P1 to P10 (`tools/opening/swing.py`): 95° of chest over 45° of hips,
-  3.1 to 1, 87 mph with a 7-iron, hands ahead of the ball at the strike, the club behind the neck at the finish without touching it (`clear.py`).
-- The new golfer is a cartoon, shaped from distance fields, on a cartoon course. Clothes are made anew for each picture, so there are no creases or tears at the joints.
-- The swing now runs from takeaway to strike in one take, so it can be seen whole.
-- The picture is bright, so the dots and lines have dark edges and the numbers stand on ink slabs.
+- A cartoon golfer with a swing built from tour positions was filmed for the opening (commit 93919e5: film, course, golfer, dots on dark edges). Simon did not like it
+  and asked to keep the old version for now, so the opening is the realistic golfer's film of rounds 93 to 96 again. Do not bring the cartoon back without his word.
