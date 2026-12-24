@@ -1,5 +1,6 @@
 // Sheets (modal panels that rise from the bottom on a phone, centred on a wide screen), the reward toast,
 // and small motion helpers shared by the screens.
+import { badgeCoin } from './badges.js';
 import { h, s, clear } from './dom.js';
 import { play, haptic } from './sound.js';
 import { levelFor, LEVELS } from '../store/rewards.js';
@@ -131,7 +132,7 @@ export function celebrate(events, { title } = {}) {
     level ? h('div', { class: 'toast-steps', 'aria-hidden': 'true' }, LEVELS.map((_, i) => h('i', { class: i <= L.i ? 'on' : '' }))) : h('div', { class: 'meter' }, fill),
     streak || badges.length ? h('div', { class: 'toast-chips' },
       streak ? h('span', { class: 'chip streak' }, flame(), `${streak.n}-day streak`) : null,
-      badges.map((b) => h('span', { class: 'chip badge' }, medal(), b.name))) : null);
+      badges.map((b) => h('span', { class: 'chip badge got' }, badgeCoin(b.id), b.name))) : null);
   toastHost.append(card);
   play(level ? 'levelup' : badges.length ? 'unlock' : 'check');
   haptic(level || badges.length ? 'success' : 'light');
@@ -144,7 +145,6 @@ export function celebrate(events, { title } = {}) {
 }
 
 export const flame = () => s('svg', { viewBox: '0 0 16 16', class: 'ic', 'aria-hidden': 'true' }, s('path', { d: 'M8.2 1.5c.4 2.2 3.8 3.6 3.8 7.4A4 4 0 0 1 8 13a4 4 0 0 1-4-4c0-1.7 1-2.9 1.9-3.5.1 1.2.7 2 1.4 2.3-.4-2.6.2-4.8.9-6.3z', fill: 'currentColor' }));
-export const medal = () => s('svg', { viewBox: '0 0 16 16', class: 'ic', 'aria-hidden': 'true' }, s('circle', { cx: 8, cy: 9.5, r: 4.5, fill: 'currentColor' }), s('path', { d: 'M5 1.5h2.2L8 4.5l.8-3H11L9.4 6M6.6 6 5 1.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linejoin': 'round' }), s('path', { d: 'm8 7.4.7 1.4 1.5.2-1.1 1 .3 1.5L8 10.8l-1.4.7.3-1.5-1.1-1 1.5-.2z', fill: 'var(--surface)' }));
 export const lock = () => s('svg', { viewBox: '0 0 16 16', class: 'ic', 'aria-hidden': 'true' }, s('rect', { x: 3, y: 7, width: 10, height: 7.5, rx: 2, fill: 'currentColor' }), s('path', { d: 'M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }));
 export const check = () => s('svg', { viewBox: '0 0 16 16', class: 'ic', 'aria-hidden': 'true' }, s('path', { d: 'm3.5 8.4 2.9 2.8 6.1-6.4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
 export const speaker = (on) => s('svg', { viewBox: '0 0 20 20', class: 'ic', 'aria-hidden': 'true' },

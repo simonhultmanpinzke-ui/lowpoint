@@ -45,7 +45,7 @@ export const BADGES = {
   'better': { name: 'Getting better', how: 'Beat your score on a re-check' },
   'streak-3': { name: 'Three in a row', how: 'Practise three days running' },
   'streak-7': { name: 'Full week', how: 'Practise seven days running' },
-  'drills-10': { name: 'Ten drills', how: 'Tick off ten practice-plan drills' },
+  'drills-10': { name: 'Ten drills', how: 'Tick off ten drills in your plan' },
 };
 
 /**

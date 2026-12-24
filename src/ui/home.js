@@ -2,7 +2,7 @@
 import { dateLang } from './units.js';
 import { gsap } from 'gsap';
 import { h, s, svgFrom, fmtVal, fmtRange, clear } from './dom.js';
-import { reduced, flame, medal, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
+import { reduced, flame, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
 import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
 import { listClips, clipBlob, deleteClip } from '../store/library.js';
@@ -11,10 +11,12 @@ import { coachNote, clubName } from './reveal.js';
 import { lessonById, lessons, liveStreak, W, activeSub, isPro, recheckFor, toggleDrill, todayKey, clearHistory } from '../store/wallet.js';
 import { levelFor, BADGES, practicePlan, rewardDrill, LEVELS } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
-import { lineChart, tourBand } from './charts.js';
+import { tourBand } from './charts.js';
+import { badgeCoin } from './badges.js';
 import { puttScene } from './puttscene.js';
 
-const fmtDate = (iso) => new Date(iso).toLocaleDateString(dateLang(), { day: 'numeric', month: 'short' });
+// a day on its own ("2026-12-19") is read as that day here, not as midnight in London the evening before
+const fmtDate = (iso) => new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? iso + 'T12:00' : iso).toLocaleDateString(dateLang(), { day: 'numeric', month: 'short' });
 
 // The home screen: a greeting, the two choices (swing, putt), the library and the last few
 // lessons. Nothing else.
@@ -610,12 +612,12 @@ export function progressScreen({ topBar, go, pick }) {
   const mixed = swings.some((l) => !(l.scoreV >= 2)) && swings.some((l) => l.scoreV >= 2);
   const chartBox = h('section', { class: 'sec lt-chart' }, h('h2', {}, 'Score over time'));
   if (tracking && swings.length >= 2) {
-    const x = swings.map((_, i) => i + 1);
-    const o = { series: [{ name: 'Swing score', color: 'var(--accent)', x, y: swings.map((l) => l.score) }], xLabel: 'lesson', xUnit: '', unit: '', aria: 'Swing score by lesson', height: 220 };
+    const best = swings.reduce((m, l) => (l.score >= m.score ? l : m));
+    chartBox.firstChild.after(h('p', { class: 'lt-best note num' }, 'Best ', h('b', {}, String(best.score)), `, ${fmtDate(best.at)}`));
     // drawn at the width it stands in (half the page on its side), so its numbers keep their size
-    const box = h('div', { class: 'lt-fig' }, lineChart(o));
+    const box = h('div', { class: 'lt-fig' });
     let was = 0;
-    new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w > 0 && w !== was) { was = w; box.replaceChildren(lineChart({ ...o, W: w })); } }).observe(box);
+    new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w > 0 && w !== was) { was = w; box.replaceChildren(...scoreLine(swings, best, w, go)); } }).observe(box);
     chartBox.append(box);
     if (mixed) chartBox.append(h('p', { class: 'note' }, 'Earlier lessons were scored the old, stricter way, so the jump after them is the new scoring, not your swing.'));
   } else if (tracking) {
@@ -631,7 +633,7 @@ export function progressScreen({ topBar, go, pick }) {
   const badges = h('section', { class: 'sec lt-badges' }, h('h2', {}, 'Badges'),
     h('div', { class: 'badges' }, Object.entries(BADGES).map(([id, b]) => {
       const got = W().badges[id];
-      return h('div', { class: 'badge-tile' + (got ? ' got' : '') }, h('span', { class: 'badge-ic' }, got ? medal() : lock()), h('b', {}, b.name), h('span', { class: 'note' }, got ? `Earned ${fmtDate(got)}` : b.how));
+      return h('div', { class: 'coin-tile' + (got ? ' got' : '') }, badgeCoin(id), h('b', {}, b.name), h('span', { class: 'note' }, got ? `Earned ${fmtDate(got)}` : b.how));
     })));
 
   const rows = h('div', { class: 'lesson-list' });
@@ -667,6 +669,28 @@ export function progressScreen({ topBar, go, pick }) {
     } }, 'Delete lesson history')));
   }
   return [topBar('Progress'), main];
+}
+
+/** Every swing score so far, drawn as Home draws the last eight: the best and the latest carry their number,
+ *  the first and last their date. Each point opens its lesson while there is room to hit it. */
+function scoreLine(ls, best, W, go) {
+  const H = 210, x0 = 10, x1 = W - 34, y0 = 24, y1 = H - 30, ys = ls.map((l) => l.score);
+  const lo = Math.max(0, Math.floor((Math.min(...ys) - 4) / 10) * 10), hi = Math.min(100, Math.max(lo + 20, Math.ceil((Math.max(...ys) + 1) / 10) * 10));
+  const X = (i) => x0 + (i * (x1 - x0)) / (ls.length - 1), Y = (v) => y1 - ((v - lo) / (hi - lo)) * (y1 - y0), gap = (x1 - x0) / (ls.length - 1);
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `Swing score over ${ls.length} lessons, from ${ys[0]} to ${ys[ys.length - 1]}, best ${best.score}` });
+  for (let g = lo; g <= hi; g += hi - lo > 40 ? 20 : 10) svg.append(s('line', { class: 'ht-grid', x1: 0, x2: W, y1: Y(g), y2: Y(g) }), s('text', { class: 'ht-gl', x: W, y: Y(g) - 5, 'text-anchor': 'end' }, String(g)));
+  const d = 'M' + ls.map((l, i) => `${X(i).toFixed(1)} ${Y(l.score).toFixed(1)}`).join(' L');
+  svg.append(s('path', { class: 'lt-area', d: `${d} L${x1} ${y1} L${x0} ${y1} Z` }), s('path', { class: 'ht-line', d }));
+  const hits = [], end = ls.length - 1, top = ls.indexOf(best);
+  ls.forEach((l, i) => {
+    if (gap >= 9 || i === end || i === top) svg.append(s('circle', { class: 'ht-dot' + (i === end ? ' last' : ''), cx: X(i), cy: Y(l.score), r: i === end ? 6 : 3.4 }));
+    if (i === end || (i === top && x1 - X(i) > 30)) svg.append(s('text', { class: 'lt-val', x: X(i), y: Y(l.score) - 12, 'text-anchor': i === 0 ? 'start' : 'middle' }, String(l.score)));
+    if (gap >= 24) hits.push(h('button', { class: 'ht-hit', style: { left: X(i) + 'px', top: Y(l.score) + 'px' }, onclick: () => go('lesson', l.id), 'aria-label': `Swing score ${l.score}, ${fmtDate(l.at)}` }));
+  });
+  const a = fmtDate(ls[0].at), z = fmtDate(ls[end].at);
+  svg.append(s('text', { class: 'ht-gl', x: x0, y: H - 6 }, a));
+  if (z !== a) svg.append(s('text', { class: 'ht-gl', x: x1, y: H - 6, 'text-anchor': 'end' }, z));
+  return [svg, h('div', { class: 'ht-hits' }, hits)];
 }
 
 /** A saved lesson from the history: its summary, fixes and practice plan. The video stays on the device it was filmed on. */

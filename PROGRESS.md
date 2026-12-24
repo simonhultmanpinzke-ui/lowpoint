@@ -1596,3 +1596,11 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   number, with the step up or down on the lesson before of the same kind and scoring.
 - The empty Library has Home's golfer, the empty Lessons card the low point drawing at its foot.
 - Small phone on its side: the arrow stood on "Self analysis". Fixed. The white clubhead looked like a beak at the finish; now dark.
+
+## Round 82: score over time and the badges
+
+- Score over time is drawn as Home draws its line (`scoreLine` in `home.js`): the best and the latest carry their number, the first
+  and last their date, each point opens its lesson while there is room to hit it. Seen with 2, 8 and 60 lessons.
+- The badges are nine ball markers, each with its own drawing (`src/ui/badges.js`), coloured once earned; the same coin
+  stands in the toast when one is earned.
+- A date without a time is read as that day where the phone is (it was a day early west of London).
