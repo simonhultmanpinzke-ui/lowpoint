@@ -4,9 +4,9 @@ import { scoreDial, celebrate, reduced } from './sheet.js';
 import { openPlans } from './paywall.js';
 import { saveClips } from '../store/library.js';
 import { play, haptic } from './sound.js';
-import { swingScore, rewardLesson } from '../store/rewards.js';
+import { swingScore, rewardLesson, scoreWord } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
-import { freeUnlock, unlockLesson, lessonById, addLesson, updateLesson, isPro, W } from '../store/wallet.js';
+import { freeUnlock, unlockLesson, lessonById, lessons, addLesson, updateLesson, isPro, W } from '../store/wallet.js';
 import { diagnose } from '../engine/diagnose.js';
 import { PHASE_NAMES } from '../engine/putting.js';
 
@@ -160,10 +160,13 @@ export function renderReveal(root, state, { go }) {
   const wave = h('i', { class: 'wave', 'aria-hidden': 'true' });
   const core = h('div', { class: 'unlock-core' }, wave, dial.el, sparks);
   const cap = h('span', { class: 'unlock-lbl' }, label);
+  // what the number means, and the last one to hold it against (only one scored the same way)
+  const last = lessons().find((x) => x.id !== lesson.id && x.kind === lesson.kind && x.score != null && sameScoring(x, lesson));
+  const word = h('div', { class: 'unlock-word' }, h('b', {}, lesson.band?.label || scoreWord(lesson.score)), last ? h('span', {}, `Last time ${last.score}`) : null);
   const bg = h('div', { class: 'unlock-bg', 'aria-hidden': 'true' });
   // the count itself is not announced, only the result once it locks in
   const said = h('p', { class: 'sr-only', role: 'status' });
-  const stage = h('main', { class: 'unlock' }, bg, h('div', { class: 'unlock-mid' }, core, cap), said);
+  const stage = h('main', { class: 'unlock' }, bg, h('div', { class: 'unlock-mid' }, core, h('div', { class: 'unlock-say' }, cap, word)), said);
   root.append(stage);
 
   const calm = reduced();
@@ -191,7 +194,7 @@ export function renderReveal(root, state, { go }) {
     phase = 'hold';
     // lock in: the strike, a pop, a shock ring and sparks
     stage.classList.add('is-locked');
-    said.textContent = `${label}: ${lesson.score} out of 100`;
+    said.textContent = `${label}: ${lesson.score} out of 100. ${word.firstChild.textContent}`;
     play('strike');
     setTimeout(() => play('reveal'), calm ? 0 : 140);
     haptic('success');
@@ -202,7 +205,7 @@ export function renderReveal(root, state, { go }) {
     // the free first lesson, a re-check or Pro opens now; its rewards show once the score has landed
     const u = autoUnlock(lesson);
     if (u) applyUnlock(lesson, u, { views, quiet: true, delay: 2400 });
-    holdTimer = setTimeout(leave, calm ? 900 : 1500);
+    holdTimer = setTimeout(leave, calm ? 1400 : 2100);
   })();
 }
 
@@ -238,7 +241,8 @@ function flyToLesson(stage, dial, { go, state, calm }) {
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   frame().then(frame).then(() => new Promise((r) => setTimeout(r, 90))).then(() => {
     const target = document.querySelector('.score-strip .dial');
-    if (!target) { done(); return; }
+    // the swing opens first and has no dial on it: the score gives way to the picture
+    if (!target) { stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' }).finished.then(done, done); return; }
     land(stage, dial, target, done);
   });
 }

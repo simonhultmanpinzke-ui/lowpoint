@@ -1478,3 +1478,16 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Import upright: a chosen clip is a small still, so camera 2 stays in sight. Marking upright: the picture first, the steps under it, the button fixed.
 - Filming on its side: the quality label lay over the words under the box. Intro: tips of letters showed before the words rose; a ticket's label wrapped.
 - `scratchpad` seed: his streak, eight scores and clock (22:01, Dec 23), so home is checked with data like his.
+
+## Round 67 (2026-12-24): lessons first, one card a swing, the score screen, the putter
+
+- Home's putter is redrawn from the photo Simon sent ("Make the head look exactly like this"): `src/ui/putter.js`, in the photo's own pixels, checked
+  side by side with it. The button turns it half a turn, so it faces the hole with the heel and shaft at the top.
+- Lessons: the list leads (five, then "Show all"), the level is one card with its ladder behind a tap; sideways the list is on the left, the rest on
+  the right. No chart heading without lessons. The trend is drawn at the width it stands in.
+- Library: both cameras of a swing are one card, named after the club; "Not analysed" on a filmed one. The player switches camera, and sideways the
+  picture is on the left with the buttons beside it.
+- A saved lesson has its video at the top.
+- Score screen: a white number (violet on the orange glow was hard to read), what it means, last time's score, and a fade into the swing. It cut
+  hard since the swing became the first tab, because there is no dial there to fly to.
+- Negative numbers have a real minus sign.

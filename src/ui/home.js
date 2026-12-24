@@ -11,6 +11,7 @@ import { lessonById, lessons, liveStreak, W, activeSub, isPro, recheckFor, toggl
 import { levelFor, BADGES, practicePlan, rewardDrill, LEVELS } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
 import { lineChart, tourBand } from './charts.js';
+import { PUTTER, putterMarkup } from './putter.js';
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
@@ -384,8 +385,8 @@ function swingIcon() {
 }
 
 // The putt button's scene, seen from above as on the putting lab's mat, laid out across the button in its own
-// pixels (re-measured when the button changes size): a classic blade putter on the left (heel and toe weights
-// round a cavity, a plumber's neck at the heel, a sight line), a ball with a line drawn on it, the start line,
+// pixels (re-measured when the button changes size): the blade putter from Simon's photo on the left
+// (putter.js), a ball with a line drawn on it, the start line,
 // and the hole on the right, the size of the arrow it replaced. Putt after putt goes in and the cup fills:
 // the first seats in the flagstick's socket in the middle, each next one rolls into the lowest open gap, then the
 // cup is full and the last balls run up onto the pile, knock off and stop round the rim. Fade, and again.
@@ -400,10 +401,8 @@ function puttScene() {
   // the flagstick's socket in the middle of the cup: a white plastic ring round a dark hole
   const ferrule = s('circle', { class: 'hgp-ferrule' });
   const pulse = s('circle', { class: 'hgp-pulse' });
-  const shaft = s('line', { class: 'hgp-shaft' }), neck = s('path', { class: 'hgp-neck' });
-  const head = s('path', { class: 'hgp-head' }), cavity = s('rect', { class: 'hgp-cavity' });
-  const topline = s('rect', { class: 'hgp-topline' }), sight = s('line', { class: 'hgp-sight' });
-  const putter = s('g', { class: 'hgp-putter' }, head, cavity, topline, sight, neck, shaft);
+  const club = s('g', {}); club.innerHTML = putterMarkup();
+  const putter = s('g', { class: 'hgp-putter' }, club);
   const NB = 9, IN_CUP = 7;
   const balls = Array.from({ length: NB }, () => {
     const shadow = s('ellipse', { class: 'hgp-shadow' }), ball = s('circle', { class: 'hgp-ball' }), line = s('line', { class: 'hgp-line' });
@@ -417,26 +416,15 @@ function puttScene() {
     if (!W || !H) return;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const R = Math.max(19, Math.min(25, H * 0.29)), r = R * 0.41, cy = H / 2, hx = W - R;
-    // the head: about 2.7 balls long heel to toe, a little over half a ball front to back
-    const L = Math.min(H - 10, r * 5.2), D = r * 1.3, bx = 7, F = bx + D, top = cy - L / 2, bot = cy + L / 2;
+    // the head at its true size beside the ball (a little under three balls long), as long as the button lets it
+    const L = Math.min(H - 8, r * 5.8), kp = L / (PUTTER.bottom - PUTTER.top), bx = 6, F = bx + (PUTTER.right - PUTTER.left) * kp;
     const x0 = F + 1.5 + r;
     G = { W, H, R, r, cy, hx, x0 };
     aim.setAttribute('x1', x0 + r + 4); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', cy); aim.setAttribute('y2', cy);
     for (const el of [hole, pulse]) { el.setAttribute('cx', hx); el.setAttribute('cy', cy); el.setAttribute('r', R); }
     ferrule.setAttribute('cx', hx); ferrule.setAttribute('cy', cy); ferrule.setAttribute('r', R * 0.3);
-    // outline: softer corners at the back (the weights), crisp at the face
-    const rb = r * 0.5, rf = r * 0.16;
-    head.setAttribute('d', `M${F - rf} ${top}H${bx + rb}Q${bx} ${top} ${bx} ${top + rb}V${bot - rb}Q${bx} ${bot} ${bx + rb} ${bot}H${F - rf}Q${F} ${bot} ${F} ${bot - rf}V${top + rf}Q${F} ${top} ${F - rf} ${top}Z`);
-    const tl = r * 0.34;
-    topline.setAttribute('x', F - tl); topline.setAttribute('y', top + 0.5); topline.setAttribute('width', tl); topline.setAttribute('height', L - 1); topline.setAttribute('rx', r * 0.12);
-    cavity.setAttribute('x', bx + r * 0.42); cavity.setAttribute('y', top + r * 1.05); cavity.setAttribute('width', F - tl - bx - r * 0.42); cavity.setAttribute('height', L - r * 2.1); cavity.setAttribute('rx', r * 0.18);
-    sight.setAttribute('x1', bx + r * 0.06); sight.setAttribute('x2', bx + r * 0.36); sight.setAttribute('y1', cy); sight.setAttribute('y2', cy);
-    // a plumber's neck at the heel (the top, as a right-hander stands above the line): up from the top line,
-    // a crank back, then the shaft, leaning a touch towards the hole
-    const nx0 = F - tl / 2, ny0 = top + r * 0.3, ny1 = top - r * 0.55, nx1 = nx0 - r * 0.55, ny2 = ny1 - r * 0.3;
-    neck.setAttribute('d', `M${nx0} ${ny0}V${ny1}H${nx1}V${ny2}`);
-    neck.style.strokeWidth = (r * 0.3).toFixed(2);
-    shaft.setAttribute('x1', nx1); shaft.setAttribute('y1', ny2); shaft.setAttribute('x2', nx1 + 7); shaft.setAttribute('y2', -8);
+    // half a turn: the photo's face is on its left and the golfer below it, here the hole is on the right
+    club.setAttribute('transform', `translate(${F + PUTTER.left * kp} ${cy + PUTTER.sightY * kp}) scale(${-kp})`);
   };
   // one ball: centre, scale k, the line drawn round it (its direction phi on the green, and how far it has
   // turned over, theta), depth 0 (on the green) to 2 (the bottom of the cup), opacity
@@ -810,16 +798,17 @@ export function planDay(lesson, d, { compact = false, title, brief = false, toda
 // ---------------------------------------------------------------------------------------------
 // progress
 
-export function progressScreen({ topBar, go }) {
+export function progressScreen({ topBar, go, pick }) {
   const all = lessons();
   const L = levelFor();
   const tracking = !!activeSub();
-  const main = h('main', { class: 'page lessons-tab' },
-    h('span', { class: 'eyebrow' }, `Level ${L.i + 1} of ${LEVELS.length}`),
-    h('h1', { class: 'shout prog-title' }, L.name),
-    h('div', { class: 'meter gold big' }, h('i', { style: { width: L.progress * 100 + '%' } })),
-    h('p', { class: 'note num' }, L.next ? `${L.xp} XP · ${L.next.at - L.xp} XP to ${L.next.name}` : `${L.xp} XP`),
-    h('ol', { class: 'ladder' }, LEVELS.map(([n, at], i) => h('li', { class: i < L.i ? 'past' : i === L.i ? 'now' : '' }, h('span', {}, n), h('span', { class: 'num note' }, String(at))))));
+  // the tab is called Lessons, so they lead; the level is one card, its ladder a tap away
+  const level = h('details', { class: 'lvl-card' },
+    h('summary', {},
+      h('span', { class: 'lvl-top' }, h('b', { class: 'lvl-name' }, L.name), h('span', { class: 'note num' }, `Level ${L.i + 1} of ${LEVELS.length}`)),
+      h('span', { class: 'meter', role: 'img', 'aria-label': `${Math.round(L.progress * 100)}% of the way through this level` }, h('i', { style: { width: L.progress * 100 + '%' } })),
+      h('span', { class: 'lvl-foot note num' }, h('span', {}, L.next ? `${L.next.at - L.xp} XP to ${L.next.name}` : `${L.xp} XP`), h('span', { class: 'lvl-more' }, 'All levels'))),
+    h('ol', { class: 'ladder' }, LEVELS.map(([n, at], i) => h('li', { class: i < L.i ? 'past' : i === L.i ? 'now' : '' }, h('span', {}, n), h('span', { class: 'num note' }, `${at} XP`)))));
 
   // score over time (members and Pro)
   // scores from the old way of scoring (stricter, every value against the 7-iron range) are not mixed in
@@ -828,10 +817,15 @@ export function progressScreen({ topBar, go }) {
   const current = allSwings.filter((l) => l.scoreV >= 2);
   const swings = current.length >= 2 ? current : allSwings;
   const mixed = swings.some((l) => !(l.scoreV >= 2)) && swings.some((l) => l.scoreV >= 2);
-  const chartBox = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Progress'), h('h2', {}, 'Score ', h('em', {}, 'over time')));
+  const chartBox = h('section', { class: 'sec lt-chart' }, h('h2', {}, 'Score over time'));
   if (tracking && swings.length >= 2) {
     const x = swings.map((_, i) => i + 1);
-    chartBox.append(lineChart({ series: [{ name: 'Swing score', color: 'var(--accent)', x, y: swings.map((l) => l.score) }], xLabel: 'lesson', xUnit: '', unit: '', aria: 'Swing score by lesson', height: 220 }));
+    const o = { series: [{ name: 'Swing score', color: 'var(--accent)', x, y: swings.map((l) => l.score) }], xLabel: 'lesson', xUnit: '', unit: '', aria: 'Swing score by lesson', height: 220 };
+    // drawn at the width it stands in (half the page on its side), so its numbers keep their size
+    const box = h('div', { class: 'lt-fig' }, lineChart(o));
+    let was = 0;
+    new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w > 0 && w !== was) { was = w; box.replaceChildren(lineChart({ ...o, W: w })); } }).observe(box);
+    chartBox.append(box);
     if (mixed) chartBox.append(h('p', { class: 'note' }, 'Earlier lessons were scored the old, stricter way, so the jump after them is the new scoring, not your swing.'));
   } else if (tracking) {
     chartBox.append(h('p', { class: 'muted' }, 'Your trend appears after your second swing lesson.'));
@@ -840,23 +834,30 @@ export function progressScreen({ topBar, go }) {
       h('button', { class: 'btn primary', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('progress'); }) }, 'See Pro')));
   }
 
-  const badges = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '03'), 'Earned'), h('h2', {}, 'Badges'),
+  const badges = h('section', { class: 'sec lt-badges' }, h('h2', {}, 'Badges'),
     h('div', { class: 'badges' }, Object.entries(BADGES).map(([id, b]) => {
       const got = W().badges[id];
       return h('div', { class: 'badge-tile' + (got ? ' got' : '') }, h('span', { class: 'badge-ic' }, got ? medal() : lock()), h('b', {}, b.name), h('span', { class: 'note' }, got ? `Earned ${fmtDate(got)}` : b.how));
     })));
 
   const rows = h('div', { class: 'lesson-list' });
-  const list = h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'Saved'), h('h2', {}, 'Your ', h('em', {}, 'lessons')), rows);
-  if (!all.length) rows.append(h('p', { class: 'empty' }, 'No lessons yet. Analyse a swing or a stroke from Home and it is saved here.'));
-  for (const l of all) {
-    rows.append(h('button', { class: 'lesson-row', onclick: () => go('lesson', l.id) },
-      h('span', { class: 'score-chip num' }, String(l.score)),
-      h('span', { class: 'lr-main' }, h('b', {}, l.kind === 'swing' ? `Swing · ${clubName(l.club)}` : 'Putting'), h('span', { class: 'note' }, l.fixes?.[0]?.title || 'No major faults')),
-      h('span', { class: 'lr-meta' }, l.tier === 'indepth' ? null : h('span', { class: 'tier-chip ' + l.tier }, LESSON_TIERS[l.tier].name), h('span', { class: 'note' }, fmtDate(l.at)))));
+  if (!all.length) rows.append(h('div', { class: 'lib-empty' }, h('b', { class: 'lib-empty-hd' }, 'No lessons yet'), h('p', {}, 'Every swing or stroke you analyse is saved here, with its score and its fixes.'),
+    h('button', { class: 'btn primary', onclick: () => (pick ? pick('swing') : go('home')) }, 'Analyse a swing')));
+  const SHOW = 5;
+  const row = (l) => h('button', { class: 'lesson-row', onclick: () => go('lesson', l.id) },
+    h('span', { class: 'score-chip num' }, String(l.score)),
+    h('span', { class: 'lr-main' }, h('b', {}, l.kind === 'swing' ? clubName(l.club) || 'Swing' : 'Putting'), h('span', { class: 'note' }, l.fixes?.[0]?.title || 'No major faults')),
+    h('span', { class: 'lr-meta' }, l.tier === 'indepth' ? null : h('span', { class: 'tier-chip ' + l.tier }, LESSON_TIERS[l.tier].name), h('span', { class: 'note' }, fmtDate(l.at))));
+  // the newest few, so the trend under them stays in reach; the rest on a tap
+  const first = all.length > SHOW + 1 ? all.slice(0, SHOW) : all;
+  for (const l of first) rows.append(row(l));
+  if (first.length < all.length) {
+    const more = h('button', { type: 'button', class: 'btn lt-more', onclick: () => { const rest = all.slice(first.length).map(row); more.replaceWith(...rest); rest[0].focus({ preventScroll: true }); } }, `Show all ${all.length} lessons`);
+    rows.append(more);
   }
-  // the tab is called Lessons: they come first, the trend and the badges after
-  main.append(list, h('div', { class: 'prog-cols' }, chartBox, badges));
+  const main = h('main', { class: 'page lessons-tab' },
+    h('div', { class: 'lt-hd' }, h('span', { class: 'eyebrow' }, 'Lessons'), h('h1', { class: 'shout' }, 'Your lessons')),
+    h('div', { class: 'lt' }, level, rows, h('div', { class: 'lt-rest' }, all.length ? chartBox : null, badges)));
   if (all.length) {
     main.append(h('div', { class: 'danger-row' }, h('button', { class: 'linkish', onclick: async () => {
       const sh = openSheet({ title: 'Delete lesson history?' });
@@ -876,11 +877,13 @@ export function lessonScreen(id, { topBar, go }) {
   const dial = scoreDial({ label: l.kind === 'swing' ? 'Swing score' : 'Putting score' });
   dial.set(l.score);
   dial.el.setAttribute('aria-label', `Score ${l.score} out of 100`);
-  const main = h('main', { class: 'page narrow' },
+  const watch = h('div', { class: 'lesson-watch', hidden: true });
+  const main = h('main', { class: 'page narrow lesson-page' },
     h('div', { class: 'lesson-hd' }, dial.el, h('div', {},
       h('span', { class: 'eyebrow' }, `${T.name} · ${fmtDate(l.at)}`),
-      h('h1', {}, l.kind === 'swing' ? ['Swing ', h('em', {}, clubName(l.club))] : 'Putting'),
-      h('p', { class: 'muted' }, `${l.inRange} of ${l.measured} measurements in the tour range.`))));
+      h('h1', {}, l.kind === 'swing' ? (clubName(l.club) ? `${clubName(l.club)} swing` : 'Swing') : 'Putting'),
+      h('p', { class: 'muted' }, `${l.inRange} of ${l.measured} measurements in the tour range.`),
+      watch)));
   const fixes = (l.fixes || []).slice(0, T.fixes);
   // the plan letters its drills in this order (the fixes that have one, up to three)
   const withDrill = (l.fixes || []).filter((x) => x && x.drill).slice(0, 3);
@@ -911,17 +914,14 @@ export function lessonScreen(id, { topBar, go }) {
   listClips().then((all) => {
     const mine = all.filter((c) => c.lessonId === l.id);
     if (!mine.length || !main.isConnected) return;
-    vidNote.textContent = mine.length > 1 ? 'The videos this lesson was made from are in your Library, on this phone.' : 'The video this lesson was made from is in your Library, on this phone.';
-    actions.prepend(h('button', { class: 'btn primary', onclick: async () => {
-      const b = await clipBlob(mine[0].id);
-      if (!b) return;
-      const sh = openSheet({ title: `${l.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(l.at)}`, label: 'Your video' });
-      const u = URL.createObjectURL(b);
-      const v = h('video', { class: 'lib-player', controls: true, playsinline: true, loop: true, autoplay: true, muted: true, src: u });
-      v.muted = true;
-      sh.body.append(v, mine.length > 1 ? h('p', { class: 'note' }, `${VIEW_NAME[mine[0].view] || mine[0].view}. The other camera is in your Library.`) : h('p', { class: 'note' }, VIEW_NAME[mine[0].view] || mine[0].view));
-      sh.done.then(() => { URL.revokeObjectURL(u); });
-    } }, 'Watch the video'));
+    // the video first: it is what a golfer opens an old lesson for
+    vidNote.remove();
+    watch.hidden = false;
+    watch.append(h('button', { class: 'btn sm', onclick: () => {
+      const urls = [];
+      const sh = clipSheet(mine, { url: (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; }, title: clipTitle(mine[0], l) });
+      sh.done.then(() => urls.forEach((u) => URL.revokeObjectURL(u)));
+    } }, mine.length > 1 ? 'Watch the videos' : 'Watch the video'));
   });
   return [topBar(null, null, { back: { name: 'Lessons', go: () => go('progress') } }), main];
 }
@@ -964,12 +964,42 @@ const PRIVACY = {
 // ---------------------------------------------------------------------------------------------
 // The library: your own swing and putt videos, newest first, kept on this phone with the lesson each made.
 const VIEW_NAME = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
+const VIEW_ORDER = ['fo', 'dtl', 'oh'];
+/** What a clip is called: the club it was hit with once a lesson knows it. */
+const clipTitle = (c, l) => (c.kind === 'putt' ? 'Putt' : clubName(l?.club) || 'Swing');
+
+/**
+ * One swing's video, or its two cameras behind a switch. Upright the picture is over the buttons; on its
+ * side it takes the left and the buttons the right, so nothing scrolls. actions(clip, blob) gives the buttons.
+ */
+function clipSheet(group, { url, title, actions } = {}) {
+  const sh = openSheet({ label: `${title}, ${fmtDate(group[0].at)}` });
+  sh.el.classList.add('clip-sheet');
+  const v = h('video', { class: 'lib-player', controls: true, playsinline: true, loop: true, autoplay: true, muted: true });
+  v.muted = true;
+  const acts = h('div', { class: 'sheet-actions' });
+  const seg = group.length > 1 ? h('div', { class: 'seg', role: 'group', 'aria-label': 'Camera' }) : null;
+  let cur = null;
+  const show = async (c) => {
+    cur = c;
+    const b = await clipBlob(c.id);
+    if (!b || cur !== c) return;
+    v.src = url(b);
+    if (c.recorded) v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.max(0, (c.swingAt || 0) - 0.3); } catch { /* ignore */ } }, { once: true });
+    seg?.replaceChildren(...group.map((x) => h('button', { type: 'button', 'aria-pressed': String(x === c), onclick: () => { if (x !== cur) { play('tap'); show(x); } } }, VIEW_NAME[x.view] || x.view)));
+    clear(acts); if (actions) acts.append(...actions(c, b, sh).filter(Boolean)); acts.hidden = !acts.children.length;
+  };
+  sh.body.append(h('div', { class: 'clip' }, h('h2', { class: 'sheet-title' }, title), v,
+    h('div', { class: 'clip-side' }, h('p', { class: 'note' }, group.length > 1 ? fmtDate(group[0].at) : `${fmtDate(group[0].at)} · ${VIEW_NAME[group[0].view] || group[0].view}`), seg, acts)));
+  show(group[0]);
+  return sh;
+}
 export function libraryScreen({ topBar, go, analyse, sample, pick }) {
   const urls = [];
   const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const grid = h('div', { class: 'lib-grid' });
-  const head = h('div', { class: 'lib-hd' }, h('span', { class: 'eyebrow' }, 'Library'), h('h1', { class: 'shout' }, 'Your ', h('em', {}, 'swings')),
-    h('p', { class: 'note' }, 'Every swing you film or analyse is kept here, on this phone only, with the lesson it made.'),
+  const head = h('div', { class: 'lib-hd' }, h('span', { class: 'eyebrow' }, 'Library'), h('h1', { class: 'shout' }, 'Your swings'),
+    h('p', { class: 'note' }, 'Kept on this phone only, with the lesson each one made.'),
     h('div', { class: 'lib-do' }, h('label', { class: 'btn lib-draw' }, 'Draw on any video',
       h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f && /^video\//.test(f.type || 'video/')) go('draw', { blob: f, title: 'Draw on your swing', from: 'library' }); } })),
       sample ? h('button', { type: 'button', class: 'btn lib-draw', onclick: (e) => sample(e.currentTarget) }, 'Sample swing') : null));
@@ -984,14 +1014,21 @@ export function libraryScreen({ topBar, go, analyse, sample, pick }) {
         h('button', { class: 'btn primary', onclick: () => (pick ? pick('swing') : go('home')) }, 'Analyse a swing')));
       return;
     }
-    for (const c of clips) {
-      const thumb = h('video', { class: 'lib-thumb', muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true' });
-      thumb.muted = true;
-      clipBlob(c.id).then((b) => { if (b && !gone) thumb.src = url(b) + `#t=${c.recorded ? (c.swingAt || 0) + 0.6 : 0.1}`; });
-      const card = h('button', { class: 'lib-card', 'aria-label': `${c.kind === 'putt' ? 'Putt' : 'Swing'}, ${VIEW_NAME[c.view] || c.view}, ${fmtDate(c.at)}${c.score != null ? ', score ' + c.score : ''}`, onclick: () => openClip(c) },
-        h('span', { class: 'lib-media' }, thumb, c.score != null ? h('span', { class: 'lib-sc num' }, String(c.score)) : null),
-        h('span', { class: 'lib-t' }, h('b', {}, fmtDate(c.at)), h('span', {}, `${c.recorded ? 'Filmed' : c.kind === 'putt' ? 'Putt' : 'Swing'} · ${VIEW_NAME[c.view] || c.view}`)));
-      grid.append(card);
+    // a swing filmed from two sides is one card
+    const groups = new Map();
+    for (const c of clips) { const g = groups.get(c.lessonId); if (g) g.push(c); else groups.set(c.lessonId, [c]); }
+    for (const g of groups.values()) {
+      g.sort((a, b) => VIEW_ORDER.indexOf(a.view) - VIEW_ORDER.indexOf(b.view));
+      const c = g[0], l = lessonById(c.lessonId), name = clipTitle(c, l), views = g.length > 1 ? 'Both angles' : VIEW_NAME[c.view] || c.view;
+      const thumbs = g.map((x) => {
+        const thumb = h('video', { class: 'lib-thumb', muted: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true' });
+        thumb.muted = true;
+        clipBlob(x.id).then((b) => { if (b && !gone) thumb.src = url(b) + `#t=${x.recorded ? (x.swingAt || 0) + 0.6 : 0.1}`; });
+        return thumb;
+      });
+      grid.append(h('button', { class: 'lib-card', 'aria-label': `${name}, ${views}, ${fmtDate(c.at)}${c.score != null ? ', score ' + c.score : c.recorded ? ', not analysed yet' : ''}`, onclick: () => openClip(g, name) },
+        h('span', { class: 'lib-media' + (g.length > 1 ? ' two' : '') }, thumbs, c.score != null ? h('span', { class: 'lib-sc num' }, String(c.score)) : c.recorded ? h('span', { class: 'lib-new' }, 'Not analysed') : null),
+        h('span', { class: 'lib-t' }, h('b', {}, name), h('span', {}, `${fmtDate(c.at)} · ${views}`))));
     }
   };
   // a deleted video cannot be brought back, so the first tap only asks
@@ -1000,21 +1037,12 @@ export function libraryScreen({ topBar, go, analyse, sample, pick }) {
     const b = h('button', { class: 'btn ghost', onclick: () => { if (sure) { clearTimeout(sure); return doIt(); } haptic('select'); b.textContent = 'Tap again to delete'; b.classList.add('is-bad'); sure = setTimeout(() => { sure = 0; b.textContent = 'Delete video'; b.classList.remove('is-bad'); }, 4000); } }, 'Delete video');
     return b;
   };
-  const openClip = async (c) => {
-    const b = await clipBlob(c.id);
-    if (!b) return;
-    const sh = openSheet({ title: `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(c.at)}`, label: 'Your video' });
-    const v = h('video', { class: 'lib-player', controls: true, playsinline: true, loop: true, autoplay: true, muted: true, src: url(b) });
-    v.muted = true;
-    if (c.recorded) v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.max(0, (c.swingAt || 0) - 0.3); } catch { /* ignore */ } }, { once: true });
-    const hasLesson = !!lessonById(c.lessonId);
-    sh.body.append(v, h('p', { class: 'note' }, VIEW_NAME[c.view] || c.view),
-      h('div', { class: 'sheet-actions' },
-        delBtn(async () => { await deleteClip(c.id); sh.close(); draw(); }),
-        h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { blob: b, title: `${c.kind === 'putt' ? 'Putt' : 'Swing'} · ${fmtDate(c.at)}`, from: 'library' }); } }, 'Draw on it'),
-        hasLesson ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson')
-          : c.recorded && analyse ? h('button', { class: 'btn primary', onclick: () => { sh.close(); analyse(b, c.view); } }, 'Analyse this swing') : null));
-  };
+  const openClip = (g, name) => clipSheet(g, { url, title: name, actions: (c, b, sh) => [
+    lessonById(c.lessonId) ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson')
+      : c.recorded && analyse ? h('button', { class: 'btn primary', onclick: () => { sh.close(); analyse(b, c.view); } }, 'Analyse this swing') : null,
+    h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { blob: b, title: `${name} · ${fmtDate(c.at)}`, from: 'library' }); } }, 'Draw on it'),
+    delBtn(async () => { await deleteClip(c.id); sh.close(); draw(); }),
+  ] });
   draw();
   return { els: [topBar('Library'), main], dispose: () => { gone = true; urls.forEach((u) => URL.revokeObjectURL(u)); } };
 }

@@ -537,7 +537,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const panel = h('section', { class: 'card pad mx', style: { '--n': cols.length } });
     const unitName = (u) => (u === '\u00b0' ? 'degrees' : u === '%' ? 'per cent' : u === '×' || u === ': 1' ? '' : u || '');
     // a cell is about 32 px wide: whole numbers from 10 up, the unit once beside the name
-    const short = (v, unit) => { const f = parseFloat(fmtVal(v, unit)); return !Number.isFinite(f) ? '' : Math.abs(f) >= 10 ? String(Math.round(f)) : String(f); };
+    const short = (v, unit) => { const f = parseFloat(fmtVal(v, unit).replace('−', '-')); return !Number.isFinite(f) ? '' : Math.abs(f) >= 10 ? String(Math.round(f)).replace('-', '−') : String(f).replace('-', '−'); };
     const range = (r, unit) => { const T = r.ref?.tour; return T ? `Tour ${fmtVal(T.lo, unit)} to ${fmtVal(T.hi, unit)}${r.ref?.build ? ', adjusted for your build' : ''}` : 'No tour range for this one'; };
     const lvl = (r) => (r.conf < LOW_CONF ? 'lc' : r.level === 1 ? 'c1' : r.level === 2 ? 'c2' : '');
     const said = (r) => (r.conf < LOW_CONF ? 'less certain, not scored' : r.ref?.tour ? STATUS[r.level]?.text.toLowerCase() || '' : '');

@@ -67,7 +67,8 @@ export function fmtVal(v, unit) {
   const a = Math.abs(v);
   const d = unit === 's' ? 2 : unit === '×' || unit === ': 1' || unit === '× shoulders' ? 2 : a >= 100 ? 0 : 1;
   let t = v.toFixed(d);
-  if (t === '-0.0' || t === '-0') t = t.slice(1);
+  if (/^-0(\.0+)?$/.test(t)) t = t.slice(1);
+  t = t.replace('-', '−'); // a real minus, the same width as the digits in every face
   if (unit === '°') return t + '°';
   if (unit === ': 1') return t + ' : 1';
   if (unit === '%') return t + '%';

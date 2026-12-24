@@ -212,7 +212,7 @@ export function go(screen, arg) {
     const ds = drawScreen({ go, blob: arg.blob, title: arg.title, from: arg.from }); screenDispose = ds.dispose;
     return r.append(...ds.els);
   }
-  if (screen === 'progress') return r.append(...progressScreen({ topBar, go }), tabs('lessons'));
+  if (screen === 'progress') return r.append(...progressScreen({ topBar, go, pick }), tabs('lessons'));
   if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go }), tabs('lessons'));
   if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar, back: { name: TAB_NAMES[lastTab[0]], go: () => go(...lastTab) } }));
 }

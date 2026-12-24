@@ -2321,14 +2321,6 @@ details.disclose.mark-more { background: var(--surface-2); }
 .hgp-line { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
 .hgp-hole { stroke: rgba(255, 255, 255, 0.22); }
 .hgp-ferrule { fill: #0A090D; stroke: #D9D8E0; stroke-width: 1.6; opacity: 0.9; }
-/* the blade from above: a satin flange and weights, a darker polished top line, the cavity in shadow, a white
-   sight line, a steel plumber's neck and shaft */
-.hgp-head { fill: #A7ADB4; stroke: #2A2D31; stroke-width: 1; }
-.hgp-topline { fill: #3A3E44; }
-.hgp-cavity { fill: #575C63; }
-.hgp-sight { stroke: #FFFFFF; stroke-width: 1.4; stroke-linecap: round; }
-.hgp-neck { fill: none; stroke: #8E949B; stroke-linejoin: round; stroke-linecap: round; }
-.hgp-shaft { stroke: #D3D7DB; stroke-width: 2.2; stroke-linecap: round; }
 /* self analysis: the whole button is the camera's frame (corner marks on its corners), the words, the still
    with the pen drawing on it, the arrow */
 .home-lib { position: relative; padding: 0 14px 0 30px; gap: 10px;
@@ -3033,3 +3025,54 @@ h1:not(.greet), h2, .shout, .sheet-title { word-spacing: 0.06em; }
 @media (orientation: landscape) and (max-height: 500px) { .rec-info { bottom: auto; top: 12px; } }
 @media (max-width: 960px) and (orientation: portrait) { .prep.mark { align-items: stretch; } .mark-stage { width: 100%; min-width: 0; } .prep.mark .mark-go { width: auto; } }
 @media (max-width: 640px) and (orientation: portrait) { .drop .opt { top: 14px; right: 16px; } }
+
+/* ---------- round 67: lessons first, one card a swing ---------- */
+.lt-hd { margin: 8px 0 18px; } .library .lib-hd .shout, .lt-hd .shout { margin: 0 0 8px; }
+.lvl-card { padding: 14px 18px; border-radius: 22px; background: var(--surface); }
+.lvl-card summary { display: grid; gap: 10px; list-style: none; cursor: pointer; } .lvl-card summary::-webkit-details-marker { display: none; }
+.lvl-top, .lvl-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lvl-card .lvl-name { font: 700 20px/1.1 var(--font-display); letter-spacing: -0.02em; } .lvl-card .meter { display: block; height: 8px; margin: 0; }
+.lvl-more { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--hair-strong); } .lvl-card[open] .lvl-more { visibility: hidden; }
+.lessons-tab .lvl-card .ladder { margin: 16px 0 4px; }
+.lt { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); } .lt > * { min-width: 0; }
+.lt-more { width: 100%; margin-top: 14px; }
+.lessons-tab .lt-rest > .sec { margin-top: 26px; }
+.lesson-watch { margin-top: 10px; }
+.lib-media.two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--bg); } .lib-media.two .lib-thumb { min-width: 0; }
+.lib-new { position: absolute; left: 8px; bottom: 8px; padding: 8px 12px; border-radius: 99px; background: var(--sulfur); color: #0B0B0C; font: 600 12.5px/1 var(--font-ui); }
+.clip-sheet .sheet-title { margin-bottom: 16px; } .clip-side { display: grid; gap: 12px; margin-top: 12px; justify-items: start; } .clip-side .note { margin: 0; } .clip-side .sheet-actions { width: 100%; margin-top: 4px; }
+.clip-side .sheet-actions[hidden] { display: none; }
+.bar-back { margin-top: -4px; margin-bottom: -4px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .lt { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 28px; grid-template-rows: auto 1fr; } .lt > .lesson-list { grid-column: 1; grid-row: 1 / span 2; } .lt > .lvl-card { grid-column: 2; grid-row: 1; } .lt > .lt-rest { grid-column: 2; grid-row: 2; }
+  .lt-hd { margin: 0 0 12px; } .lt-badges .badges { grid-template-columns: 1fr 1fr; }
+  .sheet.clip-sheet { width: min(700px, 100%); padding: 18px; }
+  .clip { display: grid; grid-template-columns: minmax(0, 1fr) 230px; grid-template-rows: auto 1fr; gap: 0 20px; }
+  .clip > .lib-player { grid-column: 1; grid-row: 1 / span 2; height: calc(100dvh - 60px); max-height: none; } .clip > .sheet-title { grid-column: 2; margin: 4px 40px 0 0; font-size: 30px; }
+  .clip-side { align-content: start; } .clip-side .sheet-actions { display: grid; grid-template-columns: 1fr; } .clip-side .seg { width: 100%; } .clip-side .seg button { flex: 1; padding: 7px 6px; font-size: 13px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .library .lib-hd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 20px; margin: 0 0 14px; } .library .lib-hd > :not(.lib-do) { grid-column: 1; } .library .lib-do { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
+}
+/* the unlock: a white number on the dark, then what it means */
+.unlock .dial-num, .unlock .dial b, .unlock .dial .num { color: #FAFAFA; }
+.unlock-say { position: relative; display: grid; justify-items: center; gap: 12px; }
+.unlock-word { display: grid; justify-items: center; gap: 8px; opacity: 0; transform: translateY(10px); transition: opacity 0.4s var(--ease), transform 0.6s var(--expo); }
+.unlock.is-locked .unlock-word { opacity: 1; transform: none; } .unlock.flying .unlock-word { opacity: 0; }
+.unlock-word b { font: 760 clamp(30px, 8.4vw, 44px)/1 var(--font-display); letter-spacing: -0.028em; } .unlock-word span { font: 500 15px/1 var(--font-ui); color: rgba(250, 250, 250, 0.72); }
+@media (orientation: landscape) and (max-height: 500px) { .unlock-mid { flex-direction: row; gap: 48px; } .unlock-say { justify-items: start; } .unlock-word { justify-items: start; } .unlock-core { --d: min(70vh, 300px); } }
+@media (prefers-reduced-motion: reduce) { .unlock-word { transition: none; } }
+.lib-hd .note { text-wrap: balance; }
+/* the glow belongs to the dial, wherever the dial stands */
+.unlock-bg::before, .unlock-bg::after { content: none; } .unlock-mid { isolation: isolate; }
+.unlock-core::before, .unlock-core::after { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 130vmax; height: 130vmax; margin: -65vmax 0 0 -65vmax; border-radius: 50%; opacity: 0; transition: opacity 0.9s var(--ease); pointer-events: none; }
+.unlock-core::before { background: radial-gradient(closest-side, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 62%); }
+.unlock-core::after { background: radial-gradient(closest-side, rgba(255, 74, 31, 0.3), rgba(255, 74, 31, 0) 46%); }
+.unlock.charging .unlock-core::before { opacity: 1; } .unlock.is-locked .unlock-core::after { opacity: 1; transition-duration: 0.35s; } .unlock.flying .unlock-core::before, .unlock.flying .unlock-core::after { opacity: 0; transition-duration: 0.3s; }
+/* round 67, small phones */
+.lvl-more { white-space: nowrap; } .lessons-tab .lib-empty { margin-top: 0; } .lessons-tab .lesson-list:has(> .lib-empty) { border-top: 0; }
+.lib-do { flex-wrap: nowrap; } .lib-do .btn { white-space: nowrap; } .library .lib-hd .shout { white-space: nowrap; }
+@media (max-width: 360px) { .lib-do .btn { flex: 1; padding-left: 10px; padding-right: 10px; font-size: 14px; } .lib-empty-hd { font-size: 30px; } }
+@media (orientation: landscape) and (max-height: 500px) { .library .lib-do { grid-row: 1 / span 2; } .library .lib-hd > .note { grid-column: 1 / -1; } }
+.hgp-cast { fill: rgba(11, 11, 20, 0.34); transform: translate(-12px, -14px); }
+@media (orientation: landscape) and (max-width: 740px) { .lib-do .btn { padding-left: 12px; padding-right: 12px; font-size: 14px; } .library .lib-hd .shout { font-size: 40px; } }
