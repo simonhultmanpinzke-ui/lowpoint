@@ -11,7 +11,7 @@ import { coachNote, clubName } from './reveal.js';
 import { lessonById, lessons, liveStreak, W, activeSub, isPro, recheckFor, toggleDrill, todayKey, clearHistory } from '../store/wallet.js';
 import { levelFor, BADGES, practicePlan, rewardDrill, LEVELS } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
-import { tourBand } from './charts.js';
+import { tourBand, moveBand } from './charts.js';
 import { badgeCoin } from './badges.js';
 import { puttScene } from './puttscene.js';
 
@@ -246,14 +246,14 @@ export function scoreTrend({ go }) {
   const score = last
     ? h('button', { class: 'ht-score', onclick: () => go('lesson', last.id), 'aria-label': `Swing score ${last.score}, ${fmtDate(last.at)}. Open the lesson` }, num)
     : h('div', { class: 'ht-score none' }, h('span', { class: 'ht-none' }, 'Film your ', h('br'), 'first swing'));
-  const right = showLine ? '' : last && !pro ? 'Your line comes with Pro' : last ? 'Your line starts next lesson' : 'No score yet';
-  const hd = h('div', { class: 'ht-hd' }, h('span', {}, showLine ? `Swing score · ${fmtDate(last.at)}` : 'Swing score'), right ? h('span', { class: 'ht-r' }, right) : null);
+  const right = showLine || (last && !pro) ? '' : last ? 'Your line starts next lesson' : 'No score yet';
+  const hd = h('div', { class: 'ht-hd' }, h('span', {}, last && !right ? `Swing score · ${fmtDate(last.at)}` : 'Swing score'), right ? h('span', { class: 'ht-r' }, right) : null);
   const svg = s('svg', { class: 'ht-plot', 'aria-hidden': 'true' });
   const hits = h('div', { class: 'ht-hits' });
   // the line fills the whole score area and the number is drawn over it; the empty .ht-chart holds the room
   // under the number so the change since the last lesson sits at the foot
   const spacer = h('div', { class: 'ht-chart' });
-  const proBtn = last && !pro ? h('button', { class: 'ht-pro', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('home'); }) }, 'See your line', h('span', { 'aria-hidden': 'true' }, ' →')) : null;
+  const proBtn = last && !pro ? h('button', { class: 'ht-pro', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('home'); }) }, 'See your line with Pro', h('span', { 'aria-hidden': 'true' }, ' →')) : null;
   // the number's outline: a thin violet ring round each digit (an SVG filter the digits use from CSS)
   const fx = s('svg', { class: 'ht-fx', 'aria-hidden': 'true', width: 0, height: 0, focusable: 'false' },
     s('filter', { id: 'ht-num-ol', x: '-40%', y: '-20%', width: '180%', height: '140%', 'color-interpolation-filters': 'sRGB' },
@@ -271,7 +271,7 @@ export function scoreTrend({ go }) {
     const delta = el.querySelector('.ht-delta');
     if (delta && meta) { delta.classList.remove('in-chart'); delta.style.left = ''; meta.prepend(delta); }
     const date = el.querySelector('.ht-date');
-    if (date) date.hidden = false;
+    if (date) date.hidden = !right; // said in the heading
     const W = el.clientWidth, H = el.clientHeight;
     if (!W || !H) return;
     W0 = W; H0 = H;
@@ -744,6 +744,19 @@ function scoreLine(ls, best, W, go) {
 }
 
 /** A saved lesson from the history: its summary, fixes and practice plan. The video stays on the device it was filmed on. */
+const HOW = { in: 'In the tour range', closer: 'Closer', same: 'About the same', further: 'Further away' };
+/** What became of the last lesson's fixes: the answer to two weeks of practice, first on the page. Null when there is nothing to hold it against. */
+export function sinceCard(lesson) {
+  const S = lesson?.since; if (!S?.list?.length) return null;
+  const n = (k) => S.list.filter((x) => x.how === k).length, good = n('in') + n('closer'), all = S.list.length, one = all === 1;
+  const title = n('in') && !n('further') ? (n('in') === all ? (one ? 'That fix is in' : 'Those fixes are in') : `${n('in') === 1 ? 'One fix is' : 'Two fixes are'} in`) : good && n('further') ? 'Some better, some worse' : good ? 'It’s moving the right way' : n('further') ? 'It drifted this time' : 'No clear change yet';
+  const line = !good && !n('further') ? 'The difference is smaller than video can measure. Keep the drill going.' : !good ? 'Go back to the slow version of the drill before adding speed.' : null;
+  return h('section', { class: 'since', 'aria-label': 'Since your last lesson' },
+    h('div', { class: 'since-hd' }, h('span', { class: 'eyebrow' }, `Since ${fmtDate(S.at)}`), h('h2', {}, title), line ? h('p', { class: 'note' }, line) : null),
+    h('ul', { class: 'since-l' }, S.list.map((x) => h('li', { class: x.how }, h('div', { class: 'sn-hd' }, h('b', {}, x.label), h('span', { class: 'sn-how' }, HOW[x.how])),
+      h('div', { class: 'sn-v num' }, h('span', {}, fmtVal(x.was, x.unit)), s('svg', { viewBox: '0 0 18 10', 'aria-hidden': 'true' }, s('path', { d: 'M1 5h15M12 1l4 4-4 4' })), h('b', {}, fmtVal(x.v, x.unit))), moveBand(x)))));
+}
+
 export function lessonScreen(id, { topBar, go }) {
   const l = lessons().find((x) => x.id === id);
   if (!l) { go('progress'); return []; }
@@ -758,6 +771,7 @@ export function lessonScreen(id, { topBar, go }) {
       h('h1', {}, l.kind === 'swing' ? (clubName(l.club) ? `${clubName(l.club)} swing` : 'Swing') : 'Putting'),
       h('p', { class: 'muted' }, `${l.inRange} of ${l.measured} measurements in the tour range.`),
       watch)));
+  const sn = sinceCard(l); if (sn) main.append(sn);
   const fixes = (l.fixes || []).slice(0, T.fixes);
   // the plan letters its drills in this order (the fixes that have one, up to three)
   const withDrill = (l.fixes || []).filter((x) => x && x.drill).slice(0, 3);

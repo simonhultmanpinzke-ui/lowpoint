@@ -22,7 +22,7 @@ import { openPlans } from './paywall.js';
 import { scoreDial, lock, check, reduced } from './sheet.js';
 import { bestUnlock, applyUnlock, purchaseUnlock, coachNote, rescoreLesson, CLUB_LIST, sameScoring } from './reveal.js';
 import { scoreDiagnosis, SCORE_MIN_CONF } from '../engine/score.js';
-import { planView } from './home.js';
+import { planView, sinceCard } from './home.js';
 import { play, haptic } from './sound.js';
 import { barsOver } from '../native/bars.js';
 
@@ -159,6 +159,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const angle = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
     main.append(h('p', { class: 'ws-what' }, [state.sample ? 'Sample swing' : kind === 'swing' ? 'Full swing' : 'Putting', ...(kind === 'swing' ? [clubLabel(R.club)] : []), views.length > 1 ? 'both angles' : angle[views[0]]].filter(Boolean).join(' · ')));
     if (lesson) main.append(scoreStrip());
+    const sn = sinceCard(lesson); if (sn) main.append(sn);
     main.append(focusSection());
     if (state.sample) main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
     if (R.fused?.mode !== 'two-view' && kind === 'swing') {

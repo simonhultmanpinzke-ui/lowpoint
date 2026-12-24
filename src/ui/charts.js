@@ -57,6 +57,27 @@ function bandSvg({ v, ref, unit, others = [], W = 260, words = false, tone = 'va
   return svg;
 }
 
+/** One measurement on two days: the tour range, an open dot for then, an arrow to a full dot for now. */
+export function moveBand(o) {
+  const el = h('div', { class: 'band move ' + o.how }); let was = 0;
+  const draw = (W) => {
+    const { v, ref, unit } = o, H = 40, pad = 9, y = 12, vals = [v, o.was, ref.lo, ref.hi], lo0 = Math.min(...vals), hi0 = Math.max(...vals), sp = Math.max(hi0 - lo0, 1e-3) * 0.08, lo = lo0 - sp, hi = hi0 + sp;
+    const X = (x) => pad + ((x - lo) / (hi - lo)) * (W - 2 * pad), a = X(o.was), b = X(v), dir = Math.sign(b - a) || 1, far = Math.abs(b - a), t = (X(ref.lo) + X(ref.hi)) / 2;
+    const kids = [s('line', { class: 'mv-base', x1: pad, x2: W - pad, y1: y, y2: y }), s('rect', { class: 'mv-tour', x: X(ref.lo), y: y - 7, width: Math.max(3, X(ref.hi) - X(ref.lo)), height: 14, rx: 4 })];
+    if (far > 22) kids.push(s('path', { class: 'mv-arrow', d: `M${a + dir * 7} ${y}H${b - dir * 11}m${-dir * 5} -4.5l${dir * 5} 4.5l${-dir * 5} 4.5` }));
+    kids.push(s('circle', { class: 'mv-then', cx: a, cy: y, r: 5 }), s('circle', { class: 'mv-now', cx: b, cy: y, r: 7 }));
+    // the names under their marks, pushed apart where they would touch; the tour gives way first
+    const at = [{ x: b, t: 'Now', c: 'on', w: 30 }, { x: a, t: 'Then', c: '', w: 32 }, { x: t, t: 'Tour', c: '', w: 32 }], put = [];
+    if (Math.abs(at[0].x - at[1].x) < 36) { const m = (a + b) / 2; at[0].x = m + dir * 18; at[1].x = m - dir * 18; }
+    for (const w of at) { w.x = Math.max(w.w / 2, Math.min(W - w.w / 2, w.x)); if (w.t === 'Tour' && put.some((q) => Math.abs(q.x - w.x) < 36)) { const l = X(ref.lo) + 16, r = X(ref.hi) - 16, free = [r, l].find((x) => x > 16 && x < W - 16 && !put.some((q) => Math.abs(q.x - x) < 36)); if (free == null) continue; w.x = free; } put.push(w); }
+    kids.push(...put.map((w) => s('text', { class: 'mv-t ' + w.c, x: w.x, y: y + 24, 'text-anchor': 'middle' }, w.t)));
+    el.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${o.label}: ${fmtVal(o.was, unit)} then, ${fmtVal(v, unit)} now; tour ${fmtVal(ref.lo, unit)} to ${fmtVal(ref.hi, unit)}` }, kids));
+  };
+  draw(280);
+  new ResizeObserver(() => { const W = Math.round(el.clientWidth); if (W > 60 && W !== was) { was = W; draw(W); } }).observe(el);
+  return el;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Line chart with a hover crosshair.
 

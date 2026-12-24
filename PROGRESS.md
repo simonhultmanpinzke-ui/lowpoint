@@ -1650,3 +1650,10 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The page (`trouble.js`) shows the golfer's own picture in grey, what is wrong, three things that help, and the way on. It covers a clip with
   nobody in it, one with no swing, a file that will not open, a phone the body model cannot start on, and anything else (with the technical text folded away).
 - Not covered: someone who moves about but never swings, and a putt clip with no putt.
+
+## Round 89: did the last fixes work?
+
+- A second lesson gave the new score and new fixes but never said what became of the first ones. It now opens with them (`since.js`, `sinceCard` in `home.js`):
+  the same measurement then and now, against the tour range, with one of four words: in the tour range, closer, about the same, further away. A change
+  smaller than 1.4 times the measurement's tolerance is "about the same". Held only against the last lesson with the same club and the same camera sides.
+- Without Pro, Home's score date stood under the golfer on the Swing button; it is in the heading now.

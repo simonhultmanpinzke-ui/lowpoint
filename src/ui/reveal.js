@@ -9,6 +9,7 @@ import { swingScore, rewardLesson, scoreWord } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
 import { freeUnlock, unlockLesson, lessonById, lessons, addLesson, updateLesson, isPro, W } from '../store/wallet.js';
 import { diagnose } from '../engine/diagnose.js';
+import { sinceLast } from '../engine/since.js';
 import { PHASE_NAMES } from '../engine/putting.js';
 
 export const CLUB_LIST = [['driver', 'Driver'], ['3w', '3 wood'], ['5w', '5 wood'], ['hybrid', 'Hybrid'], ['4i', '4 iron'], ['5i', '5 iron'], ['6i', '6 iron'], ['7i', '7 iron'], ['8i', '8 iron'], ['9i', '9 iron'], ['pw', 'Pitching wedge'], ['gw', 'Gap wedge'], ['sw', 'Sand wedge'], ['lw', 'Lob wedge']];
@@ -22,11 +23,23 @@ export const clubName = (c) => CLUB_NAMES[c] || (/^\di$/.test(c || '') ? `${c[0]
 export function saveLesson(state) {
   const R = state.result;
   if (!state.diag) state.diag = diagnose(R, R.launch);
-  const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag) });
+  const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag), since: since(R, state.diag) });
   state.lessonId = rec.id;
   // the videos go in the library, on this device only
   saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score });
   return rec;
+}
+
+/**
+ * How the last lesson's fixes stand in this swing, or null. Held against the last lesson hit with the same club and filmed
+ * from the same sides, as another club has other ranges and one camera reads some numbers differently than two.
+ */
+function since(R, D, id = null) {
+  const views = Object.keys(R.views).sort().join(), at = lessonById(id)?.at;
+  const last = lessons().find((x) => x.id !== id && (!at || x.at < at) && x.kind === R.kind && (x.club || null) === (R.club || null) && [...(x.views || [])].sort().join() === views && sameScoring(x, { scoreV: SCORE_VERSION }) && x.fixes?.length);
+  if (!last) return null;
+  const list = sinceLast(last.fixes.slice(0, LESSON_TIERS[last.tier]?.fixes ?? 1), D.table);
+  return list.length ? { id: last.id, at: last.at, score: last.score, list } : null;
 }
 
 /** The sample swing as a full lesson, which is not kept anywhere (sample.js). */
@@ -72,7 +85,7 @@ export function rescoreLesson(state, club) {
   state.stills = null;
   if (state.sample) { Object.assign(state.sample, lessonFields(R, state.diag)); return state.sample; }
   if (!state.lessonId) return null;
-  return updateLesson(state.lessonId, lessonFields(R, state.diag));
+  return updateLesson(state.lessonId, { ...lessonFields(R, state.diag), since: since(R, state.diag, state.lessonId) });
 }
 
 /** Two short sentences from the measurements: what to keep, and how to practise. */

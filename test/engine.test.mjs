@@ -6,6 +6,7 @@ import { computeSwingMetrics, topOfHill } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
+import { sinceLast } from '../src/engine/since.js';
 import { smoothTrack, clipProblem, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale, looksLikeSwing } from '../src/engine/analysis.js';
@@ -1076,6 +1077,18 @@ console.log('\nClips with nothing to measure');
   ok(clipProblem(clip(40, 0, () => false), 'fo', 'swing') === 'no-golfer' && clipProblem([], 'dtl', 'putt') === 'no-golfer', 'nobody in the picture');
   ok(clipProblem(clip(40, 2, (i) => i > 25), 'dtl', 'swing') === null, 'a golfer who walks in late is still a golfer');
   ok(clipProblem(clip(40, 0, () => false), 'oh', 'putt') === null, 'the overhead view needs no body');
+}
+
+// ---------- what became of the last lesson's fixes ----------
+console.log('\nSince the last lesson');
+{
+  const fix = (v, id = 'pelvisSway') => ({ title: 'Sway', ev: [{ id, label: 'Pelvis sway', P: 'P4', v, unit: 'in', ref: { lo: -1.8, hi: 0.8 } }] });
+  const now = (v, conf = 0.8) => [{ id: 'pelvisSway', P: 'P4', v, conf, ref: { tour: { lo: -1.8, hi: 0.8 } } }, { id: 'pelvisSway', P: 'P7', v: 9, conf: 0.9 }];
+  const how = (a, b, c) => sinceLast([fix(a)], now(b, c))[0]?.how;
+  ok(how(-5.7, -1.2) === 'in' && how(-5.7, -4.2) === 'closer' && how(-3.2, -5) === 'further', 'in the range, closer and further away');
+  ok(how(-4.2, -3.5) === 'same' && how(-4.2, -4.9) === 'same', 'a change smaller than video can measure is not called one');
+  ok(how(-5, 3) === 'closer' && how(-3, 5) === 'further', 'and past the range on the other side is judged by its distance');
+  ok(how(-5.7, -1.2, 0.2) === undefined && sinceLast([fix(-5.7, 'xFactor')], now(-1)).length === 0 && sinceLast(null, now(-1)).length === 0, 'what this video could not measure is left out');
 }
 
 console.log(fails ? `\n${fails} check(s) failed` : '\nall checks passed');

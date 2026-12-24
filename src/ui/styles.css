@@ -3347,3 +3347,14 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 }
 @media (orientation: portrait) and (max-height: 640px) { .trouble-page { padding-top: 12px; } .trouble { gap: 14px; } .tr-pic { height: 104px; } .tr-frame { inset: 11px; } .tr-tag { bottom: 9px; } .tr-words h1 { font-size: 28px; margin: 6px 0; } .tr-go { gap: 8px; } .tr-go .btn { min-height: 46px; } }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .tr-pic { height: calc(100dvh - 205px); } .tr-go { grid-template-columns: 1fr; gap: 8px; } .tr-go .btn { min-height: 46px; } }
+/* what became of the last lesson's fixes: then, now and the tour range on one line */
+.since { display: grid; gap: 16px; margin: 0 0 26px; padding: 20px 18px; border-radius: var(--radius); background: var(--sulfur); }
+.score-strip + .since { margin-top: 14px; } .since-hd h2 { margin: 6px 0 0; font-size: 27px; line-height: 1.05; text-wrap: balance; } .since-hd .note { margin: 6px 0 0; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
+.since-l { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; } .since-l li { display: grid; gap: 8px; padding: 14px; border-radius: 18px; background: var(--surface); }
+.sn-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .sn-hd b { font: 650 15.5px/1.2 var(--font-ui); } .sn-how { flex: none; padding: 6px 10px; border-radius: var(--r-pill); background: var(--fill-2); font: 600 13px/1 var(--font-ui); }
+.since-l :is(.in, .closer) .sn-how { background: color-mix(in srgb, var(--win) 16%, transparent); color: var(--win-ink); } .since-l .further .sn-how { background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad-ink); }
+.sn-v { display: flex; align-items: center; gap: 10px; font: 500 20px/1 var(--font-display); color: var(--ink-2); font-variant-numeric: tabular-nums; } .sn-v b { font-weight: 760; font-size: 26px; letter-spacing: -0.02em; color: var(--ink); } .sn-v svg { width: 20px; fill: none; stroke: var(--ink-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.band.move { --mv: var(--ink); } .band.move.in, .band.move.closer { --mv: var(--win); } .band.move.further { --mv: var(--bad); } .band.move svg { display: block; width: 100%; }
+.mv-base { stroke: var(--hair-strong); } .mv-tour { fill: var(--band); } .mv-arrow { fill: none; stroke: var(--mv); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .mv-then { fill: var(--surface); stroke: var(--ink-2); stroke-width: 2; } .mv-now { fill: var(--mv); stroke: var(--surface); stroke-width: 2; }
+.mv-t { font: 400 12px var(--font-ui); fill: var(--ink-2); } .mv-t.on { font-weight: 650; fill: var(--ink); }
+@media (orientation: landscape) and (max-height: 500px) { .since-l { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
