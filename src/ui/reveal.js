@@ -1,6 +1,7 @@
 // After the analysis: saving the lesson, the score unlock moment, and unlocking or buying the lesson.
 import { h } from './dom.js';
-import { scoreDial, celebrate, reduced } from './sheet.js';
+import { scoreDial, celebrate, reduced, flame } from './sheet.js';
+import { badgeCoin } from './badges.js';
 import { openPlans } from './paywall.js';
 import { saveClips } from '../store/library.js';
 import { play, haptic } from './sound.js';
@@ -107,8 +108,8 @@ export function bestUnlock(lesson, want = 'lesson') {
   return u;
 }
 
-/** Apply an unlock, award the rewards and celebrate. Returns the updated lesson. */
-export function applyUnlock(lesson, u, { views = [], delay = 450, quiet = false } = {}) {
+/** Apply an unlock, award the rewards and celebrate, or hand the rewards to `show`. Returns the updated lesson. */
+export function applyUnlock(lesson, u, { views = [], delay = 450, quiet = false, show = null } = {}) {
   // only scores from the same way of scoring are compared
   const prev = u.recheckOf ? lessonById(u.recheckOf) : null;
   const prevScore = prev && sameScoring(prev, lesson) ? prev.score : null;
@@ -116,7 +117,7 @@ export function applyUnlock(lesson, u, { views = [], delay = 450, quiet = false 
   const l = unlockLesson(lesson.id, u.tier, u.source, u.recheckOf ? { recheckOf: u.recheckOf } : {});
   const ev = rewardLesson(l, { tier: u.tier, views, better });
   if (!quiet) { play('cup'); haptic('success'); }
-  setTimeout(() => celebrate(ev, { title: LESSON_TIERS[u.tier].name + ' unlocked' }), reduced() ? 0 : delay);
+  if (show) show(ev); else setTimeout(() => celebrate(ev, { title: LESSON_TIERS[u.tier].name + ' unlocked' }), reduced() ? 0 : delay);
   return l;
 }
 
@@ -163,10 +164,11 @@ export function renderReveal(root, state, { go }) {
   // what the number means, and the last one to hold it against (only one scored the same way)
   const last = lessons().find((x) => x.id !== lesson.id && x.kind === lesson.kind && x.score != null && sameScoring(x, lesson));
   const word = h('div', { class: 'unlock-word' }, h('b', {}, lesson.band?.label || scoreWord(lesson.score)), last ? h('span', {}, `Last time ${last.score}`) : null);
+  const say = h('div', { class: 'unlock-say' }, cap, word);
   const bg = h('div', { class: 'unlock-bg', 'aria-hidden': 'true' });
   // the count itself is not announced, only the result once it locks in
   const said = h('p', { class: 'sr-only', role: 'status' });
-  const stage = h('main', { class: 'unlock' }, bg, h('div', { class: 'unlock-mid' }, core, h('div', { class: 'unlock-say' }, cap, word)), said);
+  const stage = h('main', { class: 'unlock' }, bg, h('div', { class: 'unlock-mid' }, core, say), said);
   root.append(stage);
 
   const calm = reduced();
@@ -204,9 +206,32 @@ export function renderReveal(root, state, { go }) {
     }
     // the free first lesson, a re-check or Pro opens now; its rewards show once the score has landed
     const u = autoUnlock(lesson);
-    if (u) applyUnlock(lesson, u, { views, quiet: true, delay: 2400 });
-    holdTimer = setTimeout(leave, calm ? 1400 : 2100);
+    let hold = calm ? 1400 : 2100;
+    if (u) applyUnlock(lesson, u, { views, quiet: true, show: (ev) => { const n = showWon(say, ev, calm); if (n) { stage.classList.add('has-won'); said.textContent += '. ' + n.words; hold += n.ms; } } });
+    holdTimer = setTimeout(leave, hold);
   })();
+}
+
+/**
+ * What this lesson earned, under its score: the level, the points and the badges, one after the other. They used to
+ * come as a card over the lesson, which hid the first fix while it was being read.
+ */
+function showWon(say, ev, calm) {
+  const xp = ev.filter((e) => e.type === 'xp').reduce((a, e) => a + e.n, 0), level = ev.find((e) => e.type === 'level'), streak = ev.find((e) => e.type === 'streak');
+  const badges = ev.filter((e) => e.type === 'badge').slice(0, 5);
+  if (!xp) return null;
+  const line = h('p', { class: 'won-line' }, level ? h('span', {}, 'New level ', h('b', {}, level.name)) : streak && streak.n > 1 ? h('span', { class: 'won-streak' }, flame(), `${streak.n}-day streak`) : null, h('b', { class: 'won-xp num' }, `+${xp} XP`));
+  const coins = badges.map((b) => h('li', { class: 'got' }, badgeCoin(b.id), h('span', {}, b.name)));
+  say.append(h('div', { class: 'unlock-won', 'aria-hidden': 'true' }, line, coins.length ? h('ul', { class: 'won-coins' }, coins) : null));
+  if (!calm) {
+    line.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 620, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+    coins.forEach((c, i) => {
+      const at = 860 + i * 170;
+      c.animate([{ opacity: 0, transform: 'scale(0.4)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 460, delay: at, easing: 'cubic-bezier(.34,1.4,.64,1)', fill: 'backwards' });
+      setTimeout(() => { if (c.isConnected && !c.closest('.leaving')) { play('tick'); haptic('light'); } }, at + 120);
+    });
+  }
+  return { words: [level ? `New level: ${level.name}.` : '', `${xp} points.`, badges.length ? `New badges: ${badges.map((b) => b.name).join(', ')}.` : ''].filter(Boolean).join(' '), ms: badges.length ? 900 + badges.length * 420 : 700 };
 }
 
 /** Gold, tracer and paper sparks thrown out from the rim of the dial. */

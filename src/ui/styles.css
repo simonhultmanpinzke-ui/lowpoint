@@ -3311,3 +3311,18 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) {
   .hm-sample { grid-template-columns: minmax(0, 1fr); } .hm-sample .lib-media { aspect-ratio: 16 / 10; } .hm-sample .lib-thumb { object-position: 50% 62%; }
 }
+/* what the lesson earned, on the score's own screen: nothing covers the first fix any more */
+.unlock-mid { transition: transform 0.7s var(--expo); } .unlock.has-won .unlock-mid { transform: translateY(-7dvh); }
+.unlock-won { position: absolute; top: calc(100% + clamp(16px, 2.8dvh, 28px)); left: 50%; translate: -50% 0; width: min(360px, calc(100vw - 32px)); display: grid; justify-items: center; gap: clamp(12px, 2.2dvh, 20px); }
+.unlock.flying .unlock-won { opacity: 0; transition: opacity 0.2s; }
+.won-line { display: flex; align-items: baseline; gap: 14px; margin: 0; font: 500 16px/1.2 var(--font-ui); color: rgba(250, 250, 250, 0.76); white-space: nowrap; }
+.won-line b { font-weight: 650; color: #FAFAFA; } .won-line .won-xp { color: var(--accent); font-variant-numeric: tabular-nums; } .won-streak { display: inline-flex; align-items: center; gap: 6px; } .won-streak .ic { width: 16px; height: 16px; color: var(--accent); }
+.won-coins { display: flex; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; width: 100%; }
+.won-coins li { flex: 0 1 72px; min-width: 0; display: grid; justify-items: center; align-content: start; gap: 7px; font: 500 12px/1.15 var(--font-ui); color: rgba(250, 250, 250, 0.8); text-align: center; }
+.won-coins .coin { width: clamp(44px, 14vw, 56px); height: auto; aspect-ratio: 1; }
+@media (orientation: portrait) and (max-height: 640px) { .unlock.has-won .unlock-mid { transform: translateY(-10dvh); } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .unlock.has-won .unlock-mid { transform: translate(-7vw, 0); } .unlock.has-won .unlock-say { transform: translateY(-64px); transition: transform 0.7s var(--expo); }
+  .unlock-won { left: 0; translate: none; justify-items: start; width: 330px; } .won-coins { justify-content: flex-start; } .won-coins li { flex-basis: 64px; } .won-coins .coin { width: 46px; }
+}
+@media (prefers-reduced-motion: reduce) { .unlock-mid, .unlock-say { transition: none !important; } }

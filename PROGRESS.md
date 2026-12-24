@@ -1635,3 +1635,9 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Home scrolls (`homeMore` in `home.js`): friends Simon showed the app to all tried to. The next heading stands above the bar on every
   size. With lessons: the last lesson's first fix with its drill, then the last swings. Before the first: the sample swing, and where
   to put the phone. The score number is sized to the room it has, so it never meets the line under it.
+
+## Round 87: what a lesson earned, on the score's screen
+
+- The first free lesson was covered by an orange card (level, streak, five chips) for four seconds, right as its first fix came up.
+  The level, the points and the badges now land one by one under the score (`showWon` in `reveal.js`), and nothing covers the lesson.
+  The score screen stays about two and a half seconds longer when there are badges; a tap still skips it. Drills keep their small card.
