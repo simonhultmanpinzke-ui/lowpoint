@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { decode, Poser, toG } from './pose.js';
-import { buildClub } from '/home/claude/lowpoint/src/ui/clubmodel.js';
-import { clubSpec } from '/home/claude/lowpoint/src/engine/club3d.js';
+import { buildClub } from '../../src/ui/clubmodel.js';
+import { clubSpec } from '../../src/engine/club3d.js';
 import { genSwing, genCfg } from './tour.js';
-import { lambdaFor, whittaker } from '/home/claude/lowpoint/src/engine/smooth.js';
+import { lambdaFor, whittaker } from '../../src/engine/smooth.js';
 
 const g3 = (p) => new THREE.Vector3(p[0], p[2], p[1]);
 const lerp3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
