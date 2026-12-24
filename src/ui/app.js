@@ -584,7 +584,12 @@ async function markScreen(r, idx) {
     if (!col) return;
     // on a phone the title sits above the frame and the button under it
     const narrow = window.innerWidth <= 960;
-    const maxW = col.clientWidth, low = window.innerHeight < 500 && window.innerWidth > window.innerHeight, maxH = low ? Math.max(200, window.innerHeight - 142) : Math.max(320, window.innerHeight * (narrow ? 0.54 : 0.74)); // on its side: the frame and its slider in one view
+    const low = window.innerHeight < 500 && window.innerWidth > window.innerHeight; // on its side: the frame and its slider above the edge
+    const maxW = col.clientWidth;
+    let maxH = low ? Math.max(200, window.innerHeight - 142) : Math.max(320, window.innerHeight * (narrow ? 0.54 : 0.74));
+    // upright, a tall phone video would push its own slider under the button: the frame takes what is left
+    const go = stage.closest('.prep')?.querySelector('.mark-go');
+    if (narrow && !low && go) maxH = Math.max(230, Math.min(maxH, window.innerHeight - (stage.getBoundingClientRect().top + window.scrollY) - go.offsetHeight - 62));
     const k = Math.min(maxW / w, maxH / hgt);
     cv.style.width = Math.floor(w * k) + 'px';
     cv.style.height = Math.floor(hgt * k) + 'px';

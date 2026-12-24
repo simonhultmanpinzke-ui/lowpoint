@@ -1568,3 +1568,10 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - [x] Filming: the box keeps clear of the status line and its own words (it overlapped the frame rate on a 320 px phone); shorter status texts that are never cut; sideways the status is at the left edge
 - [x] Reward card: a drill is one light line, a new level is an ember card with the level's name large and the seven steps; its small form checked in the studio
 - [x] Plan: "A Drill A" said the letter twice. Library, Lessons and Home seen empty. aud.cjs: nothing new; the 13 tests pass
+
+## Round 78 (design loop round 17: phone-shaped videos, larger text)
+- Looked at with 9:16 clips (the demo padded, never committed): Library player, drawing, comparing, marking, studio (the studio only with the sample's numbers over a tall clip)
+- [x] Library player takes the video's own shape instead of black bars, and leaves room for the buttons on a short phone
+- [x] Drawing upright: the picture ends above the time line, so feet and ball are never behind it
+- [x] Marking: the frame leaves room for its own slider above the button; dot names no longer cut at the picture's edge; the slider no longer runs off a 320 px screen; Back and Next in one row
+- [x] Larger text: the position's name and Watch wrap as wholes on a 320 px phone. The app is light only, so there is no dark mode to check; studio P buttons are 37 to 40 px wide and 44 high
