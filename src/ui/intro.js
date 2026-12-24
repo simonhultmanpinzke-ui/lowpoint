@@ -7,7 +7,7 @@ import { h, s } from './dom.js';
 import { poseSVG, playSwing, POSE_IDS, POSE_INFO } from './poses.js';
 import { mountDemoSwing, loadDemoSwing } from './demo3d.js';
 import { reshapeSwing, measure } from './reshape.js';
-import { reduced } from './sheet.js';
+import { reduced, check } from './sheet.js';
 import { phoneSim } from '../util/device.js';
 import { haptic } from './sound.js';
 import { SWING_REF } from '../data/reference.js';
@@ -1039,57 +1039,63 @@ function sceneBest() {
   };
 }
 
-// 5. fix it: a score, the fix tickets (one swing change, one quick fix), a pencil circle round the first
+// 5. fix it: the score, then the first fix as the lesson shows it: the number slides into the tour range
 function sceneFix() {
-  const R = 54, C = 2 * Math.PI * R;
+  const R = 54, C = 2 * Math.PI * R, ref = SWING_REF.leadElbow.byP.P4, bent = 41, better = Math.round(ref.mean) + 4, top = 50;
   const arc = s('circle', { cx: 70, cy: 70, r: R, class: 'ring-arc', 'stroke-dasharray': `${C} ${C}`, 'stroke-dashoffset': C, transform: 'rotate(-90 70 70)' });
-  const ring = s('svg', { viewBox: '0 0 140 140', class: 'ring-big', 'aria-hidden': 'true' }, s('circle', { cx: 70, cy: 70, r: R, class: 'ring-track' }), arc);
-  const score = h('span', { class: 'ring-num num' }, '0');
-  const ringWrap = h('div', { class: 'ring-wrap' }, ring, h('div', { class: 'ring-txt' }, score, h('span', { class: 'ring-lbl' }, 'SCORE')));
-  const fixes = [['1 · SWING CHANGE', 'Early extension', 'Seat on the chair'], ['2 · QUICK FIX', 'Tempo', 'Count 1-2-3, then hit']];
-  const tickets = fixes.map(([n, t, d], i) => h('div', { class: 'ticket', style: { '--r': `${[-3, 2, -1][i]}deg` } }, h('span', { class: 'tk-n' }, n), h('b', {}, t), h('span', { class: 'tk-d' }, d)));
-  const pencil = s('svg', { viewBox: '0 0 240 80', class: 'pencil', 'aria-hidden': 'true', preserveAspectRatio: 'none' },
-    s('path', { d: 'M18 44C10 18 70 6 130 8C196 10 236 24 228 46C220 70 150 76 92 72C40 68 8 58 20 34', pathLength: 1 }));
-  const note = h('span', { class: 'pencil-note' }, 'start here');
-  tickets[0].append(pencil); // round the whole ticket: over the list it cut through the words
+  const ring = s('svg', { viewBox: '0 0 140 140', 'aria-hidden': 'true' }, s('circle', { cx: 70, cy: 70, r: R, class: 'ring-track' }), arc);
+  const score = h('b', { class: 'if-score' }, '0');
+  const val = h('b', { class: 'if-v' }, `${bent}°`), dot = h('i', { class: 'if-dot' }), done = h('span', { class: 'if-in' }, 'In the tour range');
+  const at = (v) => `${(v / top) * 100}%`;
+  const line = h('div', { class: 'if-line' }, h('i', { class: 'if-tour', style: { left: at(ref.lo), width: at(ref.hi - ref.lo) } }), dot, h('span', { class: 'if-tl', style: { left: at((ref.lo + ref.hi) / 2) } }, 'Tour'));
+  dot.style.left = at(bent);
+  const first = h('div', { class: 'if-card if-first' },
+    h('div', { class: 'if-hd' }, h('div', {}, h('span', { class: 'if-k' }, 'Your first fix'), h('b', { class: 'if-t' }, 'Lead arm bends at the top')), h('div', { class: 'if-ring' }, ring, score)),
+    h('div', { class: 'if-nums' }, val, done), line,
+    h('p', { class: 'if-drill' }, h('b', {}, 'Drill '), 'Half swings, a towel under the lead arm.'));
+  const second = h('div', { class: 'if-card if-next' }, h('span', { class: 'if-n' }, '2'), h('b', {}, 'Tempo'), h('span', {}, 'Count 1-2-3, then hit'));
   const c = copyBlock({ kicker: '4  ·  FIX IT', shout: '1 to 3 fixes.', voice: ['The ones that matter most, ', em('a drill'), ' for each.'], detail: 'One at a time, then a 2-week plan of short daily sessions.' });
-  const el = frame('paper', h('div', { class: 'art-fix' }, ringWrap, h('div', { class: 'tickets' }, tickets[0], note, tickets[1])), c.nodes);
+  const el = frame('sulfur', h('div', { class: 'art-lesson', 'aria-hidden': 'true' }, first, second), c.nodes);
   return {
     el, theme: 'light',
     enter(tl) {
-      const o = { v: 0 };
-      tl.from(ringWrap, { scale: 0.6, opacity: 0, duration: 0.7, ease: 'back.out(1.8)' }, 0)
-        .to(o, { v: 78, duration: 1.4, ease: 'power3.out', onUpdate: () => { score.textContent = String(Math.round(o.v)); arc.setAttribute('stroke-dashoffset', C * (1 - o.v / 100)); } }, 0.2)
-        .from(tickets, { x: 60, opacity: 0, rotate: 8, duration: 0.6, ease: 'back.out(1.6)', stagger: 0.12 }, 0.5)
-        .fromTo(pencil.querySelector('path'), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.7, ease: 'power1.inOut' }, 1.3)
-        .from(note, { opacity: 0, rotate: -10, y: 6, duration: 0.4, ease: 'back.out(2)' }, 1.8);
+      const o = { v: 0 }, m = { v: bent };
+      tl.from(first, { y: 46, opacity: 0, duration: 0.7, ease: 'expo.out' }, 0)
+        .from(second, { y: 46, opacity: 0, duration: 0.7, ease: 'expo.out' }, 0.14)
+        .to(o, { v: 78, duration: 1.2, ease: 'power3.out', onUpdate: () => { score.textContent = String(Math.round(o.v)); arc.setAttribute('stroke-dashoffset', C * (1 - o.v / 100)); } }, 0.2)
+        .to(m, { v: better, duration: 1.1, ease: 'power2.inOut', onUpdate: () => { val.textContent = `${Math.round(m.v)}°`; dot.style.left = at(m.v); first.classList.toggle('in', m.v <= ref.hi); } }, 1.5)
+        .from(done, { opacity: 0, x: -8, duration: 0.4, ease: 'power2.out' }, 2.4);
       animateCopy(tl, c, 0.2);
     },
     stop() {},
   };
 }
 
-// 6. keep at it: the streak burns, XP pops, the ladder climbs
+// 6. keep at it: seven days tick off, the streak counts with them, and the level climbs
 function sceneStreak() {
-  const flameSvg = s('svg', { viewBox: '0 0 120 150', class: 'flame-big', 'aria-hidden': 'true' },
+  const flameSvg = s('svg', { viewBox: '0 0 120 150', class: 'is-flame', 'aria-hidden': 'true' },
     s('path', { class: 'fl-outer', d: 'M62 6c6 30 50 46 50 92a52 52 0 0 1-104 0c0-22 12-38 24-46 2 16 10 26 19 30-6-34 3-58 11-76z' }),
     s('path', { class: 'fl-inner', d: 'M60 62c4 16 26 26 26 50a26 26 0 0 1-52 0c0-12 6-20 12-24 1 8 5 13 10 15-3-17 1-30 4-41z' }));
-  const days = h('span', { class: 'mega num' }, '0');
-  const dayLbl = h('span', { class: 'mega-unit' }, 'DAY STREAK');
-  const pops = ['+15 XP', '+100 XP', '+10 XP'].map((t, i) => h('span', { class: 'xp-pop', style: { '--i': i } }, t));
-  const ladder = h('ol', { class: 'ladder-tick' }, LEVELS.map(([n], i) => h('li', { class: i === 2 ? 'on' : '' }, n)));
-  const c = copyBlock({ kicker: '5  ·  KEEP AT IT', shout: 'Streaks and levels.', voice: ['Film again and see ', em('what changed'), '.'], detail: 'Tick off drills, keep the streak, climb from First tee to Tour card.' });
-  const el = frame('tracer', h('div', { class: 'art-streak' }, h('div', { class: 'flame-wrap' }, flameSvg, ...pops), h('div', { class: 'mega-wrap' }, days, dayLbl), ladder), c.nodes);
+  const days = h('b', { class: 'is-n' }, '0');
+  const week = h('div', { class: 'is-week' }, ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => h('span', {}, h('i', {}, check()), d)));
+  const ticks = [...week.querySelectorAll('i')], AT = 2, step = 100 / (LEVELS.length - 1);
+  const fill = h('i', { class: 'is-fill' }), xp = h('span', { class: 'is-xp' }, '+100 XP');
+  const stops = LEVELS.map((_, i) => h('i', { class: 'is-stop' + (i <= AT ? ' on' : ''), style: { left: `${i * step}%` } }));
+  const climb = h('div', { class: 'is-climb' }, h('div', { class: 'is-now' }, h('b', {}, LEVELS[AT][0]), xp), h('div', { class: 'is-track' }, fill, ...stops), h('div', { class: 'is-ends' }, h('span', {}, LEVELS[0][0]), h('span', {}, LEVELS[LEVELS.length - 1][0])));
+  fill.style.width = `${AT * step}%`;
+  const c = copyBlock({ kicker: '5  ·  KEEP AT IT', shout: 'Streaks and levels.', voice: ['Film again and see ', em('what changed'), '.'], detail: `Tick off drills, keep the streak, climb from ${LEVELS[0][0]} to ${LEVELS[LEVELS.length - 1][0]}.` });
+  const el = frame('paper', h('div', { class: 'art-climb', 'aria-hidden': 'true' }, h('div', { class: 'is-top' }, flameSvg, days, h('span', { class: 'is-lbl' }, 'day', h('br'), 'streak')), week, climb), c.nodes);
   return {
     el, theme: 'light',
     enter(tl) {
-      const o = { v: 0 };
       tl.from(flameSvg, { scale: 0.2, opacity: 0, transformOrigin: '50% 100%', duration: 0.7, ease: 'back.out(2)' }, 0)
-        .to(flameSvg.querySelector('.fl-inner'), { scaleY: 1.12, transformOrigin: '50% 100%', duration: 0.35, repeat: 7, yoyo: true, ease: 'sine.inOut' }, 0.5)
-        .to(o, { v: 7, duration: 1.1, ease: 'steps(7)', onUpdate: () => { const n = Math.round(o.v); if (days.textContent !== String(n)) { days.textContent = String(n); } } }, 0.3)
-        .from(dayLbl, { opacity: 0, duration: 0.4 }, 0.5)
-        .from(pops, { y: 20, opacity: 0, scale: 0.6, duration: 0.5, ease: 'back.out(3)', stagger: 0.25 }, 0.8)
-        .from(ladder.children, { opacity: 0, y: 10, duration: 0.35, stagger: 0.05 }, 0.6);
+        .to(flameSvg.querySelector('.fl-inner'), { scaleY: 1.12, transformOrigin: '50% 100%', duration: 0.35, repeat: 7, yoyo: true, ease: 'sine.inOut' }, 0.5);
+      ticks.forEach((k, i) => tl.from(k.firstChild, { scale: 0, opacity: 0, duration: 0.35, ease: 'back.out(2.6)' }, 0.35 + i * 0.15)
+        .fromTo(k, { backgroundColor: 'rgba(11, 11, 12, 0.08)' }, { backgroundColor: '#EE6A3C', duration: 0.18 }, 0.35 + i * 0.15)
+        .add(() => { days.textContent = String(i + 1); }, 0.4 + i * 0.15));
+      tl.from(climb, { opacity: 0, y: 14, duration: 0.5, ease: 'power2.out' }, 0.7)
+        .from(fill, { width: 0, duration: 0.9, ease: 'power2.inOut' }, 1.3)
+        .from(xp, { opacity: 0, y: 12, scale: 0.7, duration: 0.45, ease: 'back.out(2.4)' }, 2);
       animateCopy(tl, c, 0.2);
     },
     stop() {},

@@ -1657,3 +1657,16 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   the same measurement then and now, against the tour range, with one of four words: in the tour range, closer, about the same, further away. A change
   smaller than 1.4 times the measurement's tolerance is "about the same". Held only against the last lesson with the same club and the same camera sides.
 - Without Pro, Home's score date stood under the golfer on the Swing button; it is in the heading now.
+
+## Round 90: panels, small phones, the camera
+
+- A long panel (You, Plans, Recording) scrolled its close button and name away. `sheet.js` now has a bar that stays: the close button always, the
+  name and a line once the big title has gone (`scrolled`, `titled`). `.sheet` padding is repeated in `--pt`/`--px`; change both together.
+- The Library shows two swings a row at 320 wide. On a short, wide phone the camera's status stands clear of the corner marks and its numbers are hidden.
+
+## Round 91: the intro shows the app it opens
+
+- Two of the intro's pages still drew the first design: tilted tickets with a pencil ring, XP labels lying over a black flame, a heap of level chips, and two
+  orange pages out of six. "Fix it" is now the lesson's own first fix, its number sliding into the tour range; "Keep at it" is seven days ticked off and the levels as one line.
+- On a phone held sideways the camera map was too small to read; it now has the whole right side. The golfer's feet no longer stand on the words on small phones.
+- To photograph the intro, do not fix the browser's clock: GSAP stops with it and the pages never change.
