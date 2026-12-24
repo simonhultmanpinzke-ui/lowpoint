@@ -5,7 +5,7 @@ import { gsap } from 'gsap';
 import { h, s } from './dom.js';
 import { poseSVG, playSwing, POSE_IDS, POSE_INFO } from './poses.js';
 import { mountDemoSwing } from './demo3d.js';
-import { openFilm } from './openfilm.js';
+import { openFilm, filmLoop } from './openfilm.js';
 import { reduced, check } from './sheet.js';
 import { phoneSim } from '../util/device.js';
 import { haptic } from './sound.js';
@@ -141,7 +141,7 @@ function frame(theme, art, copy) {
 }
 
 function copyBlock({ kicker, shout, voice, detail }) {
-  const k = h('p', { class: 'kicker' }, ...[].concat(kicker));
+  const k = kicker ? h('p', { class: 'kicker' }, ...[].concat(kicker)) : null;
   const sh = h('h2', { class: 'shout' }, shout);
   const v = h('p', { class: 'voice' }, ...voice);
   const d = detail ? h('p', { class: 'detail' }, detail) : null;
@@ -149,7 +149,7 @@ function copyBlock({ kicker, shout, voice, detail }) {
 }
 
 function animateCopy(tl, c, at) {
-  tl.from(c.k, { opacity: 0, x: -12, duration: 0.5, ease: 'power2.out' }, at);
+  if (c.k) tl.from(c.k, { opacity: 0, x: -12, duration: 0.5, ease: 'power2.out' }, at);
   riseWords(tl, c.sh, at + 0.08, { stagger: 0.07, dur: 0.85 });
   riseWords(tl, c.v, at + 0.32, { stagger: 0.05, dur: 0.8 });
   if (c.d) tl.from(c.d, { opacity: 0, y: 14, duration: 0.6, ease: 'power2.out' }, at + 0.75);
@@ -165,39 +165,25 @@ function live3d(host, { onPos, onFirst } = {}) {
   return () => { dead = true; d?.stop(); box.remove(); };
 }
 
-// 1. the idea: a golfer swings and the tracer flies
+// 1. the idea: the golfer from the opening, now on your phone, with the joints found while it films
 function sceneIdea() {
-  const fig = poseSVG('P1', { cls: 'live big' });
-  fig.setAttribute('overflow', 'visible');
-  const tr = tracer(fig, 'M64 147C96 58 132 -6 200 -40', { cls: 'tr-fig', w: 1.6 });
   const c = copyBlock({
-    kicker: [h('span', { class: 'rec' }, '●'), ' REC · LOWPOINT'],
     shout: 'Your swing.',
     voice: ['Measured like a ', hl(em('tour pro’s')), '.'],
     detail: 'Film it on your phone. Lowpoint reads every frame.',
   });
-  const art = h('div', { class: 'art-fig' }, fig);
-  const el = frame('cobalt', art, c.nodes);
-  let stop = () => {}, stop3d = () => {};
+  const screen = h('div', { class: 'fp-screen' }, h('img', { class: 'fp-film', src: 'demo/open-p-top.jpg', alt: '' }));
+  const phone = h('div', { class: 'fp', 'aria-hidden': 'true' }, screen, h('span', { class: 'fp-rec' }, h('i'), 'REC'));
+  const el = frame('cobalt', h('div', { class: 'art-phone' }, phone), c.nodes);
+  let film = null;
   return {
     el, theme: 'dark',
     enter(tl) {
-      tl.from(fig, { opacity: 0, scale: 0.92, transformOrigin: '50% 100%', duration: 0.8, ease: 'expo.out' }, 0);
+      tl.from(phone, { yPercent: 14, rotation: 5, opacity: 0, duration: 0.95, ease: 'expo.out' }, 0);
       animateCopy(tl, c, 0.15);
-      if (reduced()) { tr.set(1); return; }
-      stop3d = live3d(art, { onFirst: () => stop() });
-      stop = playSwing(fig, {
-        trail: true,
-        onPos: (i) => {
-          if (i === 6) { // impact: the ball leaves on its tracer
-            const t2 = gsap.timeline();
-            tr.draw(t2, 0, 0.55, 'power2.out');
-            t2.to(tr.g, { opacity: 0, duration: 0.4 }, 1.1).set(tr.g, { opacity: 1 }).add(() => tr.set(0));
-          }
-        },
-      });
+      if (!reduced()) film ||= filmLoop(screen);
     },
-    stop: () => { stop(); stop3d(); },
+    stop: () => { film?.stop(); film = null; },
   };
 }
 

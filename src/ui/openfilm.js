@@ -15,6 +15,19 @@ const clamp = (x) => Math.max(0, Math.min(1, x)), out = (x) => 1 - (1 - clamp(x)
 /** how far u has come from a to b, eased at the end */
 const inn = (u, a, b) => out((u - a) / (b - a));
 
+/** the tracking on one frame, u seconds in: each joint pops up (at: its place on screen), then the lines grow between them */
+function body(g, D, at, u, k, fade) {
+  const line = (a, b, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+  const grow = (pairs, col, t0) => pairs.forEach(([a, b], i) => { const p = inn(u, t0 + i * 0.05, t0 + 0.28 + i * 0.05); if (p <= 0) return; const A = at[a], B = at[b]; line(A, [A[0] + (B[0] - A[0]) * p, A[1] + (B[1] - A[1]) * p], col, 2.4 * k); });
+  grow(MID, 'rgba(242,243,246,0.85)', 0.5); grow(LEAD, BLUE, 0.55); grow(TRAIL, PINK, 0.55);
+  D.names.forEach((n, i) => {
+    if (n === 'neck') return; // it lies on the head's dot at the top
+    const p = clamp((u - 0.16 - i * 0.028) / 0.22); if (p <= 0) return; const q = at[n], back = 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2, col = n === 'club' || n === 'head' ? INK : n[0] === 'l' ? BLUE : PINK;
+    if (p < 1) { g.strokeStyle = col; g.globalAlpha = fade * (1 - p); g.lineWidth = 1.2; g.beginPath(); g.arc(q[0], q[1], (6 + 16 * p) * k, 0, 7); g.stroke(); g.globalAlpha = fade; }
+    const r = Math.max(0, 4.1 * k * back); g.fillStyle = 'rgba(11,11,12,0.8)'; g.beginPath(); g.arc(q[0], q[1], r + 1.4, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fill();
+  });
+}
+
 /**
  * Plays the film in `el`. short: from the strike on, for someone who has seen it all. onName(): the moment for the name;
  * onEnd(): the film is over. Resolves false when a phone will not play it (low power mode): the last picture is shown then.
@@ -43,14 +56,7 @@ export function openFilm(el, { short = false, onName, onEnd }) {
     const at = {}; D.names.forEach((n, i) => { at[n] = px([J[2 * i], J[2 * i + 1]]); });
     const u = F - s[0], end = s[1] - s[0], k = Math.min(1.25, Math.max(0.8, Math.min(W, H) / 393)), fade = 1 - inn(u, end - 0.12, end);
     g.save(); g.globalAlpha = fade; g.lineCap = 'round'; g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 4;
-    const grow = (pairs, col, t0) => pairs.forEach(([a, b], i) => { const p = inn(u, t0 + i * 0.05, t0 + 0.28 + i * 0.05); if (p <= 0) return; const A = at[a], B = at[b]; line(A, [A[0] + (B[0] - A[0]) * p, A[1] + (B[1] - A[1]) * p], col, 2.4 * k); });
-    grow(MID, 'rgba(242,243,246,0.85)', 0.5); grow(LEAD, BLUE, 0.55); grow(TRAIL, PINK, 0.55);
-    D.names.forEach((n, i) => {
-      if (n === 'neck') return; // it lies on the head's dot at the top
-      const p = clamp((u - 0.16 - i * 0.028) / 0.22); if (p <= 0) return; const q = at[n], back = 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2, col = n === 'club' || n === 'head' ? INK : n[0] === 'l' ? BLUE : PINK;
-      if (p < 1) { g.strokeStyle = col; g.globalAlpha = fade * (1 - p); g.lineWidth = 1.2; g.beginPath(); g.arc(q[0], q[1], (6 + 16 * p) * k, 0, 7); g.stroke(); g.globalAlpha = fade; }
-      const r = Math.max(0, 4.1 * k * back); g.fillStyle = 'rgba(11,11,12,0.8)'; g.beginPath(); g.arc(q[0], q[1], r + 1.4, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fill();
-    });
+    body(g, D, at, u, k, fade);
     g.shadowBlur = 0;
     // the numbers stand beside the body, the turns on a line to what they read; tempo is the whole swing's, so it stands alone
     const mid = (a, b) => [(at[a][0] + at[b][0]) / 2, (at[a][1] + at[b][1]) / 2], small = Math.min(W, H) < 350, side = Math.min(W * 0.5 - 14, Math.max(118, W * 0.2));
@@ -108,4 +114,34 @@ export function openFilm(el, { short = false, onName, onEnd }) {
     } catch { fallback(); return false; }
   })();
   return { ready, video, stop() { gone = true; clearTimeout(late); removeEventListener('resize', size); gsap.ticker.remove(tick); video.pause(); video.removeAttribute('src'); video.load?.(); if (url) URL.revokeObjectURL(url); } };
+}
+
+/**
+ * One shot of the film in a loop, the top of the backswing, with the tracking on it: what the phone sees (intro.js).
+ * It holds at the top for a moment, all joints found, then swings on. Returns { stop }.
+ */
+export function filmLoop(el, { onReady } = {}) {
+  const video = h('video', { class: 'fp-film', playsinline: '', preload: 'auto', tabindex: '-1' }), cv = h('canvas', { class: 'fp-cv' }), g = cv.getContext('2d');
+  video.muted = true; video.defaultMuted = true; video.setAttribute('muted', ''); video.disableRemotePlayback = true; video.style.opacity = '0'; el.append(video, cv);
+  let D = null, gone = false, url = '', held = false, wait = 0, W = 0, H = 0; const HOLD = 1.75;
+  const size = () => { const d = Math.min(2, devicePixelRatio || 1); W = el.clientWidth; H = el.clientHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); };
+  const paint = (F) => {
+    if (cv.clientWidth !== W) size(); g.clearRect(0, 0, W, H); const s = D.shots.top, J = D.joints[Math.min(D.joints.length - 1, Math.max(0, Math.round((F - s[0]) * D.fps)))], at = {}, q = Math.max(W / D.w, H / D.h), w = q * D.w, hh = q * D.h;
+    D.names.forEach((n, i) => { at[n] = [(W - w) / 2 + J[2 * i] * w, (H - hh) / 2 + J[2 * i + 1] * hh]; }); const u = F - s[0], end = s[1] - s[0];
+    g.save(); g.lineCap = 'round'; g.globalAlpha = 1 - inn(u, end - 0.15, end - 0.03); body(g, D, at, u, 0.78, g.globalAlpha); g.restore();
+  };
+  const tick = () => {
+    if (gone || !D) return; const s = D.shots.top, F = video.currentTime;
+    if (F < s[0] - 0.02 || F >= s[1] - 0.045) { if (!video.seeking) { held = false; video.currentTime = s[0] + 0.01; } g.clearRect(0, 0, W, H); return; }
+    video.style.opacity = ''; paint(F);
+    if (!held && F - s[0] >= HOLD) { held = true; video.pause(); wait = setTimeout(() => { if (!gone) video.play().catch(() => {}); }, 1100); }
+  };
+  (async () => {
+    try {
+      const [r, m] = await Promise.all([fetch('demo/open-p.json'), fetch('demo/open-p.mp4')]); if (!r.ok || !m.ok) return; const d = await r.json(); url = URL.createObjectURL(new Blob([await m.arrayBuffer()], { type: 'video/mp4' })); if (gone) return URL.revokeObjectURL(url);
+      await new Promise((ok, no) => { video.addEventListener('loadedmetadata', ok, { once: true }); video.addEventListener('error', no, { once: true }); video.src = url; video.load(); setTimeout(no, 4000); });
+      video.currentTime = d.shots.top[0] + 0.01; await video.play(); if (gone) return undefined; D = d; size(); gsap.ticker.add(tick); onReady?.();
+    } catch { /* the picture under it stays */ } return undefined;
+  })();
+  return { stop() { gone = true; clearTimeout(wait); gsap.ticker.remove(tick); video.pause(); video.removeAttribute('src'); video.load?.(); video.remove(); cv.remove(); if (url) URL.revokeObjectURL(url); } };
 }

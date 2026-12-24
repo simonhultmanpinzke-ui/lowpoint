@@ -1694,3 +1694,7 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 ## Round 95: nothing black before the film
 
 - The opening's first picture (55 KB) stands there while the film loads; the film takes over on its first frame. If it has not started after 8 s (3.5 s on later launches), the last picture and the name show instead.
+
+## Round 96: the golfer from the film is on the phone
+
+- The intro's first page showed the pale 3D figure right after the film, a step down. It now shows a phone filming the opening's golfer: the backswing plays, the joints are found, it holds at the top and swings on (`filmLoop` in `openfilm.js`). The 3D figure keeps its own page, "P1 to P10", where it is what the app makes.

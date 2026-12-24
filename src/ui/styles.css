@@ -3400,3 +3400,15 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 
 /* the opening film with the phone on its side: the golfer finishes to the right, the name stands to the left */
 @media (orientation: landscape) and (max-height: 500px) { .sp-lock { right: 46%; left: calc(var(--sal, env(safe-area-inset-left, 0px)) + 4vw); bottom: auto; top: 50%; transform: translateY(-50%); align-items: flex-start; padding: 0; } .sp-lock .wm-xl { font-size: clamp(56px, 10.5vw, 104px); } .sp-lock .sp-tag { margin: 0; text-align: left; } .sp-shade { background: linear-gradient(to right, rgba(11, 11, 12, 0.8), rgba(11, 11, 12, 0.68) 20%, rgba(11, 11, 12, 0.44) 38%, rgba(11, 11, 12, 0.2) 54%, rgba(11, 11, 12, 0.06) 68%, rgba(11, 11, 12, 0) 82%); } }
+
+/* the intro's first page: the opening's golfer on a phone that is filming */
+.art-phone { position: absolute; inset: 0 -40px; display: flex; justify-content: center; align-items: flex-start; overflow: hidden; }
+.fp { position: relative; height: 112%; max-height: 640px; aspect-ratio: 9 / 18.6; flex: none; margin-top: 8px; padding: 7px; border-radius: 38px; background: #0B0B0C; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.22), 0 10px 30px rgba(11, 11, 12, 0.28); transform: rotate(-3deg); }
+.fp-screen { position: relative; width: 100%; height: 100%; border-radius: 31px; overflow: hidden; background: #0B0B0C; }
+.fp-film, .fp-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.fp-rec { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; background: rgba(11, 11, 12, 0.72); color: #FAFAFA; font: 600 11px/1 var(--font-mono); letter-spacing: 0.06em; }
+.fp-rec i { width: 7px; height: 7px; border-radius: 50%; background: #FF453A; animation: fp-blink 1.4s steps(2, jump-none) infinite; }
+@keyframes fp-blink { from { opacity: 1; } to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .fp-rec i { animation: none; } }
+@media (orientation: landscape) and (max-height: 500px) { .art-phone { bottom: -40px; } .fp { height: 112%; } }
+.scene .detail { text-wrap: balance; }
