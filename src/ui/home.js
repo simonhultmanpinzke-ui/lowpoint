@@ -1,6 +1,6 @@
 // Home, progress and the legal pages.
 import { gsap } from 'gsap';
-import { h, s, fmtVal, clear } from './dom.js';
+import { h, s, fmtVal, fmtRange, clear } from './dom.js';
 import { reduced, flame, medal, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
 import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
@@ -213,14 +213,11 @@ export function scoreTrend({ go }) {
       hits.append(h('button', { class: 'ht-hit', style: { left: p[0] + 'px', top: p[1] + 'px' }, onclick: () => go('lesson', l.id), 'aria-label': `Swing score ${l.score}, ${fmtDate(l.at)}` }));
       return c;
     });
-    // the first date under the line's start, the change after it. The last date is in the heading: at this end the golfer's club swings through it
-    const firstDate = s('text', { class: 'ht-x', x: P[0][0], y: H - 6, 'text-anchor': 'start' }, fmtDate(pts[0].at));
-    svg.append(firstDate);
+    // the change stands alone under the number, on the page's own margin. The date is in the heading; a first date beside
+    // the change read as one sentence with it ("Dec 19 ▼ 1 since last swing")
     if (date) date.hidden = true;
     if (delta) {
-      let w = 48;
-      try { w = firstDate.getBBox().width; } catch { /* not laid out */ }
-      delta.classList.add('in-chart'); delta.style.left = P[0][0] + w + 10 + 'px'; el.append(delta);
+      delta.classList.add('in-chart'); delta.style.left = '20px'; el.append(delta);
     }
     if (animate && !reduced()) {
       const len = line.getTotalLength();
@@ -897,7 +894,7 @@ export function lessonScreen(id, { topBar, go }) {
         f.effort ? h('span', { class: 'effort ' + (quick ? 'quick' : 'change') }, h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i', { class: 'on' }), h('i', { class: quick ? '' : 'on' }), h('i')), quick ? 'Quick fix' : l.kind === 'swing' ? 'Swing change' : 'Stroke change') : null,
         h('span', { class: 'fix-area' }, f.area)),
       h('h3', { class: 'fix-title' }, f.title),
-      ev?.ref ? h('div', { class: 'fix-gauge' }, h('div', { class: 'fg-hd' }, h('span', {}, ev.label), h('span', { class: 'num' }, h('b', {}, fmtVal(ev.v, ev.unit)), h('span', { class: 'muted' }, ` · tour ${fmtVal(ev.ref.lo, ev.unit)} to ${fmtVal(ev.ref.hi, ev.unit)}`))), tourBand({ v: ev.v, ref: ev.ref, unit: ev.unit, words: true })) : h('p', { class: 'small' }, f.what),
+      ev?.ref ? h('div', { class: 'fix-gauge' }, h('div', { class: 'fg-hd' }, h('span', {}, ev.label), h('span', { class: 'num' }, h('b', {}, fmtVal(ev.v, ev.unit)), h('span', { class: 'muted' }, ` · tour ${fmtRange(ev.ref.lo, ev.ref.hi, ev.unit)}`))), tourBand({ v: ev.v, ref: ev.ref, unit: ev.unit, words: true })) : h('p', { class: 'small' }, f.what),
       T.drills && f.fix ? h('p', { class: 'fix-do' }, h('b', {}, 'Fix '), f.fix) : null,
       T.drills && f.drill ? h('div', { class: 'fix-drill' }, h('span', { class: 'eyebrow' }, T.plan && DRILL_L[withDrill.indexOf(f)] ? `Drill ${DRILL_L[withDrill.indexOf(f)]}` : 'Drill'), h('p', {}, f.drill), f.retest ? h('p', { class: 'note' }, f.retest) : null) : null));
   })));

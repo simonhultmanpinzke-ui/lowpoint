@@ -1,6 +1,6 @@
 // The lesson: the swing studio (videos, 3D, sequence and live numbers), the score and the fixes, every measurement against the
 // tour, the positions table, motion charts and the coaching briefing.
-import { h, s, clear, icon, fmtVal } from './dom.js';
+import { h, s, clear, icon, fmtVal, fmtRange } from './dom.js';
 import { createStudio } from './studio.js';
 import { focusStills } from './overlay.js';
 import { tourBand, lineChart, pathChart } from './charts.js';
@@ -396,7 +396,7 @@ export function renderWorkspace(root, state, { go, back }) {
         h('div', { class: 'fr-head' }, still, h('span', { class: 'fr-t' }, meta, h('span', { class: 'fix-lock' }, lock(), `Fix ${i + 1} is in your lesson`))));
     }
     const tour = ev?.ref?.tour;
-    const meas = ev && tour ? h('span', { class: 'fr-meas' }, `${ev.label} `, h('b', { class: 'num' }, fmtVal(ev.v, ev.unit)), ` · tour ${fmtVal(tour.lo, ev.unit)} to ${fmtVal(tour.hi, ev.unit)}`) : null;
+    const meas = ev && tour ? h('span', { class: 'fr-meas' }, `${ev.label} `, h('b', { class: 'num' }, fmtVal(ev.v, ev.unit)), ' ', h('span', { class: 'nw fr-tour' }, `tour ${fmtRange(tour.lo, tour.hi, ev.unit)}`)) : null;
     const head = h('button', { class: 'fr-head', 'aria-expanded': 'false', 'aria-controls': `fr-${f.id}` },
       still, h('span', { class: 'fr-t' }, h('b', { class: 'fr-title' }, f.title), meas), chev());
     const gauge = ev && tour ? h('div', { class: 'fix-gauge' }, tourBand({ v: ev.v, ref: tour, unit: ev.unit, others: refOthers(ev.ref), W: window.innerWidth < 700 ? 300 : 460, words: true })) : null;
@@ -538,7 +538,7 @@ export function renderWorkspace(root, state, { go, back }) {
     const unitName = (u) => (u === '\u00b0' ? 'degrees' : u === '%' ? 'per cent' : u === '×' || u === ': 1' ? '' : u || '');
     // a cell is about 32 px wide: whole numbers from 10 up, the unit once beside the name
     const short = (v, unit) => { const f = parseFloat(fmtVal(v, unit).replace('−', '-')); return !Number.isFinite(f) ? '' : Math.abs(f) >= 10 ? String(Math.round(f)).replace('-', '−') : String(f).replace('-', '−'); };
-    const range = (r, unit) => { const T = r.ref?.tour; return T ? `Tour ${fmtVal(T.lo, unit)} to ${fmtVal(T.hi, unit)}${r.ref?.build ? ', adjusted for your build' : ''}` : 'No tour range for this one'; };
+    const range = (r, unit) => { const T = r.ref?.tour; return T ? `Tour ${fmtRange(T.lo, T.hi, unit)}${r.ref?.build ? ', adjusted for your build' : ''}` : 'No tour range for this one'; };
     const lvl = (r) => (r.conf < LOW_CONF ? 'lc' : r.level === 1 ? 'c1' : r.level === 2 ? 'c2' : '');
     const said = (r) => (r.conf < LOW_CONF ? 'less certain, not scored' : r.ref?.tour ? STATUS[r.level]?.text.toLowerCase() || '' : '');
     let open = null;
@@ -887,6 +887,6 @@ function findingCard(f, i) {
     h('div', { class: 'hd' }, h('span', { class: 'rank' }, i >= 0 ? `${i + 1} · ${f.area}` : f.area), h('span', { class: 'conf' }, `${Math.round(f.confidence * 100)}% confidence`)),
     h('h3', { style: { marginTop: '4px' } }, f.title),
     h('p', {}, f.what),
-    h('div', { class: 'ev' }, f.evidence.map((e) => h('span', { class: 'chip', title: e.ref?.tour ? `Tour ${fmtVal(e.ref.tour.lo, e.unit)} to ${fmtVal(e.ref.tour.hi, e.unit)}` : '' }, `${e.label} ${/^P\d/.test(e.P) ? e.P : PHASE_NAMES[e.P] || e.P}: ${fmtVal(e.v, e.unit)}${e.source ? ' (launch monitor)' : ''}`))),
+    h('div', { class: 'ev' }, f.evidence.map((e) => h('span', { class: 'chip', title: e.ref?.tour ? `Tour ${fmtRange(e.ref.tour.lo, e.ref.tour.hi, e.unit)}` : '' }, `${e.label} ${/^P\d/.test(e.P) ? e.P : PHASE_NAMES[e.P] || e.P}: ${fmtVal(e.v, e.unit)}${e.source ? ' (launch monitor)' : ''}`))),
     dl);
 }

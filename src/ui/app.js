@@ -98,8 +98,7 @@ function openMe() {
   lidarAvailable().then((ok) => { lidarRow.hidden = !ok; });
   sh.body.append(
     h('div', { class: 'me-hero' },
-      h('span', { class: 'me-lvl num' }, `LEVEL ${L.i + 1} · ${L.xp} XP`),
-      h('b', { class: 'me-lvlname' }, L.name)),
+      h('b', { class: 'me-lvlname' }, L.name), h('span', { class: 'me-lvl num' }, `Level ${L.i + 1} · ${L.xp} XP`)),
     h('div', { class: 'me-group' },
       row('Name', nameIn),
       row('Swing', seg2([['right', 'Right'], ['left', 'Left']], () => state.hand, (v) => { state.hand = v; }, 'Which way you swing')),

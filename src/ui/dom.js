@@ -75,3 +75,11 @@ export function fmtVal(v, unit) {
   if (unit === '×' || unit === '× shoulders') return t + '×';
   return t + (unit ? ' ' + unit : '');
 }
+
+/** A range with its unit said once: "−1.8 to 0.8 in", "15 to 37°". A trailing .0 on both ends goes. */
+export function fmtRange(lo, hi, unit) {
+  const b = fmtVal(hi, unit), m = b.match(/^(−?[\d.]+)(.*)$/), a = fmtVal(lo, unit).match(/^(−?[\d.]+)(.*)$/);
+  if (!m || !a) return `${fmtVal(lo, unit)} to ${b}`;
+  const whole = /\.0$/.test(m[1]) && /\.0$/.test(a[1]), n = (x) => (whole ? x.slice(0, -2) : x);
+  return `${n(a[1])} to ${n(m[1])}${m[2]}`;
+}

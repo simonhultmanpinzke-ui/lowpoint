@@ -46,7 +46,8 @@ function alertLine(text) {
  */
 export function openPlans({ reason = '' } = {}) {
   const sh = openSheet({ title: 'Plans', label: 'Lowpoint plans', wide: true });
-  let period = 'year';
+  // open on the plan they have, if they have one
+  let period = activeSub()?.productId === PRODUCTS.proMonthly.id ? 'month' : 'year';
   let busy = false;
   const status = h('p', { class: 'note', role: 'status' });
 
@@ -80,9 +81,9 @@ export function openPlans({ reason = '' } = {}) {
       planCard({
         name: 'Pro', gold: true, tag: 'Everything, unlimited',
         price: [priceOf(key), h('small', { class: 'plan-per' }, period === 'year' ? ' / year' : ' / month')],
-        note: period === 'year' ? `${perMonth(key)} a month, billed yearly. ${p.trialDays}-day free trial.` : 'Billed monthly. Cancel any time.',
+        note: period === 'year' ? `${perMonth(key)} a month, billed yearly.${sub ? '' : ` ${p.trialDays}-day free trial.`}` : 'Billed monthly. Cancel any time.',
         body: feat(PLAN_FEATURES.pro),
-        cta: current ? 'Your plan' : period === 'year' ? 'Start free trial' : 'Join Pro',
+        cta: current ? 'Your plan' : sub ? (period === 'year' ? 'Switch to yearly' : 'Switch to monthly') : period === 'year' ? 'Start free trial' : 'Join Pro',
         disabled: current,
         onBuy: (b) => purchase(key, b),
       }),
@@ -113,7 +114,7 @@ export function openPlans({ reason = '' } = {}) {
   sh.body.append(...[
     reason ? h('p', { class: 'lede sheet-lede' }, reason) : null,
     W().freeLessonUsed ? null : h('p', { class: 'freebar' }, h('b', {}, 'Your first lesson is free. '), 'Analyse a swing or stroke and the full in-depth lesson opens at no cost.'),
-    h('section', { class: 'plan-sec', id: 'plans-subs' }, h('div', { class: 'plan-hd' }, h('h3', {}, 'Lowpoint Pro'), periodSeg), subsRow,
+    h('section', { class: 'plan-sec', id: 'plans-subs' }, h('div', { class: 'plan-hd' }, periodSeg), subsRow,
       h('p', { class: 'fine' }, 'Subscriptions renew automatically at the price shown unless cancelled at least 24 hours before the end of the current period. Payment is charged to your Apple ID when you confirm, or when a free trial ends. Any unused part of a free trial ends when you buy a subscription. Manage or cancel in Settings, under your name, then Subscriptions.')),
     status,
     isTestMode() ? h('p', { class: 'testbar' }, h('b', {}, 'Test mode. '), 'Purchases on this page are simulated and nothing is charged. In the iPhone app, payments go through the App Store.') : null,

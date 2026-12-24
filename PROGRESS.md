@@ -1491,3 +1491,11 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Score screen: a white number (violet on the orange glow was hard to read), what it means, last time's score, and a fade into the swing. It cut
   hard since the swing became the first tab, because there is no dial there to fly to.
 - Negative numbers have a real minus sign.
+
+## Round 68 (2026-12-24): You, Plans, drawing on its side
+
+- Home: "Dec 19 ▼ 1 since last swing" read as one sentence. The change stands alone under the number now.
+- Drawing on its side: time, slider and frame wheel in one row under the picture; they lay over the ball and the feet.
+- You: one small level line instead of two big titles; two columns sideways. Plans: "Your plan" was a faded button nobody could read; someone on the
+  monthly plan saw "Start free trial" for the yearly one, now "Switch to yearly". No red record button when there is no camera.
+- Tour ranges say their unit once ("tour −1.8 to 0.8 in") and do not break across lines.
