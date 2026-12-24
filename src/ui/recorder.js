@@ -117,7 +117,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
     boxSvg.replaceChildren(
       s('path', { class: 'rec-corners', d: [corner(x, y, 1, 1), corner(x + bw, y, -1, 1), corner(x, y + bh, 1, -1), corner(x + bw, y + bh, -1, -1)].join('') }),
       s('path', { class: 'rec-level', d: `M${x - 22} ${midY}H${x + 10}M${x + bw - 10} ${midY}H${x + bw + 22}` }),
-      s('text', { class: 'rec-box-k', x: x + bw / 2, y: y + bh + 22, 'text-anchor': 'middle' }, `${VIEW_LABEL[P.view]} · whole body and club in the box`));
+      s('text', { class: 'rec-box-k', x: x + bw / 2, y: y + bh + 22, 'text-anchor': 'middle' }, 'Whole body and club in the box'));
     if (ncam) {
       // the phone films upright for the way it was held when the camera opened: turned, open it again
       if ((innerHeight >= innerWidth) !== camPortrait) { camPortrait = !camPortrait; startCamera(); return; }

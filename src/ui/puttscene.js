@@ -40,39 +40,16 @@ function cup() {
   return g;
 }
 
-export function puttScene() {
-  const svg = s('svg', { class: 'hg-scene hg-scene-putt', 'aria-hidden': 'true' });
-  const aim = s('line', { class: 'hgp-aim' });
-  const club = s('g', {}); club.innerHTML = putterMarkup();
-  const putter = s('g', { class: 'hgp-putter' }, club);
+/** The hole and `n` balls round 0 0, in millimetres; put(art, ball, opacity) draws one where the physics has it. */
+function table(n) {
   const under = s('g', { 'clip-path': 'url(#hgp-mouth)' }), over = s('g', {}), stack = s('g', {});
   const world = s('g', {}, cup(), over, under, stack);
-  const art = Array.from({ length: NB }, () => {
+  const art = Array.from({ length: n }, () => {
     const cast = s('circle', { class: 'hgp-shadow' }), skin = s('circle', { class: 'hgp-ball', fill: 'url(#hgp-skin)' }), line = s('path', { class: 'hgp-line' }), shade = s('circle', { class: 'hgp-shade' });
     const g = s('g', {}, skin, line, shade);
     stack.append(g); over.append(cast);
     return { g, cast, skin, line, shade };
   });
-  svg.append(aim, world, putter);
-
-  let G = null;
-  const layout = () => {
-    const W = svg.clientWidth, H = svg.clientHeight;
-    if (!W || !H) return;
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const R = Math.max(19, Math.min(25, H * 0.29)), q = R / HOLE, r = BALL * q, cy = H / 2, hx = W - R;
-    // the head at its true size beside the ball (a little under three balls long), as long as the button lets it
-    // room behind it for the backswing, clear of the words; a narrow button gives that room to the green
-    const bx = Math.max(-7, Math.min(14, (W - 78) * 0.117)), L = Math.min(H - 8, r * 5.8), kp = L / (PUTTER.bottom - PUTTER.top), F = bx + (PUTTER.right - PUTTER.left) * kp;
-    const x0 = F + 0.5 + r;
-    G = { W, q, r, start: (x0 - hx) / q };
-    aim.setAttribute('x1', x0 + r + 4); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', cy); aim.setAttribute('y2', cy);
-    world.setAttribute('transform', `translate(${hx} ${cy}) scale(${q})`);
-    for (const a of art) { a.skin.style.strokeWidth = 1.2 / q; a.line.style.strokeWidth = 2.1 / q; }
-    // half a turn: the photo's face is on its left and the golfer below it, here the hole is on the right
-    club.setAttribute('transform', `translate(${F + PUTTER.left * kp} ${cy + PUTTER.sightY * kp}) scale(${-kp})`);
-  };
-
   // one ball where it is, turned as it is; op fades it
   const put = (a, b, op) => {
     a.g.style.opacity = op;
@@ -95,6 +72,76 @@ export function puttScene() {
     a.cast.setAttribute('cx', (b.x * kf + 3 + up * 0.34).toFixed(2)); a.cast.setAttribute('cy', (b.y * kf + (deep ? drop(-DEPTH) : 0) + 5 + up * 0.42).toFixed(2)); a.cast.setAttribute('r', (BALL * kf * 1.04).toFixed(2));
     a.cast.style.opacity = (op * (deep ? 0.62 - 0.45 * Math.min(1, up / 70) : 0.36)).toFixed(3);
   };
+  return { world, stack, art, put };
+}
+
+/** The progress of an analysis as one putt, with the same cup, ball and physics: set(0..1) rolls it towards the hole,
+ *  hole(done) lets it go the rest of the way and calls back when it is in. */
+export function progressPutt() {
+  const svg = s('svg', { class: 'gp-scene', 'aria-hidden': 'true' }), aim = s('line', { class: 'hgp-aim' });
+  const { world, art, put } = table(1), b = makeBall(0);
+  svg.append(aim, world);
+  let q = 0, x0 = 0, p = 0, at = 0, free = false, called = false, onIn = null, last = 0, live = false;
+  const X = (f) => x0 + (-HOLE - BALL * 1.4 - x0) * f; // at 1 it waits a little short of the lip
+  const layout = () => {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+    const R = H * 0.29; q = R / HOLE; const hx = W - R - H * 0.24; x0 = (H * 0.32 - hx) / q;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); world.setAttribute('transform', `translate(${hx} ${H / 2}) scale(${q})`);
+    aim.setAttribute('x1', H * 0.32); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', H / 2); aim.setAttribute('y2', H / 2);
+    art[0].skin.style.strokeWidth = 1 / q; art[0].line.style.strokeWidth = 1.8 / q; draw();
+  };
+  const draw = () => {
+    if (!q) return;
+    if (!free) { b.x = X(at); const a = (b.x - x0) / BALL, c = Math.cos(a), n = Math.sin(a); b.m = [c, 0, n, 0, 1, 0, -n, 0, c]; } // it rolls: turned by how far it has come
+    put(art[0], b, 1);
+  };
+  const landed = () => { if (!called && inCup(b)) { called = true; onIn?.(); } };
+  const tick = (now) => {
+    live = false; if (!svg.isConnected || !q) return;
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
+    if (free) { advance([b], dt * PACE); landed(); } else at += (p - at) * (1 - Math.exp(-dt * 2.6));
+    draw();
+    if (free ? b.still < 0.25 : Math.abs(p - at) > 0.0005) wake(); else last = 0;
+  };
+  const wake = () => { if (!live) { live = true; requestAnimationFrame(tick); } };
+  new ResizeObserver(layout).observe(svg);
+  return {
+    el: svg,
+    set(f) { if (free) return; p = f; if (reduced()) { at = f; draw(); } else wake(); },
+    hole(done) {
+      if (free) return; onIn = done; free = true;
+      if (reduced() || !q) { b.x = 0; b.z = BALL - DEPTH; called = true; draw(); done?.(); return; }
+      b.vx = putt(Math.max(1, -b.x - HOLE), 330); wake();
+    },
+  };
+}
+
+export function puttScene() {
+  const svg = s('svg', { class: 'hg-scene hg-scene-putt', 'aria-hidden': 'true' });
+  const aim = s('line', { class: 'hgp-aim' });
+  const club = s('g', {}); club.innerHTML = putterMarkup();
+  const putter = s('g', { class: 'hgp-putter' }, club);
+  const { world, stack, art, put } = table(NB);
+  svg.append(aim, world, putter);
+
+  let G = null;
+  const layout = () => {
+    const W = svg.clientWidth, H = svg.clientHeight;
+    if (!W || !H) return;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const R = Math.max(19, Math.min(25, H * 0.29)), q = R / HOLE, r = BALL * q, cy = H / 2, hx = W - R;
+    // the head at its true size beside the ball (a little under three balls long), as long as the button lets it
+    // room behind it for the backswing, clear of the words; a narrow button gives that room to the green
+    const bx = Math.max(-7, Math.min(14, (W - 78) * 0.117)), L = Math.min(H - 8, r * 5.8), kp = L / (PUTTER.bottom - PUTTER.top), F = bx + (PUTTER.right - PUTTER.left) * kp;
+    const x0 = F + 0.5 + r;
+    G = { W, q, r, start: (x0 - hx) / q };
+    aim.setAttribute('x1', x0 + r + 4); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', cy); aim.setAttribute('y2', cy);
+    world.setAttribute('transform', `translate(${hx} ${cy}) scale(${q})`);
+    for (const a of art) { a.skin.style.strokeWidth = 1.2 / q; a.line.style.strokeWidth = 2.1 / q; }
+    // half a turn: the photo's face is on its left and the golfer below it, here the hole is on the right
+    club.setAttribute('transform', `translate(${F + PUTTER.left * kp} ${cy + PUTTER.sightY * kp}) scale(${-kp})`);
+  };
+
   // the higher ball is drawn over the lower one
   let order = '';
   const sort = (list) => {

@@ -12,6 +12,7 @@ import { openSample } from './sample.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
+import { progressPutt } from './puttscene.js';
 import { flame, lock, check, reduced, openSheet } from './sheet.js';
 import { soundOn, setSound, play, haptic } from './sound.js';
 import { focusStills } from './overlay.js';
@@ -738,12 +739,13 @@ async function processScreen(r) {
     items[v] = { bar, st };
     list.append(h('div', { class: 'it' }, h('b', {}, VIEW_NAMES[v]), st, bar));
   }
+  list.hidden = views.length < 2; // one camera: the putt and its number say it all
   const stage = h('p', { class: 'state' }, h('span', { class: 'spinner' }), h('span', {}, 'Starting'));
   const ctl = new AbortController();
   // the progress is a putt: the ball rolls toward the cup as the frames are tracked
-  const ball = h('i', { class: 'green-ball' });
+  const roll = progressPutt();
   const green = h('div', { class: 'green', role: 'progressbar', 'aria-label': 'Analysis progress', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 },
-    h('div', { class: 'green-line' }), h('div', { class: 'green-cup' }, h('i', { class: 'flag' })), ball);
+    roll.el);
   const pctEl = h('b', { class: 'green-pct num' }, '0%');
   const TIPS = state.kind === 'swing' ? SWING_TIPS : PUTT_TIPS;
   const tip = h('p', { class: 'tip-line' });
@@ -755,7 +757,7 @@ async function processScreen(r) {
   screenDispose = () => { clearInterval(tipTimer); ctl.abort(); };
   const setTotal = (f) => {
     const p = Math.max(0, Math.min(1, f));
-    ball.style.setProperty('--p', p);
+    roll.set(p);
     green.setAttribute('aria-valuenow', String(Math.round(p * 100)));
     pctEl.textContent = Math.round(p * 100) + '%';
   };
@@ -791,8 +793,7 @@ async function processScreen(r) {
     });
     for (const k of views) { items[k].st.textContent = 'Done'; items[k].bar.firstChild.style.width = '100%'; }
     setTotal(1);
-    ball.classList.add('holed');
-    play('cup');
+    roll.hole(() => play('cup'));
     res.launch = isPro() && Object.keys(state.launch).length ? { ...state.launch } : null;
     state.result = res;
     state.diag = null;

@@ -148,7 +148,7 @@ export function splash(root, { onDone }) {
     window.removeEventListener('resize', onResize);
     onDone && onDone();
     // a beat before the wipe, so the home screen's first paint under the curtain doesn't stall it
-    gsap.to(el, { clipPath: 'inset(0% 0% 100% 0%)', duration: reduced() ? 0.2 : 0.65, delay: 0.15, ease: 'expo.inOut', onComplete: () => { gsap.ticker.remove(render); el.remove(); } });
+    gsap.fromTo(el, { clipPath: 'inset(0% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 100% 0%)', duration: reduced() ? 0.2 : 0.65, delay: 0.15, ease: 'expo.inOut', onComplete: () => { gsap.ticker.remove(render); el.remove(); } });
   };
   el.addEventListener('pointerdown', finish, { once: true });
 

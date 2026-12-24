@@ -17,8 +17,8 @@ html.lp-shell, html.lp-shell body { margin: 0; height: 100%; overflow: hidden; b
 .lp-key.l { left: -4.5px; border-radius: 2px 0 0 2px; } .lp-key.r { right: -4.5px; border-radius: 0 2px 2px 0; }
 .side .lp-key { top: auto; left: var(--t); width: var(--h); height: 3px; background: linear-gradient(#A9A7AE, #6F6D75); }
 .side .lp-key.l { bottom: -4.5px; border-radius: 0 0 2px 2px; } .side .lp-key.r { top: -4.5px; right: auto; border-radius: 2px 2px 0 0; }
-.lp-screen { position: relative; width: ${W}px; height: ${H}px; border-radius: 55px; overflow: hidden; isolation: isolate; background: #ECEAE4; }
-.lp-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #ECEAE4; }
+.lp-screen { position: relative; width: ${W}px; height: ${H}px; border-radius: 55px; overflow: hidden; isolation: isolate; background: #0E0D10; clip-path: inset(0 round 55px); }
+.lp-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; border-radius: 55px; background: #ECEAE4; }
 .lp-status, .lp-home { position: absolute; z-index: 2; pointer-events: none; color: #0B0A0B; transition: color 0.25s, background-color 0.25s; }
 .lp-status { top: 0; left: 0; right: 0; height: 59px; display: grid; grid-template-columns: 1fr 126px 1fr; align-items: center;
   font: 600 17px/1 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif; letter-spacing: -0.01em; }

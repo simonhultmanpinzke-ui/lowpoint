@@ -1534,3 +1534,11 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - Range bars are drawn at the width they stand in (ResizeObserver in `tourBand`): a saved lesson sideways had labels twice the size of its headings.
 - Plan calendar: today's tile was pushed down and shorter than its row by an old `.today` style nothing else used; removed. A drill's fault wraps.
 - An automatic look check of every screen at three sizes (cut text, contrast, small type): the Pro card, the table's red cells and two labels at 320 px.
+
+## Round 73 (2026-12-24): progress putt, the shared picture, the phone's corners on a computer
+
+- Progress screen: the ball was two thirds as wide as the cup. `progressPutt` in `puttscene.js` uses Home's cup, ball and physics: it rolls with the
+  progress, and at the end drops, bounces and settles. With one camera its bar said the same thing twice; the list shows only with two.
+- Shared picture: signed with the wordmark, and says the position and the club.
+- On a computer, light corners showed inside the phone's frame: a clip on the opening inside the rounded frame. No clip at rest, and the screen is dark behind.
+- Filming: the hint under the box no longer repeats the camera, which the button below says.

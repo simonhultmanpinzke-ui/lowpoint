@@ -327,7 +327,7 @@ export function createStudio(o) {
 
   // ---------- a picture to share ----------
   async function share() {
-    stop(); closeMenu(); const W = stage.clientWidth, H = stage.clientHeight, foot = nums.ok ? 92 : 30, k = 3, cv = document.createElement('canvas'), g = cv.getContext('2d'), r0 = stage.getBoundingClientRect(); cv.width = W * k; cv.height = (H + foot) * k; g.scale(k, k); g.fillStyle = '#050506'; g.fillRect(0, 0, W, H + foot);
+    stop(); closeMenu(); const W = stage.clientWidth, H = stage.clientHeight, foot = nums.ok ? 104 : 38, k = 3, cv = document.createElement('canvas'), g = cv.getContext('2d'), r0 = stage.getBoundingClientRect(); cv.width = W * k; cv.height = (H + foot) * k; g.scale(k, k); g.fillStyle = '#050506'; g.fillRect(0, 0, W, H + foot);
     for (const id of st.ids.slice(0, st.n)) {
       const r = pane[id].getBoundingClientRect(), x = r.left - r0.left, y = r.top - r0.top; g.save(); g.beginPath(); g.rect(x, y, r.width, r.height); g.clip();
       try {
@@ -339,7 +339,11 @@ export function createStudio(o) {
     g.save(); ink.paint(g, 1); g.restore(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     const tiles = nums.ok ? nums.read() : [], per = Math.max(1, Math.floor(W / 92)), few = tiles.slice(0, per), F = getComputedStyle(el).fontFamily, C = { 0: '#3DD968', 1: '#FF9F2E', 2: '#FF4D4D' };
     few.forEach((q, i) => { const x = (W * (i + 0.5)) / few.length; g.fillStyle = '#EDEDEF'; g.font = `600 9.5px ${F}`; g.fillText(q.name.toUpperCase(), x, H + 22); g.fillStyle = C[q.level] || '#EDEDEF'; g.font = `700 19px ${F}`; g.fillText(q.value, x, H + 45); g.fillStyle = '#A1A1A6'; g.font = `500 9px ${F}`; g.fillText(q.word.toUpperCase(), x, H + 60); });
-    g.fillStyle = 'rgba(237,237,239,.7)'; g.font = `650 12px ${F}`; g.fillText('Lowpoint', W / 2, H + foot - 10);
+    // signed with the wordmark, and on the right what it shows: the position, the club
+    const base = H + foot - 13, near = marks.reduce((a, m) => (Math.abs(m.t - ws.T) < Math.abs((a?.t ?? Infinity) - ws.T) ? m : a), null), at = near && Math.abs(near.t - ws.T) < 0.02 ? (kind === 'swing' ? `${near.id} ${near.name}` : near.name) : '';
+    g.textAlign = 'left'; g.fillStyle = '#FAFAFA'; g.font = `640 18px "Bricolage Grotesque", ${F}`; g.letterSpacing = '-0.9px'; g.fillText('Low', 14, base); const lw = g.measureText('Low').width;
+    g.fillStyle = '#EF6B3E'; g.font = 'italic 400 18px Fraunces, Georgia, serif'; g.letterSpacing = '-0.3px'; g.fillText('point', 14 + lw, base); g.letterSpacing = '0px';
+    g.textAlign = 'right'; g.fillStyle = '#A9A9B1'; g.font = `550 11.5px ${F}`; g.fillText([at, clubName].filter(Boolean).join(' · '), W - 14, base - 1);
     const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) return; const f = new File([blob], 'lowpoint-swing.jpg', { type: 'image/jpeg' });
     try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
     const url = URL.createObjectURL(blob), a = h('a', { href: url, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); say('Picture saved');
