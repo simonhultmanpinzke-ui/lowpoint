@@ -1703,3 +1703,8 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 
 - A cartoon golfer with a swing built from tour positions was filmed for the opening (commit 93919e5: film, course, golfer, dots on dark edges). Simon did not like it
   and asked to keep the old version for now, so the opening is the realistic golfer's film of rounds 93 to 96 again. Do not bring the cartoon back without his word.
+
+## Round 98: the drawn opening is back
+
+- Simon, asked which "old version": "The drawn one from before the films" (24 December 2026). The app's opening, intro and tests are as they were at 5968e61;
+  the films, their player (`openfilm.js`), the filming phone on the intro's first page and `tools/opening` are out. They stay in git history (ce11c31, 93919e5).
