@@ -2537,8 +2537,8 @@ html.lp-cam-under, html.lp-cam-under body { background: transparent !important; 
 .st-say.on { opacity: 1; transform: translate(-50%, 0); }
 
 /* glass, where something does lie over a picture or a sheet */
-.st-pill, .st-rail { background: rgba(58, 58, 64, 0.56) !important; box-shadow: inset 0 0 0 1px var(--edge); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
-@media (prefers-reduced-transparency: reduce) { .st-pill, .st-rail, .st .st-pick-b { background: #2C2C30 !important; } }
+.st-pill { background: rgba(58, 58, 64, 0.56) !important; box-shadow: inset 0 0 0 1px var(--edge); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
+@media (prefers-reduced-transparency: reduce) { .st-pill, .st .st-pick-b { background: #2C2C30 !important; } }
 .st-pill { display: flex; align-items: center; height: 40px; border-radius: 20px; font-weight: 600; font-size: 14px; white-space: nowrap; }
 .st button.st-pill { padding: 0 16px; justify-content: center; }
 
@@ -2572,7 +2572,6 @@ html.lp-cam-under, html.lp-cam-under body { background: transparent !important; 
 .st-go { display: flex; align-items: center; gap: 6px; } .st-go button { width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; } .st .st-go svg { width: 26px; height: 26px; stroke-width: 1.8; }
 .st .st-play { background: rgba(255, 255, 255, 0.12); } .st .st-play svg { width: 28px; height: 28px; }
 .st-lay { justify-self: end; }
-.st.inking .st-ctl { opacity: 0.35; }
 
 /* the sequence chart */
 .st-ks { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; box-sizing: border-box; font-family: var(--font-ui); }
@@ -2588,12 +2587,13 @@ html.lp-cam-under, html.lp-cam-under body { background: transparent !important; 
 
 /* drawing */
 .st-ink { z-index: 2; pointer-events: none; } .st-ink.on { pointer-events: auto; touch-action: none; cursor: crosshair; }
-.st-rail { position: absolute; z-index: 4; right: 8px; top: 8px; display: grid; width: 44px; padding: 3px; border-radius: 14px; box-sizing: border-box; }
-.st .st-tool { width: 38px; height: 36px; display: grid; place-items: center; border-radius: 11px; color: var(--c, var(--i)); font-weight: 600; } .st .st-tool svg { width: 23px; height: 23px; stroke-width: 2.1; } .st-tool span { font-size: 16px; }
+.st-rail { grid-area: tools; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto auto auto; gap: 2px; align-items: center; padding: 4px 10px calc(6px + var(--sb)); border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.st.inking .st-tools, .st.flat.inking .st-nums { display: none; }
+.st.flat .st-rail { grid-area: 1 / 2 / -1 / 3; grid-auto-flow: row; grid-template-columns: 1fr 1fr; align-content: center; gap: 6px 4px; padding: 8px 6px max(8px, var(--sb)); border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.st.flat .st-rail .st-tool[data-tool="text"], .st.flat .st-fin { grid-column: 1 / -1; }
+.st .st-tool { width: 100%; height: 44px; display: grid; place-items: center; border-radius: 11px; color: var(--c, var(--i)); font-weight: 600; } .st .st-tool svg { width: 23px; height: 23px; stroke-width: 2.1; } .st-tool span { font-size: 16px; }
 .st .st-tool[aria-pressed="true"] { background: rgba(255, 255, 255, 0.17); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
-.st .st-word { font-size: 11.5px; }
-/* a low stage: the tools side by side in pairs, so all of them fit */
-.st-stage.low .st-rail { width: auto; grid-template-columns: 44px 44px; } .st-stage.low .st-tool { width: 44px; height: 40px; } .st-stage.low .st-tool[data-tool="text"] { grid-column: 1 / -1; width: 88px; }
+.st .st-word { padding: 0 7px; font-size: 13px; } .st .st-fin { height: 36px; margin-left: 4px; padding: 0 13px; border-radius: 18px; color: #0B0B0C; background: var(--g); }
 .st-words { position: absolute; z-index: 5; width: 180px; height: 38px; padding: 0 11px; border: 2px solid var(--g); border-radius: 10px; background: rgba(20, 20, 22, 0.94); color: #FFF; font: 600 16px/1 var(--font-ui); user-select: text; -webkit-user-select: text; }
 
 /* the numbers: all of them in view, in rows under the controls (a column beside the pictures with the phone on its side) */
@@ -3086,7 +3086,7 @@ h1:not(.greet), h2, .shout, .sheet-title { word-spacing: 0.06em; }
 .nw { white-space: nowrap; }
 /* the plan you have: said plainly, not a faded button nobody can read */
 .plan.is-gold .btn.gold:disabled { opacity: 1; --b-bg: rgba(255, 255, 255, 0.14); --b-line: rgba(255, 255, 255, 0.5); --b-fg: #FFFFFF; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; }
-.fr-tour { margin-left: 4px; }
+.fr-meas { display: flex; flex-wrap: wrap; gap: 0 8px; }
 
 /* ---------- round 69 ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -3101,3 +3101,26 @@ html.bigger .lesson-hd { gap: 16px; } html.bigger .lesson-hd .dial { --d: 92px; 
 .hgp-ball { stroke: #1B1A20; stroke-width: 1.2; } .hgp-shade { fill: #0B0B14; } .hgp-shadow { fill: #0B0B14; } .hgp-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .st-menu.cols { display: grid; grid-template-columns: auto auto; gap: 0 6px; max-width: calc(100vw - 16px); } .st-menu.cols > div + div { border-left: 1px solid rgba(255, 255, 255, 0.13); padding-left: 6px; }
 .ticket { position: relative; } .scene .ticket .pencil { left: -30px; top: -19px; width: calc(100% + 46px); height: calc(100% + 38px); } .tickets { gap: 24px; } .pencil-note { top: -46px; }
+
+/* the numbers by position: what is off first, the rest behind a tap */
+.pd-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 6px; } .pd-hd h2 { margin: 0; }
+.pd-sum { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: 14px; color: var(--ink-2); } .pd-sum b { font-size: 16px; } .pd-sum .bad b { color: var(--bad-ink); } .pd-sum .warn b { color: var(--warn-ink); } .pd-sum .good b { color: var(--good-ink); }
+.pseg button { position: relative; } .pdot { position: absolute; bottom: 4px; left: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--bad); }
+details.pd-fold { border: 0; border-top: 1px solid var(--hair); border-radius: 0; background: none; padding: 14px 0 12px; } .pd-fold > summary { font-size: 15px; } .pd-fold > summary .muted { font-weight: 500; margin-left: auto; } .pd-fold[open] > summary { margin-bottom: 10px; }
+.pd-key { display: flex; align-items: center; gap: 0 6px; flex-wrap: wrap; margin: 4px 0 0; border-top: 1px solid var(--hair); padding-top: 12px; } .k-band { width: 22px; height: 10px; border-radius: 4px; background: var(--band); }
+.mrow .band svg { height: auto; }
+@media (min-width: 561px) and (max-width: 760px) { .pseg { display: flex; flex-wrap: nowrap; } .pseg button { flex: 1; min-width: 0; padding: 0; } }
+.mrow .nm small::first-letter { text-transform: uppercase; }
+.mrow .band rect { fill: color-mix(in srgb, var(--ink) 15%, transparent); } .mrow .k-band, .k-band { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+
+/* the intro on a short phone: smaller words and pictures, so they do not lie on each other */
+@media (orientation: portrait) and (max-height: 690px) {
+  .scene { padding: calc(50px + var(--sat, env(safe-area-inset-top, 0px))) 20px calc(20px + var(--sab, env(safe-area-inset-bottom, 0px))); gap: 16px; }
+  .scene .kicker { margin-bottom: 8px; } .scene .shout { font-size: clamp(32px, 11.4vw, 44px); } .scene .voice { margin-top: 8px; font-size: 21px; } .scene .detail { margin-top: 8px; font-size: 14px; line-height: 1.4; }
+  .mega, .scene-tracer .mega { font-size: clamp(76px, 15dvh, 100px); } .art-film { gap: 14px; } .cam-map { max-height: 24dvh; width: auto; min-width: 0; }
+  .p-big { font-size: 60px; }
+  .lb-row { padding: 8px 14px; gap: 8px; } .lb-head { padding: 11px 14px; } .lb-name { font-size: 18px; white-space: nowrap; } .lb-val { font-size: 14px; } .lb-foot { padding: 8px 14px 9px; font-size: 11px; }
+  .art-fix { gap: 32px; padding-top: 26px; } .ring-wrap { width: 88px; } .ring-txt .ring-num { font-size: 36px; } .ring-wrap .ring-lbl { font-size: 10px; letter-spacing: 0; }
+  .ticket { padding: 9px 12px; } .tk-n { letter-spacing: 0; white-space: nowrap; font-size: 10.5px; } .ticket b { font-size: 17px; } .tk-d { font-size: 12.5px; white-space: nowrap; } .scene .ticket .pencil { left: -20px; width: calc(100% + 36px); }
+  .flame-wrap { width: 84px; margin: 6px 0 0 14px; } .xp-pop { font-size: 11px; padding: 5px 8px; } .ladder-tick { gap: 5px; margin-top: 10px; } .ladder-tick li { padding: 5px 9px; font-size: 11.5px; }
+}

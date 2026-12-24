@@ -1516,3 +1516,15 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - A studio menu too long for a phone on its side stands in two columns ("Lines" hid its last two choices under the fold).
 - Intro, "1 to 3 fixes": the hand-drawn ring goes round the whole ticket; it cut through the words.
 - Checking the intro with a frozen clock (`seed.cjs`) stops GSAP, so the words never rise: use `intro2.cjs` for it.
+
+## Round 71 (2026-12-24): numbers that lead with what is off, the intro on a short phone
+
+- Numbers, By position: a red dot marks each position with a number outside the tour range; under the name a count (outside, just outside, in range);
+  what is off comes first in full, what is fine and what is not scored wait behind a tap. The range bar takes the card's width and its dot has the
+  status colour. The line under a name says what your own number means ("Away from target"), not a key to both signs.
+- "On the edge": scored as in range because of what video can measure, though the dot lies just outside the band. It said "Tour range" before.
+- The line of small print above the numbers is gone; "Grey: not scored" stands in the table's own key.
+- Intro at 320x568 and 375x667: the drawings lay over the words on three cards; one size step for phones under 690 px high.
+- Lesson cards: the tour range starts at the left edge when it falls on its own line.
+- Drawing on the swing: the tools lay over the 3D picture's buttons and there was no way out but the same button. They take the place of the viewer's
+  own tools now (the row at the bottom, the right column sideways) with a Done; the time controls stay live, so a drawing can be put on another moment.

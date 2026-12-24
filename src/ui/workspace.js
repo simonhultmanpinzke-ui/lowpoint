@@ -396,7 +396,7 @@ export function renderWorkspace(root, state, { go, back }) {
         h('div', { class: 'fr-head' }, still, h('span', { class: 'fr-t' }, meta, h('span', { class: 'fix-lock' }, lock(), `Fix ${i + 1} is in your lesson`))));
     }
     const tour = ev?.ref?.tour;
-    const meas = ev && tour ? h('span', { class: 'fr-meas' }, `${ev.label} `, h('b', { class: 'num' }, fmtVal(ev.v, ev.unit)), ' ', h('span', { class: 'nw fr-tour' }, `tour ${fmtRange(tour.lo, tour.hi, ev.unit)}`)) : null;
+    const meas = ev && tour ? h('span', { class: 'fr-meas' }, h('span', {}, `${ev.label} `, h('b', { class: 'num' }, fmtVal(ev.v, ev.unit))), ' ', h('span', { class: 'nw fr-tour' }, `tour ${fmtRange(tour.lo, tour.hi, ev.unit)}`)) : null;
     const head = h('button', { class: 'fr-head', 'aria-expanded': 'false', 'aria-controls': `fr-${f.id}` },
       still, h('span', { class: 'fr-t' }, h('b', { class: 'fr-title' }, f.title), meas), chev());
     const gauge = ev && tour ? h('div', { class: 'fix-gauge' }, tourBand({ v: ev.v, ref: tour, unit: ev.unit, others: refOthers(ev.ref), W: window.innerWidth < 700 ? 300 : 460, words: true })) : null;
@@ -518,7 +518,7 @@ export function renderWorkspace(root, state, { go, back }) {
       host.replaceChildren(built[ws.num]);
     };
     draw();
-    wrap.append(h('div', { class: 'num-hd' }, h('p', { class: 'note' }, `${D.table.length} numbers against the tour range${kind === 'swing' ? ' for this club' : ''}. Grey ones are less certain and not scored.`), seg), host);
+    wrap.append(h('div', { class: 'num-hd' }, seg), host);
     return wrap;
   };
 
@@ -558,7 +558,7 @@ export function renderWorkspace(root, state, { go, back }) {
       btn.setAttribute('aria-expanded', 'true');
       open = { btn, note };
     };
-    panel.append(h('div', { class: 'mx-key small' }, h('span', {}, h('i', { class: 'c1' }), 'Just outside the tour range'), h('span', {}, h('i', { class: 'c2' }), 'Outside'), h('span', { class: 'muted' }, 'Tap a number for more')),
+    panel.append(h('div', { class: 'mx-key small' }, h('span', {}, h('i', { class: 'c1' }), 'Just outside the tour range'), h('span', {}, h('i', { class: 'c2' }), 'Outside'), h('span', { class: 'muted' }, D.table.some((r) => r.conf < LOW_CONF) ? 'Grey: not scored. Tap a number for more.' : 'Tap a number for more')),
       ...(!ids.some((id) => cols.filter((c) => cell.has(id + '|' + c)).length > 1) ? [] : [h('div', { class: 'mx-head' }, cols.map((c) => h('button', { onclick: () => jumpTo(c), 'aria-label': `See ${posName(c)} in the swing` }, swing ? c : PHASE_NAMES[c])))]));
     let grp = null;
     for (const id of ids) {
@@ -583,25 +583,41 @@ export function renderWorkspace(root, state, { go, back }) {
     const card = h('section', { class: 'card pad' });
     const seg = h('div', { class: 'seg pseg', role: 'group', 'aria-label': kind === 'swing' ? 'Position' : 'Phase' });
     const rowsBox = h('div', {});
+    const rank = (r) => (r.level < 0 || r.conf < LOW_CONF ? -1 : r.level);
     let sel = posList.some((p) => p.id === ws.sel) ? ws.sel : posList[0].id;
+    // a stroke measures little at some phases: open on the first one with something to look at
+    if (kind !== 'swing' && !D.table.some((r) => r.P === sel && rank(r) > 0)) sel = posList.find((p) => D.table.some((r) => r.P === p.id && rank(r) > 0))?.id || sel;
     const draw = () => {
       clear(seg);
-      for (const p of posList) seg.append(h('button', { 'aria-pressed': String(sel === p.id), onclick: () => { sel = p.id; draw(); } }, p.short));
+      // a dot on every position with a number outside the tour range: where to look first
+      for (const p of posList) {
+        const n = D.table.filter((r) => r.P === p.id && rank(r) === 2).length;
+        seg.append(h('button', { 'aria-pressed': String(sel === p.id), 'aria-label': `${posName(p.id)}${n ? `, ${n} outside the tour range` : ''}`, onclick: () => { if (sel === p.id) return; sel = p.id; play('tap'); draw(); } }, p.short, n ? h('i', { class: 'pdot' }) : null));
+      }
       clear(rowsBox);
       const rows = D.table.filter((r) => r.P === sel);
-      rowsBox.append(h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center', flexWrap: 'nowrap', margin: '14px 0 4px' } },
+      const by = [0, 1, 2, -1].map((k) => rows.filter((r) => rank(r) === k)), [ok, near, out, rest] = by;
+      rowsBox.append(h('div', { class: 'pd-hd' },
         h('h2', {}, posName(sel)),
-        h('button', { class: 'btn ghost', onclick: () => jumpTo(sel) }, icon('play'), 'Watch it')));
-      rowsBox.append(h('p', { class: 'note' }, kind === 'swing' ? 'Tour range, ▲ P power model, ▲ C classic model' : 'Tour range, ▲ P power model, ▲ A arc model'));
+        h('button', { class: 'btn pd-watch', onclick: () => jumpTo(sel) }, icon('play'), 'Watch')));
+      if (ok.length + near.length + out.length) rowsBox.append(h('p', { class: 'pd-sum' }, [out.length ? h('span', { class: 'bad' }, h('b', { class: 'num' }, out.length), ' outside') : null, near.length ? h('span', { class: 'warn' }, h('b', { class: 'num' }, near.length), ' just outside') : null, h('span', { class: 'good' }, h('b', { class: 'num' }, ok.length), out.length + near.length ? ' in the tour range' : ' in the tour range, none outside')]));
       if (!rows.length) {
         rowsBox.append(h('p', { class: 'empty' }, kind === 'swing' ? 'Nothing is measured at this position with the views you gave.' : 'Nothing is measured in this phase with the views you gave. Try “Whole stroke”, “Top” or “Impact”.'));
         return;
       }
       const groups = kind === 'swing' ? SWING_GROUPS : PUTT_GROUPS;
       const order = (g) => { const i = groups.indexOf(g); return i < 0 ? 99 : i; };
-      const byG = new Map();
-      for (const r of [...rows].sort((a, b) => order(a.group) - order(b.group))) { if (!byG.has(r.group)) byG.set(r.group, []); byG.get(r.group).push(r); }
-      for (const [g, list] of byG) rowsBox.append(h('div', { class: 'mgroup' }, h('h4', {}, g || 'Other'), list.map((r) => metricRow(r, kind))));
+      const grouped = (list) => {
+        const byG = new Map();
+        for (const r of [...list].sort((a, b) => order(a.group) - order(b.group))) { if (!byG.has(r.group)) byG.set(r.group, []); byG.get(r.group).push(r); }
+        return [...byG].map(([g, l]) => h('div', { class: 'mgroup' }, h('h4', {}, g || 'Other'), l.map((r) => metricRow(r, kind))));
+      };
+      const fold = (title, list, open) => (list.length ? h('details', { class: 'disclose pd-fold', open: open || null }, h('summary', {}, title, h('span', { class: 'muted num' }, list.length)), grouped(list)) : null);
+      const marked = rows.some((r) => refOthers(r.ref).length);
+      // what is off the range first, in full; what is fine and what is only an estimate wait behind a tap
+      rowsBox.append(...[out.length + near.length ? h('div', { class: 'mgroup pd-off' }, [...out, ...near].map((r) => metricRow(r, kind))) : null,
+        fold('In the tour range', ok, !(out.length + near.length)), fold('Not scored', rest, !(ok.length + near.length + out.length)),
+        h('p', { class: 'pd-key small muted' }, h('i', { class: 'k-band' }), 'Tour range', marked ? (kind === 'swing' ? ' · P power model · C classic model' : ' · P power model · A arc model') : '')].filter(Boolean));
     };
     draw();
     card.append(seg, rowsBox);
@@ -867,16 +883,18 @@ function metricRow(r, kind) {
   const ref = r.ref;
   const others = refOthers(ref);
   const cat = (kind === 'swing' ? SWING_METRICS : PUTT_METRICS)[r.id] || {};
-  const signs = [cat.pos ? `+ ${cat.pos}` : '', cat.neg ? `− ${cat.neg}` : ''].filter(Boolean).join(' · ');
+  // what this number's own sign means, not a key to both signs
+  const shown = parseFloat(fmtVal(r.v, unit).replace('−', '-')), signs = (shown > 0 ? cat.pos : shown < 0 ? cat.neg : '') || '';
   const low = r.conf < LOW_CONF;
   // a value the video cannot pin down is shown, but its status is grey: it is not scored or coached on
   const st = r.level < 0 ? h('span', { class: 'note' }, 'No tour data')
     : low ? h('span', { class: 'note' }, `${['Tour range', 'Just outside', 'Outside'][r.level] || 'Outside'} · not scored`)
-      : statusTag(r.level);
+      // judged with what video can measure taken into account: a dot a hair outside the band still counts, and says so
+      : statusTag(r.level, r.level === 0 && ref?.tour && (r.v < ref.tour.lo || r.v > ref.tour.hi) ? 'On the edge' : undefined);
   return h('div', { class: 'mrow' + (low ? ' lowconf' : ''), title: cat.def || '' },
     h('div', { class: 'nm' }, r.label, h('small', {}, [signs, low ? 'estimate' : ''].filter(Boolean).join(' · ') || ' ')),
     h('div', { class: 'val' }, fmtVal(r.v, unit), h('small', {}, st)),
-    ref?.tour || others.length ? tourBand({ v: r.v, ref: ref?.tour || null, unit, others }) : null);
+    ref?.tour || others.length ? tourBand({ v: r.v, ref: ref?.tour || null, unit, others, tight: true, W: window.innerWidth < 640 ? Math.max(230, window.innerWidth - 84) : 260, tone: low || r.level < 1 ? 'var(--ink)' : r.level === 1 ? 'var(--warn)' : 'var(--bad)' }) : null);
 }
 
 function findingCard(f, i) {

@@ -198,7 +198,7 @@ export function createStudio(o) {
   const lying = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
   function place() {
     const low = lying.matches && el.clientWidth > 420; if (low !== flat) { flat = low; el.classList.toggle('flat', flat); spots.hidden = flat ? !saved().spotsFlat : saved().spots === false; }
-    el.dataset.n = st.n; const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return; stage.classList.toggle('low', H < 350);
+    el.dataset.n = st.n; const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
     const ids = st.ids.slice(0, st.n); for (const id of ids) surface(id);
     const cs = cells(ids, W, H);
     for (const id of Object.keys(pane)) pane[id].hidden = !ids.includes(id);
@@ -260,9 +260,9 @@ export function createStudio(o) {
   const layB = h('button', { type: 'button', class: 'st-ib st-lay', onclick: (e) => popMenu(e.currentTarget, [[1, 'one', 'One'], [2, 'two', 'Two'], [3, 'three', 'Three']].filter(([n]) => n <= kinds.length).map(([n, i, label]) => ({ label, icon: ic(i), on: st.n === n, act: () => { stop(); st.n = n; save({ n }); place(); } })), { label: 'Layout' }), 'aria-label': 'Layout', title: 'Layout' }, ic('two')), drawLayout = () => { if (layB.dataset.n === `${st.n}`) return; layB.dataset.n = st.n; layB.lastElementChild.replaceWith(ic(['one', 'two', 'three'][st.n - 1])); };
   const ctl = h('div', { class: 'st-ctl' }, h('div', { class: 'st-time' }, strip, spots, h('div', { class: 'st-line' }, clock, track)), h('div', { class: 'st-row' }, h('div', { class: 'st-pace' }, speedB, loopB), h('div', { class: 'st-go' }, prevB, playB, nextB), layB));
 
-  stage.append(ink.canvas, chip, ink.rail);
+  stage.append(ink.canvas, chip);
   const nums = createNumbers({ R, clubName, heightCm: Math.round((R.heightM || 0) * 100), go: (k) => { stop(); setT(R.fused.t[k]); }, free: locked ? ['pelvisTurn', 'pelvisSway'] : null, onLocked: () => onUnlock?.() });
-  const el = h('section', { class: 'st', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' }, stage, ctl, nums.ok ? nums.el : null, tools);
+  const el = h('section', { class: 'st', 'aria-label': kind === 'swing' ? 'Your swing' : 'Your stroke' }, stage, ctl, nums.ok ? nums.el : null, tools, ink.rail);
   allB.hidden = !nums.ok; drawAll(!!was.all);
 
   // ---------- the clock ----------

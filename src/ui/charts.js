@@ -7,7 +7,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // ---------------------------------------------------------------------------------------------
 // Tour band: where your value sits against the tour range, with the model-swing marks.
 
-export function tourBand({ v, ref, unit, others = [], W = 260, words = false }) {
+export function tourBand({ v, ref, unit, others = [], W = 260, words = false, tone = 'var(--ink)', tight = false }) {
   const H = 34, padX = 6;
   const vals = [v, ref?.lo, ref?.hi, ref?.mean, ...others.map((o) => o.v)].filter(isNum);
   if (!vals.length) return h('div', { class: 'band' });
@@ -35,7 +35,7 @@ export function tourBand({ v, ref, unit, others = [], W = 260, words = false }) 
       s('text', { x: Math.max(5, Math.min(W - 5, lx)), y: y + 25, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink-2)', 'font-weight': 600 }, o.short),
       s('title', {}, `${o.name}: about ${fmtVal(o.v, unit)}`)));
   }
-  if (isNum(v)) kids.push(s('circle', { cx: X(v), cy: y, r: 6, fill: 'var(--ink)', stroke: 'var(--surface)', 'stroke-width': 2 }, s('title', {}, `You: ${fmtVal(v, unit)}`)));
+  if (isNum(v)) kids.push(s('circle', { cx: X(v), cy: y, r: tight ? 7 : 6, fill: tone, stroke: 'var(--surface)', 'stroke-width': 2 }, s('title', {}, `You: ${fmtVal(v, unit)}`)));
   // said in words where the marks stand alone: which is you, which is the tour
   if (words && ref && isNum(v) && !marks.length) {
     const mid = Math.max(18, Math.min(W - 18, (X(ref.lo) + X(ref.hi)) / 2)), gapW = 38;
@@ -44,7 +44,7 @@ export function tourBand({ v, ref, unit, others = [], W = 260, words = false }) 
     const w = (x, tx, b) => s('text', { x, y: y + 24, 'text-anchor': 'middle', 'font-size': 12, fill: b ? 'var(--ink)' : 'var(--ink-2)', 'font-weight': b ? 600 : 400 }, tx);
     kids.push(w(you, 'You', true), w(mid, 'Tour'));
   }
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H + 8}`, role: 'img', 'aria-label': `You ${fmtVal(v, unit)}; tour ${ref ? fmtVal(ref.lo, unit) + ' to ' + fmtVal(ref.hi, unit) : 'no reference'}` }, kids);
+  const svg = s('svg', { viewBox: `0 0 ${W} ${tight && !marks.length ? 26 : H + 8}`, role: 'img', 'aria-label': `You ${fmtVal(v, unit)}; tour ${ref ? fmtVal(ref.lo, unit) + ' to ' + fmtVal(ref.hi, unit) : 'no reference'}` }, kids);
   return h('div', { class: 'band' }, svg);
 }
 

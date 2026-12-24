@@ -15,7 +15,8 @@ const TOOLS = [
 const COMPASS = 'M12 3.2a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4M11.3 6.6L7 19.5M12.7 6.6L17 19.5M9 14.5a8 8 0 0 0 6 0';
 const svg = (d) => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d }));
 
-/** stage: the element drawn over. onOpen(open): the tools were opened or shut. */
+/** stage: the element drawn over. onOpen(open): the tools were opened or shut. The rail takes the place of the viewer's
+ *  own tools while they are open, so nothing lies on the picture; time still moves, to draw on another moment. */
 export function createInk(stage, { onOpen } = {}) {
   let tool = 'arrow', open = false, cur = null, sel = null, shapes = [];
   const back = [], boxes = new WeakMap();
@@ -75,7 +76,8 @@ export function createInk(stage, { onOpen } = {}) {
   const tools = TOOLS.map(([id, name, c, d]) => h('button', { type: 'button', class: 'st-tool', 'data-tool': id, style: { '--c': c }, 'aria-label': name, title: name, onclick: () => { tool = id; sel = null; sync(); paint(); } }, d ? svg(d) : h('span', {}, 'Aa')));
   const undo = h('button', { type: 'button', class: 'st-tool st-word', onclick: () => { if (back.length) { shapes = back.pop(); sel = null; paint(); } } }, 'Undo');
   const wipe = h('button', { type: 'button', class: 'st-tool st-word', onclick: () => { if (shapes.length) { keep(); shapes = []; sel = null; paint(); } } }, 'Clear');
-  const rail = h('div', { class: 'st-rail', role: 'toolbar', 'aria-label': 'Drawing tools', 'aria-orientation': 'vertical', hidden: true }, tools, undo, wipe);
+  const done = h('button', { type: 'button', class: 'st-tool st-word st-fin', onclick: () => { setOpen(false); btn.focus({ preventScroll: true }); } }, 'Done');
+  const rail = h('div', { class: 'st-rail', role: 'toolbar', 'aria-label': 'Drawing tools', hidden: true }, tools, undo, wipe, done);
   const btn = h('button', { type: 'button', class: 'st-ib st-compass', 'aria-label': 'Draw on the swing', title: 'Draw', 'aria-pressed': 'false', onclick: () => setOpen(!open) }, svg(COMPASS));
   const sync = () => { for (const b of tools) b.setAttribute('aria-pressed', String(b.dataset.tool === tool)); };
   function setOpen(on) { open = on; sel = null; rail.hidden = !on; btn.setAttribute('aria-pressed', String(on)); cv.classList.toggle('on', on); sync(); paint(); onOpen?.(on); }
