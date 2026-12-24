@@ -708,7 +708,7 @@ export function progressScreen({ topBar, go, pick }) {
     rows.append(more);
   }
   const main = h('main', { class: 'page lessons-tab' },
-    h('div', { class: 'lt-hd' }, h('span', { class: 'eyebrow' }, 'Lessons'), h('h1', { class: 'shout' }, 'Your lessons')),
+    h('div', { class: 'lt-hd' }, h('h1', { class: 'shout' }, 'Your lessons')),
     h('div', { class: 'lt' }, level, rows, h('div', { class: 'lt-rest' }, all.length ? chartBox : null, badges)));
   if (all.length) {
     main.append(h('div', { class: 'danger-row' }, h('button', { class: 'linkish', onclick: async () => {
@@ -886,7 +886,7 @@ export function libraryScreen({ topBar, go, analyse, sample, pick }) {
   const urls = [];
   const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   const grid = h('div', { class: 'lib-grid' });
-  const head = h('div', { class: 'lib-hd' }, h('span', { class: 'eyebrow' }, 'Library'), h('h1', { class: 'shout' }, 'Your swings'),
+  const head = h('div', { class: 'lib-hd' }, h('h1', { class: 'shout' }, 'Your swings'),
     h('p', { class: 'note' }, 'Kept on this phone only, with the lesson each one made.'),
     h('div', { class: 'lib-do' }, h('label', { class: 'btn lib-draw' }, 'Draw on any video',
       h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f && /^video\//.test(f.type || 'video/')) go('draw', { blob: f, title: 'Draw on your swing', from: 'library' }); } })),
