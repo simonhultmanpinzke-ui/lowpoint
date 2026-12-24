@@ -1499,3 +1499,14 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - You: one small level line instead of two big titles; two columns sideways. Plans: "Your plan" was a faded button nobody could read; someone on the
   monthly plan saw "Start free trial" for the yearly one, now "Switch to yearly". No red record button when there is no camera.
 - Tour ranges say their unit once ("tour −1.8 to 0.8 in") and do not break across lines.
+
+## Round 69 (2026-12-24): a true cup, ball and putt on Home
+
+- Simon: the ball shrank to the size of the flagstick's hole; true sizes, realistic physics, a little bounce. `src/ui/cupsim.js` is a small
+  rigid-ball simulation in millimetres (ball 42.67, hole 108, 101.6 deep, socket 19): skid, roll at about stimp 10, the lip, the wall, the floor, the
+  socket, ball on ball, all with friction and spin. `test/cup.test.mjs` checks it. `src/ui/puttscene.js` draws it to one scale, 0.6 of real speed.
+- The cup is drawn from his two photos (white lip, eight openings, socket). A ball at the bottom is 0.355 of the hole across, between the photos (0.34
+  and 0.375); on the green it is the true 0.395. Its shadow draws away from it when it is off the floor: from above that is what shows a bounce.
+- The line on the ball turns with its real spin. The putter's stroke length follows the putt's speed (ball 1.7 × head, tempo two to one).
+- A finger on a touch screen left buttons in their hover colour; hover rules now ask for a pointer that can hover.
+- Larger text: Library's two buttons ran off the page. Recording settings sideways are two columns.

@@ -2316,13 +2316,6 @@ details.disclose.mark-more { background: var(--surface-2); }
 .home-go-putt .hg-t { flex: none; }
 .hg-scene { flex: 1 1 0; min-width: 120px; max-width: 340px; margin-left: auto; height: var(--hg-h); align-self: center; overflow: visible; }
 .hgp-aim { stroke: #FFFFFF; stroke-width: 1.4; stroke-dasharray: 2 5; stroke-linecap: round; opacity: 0.5; }
-.hgp-hole { fill: var(--ink); stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.5; }
-.hgp-pulse { fill: none; stroke: #FFFFFF; stroke-width: 2; opacity: 0; }
-.hgp-ball { stroke: var(--ink); stroke-width: 1.6; }
-.hgp-shadow { fill: var(--ink); }
-.hgp-line { stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; }
-.hgp-hole { stroke: rgba(255, 255, 255, 0.22); }
-.hgp-ferrule { fill: #0A090D; stroke: #D9D8E0; stroke-width: 1.6; opacity: 0.9; }
 /* self analysis: the whole button is the camera's frame (corner marks on its corners), the words, the still
    with the pen drawing on it, the arrow */
 .home-lib { position: relative; padding: 0 14px 0 30px; gap: 10px;
@@ -3105,3 +3098,4 @@ h1:not(.greet), h2, .shout, .sheet-title { word-spacing: 0.06em; }
 html.bigger .lib-do { flex-wrap: wrap; } html.bigger .library .lib-hd { display: block; } html.bigger .library .lib-do { margin-top: 12px; } html.bigger .lvl-top, html.bigger .lvl-foot { flex-wrap: wrap; gap: 4px 12px; }
 html.bigger .lesson-hd { gap: 16px; } html.bigger .lesson-hd .dial { --d: 92px; }
 .drop:not(.filled) { align-content: start; }
+.hgp-ball { stroke: #1B1A20; stroke-width: 1.2; } .hgp-shade { fill: #0B0B14; } .hgp-shadow { fill: #0B0B14; } .hgp-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
