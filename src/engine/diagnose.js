@@ -553,7 +553,7 @@ const setupText = (x, part) => { const t = SETUP[x.id][part]; return typeof t ==
 const SETUP = {
   ballPos: {
     title: (x) => (x.dev < 0 ? 'Ball too far back in your stance' : 'Ball too far forward in your stance'),
-    what: (x) => `At address the clubhead sits ${fmt(x.v, 0)}% of the way from your trail ankle to your lead ankle. With this club most tour players have it at ${fmt(x.ref.lo, 0)} to ${fmt(x.ref.hi, 0)}%.`,
+    what: (x) => `At address the ball sits ${fmt(x.v, 0)}% of the way from your trail ankle to your lead ankle. With this club most tour players have it at ${fmt(x.ref.lo, 0)} to ${fmt(x.ref.hi, 0)}%.`,
     why: (x) => (x.dev < 0 ? 'The club reaches a ball that sits back early in its arc, while it is still travelling down and out, so the strike is steep and the ball tends to start right of target (for a right-hander).' : 'The club reaches a ball that sits forward late in its arc, after it has started back up and in, so thin strikes and pulls are common.'),
     effect: (x) => (x.dev < 0 ? 'Low pushes and deep divots.' : 'Thin strikes and pulls, or fat shots when the body hangs back to reach it.'),
     fix: (x) => `Move the ball ${x.dev < 0 ? 'toward your lead foot' : 'back toward the centre'} until it sits about ${fmt(mid(x.ref), 0)}% of the way across your stance.`,
@@ -879,10 +879,13 @@ export function diagnose(result, launch = null) {
   // a hidden wrist) is not coached on. It is listed apart, as something to confirm with another angle.
   const unconfirmed = findings.filter((f) => f.confidence < CONFIRM_CONF);
   const confirmed = findings.filter((f) => f.confidence >= CONFIRM_CONF);
-  // strengths: metrics inside the tour range at key positions with decent confidence
+  // strengths: metrics inside the tour range at key positions with decent confidence, impact and the top first. Standing square at
+  // address is no strength, and the body points hardly tell it
   const table = scoreTable(result);
-  const keyPos = result.kind === 'swing' ? ['P1', 'P4', 'P6', 'P7'] : ['address', 'top', 'impact', 'stroke'];
-  const strengths = table.filter((r) => r.level === 0 && r.conf >= 0.55 && keyPos.includes(r.P)).slice(0, 12);
+  const swing = result.kind === 'swing', keyPos = swing ? ['P7', 'P4', 'P6', 'P1'] : ['address', 'top', 'impact', 'stroke'], still = ['pelvisRot', 'thoraxRot', 'xFactor'];
+  const strengths = table.filter((r) => r.level === 0 && r.conf >= 0.55 && keyPos.includes(r.P) && !(r.P === 'P1' && still.includes(r.id)));
+  if (swing) strengths.sort((a, b) => keyPos.indexOf(a.P) - keyPos.indexOf(b.P));
+  strengths.splice(12);
   const { focus, later } = pickFocus(confirmed);
   return { findings: confirmed, focus, later, unconfirmed, strengths, table, flight: launch && result.kind === 'swing' ? ballFlight(launch, result.club) : null };
 }

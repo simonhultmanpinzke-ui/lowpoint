@@ -715,6 +715,24 @@ console.log('\nTour ranges follow the club');
   ok(refFor('spineTilt', 'P7', 'driver').src === 'coaching' && refFor('spineTilt', 'P7', '7i').src === 'research', 'a club split of a body position is labelled as a coaching checkpoint');
 }
 
+console.log('\nWhat a number is judged against is what it measures');
+{
+  // forward bend is read the way the chest faces. A golfer leaning 38 degrees to the ball who has turned 90 leans sideways, in his own chest's terms, not forward
+  ok(refFor('thoraxBend', 'P1', '7i').tour && refFor('thoraxBend', 'P7', '7i').tour, 'forward bend has a tour range at address and impact');
+  ok(['7i', 'driver', 'pw', '3w'].every((c) => !refFor('thoraxBend', 'P4', c)?.tour && !refFor('thoraxBend', 'P8', c)?.tour), 'and none at the top or past the ball, where the chest does not face the ball');
+  // seen from the front the lead arm and the shaft lie almost in line at address: the 150 to 160 degrees between them are seen from behind
+  ok(['7i', 'driver', 'pw', '3w'].every((c) => !refFor('armShaft', 'P1', c)?.tour) && refFor('armShaft', 'P5', '7i').tour && refFor('armShaft', 'P7', 'driver').tour, 'the lead arm and the shaft, seen from the front, are not judged at address');
+  // a chest cannot go round a full circle, whatever a shoulder line that stands on end does for a frame at the top
+  const n = 100, t = Array.from({ length: n }, (_, k) => k / 60), turn = (k) => (k < 50 ? (95 * k) / 50 : 95 - (185 * (k - 50)) / 49), F = t.map((_, k) => {
+    const f = Array.from({ length: 33 }, () => [0, 0.1, 1, 1]), a = (turn(k) * Math.PI) / 180, line = (i, j, w, z, b) => { f[i] = [w * Math.cos(b), w * Math.sin(b), z, 1]; f[j] = [-w * Math.cos(b), -w * Math.sin(b), z, 1]; };
+    line(11, 12, 0.165, 1.4, k === 51 ? a + 2.2 : k === 52 ? a + 4.4 : a); line(23, 24, 0.1, 0.95, a / 2); line(25, 26, 0.16, 0.5, 0); line(27, 28, 0.23, 0.08, 0); line(29, 30, 0.23, 0.02, 0); line(31, 32, 0.24, 0.02, 0); return f; });
+  const P = Object.fromEntries([5, 15, 30, 50, 60, 70, 76, 82, 90, 98].map((k, i) => ['P' + (i + 1), { k, t: t[k] }])), ctx = { t, frames: F, mode: 'two-view', solved: true, P, takeaway: { k: 8, t: t[8] }, clubTop: null, club3: null, hand: 'right', club: '7i', fo: { t, canon: F.map((f) => f.map((q) => [q[0], q[2], 1])), club: null, tmap: null }, dtl: null };
+  const m = computeSwingMetrics(ctx).metrics, at = (p) => m.thoraxRot.values[p].v;
+  ok(['P5', 'P7', 'P9'].every((p) => Math.abs(at(p) - turn(P[p].k)) < 12), `the shoulder line stands on end for two frames at the top: the turn after it is still the turn (P5 ${at('P5').toFixed(0)} of ${turn(60).toFixed(0)}, P7 ${at('P7').toFixed(0)} of ${turn(76).toFixed(0)}, P9 ${at('P9').toFixed(0)} of ${turn(90).toFixed(0)})`);
+  // stance width is in shoulder widths, tip to tip, as golfers say it: the joints sit further in (33 cm apart on shoulders 42 cm wide)
+  ok(Math.abs(m.stanceRatio.values.P1.v - 1.1) < 0.02, `ankles 46 cm apart under shoulders 42 cm wide: ${m.stanceRatio.values.P1.v.toFixed(2)} times`);
+}
+
 console.log('\nThe swing score: a tour swing scores like one');
 {
   // credit is 1 inside the range and within half a tolerance of it, then falls smoothly
@@ -884,7 +902,9 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   const hands = (f4[15][1] + f4[16][1]) / 2, heels = (fA[29][1] + fA[30][1]) / 2;
   near(v(dtl.R, 'handsHeelTop', 'P4'), (hands - heels) * 39.3701, 0.05, 'arm depth: hands against the line up from the heels');
   const sh = f4[12], el = f4[14], wr = f4[16];
-  const want = Math.atan2(-(el[1] - (sh[1] + wr[1]) / 2), -(el[2] - (sh[2] + wr[2]) / 2)) * DEG;
+  // which way the elbow points is the way the forearm hangs from the hand (until 25 December 2026 it was taken from the middle of the
+  // shoulder-wrist line, which reads 50 to 85 degrees on tour players whose elbow points at the ground)
+  const want = Math.atan2(-(el[1] - wr[1]), -(el[2] - wr[2])) * DEG;
   near(v(dtl.R, 'trailElbowTop', 'P4'), want, 0.5, 'trail elbow direction at the top, down the line');
   const NEW = ['head-depth', 'arm-depth', 'flying-elbow', 'hip-turn', 'chest-impact', 'late-hips'];
   // the demo golfer's own numbers: hands 12.7 in out past the heel line, a folded trail elbow pointing 106° behind; the shoulder line 8° closed at impact is within what a video can tell from square
@@ -892,6 +912,21 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(['arm-depth', 'flying-elbow'].every((id) => demoNew.includes(id)) && !demoNew.includes('hip-turn') && !demoNew.includes('chest-impact'), `the motion-capture golfer's own faults are found, and its in-range hip turn and shoulder line are not (${demoNew.join(', ')})`);
   // the score only moves through findings: the new measurements are read out, never scored
   ok(!scoreDiagnosis(two.D).metrics.some((m) => UNSCORED.has(m.id)), 'the new measurements are not scored themselves');
+  {
+    // what the coach praises first is said of impact or the top. Standing square at address is no achievement, and hardly to be read
+    const st = two.D.strengths, turns = ['pelvisRot', 'thoraxRot', 'xFactor'];
+    ok(st.length > 3 && ['P7', 'P4'].includes(st[0].P) && !st.some((x) => x.P === 'P1' && turns.includes(x.id)) && st.every((x, i) => !i || ['P7', 'P4', 'P6', 'P1'].indexOf(x.P) >= ['P7', 'P4', 'P6', 'P1'].indexOf(st[i - 1].P)), `praise starts with what counts: ${st.slice(0, 4).map((x) => `${x.label} ${x.P}`).join(', ')}`);
+  }
+
+  {
+    // a tour player's top from behind: the upper arm level, the forearm upright. The elbow points at the ground, and is not called flying
+    const arm = (elbow, wrist) => { const F = frames.map((f) => f.map((p) => p.slice())); for (const f of F) { f[14] = [f[12][0], f[12][1] + elbow[0], f[12][2] + elbow[1], 1]; f[16] = [f[12][0], f[12][1] + wrist[0], f[12][2] + wrist[1], 1]; f[15] = f[16].slice(); }
+      const ctx = { t, frames: F, mode: 'down-the-line only', P, takeaway: { k: P.P1.k + 10, t: t[P.P1.k + 10] }, clubTop: null, club3: null, hand: 'right', club: '7i', fo: null, dtl: { t, canon: F.map((f) => f.map((q) => [q[1], q[2], 1])), club: null, tmap: null } }, m = computeSwingMetrics(ctx);
+      return { v: m.metrics.trailElbowTop?.values.P4?.v, fly: diagnose({ kind: 'swing', hand: 'right', club: '7i', fused: { mode: ctx.mode, t, frames: F }, views: {}, P, metrics: m.metrics }).findings.some((f) => f.id === 'flying-elbow') }; };
+    const tour = arm([-0.27, -0.02], [-0.21, 0.23]), flying = arm([-0.29, 0.06], [-0.02, 0.19]);
+    ok(Math.abs(tour.v - 13.5) < 1 && !tour.fly, `the upper arm level and the forearm upright, as on tour: the elbow points at the ground (${tour.v?.toFixed(0)} degrees), nothing to coach`);
+    ok(flying.v > 55 && flying.fly, `an elbow far behind the hands is a flying one (${flying.v?.toFixed(0)} degrees)`);
+  }
 
   // each fault, set on a result by hand: it is found, in the right place, with a fix and a drill; a value inside the range is not
   const result = (vals, mode = 'two-view') => {
@@ -1145,6 +1180,16 @@ console.log('\nThe top and impact of a golfer who stops on the way');
   for (const [left, fps] of [[0.02, 60], [0.09, 60], [0.16, 60], [0.09, 240]]) {
     const all = film([[0, 0], [0.5, 0], [1.4, -160], [1.7, 0, 'fall'], [2.2, 160, 'on']], fps), n = Math.round((1.7 + left) * fps) + 1, e = detectSwingEvents({ ...all, t: all.t.slice(0, n) }, 'right', 2), T = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'].map((p) => e.P[p].t);
     ok(T.every((x, i) => !i || x >= T[i - 1]), `a clip that stops ${left * 1000} ms after the ball, ${fps} a second: the positions stay in their order (${T.slice(6).map((x) => x.toFixed(2)).join(' ')})`);
+    ok(e.P.P10.estimated && /before the finish/.test(e.P.P10.method) && !e.P.P7.estimated, 'and it is known that the finish is not in it');
+  }
+  {
+    // the last picture is the one before it once more, so the hands seem to stand still: a tenth of a second after the ball nobody is at the finish
+    const all = film([[0, 0], [0.5, 0], [1.4, -160], [1.7, 0, 'fall'], [2.2, 160, 'on']], 30), n = Math.round(1.8 * 30) + 1, k0 = (k) => Math.min(k, n - 3), e = detectSwingEvents({ t: all.t.slice(0, n), p: (k, j) => all.p(k0(k), j), club: (k) => all.club(k0(k)) }, 'right', 2);
+    ok(e.P.P10.estimated, `a clip that stops 0.1 s after the ball on a picture shown three times: the finish is not in it (${e.P.P10.method})`);
+  }
+  for (const fps of [30, 60, 240]) for (const stay of [0, 0.8]) {
+    // the hands come to rest at 2.2 s: whether the clip ends there or goes on, the finish is in it
+    const e = detectSwingEvents(film([[0, 0], [0.5, 0], [1.4, -160], [1.7, 0, 'fall'], [2.2, 160, 'on'], ...(stay ? [[2.2 + stay, 160]] : [])], fps), 'right', 2); ok(!e.P.P10.estimated && Math.abs(e.P.P10.t - 2.2) < 0.12, `a clip that ends ${stay ? stay + ' s after' : 'with'} the finish, ${fps} a second: the finish is in it (${e.P.P10.t.toFixed(2)}, 2.20)`);
   }
 }
 

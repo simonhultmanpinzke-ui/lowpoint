@@ -15,6 +15,7 @@ import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
 import { refFor } from '../data/reference.js';
 import { personalRef } from './build.js';
+import { shoulderWidth } from './metrics.js';
 
 const IN = 0.0254, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -296,7 +297,7 @@ const FIXES = {
         return Math.abs(want - now) > 0.012 ? { kind: 'ball', dx: want - now, at: 'P1', cam: 'fo' } : null;
       }
       if (x.id === 'stanceRatio') {
-        const shW = Math.abs(f[S.leadSh][0] - f[S.trailSh][0]), ank = Math.abs(f[S.leadAnk][0] - f[S.trailAnk][0]);
+        const shW = shoulderWidth(f[S.leadSh], f[S.trailSh]), ank = Math.abs(f[S.leadAnk][0] - f[S.trailAnk][0]);
         const d = target * shW - ank, sg = Math.sign(f[S.leadAnk][0] - f[S.trailAnk][0]) || 1;
         return Math.abs(d) > 0.015 ? { kind: 'stance', d, sg, at: 'P1', cam: 'fo' } : null;
       }

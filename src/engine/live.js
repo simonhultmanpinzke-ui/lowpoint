@@ -3,14 +3,14 @@
 import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
 import { clubSpec, headCentre, pointSpeed } from './club3d.js';
-import { POSITIONS, stanceLine } from './metrics.js';
+import { POSITIONS, notInClip, stanceLine } from './metrics.js';
 import { refFor } from '../data/reference.js';
 import { personalRef } from './build.js';
 import { judge } from './score.js';
-import { DEG, M_TO_IN, isNum, jointAngle, angleBetween, unwrapDeg, wrap180, sub, dot, unit } from '../util/math.js';
+import { DEG, M_TO_IN, isNum, jointAngle, angleBetween, golfTurn, unwrapDeg, wrap180, sub, dot, unit } from '../util/math.js';
 
 // label, the line under it, unit, the words for a positive and a negative value, and the row of the positions table it equals.
-// needs: the camera without which a single view can only guess it
+// needs: the camera without which a single view can only guess it. notAt: the position where the body points do not tell it, so it is not judged there
 export const LIVE = {
   torsoTurn: { label: 'Chest turn', sub: 'Open–closed', unit: '°', pos: 'closed', neg: 'open', ref: 'thoraxRot', group: 'body', def: 'How far the shoulder line has turned, seen from above. Closed is turned away from the target, open is turned toward it.' },
   pelvisTurn: { label: 'Pelvis turn', sub: 'Open–closed', unit: '°', pos: 'closed', neg: 'open', ref: 'pelvisRot', group: 'body', def: 'How far the hip line has turned, seen from above. Closed is turned away from the target, open is turned toward it.' },
@@ -20,7 +20,7 @@ export const LIVE = {
   torsoSway: { label: 'Chest sway', sub: 'Towards–away', unit: 'in', pos: 'towards', neg: 'away', ref: 'thoraxSway', group: 'body', needs: 'fo', def: 'How far the middle of the chest has moved toward the target or away from it since address.' },
   torsoLift: { label: 'Chest lift', sub: 'Up–down', unit: 'in', pos: 'up', neg: 'down', ref: 'thoraxLift', group: 'body', def: 'How far the middle of the chest has risen or dropped since address.' },
   torsoBend: { label: 'Forward bend', sub: 'Forward–backward', unit: '°', pos: 'forward', neg: 'backward', ref: 'thoraxBend', group: 'body', def: 'How far the spine leans over in the direction the chest faces, from straight up.' },
-  torsoSide: { label: 'Side bend', sub: 'Trail side–lead side', unit: '°', pos: 'trail side', neg: 'lead side', ref: 'spineTilt', group: 'body', def: 'How far the spine leans to one side, seen from where the chest faces.' },
+  torsoSide: { label: 'Side bend', sub: 'Trail side–lead side', unit: '°', pos: 'trail side', neg: 'lead side', ref: 'spineTilt', notAt: 'P1', group: 'body', def: 'How far the spine leans to one side, seen from where the chest faces.' },
   tempo: { label: 'Tempo', sub: 'Ratio of up swing to down swing times', unit: '', pos: '', neg: '', ref: 'tempoRatio', group: 'body', fixed: 'P7', def: 'The time from the start of the swing to the top, divided by the time from the top to impact. Tour players sit close to 3.' },
   pelvisThrust: { label: 'Pelvis thrust', sub: 'To the ball–away', unit: 'in', pos: 'to the ball', neg: 'away', ref: 'pelvisThrust', group: 'more', needs: 'dtl', def: 'How far the middle of the hips has moved toward the ball or away from it since address. Toward the ball before impact is early extension.' },
   headSway: { label: 'Head sway', sub: 'Towards–away', unit: 'in', pos: 'towards', neg: 'away', ref: 'headSway', group: 'more', needs: 'fo', def: 'How far the head has moved toward the target or away from it since address.' },
@@ -47,7 +47,7 @@ export function liveSeries(R) {
   const chest = (k) => { const h = hips(k), s = sh(k); return h.map((x, i) => x + 0.72 * (s[i] - x)); };
   const head = (k) => [0, 1, 2].map((i) => (F[k][LM.lear][i] + F[k][LM.rear][i] + F[k][LM.nose][i]) / 3);
   const stance = R.fused.solved ? stanceLine(F, kA, S) : 0;
-  const turn = (a, b) => { const u = unwrapDeg(F.map((f) => Math.atan2(f[a][1] - f[b][1], f[a][0] - f[b][0]) * DEG)), d = wrap180(u[kA]) - u[kA]; return u.map((x) => x + d - stance); };
+  const turn = (a, b) => { const u = unwrapDeg(F.map((f) => Math.atan2(f[a][1] - f[b][1], f[a][0] - f[b][0]) * DEG)), d = wrap180(u[kA]) - u[kA]; return u.map((x) => (putt ? x + d - stance : golfTurn(x + d - stance))); };
   m.pelvisTurn = R.series?.pelvis?.length === n ? R.series.pelvis : turn(S.leadHip, S.trailHip);
   m.torsoTurn = R.series?.thorax?.length === n ? R.series.thorax : turn(S.leadSh, S.trailSh);
   m.xFactor = m.torsoTurn.map((x, k) => x - m.pelvisTurn[k]);
@@ -80,7 +80,7 @@ export function liveSeries(R) {
 }
 
 /** The tour range of a number at a position, moved for the golfer's build as the score has it. */
-export const liveRef = (R, id, P) => (P && LIVE[id]?.ref ? personalRef(refFor(LIVE[id].ref, P, R.club), R.build, LIVE[id].ref, P)?.tour || null : null);
+export const liveRef = (R, id, P) => (P && LIVE[id]?.ref && LIVE[id].notAt !== P && !notInClip(R.P).includes(P) ? personalRef(refFor(LIVE[id].ref, P, R.club), R.build, LIVE[id].ref, P)?.tour || null : null);
 
 /** What a number says at a frame: { v, word, P, ref, level, more }. Club speed is always the one at impact. more: outside the range, is the value shown (its size, in the direction of its word) above it? P, ref and level only where the frame is a position with a tour range. */
 export function liveAt(L, R, id, k) {

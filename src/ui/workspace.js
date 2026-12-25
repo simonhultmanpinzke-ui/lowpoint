@@ -8,7 +8,7 @@ import { tourBand, lineChart, pathChart } from './charts.js';
 import { diagnose } from '../engine/diagnose.js';
 import { idealSwing } from '../engine/ideal.js';
 import { describeBuild } from '../engine/build.js';
-import { frameMetrics, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
+import { frameMetrics, notInClip, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
 import { PHASE_NAMES, PUTT_METRICS } from '../engine/putting.js';
 import { VIEW_NAMES, keyFrames } from '../engine/analysis.js';
 import { sides } from '../engine/geometry.js';
@@ -70,7 +70,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
 
   // ---------- positions ----------
   const posList = kind === 'swing'
-    ? POSITIONS.map((P) => ({ id: P, short: P, name: P_NAMES[P], t: R.P[P].t, est: !!R.P[P].estimated }))
+    ? POSITIONS.filter((P) => !notInClip(R.P).includes(P)).map((P) => ({ id: P, short: P, name: P_NAMES[P], t: R.P[P].t, est: !!R.P[P].estimated }))
     : [['address', 'Address'], ['top', 'Top'], ['impact', 'Impact'], ['finish', 'Finish']]
       .filter(([id]) => R.phases[id])
       .map(([id, short]) => ({ id, short, name: PHASE_NAMES[id], t: R.phases[id].t }))
@@ -492,7 +492,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   // width. A tap on a number writes it out under its row: the tour range, how sure it is, and the way to the swing.
   function positionsTable() {
     const swing = kind === 'swing';
-    const cols = swing ? POSITIONS : ['address', 'top', 'impact', 'finish', 'stroke'];
+    const cols = swing ? posList.map((p) => p.id) : ['address', 'top', 'impact', 'finish', 'stroke'];
     const groups = swing ? SWING_GROUPS : PUTT_GROUPS;
     const cat = swing ? SWING_METRICS : PUTT_METRICS;
     const ids = Object.keys(R.metrics).sort((a, b) => {

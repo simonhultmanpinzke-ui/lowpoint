@@ -78,8 +78,11 @@ export const SWING_REF = {
     power: { P4: r(-1, -2, 0) }, classic: { P4: r(-1, -2, 0) }, unit: 'in' },
   headLift: { src: 'coaching', byP: { P4: r(-0.3, -1.2, 0.8), P7: r(-1, -2.5, 0.5) }, power: { P7: r(-3, -4.5, -1.5) }, classic: { P7: r(-0.8, -1.8, 0.2) }, unit: 'in' },
   headThrust: { src: 'coaching', byP: { P4: r(-0.5, -2, 1), P7: r(0, -1.5, 1.5) }, unit: 'in' },
-  thoraxBend: { src: 'research', clubSrc: 'coaching', byP: { P1: r(38, 33, 44), P4: r(33, 27, 40), P7: r(30, 24, 36), P8: r(26, 18, 34) },
-    club: { driver: { P1: r(34, 29, 40), P4: r(30, 24, 37), P7: r(27, 21, 33) }, wood: { P1: r(36, 31, 42) }, wedge: { P1: r(40, 35, 46), P7: r(32, 26, 38) } } },
+  // Forward bend is read the way the chest faces. At the top the chest faces away from the target, so the lean over the ball is side bend there
+  // (spineTilt) and forward bend is near zero: 24 tour players' swings read -15 to 25 in this app. The ranges that stood here for P4 (27 to 40) and P8
+  // (18 to 34) were the lean seen from behind (spineDTL); nobody met them, and no published figure in the chest's own terms was found.
+  thoraxBend: { src: 'research', clubSrc: 'coaching', byP: { P1: r(38, 33, 44), P7: r(30, 24, 36) },
+    club: { driver: { P1: r(34, 29, 40), P7: r(27, 21, 33) }, wood: { P1: r(36, 31, 42) }, wedge: { P1: r(40, 35, 46), P7: r(32, 26, 38) } } },
   spineTilt: { src: 'research', clubSrc: 'coaching', byP: { P1: r(8, 4, 12), P4: r(-32, -40, -22), P7: r(30, 22, 38) },
     club: { driver: { P1: r(12, 8, 16), P7: r(34, 26, 42) }, wood: { P1: r(10, 6, 14), P7: r(32, 24, 40) }, wedge: { P1: r(6, 2, 10), P7: r(26, 18, 34) } } },
   shoulderTilt: { src: 'research', byP: { P1: r(-10, -15, -5), P4: r(38, 30, 46), P7: r(-30, -38, -22) } },
@@ -88,12 +91,14 @@ export const SWING_REF = {
   trailKnee: { src: 'research', byP: { P1: r(22, 15, 30), P4: r(20, 12, 30), P7: r(30, 20, 40) } },
   leadElbow: { src: 'research', byP: { P4: r(12, 0, 22), P7: r(8, 0, 16), P8: r(22, 8, 38) }, power: { P4: r(8, 2, 14) }, classic: { P4: r(10, 4, 16) } },
   trailElbow: { src: 'research', byP: { P4: r(92, 80, 105), P6: r(80, 65, 95), P7: r(35, 22, 48) } },
+  // Seen from the front. At address the arm and the shaft lie almost in line there (172 to 178 on tour players with an iron); the 150 to 160 degrees
+  // between them are seen from behind, so there is no range for P1.
   armShaft: {
     src: 'coaching',
-    byP: { P1: r(155, 147, 163), P2: r(140, 125, 152), P3: r(95, 82, 110), P4: r(86, 74, 100), P5: r(85, 72, 100), P6: r(105, 92, 122), P7: r(167, 159, 176) },
+    byP: { P2: r(140, 125, 152), P3: r(95, 82, 110), P4: r(86, 74, 100), P5: r(85, 72, 100), P6: r(105, 92, 122), P7: r(167, 159, 176) },
     power: { P5: r(80, 72, 88), P6: r(98, 90, 106) },
     classic: { P5: r(84, 76, 92), P6: r(102, 94, 110) },
-    club: { driver: { P1: r(160, 152, 168), P7: r(172, 163, 180) }, wood: { P1: r(158, 150, 166), P7: r(170, 161, 178) }, wedge: { P1: r(152, 144, 160), P7: r(165, 157, 174) } },
+    club: { driver: { P7: r(172, 163, 180) }, wood: { P7: r(170, 161, 178) }, wedge: { P7: r(165, 157, 174) } },
   },
   shaftLean: { src: 'research', byP: { P1: r(4, 0, 8), P7: r(10, 6, 14) }, club: { driver: { P1: r(-2, -6, 2), P7: r(2, -2, 6) }, wood: { P1: r(1, -3, 5), P7: r(5, 1, 9) }, wedge: { P1: r(6, 2, 10), P7: r(12, 8, 16) } } },
   handsAhead: { src: 'research', byP: { P7: r(5, 3, 7.5) }, club: { driver: { P7: r(1, -1, 3) }, wood: { P7: r(3, 1, 5) }, wedge: { P7: r(6, 4, 8.5) } }, unit: 'in' },

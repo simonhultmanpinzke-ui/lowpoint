@@ -1,12 +1,14 @@
 // Full-swing measurements at P1–P10 from the fused 3D body, the 2D views and the tracked club.
 import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
-import { clubSpec, headBetween, headCentre, readStrike, slerp } from './club3d.js';
+import { clubSpec, headBetween, headCentre, HEAD_CENTRE, readStrike, slerp } from './club3d.js';
 import {
-  DEG, isNum, jointAngle, angleBetween, mean, wrap180, unwrapDeg, deriv, lowpass, fillGaps, interpAt, M_TO_IN, sub, norm, cross, dot, unit,
+  DEG, isNum, jointAngle, angleBetween, mean, wrap180, golfTurn, unwrapDeg, deriv, lowpass, fillGaps, interpAt, M_TO_IN, sub, norm, cross, dot, unit,
 } from '../util/math.js';
 
 export const POSITIONS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
+/** The positions a clip stops before: a finish its last frame does not show, and what was only guessed on the way there (events.js). Nothing is measured there. */
+export const notInClip = (P) => (P?.P10?.estimated ? ['P8', 'P9', 'P10'].filter((p) => P[p]?.estimated) : []);
 export const P_NAMES = {
   P1: 'Address', P2: 'Shaft parallel (back)', P3: 'Lead arm parallel (back)', P4: 'Top', P5: 'Lead arm parallel (down)',
   P6: 'Shaft parallel (down)', P7: 'Impact', P8: 'Shaft parallel (through)', P9: 'Trail arm parallel', P10: 'Finish',
@@ -42,8 +44,8 @@ export const SWING_METRICS = {
   trailElbow: { label: 'Trail elbow bend', group: 'Arms & wrists', unit: '°', pos: 'bent', neg: '', needs: '3d', def: '0° is a straight arm.' },
   armShaft: { label: 'Lead arm–shaft angle', group: 'Arms & wrists', unit: '°', pos: '', neg: '', needs: 'club-fo', def: 'Angle at the hands between the lead arm and the shaft, face on. Smaller means more wrist hinge (lag).' },
   armHang: { label: 'Arm hang', group: 'Setup', unit: 'in', pos: 'hands outside shoulders', neg: 'hands inside shoulders', needs: 'dtl', def: 'Horizontal distance from the trail shoulder to the hands at address, down the line.' },
-  ballPos: { label: 'Ball position', group: 'Setup', unit: '%', pos: 'forward', neg: '', needs: 'club-fo', def: 'Clubhead at address between the ankles: 0% trail ankle, 50% centre, 100% lead ankle.' },
-  stanceRatio: { label: 'Stance width', group: 'Setup', unit: '× shoulders', pos: 'wider', neg: '', needs: 'fo', def: 'Distance between the ankles divided by shoulder width.' },
+  ballPos: { label: 'Ball position', group: 'Setup', unit: '%', pos: 'forward', neg: '', needs: 'club-fo', def: 'The ball between the ankles at address, taken from where the clubhead lies: 0% trail ankle, 50% centre, 100% lead ankle. A phone standing a little to one side moves it, so it is a guide.' },
+  stanceRatio: { label: 'Stance width', group: 'Setup', unit: '× shoulders', pos: 'wider', neg: '', needs: 'fo', def: 'Distance between the ankles divided by the width of the shoulders, tip to tip.' },
   shaftLean: { label: 'Shaft lean', group: 'Club', unit: '°', pos: 'hands ahead', neg: 'hands behind', needs: 'club-fo', def: 'Shaft angle from vertical, face on.' },
   handsAhead: { label: 'Hands ahead of clubhead', group: 'Club', unit: 'in', pos: 'ahead', neg: 'behind', needs: 'club-fo', def: 'How far the hands lead the clubhead toward the target at impact.' },
   attackAngle: { label: 'Attack angle', group: 'Club', unit: '°', pos: 'up', neg: 'down', needs: 'club-fo', def: 'Vertical direction of the clubhead through impact, face on. Estimated from video.' },
@@ -139,6 +141,12 @@ export function stanceLine(F, kA, S) {
   const a = []; for (let k = Math.max(0, kA - 3); k <= Math.min(F.length - 1, kA + 3); k++) { const p = F[k][S.leadAnk], q = F[k][S.trailAnk]; a.push(Math.atan2(p[1] - q[1], p[0] - q[0]) * DEG); }
   a.sort((x, y) => x - y); const h = a[a.length >> 1]; return Number.isFinite(h) && Math.abs(h) < 25 ? h : 0;
 }
+
+// The width of the shoulders as golfers mean it, tip to tip, from the two joints, which sit further in: 33 cm apart on a golfer of 1.78 m (15 real
+// clips from the front), whose shoulders are about 42 cm wide. That is 41.1 cm for US men of 175.6 cm on average (survey of 1988 to 1994, CDC Vital and
+// Health Statistics 11/249; the breadth as healthline.com/health/average-shoulder-width gives it from there, the height read in the report itself)
+export const shoulderWidth = (a, b) => 1.27 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const BALL_R = 0.0213;
 
 /** What a swing can physically produce, in each metric's unit. Outside these a reading is a failed measurement. */
 const PLAUSIBLE = {
@@ -237,8 +245,9 @@ export function computeSwingMetrics(ctx) {
 
   const out = {};
   let strike = null; // where the head met the ball and how (readStrike)
+  const gone = notInClip(ctx.P);
   const put = (id, P, val, conf = 1, extra = {}) => {
-    if (!isNum(val)) return;
+    if (!isNum(val) || gone.includes(P)) return;
     // a value no swing produces is a failed measurement (a lost club, a mislabelled camera): leave it out
     // rather than show it and judge it against the tour
     const B = PLAUSIBLE[id];
@@ -265,7 +274,7 @@ export function computeSwingMetrics(ctx) {
   // is not quite square to the target then does not read as a turn
   const stance = ctx.solved ? stanceLine(F, kA, S) : 0;
   const zeroA = (u) => (ctx.solved ? u.map((x) => x - stance) : two ? u : u.map((x) => x - u[kA]));
-  const pel = zeroA(fixA(pelvisU, kA)), tho = zeroA(fixA(thoraxU, kA));
+  const pel = zeroA(fixA(pelvisU, kA)).map(golfTurn), tho = zeroA(fixA(thoraxU, kA)).map(golfTurn);
   const hA = hipMid(kA), cA = chest(kA), headA = head(kA);
 
   const trunkFrame = (k) => {
@@ -292,14 +301,17 @@ export function computeSwingMetrics(ctx) {
     const bend = Math.atan2(dot(Tr, f), Tr[2]) * DEG;
     const side = Math.atan2(-dot(Tr, lh), Tr[2]) * DEG;
     put('thoraxBend', P, bend, depthConf * 0.9);
-    put('spineTilt', P, side, depthConf * 0.85);
+    // at address the side bend is small and hardly shows in the body points: on 75 made swings the reading followed it by a tenth to a quarter. Not judged there
+    put('spineTilt', P, side, depthConf * (P === 'P1' ? 0.4 : 0.85));
     const Ls = p(k, S.leadSh), Ts = p(k, S.trailSh);
     const horizS = Math.hypot(Ls[0] - Ts[0], Ls[1] - Ts[1]);
     // tilt is seen square on from face on; down the line it rests on the model's depth
     put('shoulderTilt', P, Math.atan2(Ts[2] - Ls[2], horizS) * DEG, visConf(k, [S.leadSh, S.trailSh]) * (two ? 1 : hasFO ? 0.75 : 0.3));
     const Lh = p(k, S.leadHip), Th = p(k, S.trailHip);
     const horizH = Math.hypot(Lh[0] - Th[0], Lh[1] - Th[1]);
-    put('pelvisTilt', P, Math.atan2(Lh[2] - Th[2], horizH) * DEG, visConf(k, [S.leadHip, S.trailHip]) * (two ? 0.9 : hasFO ? 0.6 : 0.3));
+    // the tilt of the hips does not show in the body points at all: on 75 made swings it read 0 to 4 degrees whatever it was (-11 to 12), with two phones too.
+    // Shown as less certain, not judged
+    put('pelvisTilt', P, Math.atan2(Lh[2] - Th[2], horizH) * DEG, visConf(k, [S.leadHip, S.trailHip]) * (two ? 0.4 : hasFO ? 0.35 : 0.25));
     put('leadKnee', P, 180 - jointAngle(p(k, S.leadHip), p(k, S.leadKnee), p(k, S.leadAnk)), visConf(k, [S.leadKnee]) * depthConf);
     put('trailKnee', P, 180 - jointAngle(p(k, S.trailHip), p(k, S.trailKnee), p(k, S.trailAnk)), visConf(k, [S.trailKnee]) * depthConf);
     put('leadElbow', P, 180 - jointAngle(p(k, S.leadSh), p(k, S.leadEl), p(k, S.leadWr)), visConf(k, [S.leadEl, S.leadWr]) * depthConf);
@@ -345,7 +357,7 @@ export function computeSwingMetrics(ctx) {
   // ---------- setup ----------
   {
     const la = p(kA, S.leadAnk), ta = p(kA, S.trailAnk), ls = p(kA, S.leadSh), ts = p(kA, S.trailSh);
-    put('stanceRatio', 'P1', Math.abs(la[0] - ta[0]) / (Math.abs(ls[0] - ts[0]) || 1), hasFO ? 0.85 : 0.4);
+    put('stanceRatio', 'P1', Math.abs(la[0] - ta[0]) / (shoulderWidth(ls, ts) || 1), hasFO ? 0.85 : 0.4);
     put('handDepthAddress', 'P1', handsP(kA)[2] * M_TO_IN, 0.8);
     if (hasDTL) {
       const sh = vp('dtl', kA, S.trailSh), w1 = vp('dtl', kA, S.leadWr), w2 = vp('dtl', kA, S.trailWr);
@@ -368,7 +380,10 @@ export function computeSwingMetrics(ctx) {
     put('shaftLean', 'P7', lean(c7), c7.conf * 0.85);
     put('handsAhead', 'P7', (c7.grip[0] - c7.head[0]) * M_TO_IN * 0.85, c7.conf * 0.7);
     const la = vp('fo', kA, S.leadAnk), ta = vp('fo', kA, S.trailAnk);
-    put('ballPos', 'P1', (c1.head[0] - ta[0]) / ((la[0] - ta[0]) || 1e-6) * 100, c1.conf * 0.9);
+    // the ball lies in front of the face, not in the middle of the head. It also lies 70 to 95 cm in front of the ankles, so a phone 6 degrees
+    // round to one side moves it by a sixth of the stance, and the picture does not tell: 17 to 20 points off on made golfers. Shown, not judged
+    const ball = c1.head[0] + BALL_R - (HEAD_CENTRE[clubSpec(ctx.club, 'swing').type]?.[2] ?? 0);
+    put('ballPos', 'P1', (ball - ta[0]) / ((la[0] - ta[0]) || 1e-6) * 100, c1.conf * 0.4);
     // attack angle from the clubhead arc near impact (±25 ms real time). The arc's lowest point is not reported: Simon
     // found it wrong on real swings (2026-12-24), and a few frames of a blurred clubhead cannot place it
     const fsr = 1 / ((T[n - 1] - T[0]) / (n - 1));
@@ -430,12 +445,12 @@ export function computeSwingMetrics(ctx) {
       // stood at address (a heel that lifts in the backswing must not move the line)
       const hl = vp('dtl', kA, S.leadHeel), ht = vp('dtl', kA, S.trailHeel);
       if (hl && ht) put('handsHeelTop', 'P4', (hT[0] - (hl[0] + ht[0]) / 2) * M_TO_IN, Math.min(hT[2], Math.max(hl[2], ht[2])) * 0.8);
-      // which way the folded trail elbow points: from the middle of the shoulder-wrist line out through the
-      // elbow, 0° straight down, positive behind the golfer (away from the ball)
+      // which way the folded trail elbow points: the way the forearm hangs from the hand, 0° straight down, positive behind
+      // the golfer (away from the ball). On 12 tour players from behind: -15° to 38°, half of them within 15° of straight down
       const se = vp('dtl', kTop, S.trailSh), ee = vp('dtl', kTop, S.trailEl), we = vp('dtl', kTop, S.trailWr);
       if (se && ee && we) {
         const fold = 180 - angleBetween([se[0] - ee[0], se[1] - ee[1]], [we[0] - ee[0], we[1] - ee[1]]);
-        const ex = ee[0] - (se[0] + we[0]) / 2, ez = ee[1] - (se[1] + we[1]) / 2;
+        const ex = ee[0] - we[0], ez = ee[1] - we[1];
         // an arm that looks almost straight has no direction to point in
         if (fold > 35) put('trailElbowTop', 'P4', Math.atan2(-ex, -ez) * DEG, Math.min(se[2], ee[2], we[2]) * 0.75);
       }

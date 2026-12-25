@@ -48,6 +48,12 @@ export function unwrapDeg(arr) {
   return out;
 }
 
+/**
+ * A golfer's turn, from the way a shoulder or hip line points (degrees, closed positive): between 200 open and 160 closed. No golfer
+ * turns further, so a line that stands on end for a frame at the top, and points anywhere, cannot set the count a full circle out.
+ */
+export const golfTurn = (a) => (isNum(a) ? a - 360 * Math.floor((a + 200) / 360) : a);
+
 // ---- statistics ----
 export function mean(a) { let s = 0, n = 0; for (const v of a) if (isNum(v)) { s += v; n++; } return n ? s / n : NaN; }
 export function median(a) {

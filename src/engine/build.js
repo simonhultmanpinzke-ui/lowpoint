@@ -70,7 +70,7 @@ const SHIFTS = {
   },
   leg: {
     // long legs on a short torso: more forward bend at address and through impact
-    thoraxBend: { P1: 3, P4: 3, P7: 3 }, spineDTL: { P1: 3, P7: 3 },
+    thoraxBend: { P1: 3, P7: 3 }, spineDTL: { P1: 3, P7: 3 },
   },
 };
 const WHY = {

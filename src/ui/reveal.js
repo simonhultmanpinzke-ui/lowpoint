@@ -99,7 +99,7 @@ export function coachNote(lesson) {
   const f = lesson.fixes || [];
   const s = lesson.strengths?.[0];
   if (!f.length) return 'Nothing measured sits far enough outside the tour range to call a fault. Film again from both angles to check the details.';
-  const keep = s ? `Your ${s.label.toLowerCase()} at ${lesson.kind === 'swing' ? s.P : (PHASE_NAMES[s.P] || s.P).toLowerCase()} is already tour level, so leave it alone. ` : '';
+  const keep = s ? `Your ${s.label.toLowerCase()} at ${lesson.kind === 'swing' ? { P1: 'address', P4: 'the top', P7: 'impact' }[s.P] || s.P : (PHASE_NAMES[s.P] || s.P).toLowerCase()} is already tour level, so leave it alone. ` : '';
   const quick = f.every((x) => x.effort === 'quick');
   return keep + (quick
     ? `${f.length > 1 ? 'These are quick fixes' : 'This is a quick fix'}: put ${f.length > 1 ? 'them' : 'it'} in on your next range session, then film again from the same spots.`

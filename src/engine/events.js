@@ -425,7 +425,11 @@ export function detectSwingEvents(s, hand, addrK = 0) {
     if (spS[k] < peak * 0.12) { const k9 = Math.min(endK, k + Math.round(0.25 * fs)); while (k < k9 && spS[k + 1] < spS[k]) k++; kFin = k; break; }
     if (spS[k] < minSp) { minSp = spS[k]; kFin = k; }
   }
-  P.P10 = { k: kFin, t: s.t[kFin], method: 'hands come to rest' };
+  // a clip that ends with the hands still on their way does not show the finish: what stands there is only its last moment
+  // (spS always runs out to nothing at the last frame, so the hands' own way there tells; and a fifth of a second after the ball nobody is at the
+  // finish yet, however still the last pictures are: the soonest of 33 real swings was there after 0.26 s)
+  const m = Math.max(1, Math.round(0.04 * fs)), cut = kFin >= endK - Math.round(0.06 * fs) && (s.t[endK] - imp.t < 0.2 || d3(H[endK], H[endK - m]) / (m * dt) > peak * 0.2);
+  P.P10 = { k: kFin, t: s.t[kFin], method: cut ? 'the clip ends before the finish' : 'hands come to rest', ...(cut ? { estimated: true } : null) };
 
   // fill gaps / enforce order using typical tour timing fractions
   const frac = { P2: [1, 4, 0.36], P3: [1, 4, 0.62], P5: [4, 7, 0.45], P6: [4, 7, 0.76], P8: [7, 10, 0.16], P9: [7, 10, 0.32] };

@@ -6,7 +6,7 @@ import { openSheet } from './sheet.js';
 import { play, haptic } from './sound.js';
 import { lineChart } from './charts.js';
 import { LIVE, BODY_TEN, PUTT_SET, liveSeries, liveAt, liveRef } from '../engine/live.js';
-import { POSITIONS, P_NAMES } from '../engine/metrics.js';
+import { POSITIONS, P_NAMES, notInClip } from '../engine/metrics.js';
 import { judge } from '../engine/score.js';
 
 const isNum = Number.isFinite, KEY = 'lowpoint:numbers';
@@ -62,7 +62,7 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
   function openOne(id) {
     const d = LIVE[id], sh = openSheet({ title: d.label }); sh.el.classList.add('st-dark');
     const cm = d.unit === 'in' && units() === 'cm', f = cm ? 2.54 : 1, unit = d.unit === 'in' ? units() : d.unit;
-    const rows = putt ? [] : POSITIONS.filter((p) => isNum(R.P[p]?.k)).map((p) => { const k = Math.round(R.P[p].k), v = L.m[id][k], ref = liveRef(R, id, p); return { p, k, v, ref, lv: ref && isNum(v) ? judge(v, ref, d.ref) : null }; }).filter((r) => isNum(r.v) && (id !== 'tempo' || r.p === 'P7'));
+    const rows = putt ? [] : POSITIONS.filter((p) => isNum(R.P[p]?.k) && !notInClip(R.P).includes(p)).map((p) => { const k = Math.round(R.P[p].k), v = L.m[id][k], ref = liveRef(R, id, p); return { p, k, v, ref, lv: ref && isNum(v) ? judge(v, ref, d.ref) : null }; }).filter((r) => isNum(r.v) && (id !== 'tempo' || r.p === 'P7'));
     const num = (v) => (d.unit === '°' ? `${Math.round(v)}°` : id === 'tempo' ? v.toFixed(1) : d.unit === 'mph' ? `${Math.round(v)}` : `${(v * f).toFixed(1)}`), u = d.unit === '°' || id === 'tempo' ? '' : ` ${unit}`;
     // a range in the words the values use: '17° to 33° open', '6° open to 4° closed'
     const two = d.neg && id !== 'xFactor', range = ({ lo, hi }) => (!two ? `${num(lo)} to ${num(hi)}${u}`.replace(/-/g, '−') : lo >= 0 ? `${num(lo)} to ${num(hi)}${u} ${d.pos}` : hi <= 0 ? `${num(-hi)} to ${num(-lo)}${u} ${d.neg}` : `${num(-lo)}${u} ${d.neg} to ${num(hi)}${u} ${d.pos}`);

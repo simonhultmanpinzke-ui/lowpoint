@@ -7,7 +7,7 @@ import { toGray } from './club.js';
 import { calibrateView, canonSeries, toCanon, sides, syncByVertical, fuse3D, fuseClub } from './geometry.js';
 import { placeShouldersFO } from './shoulders.js';
 import { detectSwingEvents, detectPuttEvents } from './events.js';
-import { computeSwingMetrics, POSITIONS } from './metrics.js';
+import { computeSwingMetrics, notInClip, POSITIONS } from './metrics.js';
 import { computePuttMetrics, calibrateOverhead, measureBallRadius } from './putting.js';
 import { median, isNum, nearestIndex, interpAt, lowpass, fillGaps } from '../util/math.js';
 import { LM } from './landmarks.js';
@@ -518,6 +518,9 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       if (o.share > 0.1) notes.push(`${VIEW_NAMES[key]}: the clubhead was outside the picture for ${Math.round(o.share * 100)}% of the swing. There it is a guess, drawn paler. Film from further back to get the whole club in.`);
     }
     if (v.fs < 100) notes.push(`${VIEW_NAMES[key]}: only ${Math.round(v.fs)} frames per real second; fast events (impact, club speed) are less precise.`);
+  }
+  if (kind === 'swing') {
+    const gone = notInClip(V[master].events.P); if (gone.length) notes.push(`The hands do not come to rest in the clip, so ${gone.includes('P8') ? 'nothing after the ball is measured' : 'the finish is not measured'}. Hold the phone still and let it run until the swing is over.`);
   }
   if (kind === 'swing' && keys.some((key) => V[key].vs?.timeGuessed)) {
     notes.push('The clip plays in slow motion at an unknown speed, so its real speed was estimated from the swing. Swing times, tempo and speeds are shown but not scored. To have them scored, set Recorded at when you import the clip.');

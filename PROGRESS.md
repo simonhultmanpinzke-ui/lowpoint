@@ -1731,8 +1731,19 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   right behind; a wrong place named in one picture that does not show the club is still followed when it is less than about 40 degrees away; clips with black bars come out
   a little worse (94.0 against 95.2 %, 7 clips). In 3D from one phone face on, how far the hands and the club are from the lens is a reading, not a measurement: on the way
   down the hands still come out too far from the body (15 cm at P5, 11 at impact, 20 with irons), and an iron swings back about 8 degrees too upright.
+- The lesson was then run on the 39 real swings, 24 of them tour players'. It told 15 of the 24 something they do not need: "trail elbow flies out at the top" to 10 of 12
+  filmed from behind, a wrong set-up to 5 of 12 from the front. Five numbers did not measure what their tour range is said of: which way the trail elbow points, stance width,
+  ball position, forward bend at the top and past the ball, and the arm-to-shaft angle at address seen from the front. The first two are measured the way the range means it now,
+  the others are shown without a verdict (rows 83 to 85 of `bench/track/LOOP.md`). None of the 24 gets that advice any more; 5 of them still get some: tempo 3, a short turn 2,
+  the club at the top 1, a reverse pivot 1. The score in the middle is 96 for the tour players (was 93) and 94 for the 15 amateurs (was 92), so it hardly tells them apart.
+- On 75 made swings, where the true numbers are known, the lesson calls out 92 of 100 numbers that are far out with two cameras, 90 face on, 88 from behind, and 5, 5 and 6 of 100
+  that are fine. Two numbers cannot be read from the body points at all, the tilt of the hips and the side bend at address: shown as less certain, no longer judged.
+- A clip that stops before the finish has no finish: P10, and what was only guessed on the way there, is not measured, judged or listed, and "About this analysis" says so. Before,
+  the last frame was taken for the finish. The coach's note praises something at impact or the top before something at address.
 - Tests changed on purpose. `club3d.test.mjs`: the club is a real length (0.952 m, was 1.1) and goes through the ball as fast as a real one. `pair.test.mjs`: the clubhead is
   held against the two pictures at the ball, not ten frames before it, where it has left one of them. All else in `test/` is new: which swing of a clip is the shot, a golfer
   who stops on the way, a picture shown twice, the head taken from where it starts back, the club behind the golfer's back, the grip under the trail arm. In the new
   `clubeye.test.mjs` two things were asked for less than at first: behind the back a quarter of the golfer's height, first 17 %; and that a place hardly named in one picture is
   never followed was taken out again, since the finder does not meet it (see above).
+  With the lesson: `engine.test.mjs` expects the trail elbow to point the way the forearm hangs (it was held against the middle of the shoulder-wrist line), and
+  `solved-metrics.test.mjs` expects the ball 3.7 cm in front of the middle of the clubhead, at 69.3 % of the stance (was 60, the clubhead itself).

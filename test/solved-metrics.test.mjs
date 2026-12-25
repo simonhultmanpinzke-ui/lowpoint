@@ -13,8 +13,17 @@ const yaw = 15 * D, pic = (view) => frames.map((f) => f.map(([x, y, z], j) => (v
 const P = Object.fromEntries([10, 25, 35, 60, 75, 82, 90, 97, 102, 115].map((k, i) => ['P' + (i + 1), { k, t: t[k], method: 'test' }]));
 const ctx = { t, frames, mode: 'two-view', P, takeaway: { k: 15, t: t[15] }, clubTop: { k: 60, t: t[60], seen: true }, fo: { t, canon: pic('fo'), club: clubPic('fo'), tmap: null }, dtl: { t, canon: pic('dtl'), club: clubPic('dtl'), tmap: null }, club3: null, hand: 'right', club: '7i' };
 const v = (r, id, p) => r.metrics[id]?.values?.[p]?.v, A = computeSwingMetrics({ ...ctx, solved: true, club3d }), B = computeSwingMetrics({ ...ctx, solved: false, club3d: null });
-ok('shaft lean at address', v(A, 'shaftLean', 'P1'), 6, 0.1); ok('ball position', v(A, 'ballPos', 'P1'), 60, 0.1); ok('spine angle from behind', v(A, 'spineDTL', 'P1'), 30, 0.1); ok('shaft at the top', v(A, 'topShaftElev', 'P4'), -(Math.asin(ax[2]) / D), 0.1);
-if (!(Math.abs(v(B, 'ballPos', 'P1') - 60) > 20)) { bad++; console.log('FAIL the picture alone should be fooled here'); }
+ok('shaft lean at address', v(A, 'shaftLean', 'P1'), 6, 0.1); ok('ball position (the ball, 3.7 cm in front of the middle of the clubhead)', v(A, 'ballPos', 'P1'), 69.3, 0.1); ok('spine angle from behind', v(A, 'spineDTL', 'P1'), 30, 0.1); ok('shaft at the top', v(A, 'topShaftElev', 'P4'), -(Math.asin(ax[2]) / D), 0.1);
+if (!(Math.abs(v(B, 'ballPos', 'P1') - 69.3) > 20)) { bad++; console.log('FAIL the picture alone should be fooled here'); }
+// a phone 6 degrees round to one side moves the ball by a sixth of the stance and nothing in the picture tells: it is shown, not judged
+if (!(A.metrics.ballPos.values.P1.conf < 0.45 && B.metrics.ballPos.values.P1.conf < 0.45)) { bad++; console.log('FAIL the ball position is surer than a phone can be'); }
+// two numbers the body points do not tell, with two phones either (75 made swings): the tilt of the hips came out the same whatever it was, the side bend at address nearly so. Shown, not judged
+if (!(['P1', 'P4', 'P7', 'P8'].every((p) => A.metrics.pelvisTilt.values[p].conf < 0.45) && A.metrics.spineTilt.values.P1.conf < 0.45 && A.metrics.spineTilt.values.P7.conf > 0.8)) { bad++; console.log('FAIL pelvis tilt and the side bend at address are judged, though the app cannot read them'); }
+// a clip that stops on the way through: nothing is measured at a finish it does not show, and all of it up to the ball stays
+{
+  const cut = { ...P, P9: { ...P.P9, estimated: true }, P10: { ...P.P10, estimated: true, method: 'the clip ends before the finish' } }, C = computeSwingMetrics({ ...ctx, P: cut, solved: true, club3d }).metrics, at = (p, M = C) => Object.values(M).filter((m) => m.values[p]).length;
+  if (!(at('P10') === 0 && at('P9') === 0 && at('P8') === at('P8', A.metrics) && ['P1', 'P4', 'P7'].every((p) => at(p) === at(p, A.metrics)) && at('P10', A.metrics) > 5)) { bad++; console.log('FAIL a finish that is not in the clip is measured:', ['P1', 'P4', 'P7', 'P8', 'P9', 'P10'].map((p) => `${p} ${at(p)} of ${at(p, A.metrics)}`).join(', ')); }
+}
 // a position is passed between two frames: the chest turning 2 degrees a frame and the club 10, read where they were at that moment
 {
   const spin = (f, k) => f.map((q, j) => { if (j !== 11 && j !== 12) return q; const c = Math.cos(2 * k * D), z = Math.sin(2 * k * D), m = [0, 1].map((i) => (f[11][i] + f[12][i]) / 2), x = q[0] - m[0], y = q[1] - m[1]; return [m[0] + c * x - z * y, m[1] + z * x + c * y, q[2], q[3]]; });
