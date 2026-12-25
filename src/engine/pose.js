@@ -65,10 +65,12 @@ export function resetTracking() {
  * @param src canvas/video/ImageBitmap
  * @param prefer [x,y] normalized point the golfer's hip centre should be closest to (the last one), or
  *   { hands: [x,y] } for where the golfer's hands are (the marked grip) before the track starts
+ * @param box [x0, y0, x1, y1] the part of the picture to look at, normalized (all of it when not given); the same one through a clip
  * @returns null | { lm: number[33][4] (x,y normalized, z, visibility), world: number[33][3] }
  */
-export function detectPose(src, prefer = null, stepMs = 4) {
+export function detectPose(src, prefer = null, stepMs = 4, box = null) {
   if (!shared) throw new Error('Pose model not loaded');
+  if (box) return detectIn(src, prefer, stepMs, box);
   tsCounter += Math.max(1, Math.round(stepMs));
   let res;
   try { res = shared.landmarker.detectForVideo(src, tsCounter); } catch (e) {
@@ -96,4 +98,14 @@ export function detectPose(src, prefer = null, stepMs = 4) {
   const lm = res.landmarks[best].map((p) => [p.x, p.y, p.z, p.visibility ?? 1]);
   const world = res.worldLandmarks[best].map((p) => [p.x, p.y, p.z]);
   return { lm, world };
+}
+
+let part = null;
+/** the golfer in one part of the picture, in places of the whole */
+function detectIn(src, prefer, stepMs, [x0, y0, x1, y1]) {
+  const W = src.width, H = src.height, w = Math.round((x1 - x0) * W), h = Math.round((y1 - y0) * H), to = (p) => p && [(p[0] - x0) / (x1 - x0), (p[1] - y0) / (y1 - y0)];
+  part ||= document.createElement('canvas'); if (part.width !== w || part.height !== h) { part.width = w; part.height = h; }
+  part.getContext('2d', { willReadFrequently: true }).drawImage(src, Math.round(x0 * W), Math.round(y0 * H), w, h, 0, 0, w, h);
+  const r = detectPose(part, prefer && (prefer.hands ? { hands: to(prefer.hands) } : to(prefer)), stepMs);
+  return r && { lm: r.lm.map((p) => [x0 + p[0] * (x1 - x0), y0 + p[1] * (y1 - y0), p[2] * (x1 - x0), p[3]]), world: r.world };
 }

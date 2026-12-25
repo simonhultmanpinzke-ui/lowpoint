@@ -92,17 +92,20 @@ Inter, the serif italic, tracer red as the only accent), the Forge rules above w
   one card per camera ("Camera 1", the angle as a title, the camera diagram, where to stand, an ink
   Choose a video pill; a clip that is in shows its first frame and "Camera 1 · ready"). "02 You and the
   club": hand, height, club and "Recorded at", which defaults to Detect from the swing (the slow-motion
-  rate is read off the downswing); 240 fps, 120 fps and Normal speed override it, and the mark screen's
-  speed menu adds 480 fps. Back and Continue end the page; on a phone they ride in a frosted band docked to
+  rate is read off the downswing); 240 fps, 120 fps and Normal speed override it, and the
+  speed menu under Put the club right adds 480 fps. Back and Analyse end the page (Continue for a putt); on a phone they ride in a frosted band docked to
   the bottom.
 - **Lessons tab**: the level as a title with its meter and ladder, then three sections on the page:
   "01 Progress" (score over time), "02 Earned" (badges: earned ones are floodlit night tiles with a glowing
   tracer icon, the rest outlined cards), "03 Saved" (your lessons as rows, the score on an ink disc).
-- **Mark** (one camera at a time): in the order it is done. A line saying which camera ("Camera 1 of 2 ·
-  Face on"), the title ("Mark the club"), then three short steps, each led by the colour of its dot: slide to
+- **From clip to lesson**: a full swing is never marked by hand. Choose the clip, Analyse, and the swing, the ball, the club
+  and the clip's speed are found in the pictures; the golfer sees the clip being read from the first second.
+- **Put the club right** (More, under the swing; one camera at a time): only for a swing where the club was found wrong. A line
+  saying which camera ("Camera 1 of 2 · Face on"), the title, then the dots where the club was found: slide to
   address, the white dot on the top of the grip, the orange dot on the hosel. Then the frame, the address
-  slider, and Back / Analyse straight under it. Clip speed and file details fold away below ("Clip speed and
-  details"). On a phone that is one column; on a wide screen the steps and the button sit beside the frame.
+  slider, and Back / Analyse again straight under it; the lesson stays the one it was, measured anew. A putt is
+  still marked before the analysis, on the same screen ("Mark the putter"). Clip speed and file details fold away below
+  ("Clip speed and details"). On a phone that is one column; on a wide screen the steps and the button sit beside the frame.
   The frame is sized from the column's width, never its own: the column is `minmax(0, 1fr)`, so a tall
   clip opens inside a phone on the first try.
 - **Club on the video**: a thin white shaft from the hands with a yellow head dot, fading where the shaft was

@@ -13,12 +13,8 @@ const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/6
   for (const [v, c] of Object.entries(clips)) await p.setInputFiles('#file-' + v, c.includes('/') ? c : path.join(__dirname, '../human/clips', c, 'clip.mp4'));
   await p.selectOption('#club', club).catch(() => {});
   await p.evaluate((c) => { window.__state.capture = c; }, process.env.CAP || 'real');
-  await p.getByRole('button', { name: 'Continue' }).click();
-  for (let i = 0; i < Object.keys(clips).length; i++) {
-    await p.waitForSelector('.mark-stage canvas', { timeout: 400000 }); await p.waitForTimeout(500); console.log('mark', i, T());
-    if (process.env.SHOT) await p.screenshot({ path: path.join(__dirname, 'shots', `${name}-mark${i}.png`) });
-    await p.getByRole('button', { name: /^(Next: |Analyse$)/ }).click(); await p.waitForTimeout(400);
-  }
+  await p.getByRole('button', { name: 'Analyse', exact: true }).click();
+  if (process.env.SHOT) for (let i = 0; i < +process.env.SHOT; i++) { await p.waitForTimeout(4000); await p.screenshot({ path: path.join(__dirname, 'shots', `${name}-an${i}.png`) }); }
   await p.waitForFunction(() => window.__state.result, null, { timeout: 1500000 }); console.log('analysed', T());
   const s = await p.evaluate(() => window.__dump()); fs.writeFileSync(path.join(__dirname, 'results', name + '.json'), s); console.log('kept', (s.length / 1e6).toFixed(1), 'MB');
   fs.writeFileSync(path.join(__dirname, 'results', name + '.clips.json'), JSON.stringify(clips));

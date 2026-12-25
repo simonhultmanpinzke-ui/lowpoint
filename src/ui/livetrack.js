@@ -26,6 +26,8 @@ export function liveTrack({ label = '' } = {}) {
   return {
     el,
     name(t) { if (tag.textContent !== t) { tag.textContent = t; fit = null; hands = []; } },
+    /** the same clip once more, in other pixels: the way of the hands starts again */
+    clear() { fit = null; hands = []; },
     /** picture: the tracker's own canvas (w x hgt); lm: 33 body points in its pixels, or null */
     frame(picture, w, hgt, lm, now = performance.now()) {
       if (lm) hands.push([(lm[15][0] + lm[16][0]) / 2, (lm[15][1] + lm[16][1]) / 2]);

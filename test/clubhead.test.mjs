@@ -1,6 +1,6 @@
 // The clubhead found in the picture itself (src/engine/clubhead.js): a shaft with its head against the edge of a shirt, and the line
 // that is drawn through what was found.
-import { HeadField, headEvidence, headPath, handsHigh, localRange, outline, smoothHeads, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
+import { clubFromPath, HeadField, headEvidence, headPath, handsHigh, localRange, outline, outOfPicture, overTheGrip, smoothHeads, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
 
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
@@ -73,6 +73,23 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
   let m = 0; for (let k = top - 12; k <= top + 12; k++) m = Math.max(m, off(w[k].head, S.head(k))); check(m < 6, `a wrong find for a few frames is left out (${m.toFixed(1)} pixels off, the find was 54)`);
   const F = swing(60), c60 = read(F), d60 = smoothHeads(c60, 60, { anchors: [0], hit: F.hit }); let same = 0; for (let k = F.hit - 4; k <= F.hit + 4; k++) same = Math.max(same, off(d60[k].head, c60[k].head));
   check(same < 1e-6, 'in an ordinary film the club stands where it was found while it is fast');
+}
+
+// A clubhead that leaves the picture is a guess, and the golfer is told: by where it is in the picture as it was filmed, not in the steadied one.
+{
+  const at = (x, y) => ({ head: [x, y] }), tr = { W: 400, H: 800, club: [at(390, 700), at(410, 500), at(200, -5), at(200, 300), null] };
+  const a = outOfPicture(tr, 0, 4); check(Math.abs(a.share - 0.4) < 1e-9 && !a.address, `the share of the swing the clubhead is outside the picture (${a.share}, of five frames two)`);
+  const b = outOfPicture({ ...tr, cam: tr.club.map(() => ({ a: 1, b: 0, x: 20, y: 0 })) }, 0, 3); check(b.address && b.share === 0.75, `with a phone that moved, by the picture itself (${b.share}, and at address)`);
+}
+
+// From behind the trail forearm lies over the top of the grip on the way down to the ball. Its end is then named beside the shaft, toward the golfer; the wrists, carried on into the palms, lie on it.
+{
+  const S = 400, n = 30, P = { P5: 4, P6: 12, P7: 20, P8: 24 }, on = [300, 300], r = Math.SQRT1_2, end = [500, 500], beside = [on[0] - 10 * r, on[1] + 10 * r];
+  const f = Array.from({ length: 33 }, () => [0, 0, 0, 1]); f[15] = [300, 300 - 0.048 * S, 0, 1]; f[13] = [300, 180, 0, 1]; f[16] = [300, 300 - 0.022 * S, 0, 1]; f[14] = [300, 190, 0, 1];
+  const all = (v) => Array.from({ length: n }, () => v), R = { path: all({ x: end[0], y: end[1], seen: true, conf: 1, d: [0, r, -r] }), hands: all(beside) }, E = all({ eye: true, butt: [{ x: beside[0] - 9 * r, y: beside[1] - 9 * r, p: 0.95 }], hosel: [{ x: 490, y: 494, p: 0.9 }] });
+  const { club } = clubFromPath({}, R, E, S, Math.hypot(end[0] - beside[0], end[1] - beside[1]), overTheGrip(all(f), P, S, 'right')), off = (p) => Math.abs((p[0] - on[0]) * r - (p[1] - on[1]) * r);
+  check(off(club[16].hands) < 4.5 && off(club[16].line.grip) < 4.5, `where the trail arm hides the end of the grip the club starts nearer the real shaft (${off(club[16].hands).toFixed(1)} pixels beside it, found at 10)`);
+  check([0, 9, 21, 29].every((k) => Math.abs(off(club[k].hands) - 10) < 1e-6) && club.every((c) => c.head[0] === end[0] && c.head[1] === end[1]), 'before and after that it stays where it was found, and the head always does');
 }
 
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

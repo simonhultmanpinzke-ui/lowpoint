@@ -1,4 +1,5 @@
-// App shell and the flow: home → import → mark → analyse → workspace.
+// App shell and the flow: home → import → analyse → workspace. A putt is marked before the analysis; in a full swing the club is
+// found by itself, and the marks are only there to put it right by hand afterwards.
 import { units, setUnits } from './units.js';
 import { barsOver } from '../native/bars.js';
 import { followTextSize } from '../util/textsize.js';
@@ -6,12 +7,13 @@ import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
 import { openView, looksLikeSwing, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
+import { toFrame } from '../engine/steady.js';
 import { drawScreen } from './selfdraw.js';
 import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
 import { recordScreen } from './recorder.js';
 import { openSample } from './sample.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
-import { renderReveal, saveLesson, CLUB_LIST } from './reveal.js';
+import { renderReveal, remeasureLesson, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
 import { progressPutt } from './puttscene.js';
 import { flame, lock, check, reduced, openSheet } from './sheet.js';
@@ -37,6 +39,7 @@ const state = {
   views: {},                     // view -> view state from openView
   launch: {},
   result: null,
+  redo: false,                   // the same clips once more, the club put right by hand: the lesson stays the one it was
 };
 try {
   const saved = JSON.parse(localStorage.getItem('tourline:prefs') || '{}');
@@ -206,7 +209,7 @@ export function go(screen, arg) {
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
-  if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] } });
+  if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] }, fixClub: state.kind === 'swing' && !state.sample && VIEWS_FOR.swing.some((v) => state.files[v] && state.views[v]) ? () => { state.redo = !!state.lessonId; go('mark', 0); } : null });
   if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording, sample: trySample, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
     const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
@@ -259,7 +262,7 @@ async function trySample(at) {
 
 function pick(kind) {
   state.kind = kind; state.files = {}; state.launch = {}; state.capture = 'auto'; disposeViews();
-  state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null; state.sample = null;
+  state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null; state.sample = null; state.redo = false;
   play('tap');
   go('import');
 }
@@ -271,7 +274,7 @@ function importScreen() {
   const kind = state.kind;
   const views = VIEWS_FOR[kind];
   const err = h('p', { class: 'error', role: 'alert' });
-  const cont = h('button', { class: 'btn primary large', onclick: () => start() }, 'Continue');
+  const cont = h('button', { class: 'btn primary large', onclick: () => start() }, kind === 'swing' ? 'Analyse' : 'Continue');
   const updateCont = () => { const n = views.filter((v) => state.files[v]).length; cont.disabled = !n; sameRow.hidden = n < 2; };
 
   const dropFor = (v, i) => {
@@ -379,7 +382,9 @@ function importScreen() {
       try { vs.src.dispose(); } catch { /* ignore */ }
       delete state.views[v];
     }
-    go('mark', 0);
+    state.redo = false;
+    // a full swing goes straight to work: the club, the ball and the speed of the clip are found in the pictures
+    go(kind === 'swing' ? 'process' : 'mark', 0);
   }
   updateCont();
   return [
@@ -416,11 +421,28 @@ function importScreen() {
 
 function disposeViews() { for (const v of Object.values(state.views)) try { v.src.dispose(); } catch { /* ignore */ } state.views = {}; }
 
-// ---------------------------------------------------------------------------------------------
-// Mark: confirm the address frame and place the club / putter points for each view.
-
 // 'Normal speed' is read like Automatic first, so a clip that cannot be real time can be caught (below)
 const captureFps = () => (state.capture === 'auto' || state.capture === 'real' ? 'auto' : state.capture === 'slow120' ? 120 : 240);
+
+/** Goes through a camera's clip once: where the swing is in it, the frame of address, how fast it was filmed. Kept until the clip or its speed setting is changed. */
+async function readClip(v, { onProgress, onOpen, onFrame, signal } = {}) {
+  if (state.views[v]) return state.views[v];
+  const vs = await openView(state.files[v], v, { kind: state.kind, captureFps: captureFps(), onProgress, onOpen, onFrame, signal });
+  if (state.capture === 'real') {
+    // A full swing comes down in 0.2 to 0.45 s. Set to normal speed, a downswing over 0.6 s means the
+    // clip is a slow-motion replay (a broadcast or a phone's slow motion saved at 30 fps), and every
+    // speed and time measured on that clock would be wrong: read it as slow motion and say so.
+    const down = state.kind !== 'putt' && vs.scan.downFrames > 0 ? vs.scan.downFrames / vs.src.fileFps : null;
+    if (down > 0.6 && vs.timeScale < 1) vs.timeReason = `not normal speed: the downswing would take ${down.toFixed(2)} s, slower than any full swing; ${vs.timeReason}`;
+    else { vs.timeScale = 1; vs.timeReason = 'set to normal speed'; vs.timeGuessed = false; }
+  }
+  vs.capture = state.capture;
+  return (state.views[v] = vs);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mark: the frame of address and the club or putter in it, for each view. For a putt before the analysis; for a full swing only
+// when the golfer wants to put the club right by hand (from the lesson).
 
 async function markScreen(r, idx) {
   const views = VIEWS_FOR[state.kind].filter((v) => state.files[v]);
@@ -436,20 +458,13 @@ async function markScreen(r, idx) {
   let vs = state.views[v];
   const guess = async () => { await suggestSeed(vs, state.kind, { hand: state.hand, club: state.club, heightM: state.heightCm / 100 }); vs.seedHand = state.hand; vs.seedClub = state.club; };
   try {
-    if (!vs) {
-      vs = await openView(state.files[v], v, { kind: state.kind, captureFps: captureFps(), onProgress: (f) => { bar.firstChild.style.width = Math.round(f * 100) + '%'; } });
-      if (state.capture === 'real') {
-        // A full swing comes down in 0.2 to 0.45 s. Set to normal speed, a downswing over 0.6 s means the
-        // clip is a slow-motion replay (a broadcast or a phone's slow motion saved at 30 fps), and every
-        // speed and time measured on that clock would be wrong: read it as slow motion and say so.
-        const down = state.kind !== 'putt' && vs.scan.downFrames > 0 ? vs.scan.downFrames / vs.src.fileFps : null;
-        if (down > 0.6 && vs.timeScale < 1) vs.timeReason = `not normal speed: the downswing would take ${down.toFixed(2)} s, slower than any full swing; ${vs.timeReason}`;
-        else { vs.timeScale = 1; vs.timeReason = 'set to normal speed'; vs.timeGuessed = false; }
-      }
-      vs.capture = state.capture;
-      state.views[v] = vs;
-      await guess();
-    } else if (vs.seed?.auto && (vs.seedHand !== state.hand || vs.seedClub !== state.club)) {
+    if (!vs) vs = await readClip(v, { onProgress: (f) => { bar.firstChild.style.width = Math.round(f * 100) + '%'; } });
+    if (!vs.seed) {
+      // a swing that was analysed: the club as it was found there. Otherwise it is looked for now
+      const tr = state.result?.views?.[v]?.vs === vs && state.result.views[v].tr, got = tr && tr.address;
+      const here = (p) => toFrame(tr.cam?.[tr.seedK], p[0], p[1]).map((q) => q / tr.scale); // (a phone held in the hand: where it lies in this very picture)
+      if (got) { vs.seed = { kind: 'club', frame: vs.addressFrame, grip: here(got.grip), head: here(got.head), auto: true }; vs.seedHand = state.hand; vs.seedClub = state.club; } else await guess();
+    } else if (vs.seed.auto && (vs.seedHand !== state.hand || vs.seedClub !== state.club)) {
       // the dots were placed for the other hand or another club and not moved since: place them again for this one
       await guess();
     }
@@ -674,7 +689,7 @@ async function markScreen(r, idx) {
     ['#f2a600', 'Tap the middle of the clubhead. If it is hidden, tap as far along the shaft as you can see.']];
   const todoList = h('ol', { class: 'mark-todo' });
   const drawTodo = () => todoList.replaceChildren(...(at === 'top' ? todoTop : todo).map(([c, t], i) => h('li', {}, c ? dot(c) : h('span', { class: 'mk-n' }, String(i + 1)), h('span', {}, t))));
-  const autoNote = seed.auto ? h('p', { class: 'note' }, 'We placed the dots for you. Check both ends before you go on.') : null;
+  const autoNote = seed.auto ? h('p', { class: 'note' }, state.kind === 'swing' ? 'The dots are where we found the club. Move one only if it is off.' : 'We placed the dots for you. Check both ends before you go on.') : null;
   // address, or the top: a switch above the steps
   const atAddr = h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => setAt('address') }, 'Address');
   const atTop = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => setAt('top') }, 'Top of swing');
@@ -708,11 +723,11 @@ async function markScreen(r, idx) {
   drawTodo();
   const head = h('header', { class: 'mark-hd' },
     h('span', { class: 'eyebrow' }, stepLine),
-    h('h1', {}, 'Mark ', h('em', {}, isOH ? 'the putter and the line' : state.kind === 'swing' ? 'the club' : 'the putter')),
+    h('h1', {}, state.kind === 'swing' ? 'Put ' : 'Mark ', h('em', {}, isOH ? 'the putter and the line' : state.kind === 'swing' ? 'the club right' : 'the putter')),
     atSeg, todoList, autoNote, topNote, canTop ? clearTop : null);
   syncAt();
-  const next = h('button', { class: 'btn primary large', onclick: () => { vs.seed = seed; if (idx + 1 < views.length) go('mark', idx + 1); else go('process'); } }, idx + 1 < views.length ? `Next: ${VIEW_NAMES[views[idx + 1]].toLowerCase()}` : 'Analyse');
-  const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => go('import') }, 'Back');
+  const next = h('button', { class: 'btn primary large', onclick: () => { vs.seed = seed; if (idx + 1 < views.length) go('mark', idx + 1); else go('process'); } }, idx + 1 < views.length ? `Next: ${VIEW_NAMES[views[idx + 1]].toLowerCase()}` : state.kind === 'swing' ? 'Analyse again' : 'Analyse');
+  const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => go(state.redo ? 'workspace' : 'import') }, 'Back');
   const speedNow = () => (timeSel.value === 'auto' ? vs.timeReason : timeSel.selectedOptions[0]?.textContent || '');
   const speedSum = h('span', { class: 'note' });
   const drawSpeed = () => { const t = speedNow() || ''; speedSum.textContent = t.charAt(0).toUpperCase() + t.slice(1); };
@@ -726,7 +741,7 @@ async function markScreen(r, idx) {
   // the wrong button on Home would score a full swing as a stroke: say so before the work, and take the clip along
   const mixUp = state.kind === 'putt' && !isOH && looksLikeSwing(vs.scan)
     ? h('div', { class: 'mix-up', role: 'status' }, h('p', {}, h('b', {}, 'This looks like a full swing. '), 'A putting lesson would score it wrong.'),
-      h('button', { class: 'btn primary', type: 'button', onclick: () => { play('tap'); disposeViews(); state.kind = 'swing'; delete state.files.oh; state.launch = {}; go('mark', 0); } }, 'Analyse as a swing'))
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { play('tap'); disposeViews(); state.kind = 'swing'; delete state.files.oh; state.launch = {}; go('process'); } }, 'Analyse as a swing'))
     : null;
   if (mixUp) { next.classList.remove('primary', 'large'); if (idx + 1 === views.length) next.textContent = 'Analyse as a putt'; }
   if (mixUp) main.append(mixUp);
@@ -772,7 +787,7 @@ function showTrouble(main, e, v, again) {
 }
 
 async function processScreen(r) {
-  const views = VIEW_ORDER(state.kind).filter((v) => state.views[v] && state.files[v]);
+  const views = VIEW_ORDER(state.kind).filter((v) => state.files[v]);
   const items = {};
   const list = h('div', { class: 'plist' });
   for (const v of views) {
@@ -809,26 +824,40 @@ async function processScreen(r) {
   const card = h('div', { class: 'card pad green-card' }, h('div', { class: 'green-top' }, stage, pctEl), green, list);
   const live = liveTrack({ label: VIEW_NAMES[views[0]] });
   // nothing else to press here: the one button stops the analysis
-  r.append(topBar(null, null, { bare: true, back: { name: 'Cancel', label: 'Cancel the analysis', go: () => go('import') } }), h('main', { class: 'page narrow analysing' },
+  r.append(topBar(null, null, { bare: true, back: { name: 'Cancel', label: 'Cancel the analysis', go: () => go(state.redo ? 'workspace' : 'import') } }), h('main', { class: 'page narrow analysing' },
     h('div', { class: 'an-words' }, eyebrow, title, lede), live.el, card,
     h('div', { class: 'tip-card' }, h('span', { class: 'eyebrow' }, 'From the tour'), tip)));
   let cur = null;
-  const session = {
-    kind: state.kind, hand: state.hand, heightM: state.heightCm / 100, club: state.club, sameMoment: state.sameMoment,
-    views: Object.fromEntries(views.map((v) => [v, state.views[v]])),
-  };
-  try {
-    // their own setup from the start, while the body model loads
+  const say = (name, v) => { stage.lastChild.textContent = name + (v && views.length > 1 ? `: ${VIEW_NAMES[v].toLowerCase()}` : '') + '…'; };
+  // a clip's picture on the page before anything is read from it
+  const still = async (src, i) => {
     try {
-      const v0 = state.views[views[0]], k = Math.min(1, 960 / Math.max(v0.src.width, v0.src.height)), c0 = document.createElement('canvas');
-      c0.width = Math.round(v0.src.width * k); c0.height = Math.round(v0.src.height * k);
-      await v0.src.drawFrame(v0.addressFrame, c0.getContext('2d'), c0.width, c0.height);
+      const k = Math.min(1, 960 / Math.max(src.width, src.height)), c0 = document.createElement('canvas');
+      c0.width = Math.round(src.width * k); c0.height = Math.round(src.height * k);
+      await src.drawFrame(i, c0.getContext('2d'), c0.width, c0.height);
       if (!ctl.signal.aborted) live.frame(c0, c0.width, c0.height, null);
     } catch { /* it comes with the tracking */ }
+  };
+  try {
+    // each clip is gone through once, quickly: where the swing is in it, and how fast it was filmed
+    const unread = views.filter((v) => !state.views[v]), SCAN = unread.length ? 0.16 : 0;
+    for (const [i, v] of unread.entries()) {
+      cur = v; live.name(VIEW_NAMES[v]); items[v].st.textContent = 'Finding the swing'; say(state.kind === 'swing' ? 'Finding the swing' : 'Finding the stroke', v);
+      await readClip(v, { signal: ctl.signal, onOpen: (src) => still(src, 0), onFrame: live.frame, onProgress: (f) => setTotal((SCAN * (i + f)) / unread.length) });
+      if (ctl.signal.aborted) return;
+      items[v].st.textContent = 'Waiting'; live.clear();
+    }
+    cur = null;
+    const session = {
+      kind: state.kind, hand: state.hand, heightM: state.heightCm / 100, club: state.club, sameMoment: state.sameMoment,
+      views: Object.fromEntries(views.map((v) => [v, state.views[v]])),
+    };
+    // their own setup from the start, while the body model loads
+    if (!unread.length) await still(state.views[views[0]].src, state.views[views[0]].addressFrame);
     const res = await processSession(session, {
       signal: ctl.signal,
       onStage: (name, v) => {
-        stage.lastChild.textContent = name + (v ? `: ${VIEW_NAMES[v].toLowerCase()}` : '') + '…';
+        say(name, v);
         if (v) { cur = v; live.name(VIEW_NAMES[v]); for (const k of views) items[k].st.textContent = k === v ? 'Tracking' : items[k].st.textContent; }
         if (!v && cur) { items[cur].st.textContent = 'Done'; items[cur].bar.firstChild.style.width = '100%'; setTotal(0.92 + 0.06 * Math.random()); }
       },
@@ -839,7 +868,7 @@ async function processScreen(r) {
         const local = Math.max(0, Math.min(1, f * views.length - i));
         items[cur].bar.firstChild.style.width = Math.round(local * 100) + '%';
         if (local >= 1) items[cur].st.textContent = 'Done';
-        setTotal(f * 0.92);
+        setTotal(SCAN + f * (0.92 - SCAN));
       },
     });
     for (const k of views) { items[k].st.textContent = 'Done'; items[k].bar.firstChild.style.width = '100%'; }
@@ -854,6 +883,7 @@ async function processScreen(r) {
     live.el.classList.add('done');
     await buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal: ctl.signal });
     if (ctl.signal.aborted) return;
+    if (state.redo) { state.redo = false; return go('workspace'); } // its score was unlocked before
     go('reveal');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
@@ -913,7 +943,7 @@ async function buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal })
   });
   await step('Measured against the tour', 'Measuring against the tour', () => {
     state.diag ??= diagnose(R, R.launch);
-    try { saveLesson(state); } catch (e) { console.warn(e); } // the lesson page saves it again if this fails
+    try { if (!(state.redo && remeasureLesson(state))) saveLesson(state); } catch (e) { console.warn(e); } // the lesson page saves it again if this fails
     return `${state.diag.table.filter((r) => r.level >= 0).length} checks`;
   }, 1700, { must: true });
   await step('Picked your focus', 'Picking what to work on first', () => { const n = state.diag.focus.length; return n ? `${n} ${n === 1 ? 'fix' : 'fixes'}` : 'nothing major'; });

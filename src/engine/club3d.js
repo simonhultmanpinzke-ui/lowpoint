@@ -397,7 +397,7 @@ export function displayClub3D({ fused, V, hand, kind, clubKey, club3, P, phases,
   const fA = fused.frames[kA], sA = dirs[kA];
   let L = spec.len;
   const butOff = 0.09, hc = HEAD_CENTRE[spec.type], reach = (l) => Math.hypot(l - hc[1], hc[0], hc[2]);
-  if (solved) L = spec.len * Math.max(0.94, Math.min(1.06, solved.Lm / reach(spec.len)));
+  if (solved) L = spec.len * Math.max(0.94, Math.min(1.06, (solved.Lm + (solved.held || 0)) / reach(spec.len))); // (all of it: it is held a little below its top)
   else if (fA && sA && sA[2] > 0.3) {
     const H = handsPoint(fA, S);
     const buttZ = H[2] + sA[2] * butOff;

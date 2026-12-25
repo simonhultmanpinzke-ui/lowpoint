@@ -7,7 +7,7 @@ import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putti
 import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../src/engine/events.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { sinceLast } from '../src/engine/since.js';
-import { smoothTrack, clipProblem, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
+import { smoothTrack, clipProblem, findSwing, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale, looksLikeSwing } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -1023,6 +1023,11 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   // a waggle that sets the club down 9 cm behind the ball: the swing starts there, not where the head was last beside the ball
   const beh = (k) => { const t = k / fs, w = t > 0.4 ? (t < 0.8 ? 0.18 * Math.sin(((t - 0.4) / 0.4) * Math.PI * 0.75) : 0.18 * Math.sin(Math.PI * 0.75)) : 0, u = Math.max(0, t - 1); return [-w - 5.5 * u * u, NaN, 0.03]; };
   const a2 = _clubLeaves((k) => ({ head: beh(k) }), 87, fs) / fs; ok(Math.abs(a2 - 1) < 0.035, `a waggle that ends behind the ball: ${a2.toFixed(3)} s, true 1.000 s`);
+  // taken back slowly and slower still for a moment on the way (1.2, 0.7, then up to 5 m/s), always the same way: that moment is not the start
+  for (const f of [30, 60, 240]) {
+    const v = (t) => (t < 1 ? 0 : t < 1.2 ? 6 * (t - 1) : t < 1.6 ? 1.2 - 0.5 * Math.sin(((t - 1.2) / 0.4) * Math.PI) : 1.2 + 9 * (t - 1.6)), way = [0]; for (let i = 1; i <= 3600; i++) way.push(way[i - 1] + v(i / 1200) / 1200);
+    const a = _clubLeaves((k) => ({ head: [-way[Math.round((k / f) * 1200)], NaN, 0.03] }), Math.round(1.95 * f), f) / f; ok(Math.abs(a - 1) < 0.05, `a slow start with a slower place in it, ${f} fps: ${a.toFixed(3)} s, true 1.000 s`);
+  }
 }
 
 // ---------- when the club turns at the top (tempo is timed to it) ----------
@@ -1077,6 +1082,70 @@ console.log('\nClips with nothing to measure');
   ok(clipProblem(clip(40, 0, () => false), 'fo', 'swing') === 'no-golfer' && clipProblem([], 'dtl', 'putt') === 'no-golfer', 'nobody in the picture');
   ok(clipProblem(clip(40, 2, (i) => i > 25), 'dtl', 'swing') === null, 'a golfer who walks in late is still a golfer');
   ok(clipProblem(clip(40, 0, () => false), 'oh', 'putt') === null, 'the overhead view needs no body');
+}
+
+// ---------- which swing of a clip is the shot ----------
+console.log('\nWhich swing of a clip is the shot');
+{
+  // how high the hands are over the hips, in lengths of the upper body, by [seconds, height] knots; one look every thirtieth of a second
+  const clip = (knots, times = 1) => {
+    const end = knots[knots.length - 1][0], at = (t) => { let i = 1; while (i < knots.length - 1 && knots[i][0] < t) i++; const [a, p] = knots[i - 1], [b, q, how] = knots[i], u = Math.min(1, Math.max(0, (t - a) / (b - a))); return p + (q - p) * (how === 'fall' ? u * u : how === 'on' ? 1 - (1 - u) ** 2 : (1 - Math.cos(Math.PI * u)) / 2); };
+    return Array.from({ length: Math.floor(end * times * 30) + 1 }, (_, i) => { const u = at(i / 30 / times), f = Array.from({ length: 33 }, () => [0.5, 0.3, 0, 1]), put = (j, x, y) => { f[j] = [x, y, 0, 1]; }; for (const [l, r, y] of [[11, 12, 0.35], [23, 24, 0.55], [25, 26, 0.7], [27, 28, 0.85]]) { put(l, 0.53, y); put(r, 0.47, y); } put(15, 0.56, 0.55 - 0.2 * u); put(16, 0.55, 0.56 - 0.2 * u); return { i, lm: f, energy: 0.01 }; });
+  };
+  const swing = (t) => [[t, -0.15], [t + 0.8, 1.45], [t + 0.85, 1.45], [t + 1.08, -0.1, 'fall'], [t + 1.45, 1.4, 'on'], [t + 2.6, 1.55]], hit = (t) => t + 1.08;
+  const look = (name, knots, tHit, times = 1, still = null) => { const r = findSwing(clip(knots, times), 'dtl', 30, {}), t = r.drop ? r.drop.low / 30 / times : NaN, a = r.address / 30 / times; ok(Math.abs(t - tHit) < 0.12 && r.slow === times && (!still || (a >= still[0] && a <= still[1])), `${name}: ${still ? `address at ${a.toFixed(2)} s (${still.join(' to ')}), ` : ''}impact at ${t.toFixed(2)} s (${tHit.toFixed(2)}), played ${r.slow} times slower`); };
+  look('one swing', [[0, -0.15], ...swing(0.5)], hit(0.5));
+  look('one swing, four times slower than life', [[0, -0.15], ...swing(0.5)], hit(0.5), 4);
+  look('a practice swing first', [[0, -0.15], ...swing(0.4), [4, -0.15], ...swing(5)], hit(5));
+  look('a film that shows the way up, is cut back to address and then shows it all', [[0, -0.15], [0.4, -0.2], [1, 1.45], [1.03, 1.45], [1.16, -0.12], [1.4, -0.2], ...swing(1.5)], hit(1.5));
+  look('the way up, a hard cut back to address and all of it with no pause', [[0, -0.15], [0.3, -0.15], [1.1, 1.45], [1.3, 1.45], [1.301, -0.15], ...swing(1.4)], hit(1.4), 1, [1.3, 1.6]);
+  { // what was filmed before a cut is of another moment: nothing of it goes into the reading, or the hands come out between the two
+    const cut = findSwing(clip([[0, -0.15], [0.3, -0.15], [1.1, 1.45], [1.3, 1.45], [1.301, -0.15], ...swing(1.4)]), 'dtl', 30, {}), whole = findSwing(clip([[0, -0.15], ...swing(0.5)]), 'dtl', 30, {});
+    ok(cut.from / 30 > 1.3 && cut.from <= cut.address && !whole.from, `a cut before address: read from ${((cut.from ?? NaN) / 30).toFixed(2)} s on (cut at 1.30), a film in one piece from its start`);
+  }
+  look('up to the top, back down to the ball to try it, then the shot', [[0, -0.15], [0.4, -0.15], [1.1, 1.45], [1.2, 1.45], [1.45, -0.1], [2.3, -0.15], ...swing(2.4)], hit(2.4));
+}
+
+// ---------- a golfer who stops on the way ----------
+console.log('\nThe top and impact of a golfer who stops on the way');
+{
+  // hands on an arc round the shoulders, the club hinged on them; plan: [seconds, degrees] knots, eased in between. Address 0, the top -160
+  const film = (plan, fps) => {
+    const end = plan[plan.length - 1][0], n = Math.floor(end * fps) + 1, t = Array.from({ length: n }, (_, k) => k / fps), at = (x) => { let i = 1; while (i < plan.length - 1 && plan[i][0] < x) i++; const [a, p] = plan[i - 1], [b, q] = plan[i], u = Math.min(1, Math.max(0, (x - a) / (b - a))), e = plan[i][2] === 'fall' ? u * u : plan[i][2] === 'on' ? 1 - (1 - u) ** 2 : 0.5 - 0.5 * Math.cos(Math.PI * u); return ((p + (q - p) * e) * Math.PI) / 180; };
+    const hand = (k) => { const a = at(t[k]); return [0.62 * Math.sin(a), 1.35 - 0.62 * Math.cos(a)]; }, club = (k) => { const a = at(t[k]) * 1.6, h = hand(k); return { grip: [h[0], NaN, h[1]], head: [h[0] + 0.7 * Math.sin(a), NaN, h[1] - 0.7 * Math.cos(a)], conf: 0.8 }; };
+    const p = (k, j) => { const h = hand(k); if (j === 15 || j === 16) return [h[0], NaN, h[1], 1]; if (j === 11 || j === 12) return [j === 11 ? 0.18 : -0.18, NaN, 1.35, 1]; if (j === 23 || j === 24) return [j === 23 ? 0.12 : -0.12, NaN, 0.95, 1]; return [0, NaN, 1.1, 1]; };
+    return { t, p, club };
+  };
+  const look = (name, plan, tTop, tHit, fps = 30) => {
+    const s = film(plan, fps), hz = s.t.map((_, k) => s.p(k, 15)[2]), kHit = Math.round(tHit * fps), drop = { top: Math.round(tTop * fps), low: kHit };
+    for (const [how, S] of [['with the club', s], ['without it', { ...s, club: () => null }]]) for (const d of [drop, null]) {
+      const e = detectSwingEvents({ ...S, drop: d }, 'right', 2);
+      ok(Math.abs(e.P.P4.t - tTop) < 0.13 && Math.abs(e.P.P7.t - tHit) < 0.05, `${name}, ${how}${d ? '' : ', the fall not known'}: top ${e.P.P4.t.toFixed(2)} (${tTop.toFixed(2)}), impact ${e.P.P7.t.toFixed(2)} (${tHit.toFixed(2)})`);
+    }
+    return hz;
+  };
+  look('a swing in one go', [[0, 0], [0.5, 0], [1.4, -160], [1.7, 0, 'fall'], [2.2, 160, 'on'], [3, 160]], 1.4, 1.7);
+  look('a stop half way back', [[0, 0], [0.5, 0], [1.9, -112], [2.5, -112], [3.6, -160], [3.9, 0, 'fall'], [4.4, 160, 'on'], [5, 160]], 3.6, 3.9);
+  look('three seconds of standing at the top', [[0, 0], [0.5, 0], [1.4, -160], [2.4, -160], [3.4, -150], [4.4, -160], [4.7, 0, 'fall'], [5.2, 160, 'on'], [6, 160]], 4.4, 4.7);
+  look('a third of the way down, a wait there, then the ball', [[0, 0], [0.5, 0], [1.4, -160], [2.2, -160], [3, -106], [4.4, -114], [4.65, 0, 'fall'], [5.2, 160, 'on'], [6, 160]], 4.4, 4.65);
+  look('down a little, up again and only then down', [[0, 0], [0.5, 0], [1.4, -160], [1.75, -95], [2.3, -160], [2.6, 0, 'fall'], [3.1, 160, 'on'], [4, 160]], 2.3, 2.6);
+  {
+    // a film that shows every picture more than once: the club is at the ball in frames 51 and 52, and in the next one the dirt it threw up
+    // hangs there, so that the path goes by the ball four frames late. The ball itself is gone from the first of them
+    const s = film([[0, 0], [0.5, 0], [1.4, -160], [1.7, 0, 'fall'], [2.2, 160, 'on'], [3, 160]], 30), there = [...s.club(0).head], hit = 51, late = 55, ball = new Set([140, 141, 157, 158]);
+    const spot = (k) => Float32Array.from({ length: 289 }, (_, i) => (ball.has(i) && k < hit ? 220 : 90 + 20 * Math.sin(i * 1.7) + 2 * Math.sin(i + 5 * k)));
+    const club = (k) => (k >= hit && k <= late ? { ...s.club(k), head: there, conf: 1 } : s.club(k)), meets = (a, b, pull = () => 0) => { let r = null; for (let x = a; x <= b; x += 0.05) { const c = 0.002 * Math.abs(x - late) + pull(x); if (!r || c < r.c) r = { x, off: 0.04, c }; } return r; };
+    const e = detectSwingEvents({ ...s, club, spot, hit: late, meets }, 'right', 2), at = e.P.P7.t * 30; ok(Math.abs(at - hit) <= 1, `pictures shown more than once: impact in frame ${at.toFixed(1)}, true ${hit}`);
+  }
+  for (const fps of [30, 240]) {
+    // a golfer who holds the club off: the trail arm is level a moment before the shaft is. They are read a few hundredths of a second apart, and stay in their order
+    const s = film([[0, 0], [0.5, 0], [1.4, -160], [1.7, 0, 'fall'], [2.2, 160, 'on'], [3, 160]], fps), club = (k) => { const c = s.club(k), h = c.grip, f = s.t[k] < 1.7 ? 1 : 0.86 / 1.6, a = Math.atan2(c.head[0] - h[0], h[2] - c.head[2]) * f; return s.t[k] < 1.7 ? c : { ...c, head: [h[0] + 0.7 * Math.sin(a), NaN, h[2] - 0.7 * Math.cos(a)] }; };
+    const { P7, P8, P9, P10 } = detectSwingEvents({ ...s, club }, 'right', 2).P; ok(P7.t < P8.t && P8.t < P9.t && P9.t < P10.t && P8.k < P9.k && Math.abs(P8.t - 1.906) < 0.04 && Math.abs(P9.t - 1.869) < 0.04, `a held-off finish, ${fps} a second: P8 at ${P8.t.toFixed(3)} (1.906), P9 at ${P9.t.toFixed(3)} (1.869), in their order`);
+  }
+  for (const [left, fps] of [[0.02, 60], [0.09, 60], [0.16, 60], [0.09, 240]]) {
+    const all = film([[0, 0], [0.5, 0], [1.4, -160], [1.7, 0, 'fall'], [2.2, 160, 'on']], fps), n = Math.round((1.7 + left) * fps) + 1, e = detectSwingEvents({ ...all, t: all.t.slice(0, n) }, 'right', 2), T = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'].map((p) => e.P[p].t);
+    ok(T.every((x, i) => !i || x >= T[i - 1]), `a clip that stops ${left * 1000} ms after the ball, ${fps} a second: the positions stay in their order (${T.slice(6).map((x) => x.toFixed(2)).join(' ')})`);
+  }
 }
 
 // ---------- what became of the last lesson's fixes ----------

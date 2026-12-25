@@ -8,6 +8,10 @@ const SAY = {
     tips: ['Head, feet and club inside the picture', 'One person, with some space around them', 'Light from behind the phone, not behind you'] }),
   'no-swing': (w) => ({ k: 'No motion found', t: `We couldn’t find a ${w.motion}`, p: 'Someone is in the picture, but their hands hardly move, so there is nothing to measure.',
     tips: ['Start filming before you take the club back', `Keep filming until the ${w.motion} is finished`, 'If you trimmed the clip, choose the original'] }),
+  'ends-early': () => ({ k: 'Clip too short', t: 'The clip stops before the ball', p: 'It ends with the club still up, so the hit is missing. That is the part everything else is measured from.',
+    tips: ['Keep filming until you stand still in the finish', 'If you trimmed the clip, choose the original'] }),
+  'starts-late': () => ({ k: 'Clip too short', t: 'The clip starts mid-swing', p: 'The club is already up when it begins. Every angle is measured from how you stood at the ball, and that is missing.',
+    tips: ['Start filming before you take the club back', 'If you trimmed the clip, choose the original'] }),
   file: () => ({ k: 'File problem', t: 'This video won’t open', p: 'The file may be damaged, or saved in a way this phone can’t play.',
     tips: ['Open it in Photos and check that it plays', 'If it came in a message, ask for the original', 'Save it again as an MP4'] }),
   device: () => ({ k: 'This phone', t: 'The analysis couldn’t run here', p: 'The video may be fine. The part that finds your body could not start on this phone.',
@@ -21,7 +25,7 @@ const SAY = {
  * @param o { kind, view, viewName, file, free: the free lesson is still there, choose(), film(), again() }
  */
 export function troublePage(e, { kind, view, viewName, file, free, choose, film, again }) {
-  const code = SAY[e?.code] ? e.code : 'other', w = SAY[code]({ motion: kind === 'putt' ? 'stroke' : 'swing' }), clip = code === 'no-golfer' || code === 'no-swing';
+  const code = SAY[e?.code] ? e.code : 'other', w = SAY[code]({ motion: kind === 'putt' ? 'stroke' : 'swing' }), clip = !['file', 'device', 'other'].includes(code);
   let url = null;
   const pic = h('div', { class: 'tr-pic' });
   if (file && code !== 'file') {

@@ -4,6 +4,7 @@
 // goes furthest and fastest of all. A pair of phones is right when the two lines of sight to the same thing meet.
 import { PHONE } from './onpicture.js';
 import { LM } from './landmarks.js';
+import { showsHead } from './clubdirs.js';
 import { lambdaFor, whittaker } from './smooth.js';
 
 const JOINTS = [LM.lel, LM.rel, LM.lwr, LM.rwr, LM.lknee, LM.rknee, LM.lank, LM.rank];
@@ -63,7 +64,7 @@ export function pairPhones(o) {
   const obs = [], step = Math.max(1, Math.floor((to - from) / 60)); let nj = 0, nh = 0;
   for (let k = from; k <= to; k++) {
     if ((k - from) % step === 0) for (const j of JOINTS) { const a = M.lm[k]?.[j], q = O.lm[Math.round(O.at(k))]?.[j]; if (a && q && a[3] > 0.5 && q[3] > 0.5 && F[k][j]) { obs.push({ k, j, body: F[k][j].slice(0, 3), X: F[k][j].slice(0, 3), c: Math.sqrt(a[3] * q[3]) }); nj++; } }
-    const a = M.club[k], x = O.at(k), i = Math.floor(x), q = O.club[i], r = O.club[i + 1]; if (a?.seen && q?.seen && r?.seen && a.conf > 0.3) { obs.push({ k, head: true, X: null, c: 1 }); nh++; }
+    const a = M.club[k], x = O.at(k), i = Math.floor(x), q = O.club[i], r = O.club[i + 1]; if (showsHead(M, a) && showsHead(O, q) && showsHead(O, r) && a.conf > 0.3) { obs.push({ k, head: true, X: null, c: 1 }); nh++; }
   }
   if (nj < 40 || nh < 12) return null;
   const wj = Math.min(1, Math.sqrt(few.joint / nj)), wh = Math.min(1, Math.sqrt(few.head / nh));
@@ -113,7 +114,7 @@ export function pairPhones(o) {
 export function offPicture(head, views, k, reach = 1) {
   return views.map((v) => {
     const out = [];
-    for (let i = Math.max(0, k - reach); i <= Math.min(head.length - 1, k + reach); i++) { const x = v.at(i), j = Math.floor(x), u = x - j, a = v.club[j], b = v.club[j + 1] || a; if (!a?.seen || !b?.seen || !head[i]) continue; const p = onPhone(v.phone, head[i], v.view === 'fo', v.dir, v.W, v.H); out.push(Math.hypot(p[0] - a.head[0] - (b.head[0] - a.head[0]) * u, p[1] - a.head[1] - (b.head[1] - a.head[1]) * u) / v.phone[0]); }
+    for (let i = Math.max(0, k - reach); i <= Math.min(head.length - 1, k + reach); i++) { const x = v.at(i), j = Math.floor(x), u = x - j, a = v.club[j], b = v.club[j + 1] || a; if (!showsHead(v, a) || !showsHead(v, b) || !head[i]) continue; const p = onPhone(v.phone, head[i], v.view === 'fo', v.dir, v.W, v.H); out.push(Math.hypot(p[0] - a.head[0] - (b.head[0] - a.head[0]) * u, p[1] - a.head[1] - (b.head[1] - a.head[1]) * u) / v.phone[0]); }
     out.sort((x, y) => x - y); return { view: v.view, miss: out.length ? out[out.length >> 1] : NaN };
   });
 }
@@ -123,7 +124,7 @@ const WRIST = 0.045; // metres: how far a wrist's dot may be from where the solv
 /**
  * The middle of the hands, from where both phones see them and from the solved golfer.
  * @param o as in pairPhones, with the phones and the clock already put right
- * @param o.club the club in 3D as solved (d, Lm): where the clubhead is seen then says where the hands are too
+ * @param o.club the club in 3D as solved (head, wrists): where the clubhead is seen then says where the hands are too
  * @returns [k][x, y, z] metres
  */
 export function handsOfPair({ t, F, views, club = null }, { seen = 0.03, body = 0.05, fc = 14, head = 0.025 } = {}) {
@@ -138,7 +139,7 @@ export function handsOfPair({ t, F, views, club = null }, { seen = 0.03, body = 
   const T = G.map((g, k) => {
     const x = O.at(k), C = O.club, i = Math.max(0, Math.min(C.length - 2, Math.floor(x))), u = x - i; if (u < -0.5 || u > 1.5) return null;
     const A0 = look(M, cam[0], F[k], k), B0 = look(O, cam[1], F[k], x); if (!A0 || !B0) return null; const ws = [ws0[0] * Math.sqrt(A0.w), ws0[1] * Math.sqrt(B0.w)];
-    const A = M.club[k], more = club ? { step: club.d[k].map((q) => q * club.Lm), us: [A.seen ? A.head : null, turning(C, x)], ws: cam.map((c) => 1 / (head * c.p[0])) } : null; if (more && !(C[i].seen && C[i + 1].seen)) more.us[1] = null;
+    const A = M.club[k], more = club ? { step: club.head[k].map((q, c) => q - club.wrists[k][c]), us: [showsHead(M, A) ? A.head : null, turning(C, x)], ws: cam.map((c) => 1 / (head * c.p[0])) } : null; if (more && !(showsHead(O, C[i]) && showsHead(O, C[i + 1]))) more.us[1] = null;
     return meet(cam, [A0.at, B0.at], ws, g, g, 1 / body, 3, more);
   });
   const fs = (n - 1) / (t[n - 1] - t[0] || 1), w = Float64Array.from(T, (x) => (x ? 1 : 0.01)), S = [0, 1, 2].map((c) => whittaker(Float64Array.from(T, (x, k) => (x ? x[c] : G[k][c])), w, lambdaFor(fs, fc)));

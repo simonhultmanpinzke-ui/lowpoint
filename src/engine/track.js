@@ -8,7 +8,10 @@ import { shaftGeometry, shaftProfile, solveShaft, buildClub, armCapsules, inCaps
 import { HeadFinder, finderSize, golferPx, handsOf } from './clubhead.js';
 import { shaftNear } from './clubmark.js';
 import { sides } from './geometry.js';
-import { medianFilter, lowpass, fillGaps, isNum } from '../util/math.js';
+import { medianFilter, lowpass, fillGaps, isNum, median } from '../util/math.js';
+import { bodyPx, steadyHands, wristsTogether } from './hands.js';
+import { ClubEye, clubAtAddress, lastAtRest } from './clubeye.js';
+import { toSteady } from './steady.js';
 
 const D2R = Math.PI / 180;
 
@@ -41,15 +44,34 @@ export function clipProblem(samples, view, kind) {
 }
 
 /**
+ * Which way round the golfer plays, off the quick look at a full swing: from behind, the side the toes and the face point to at
+ * address; face on, the side the hands go to on the way to the top. A setting left on the wrong side made every number of the
+ * lesson wrong. scan: from scanView. @returns 'right', 'left' or null (not clear)
+ */
+export function handSeen(scan, view, W = 1, H = 1) {
+  const l = (scan?.samples || []).filter((x) => x.lm), mid = (v) => v.sort((a, b) => a - b)[v.length >> 1], m = (f, a, b, c) => (f[a][c] + f[b][c]) / 2; if (l.length < 8 || view === 'oh') return null;
+  const torso = mid(l.map(({ lm }) => Math.hypot((m(lm, 11, 12, 0) - m(lm, 23, 24, 0)) * W, (m(lm, 11, 12, 1) - m(lm, 23, 24, 1)) * H))) / W, { address: a, top } = scan; let v = 0;
+  if (view === 'dtl') {
+    const near = l.filter((x) => Math.abs(x.i - a) <= 6 * Math.max(1, l[1].i - l[0].i)); if (near.length < 2) return null;
+    const toes = mid(near.map(({ lm }) => m(lm, 31, 32, 0) - m(lm, 29, 30, 0))) / torso, face = mid(near.map(({ lm }) => lm[0][0] - m(lm, 23, 24, 0))) / torso; if (toes * face <= 0) return null; v = (toes + face) / 2;
+  } else {
+    if (!isNum(top) || !(top > a)) return null; const back = l.filter((x) => x.i > a + 0.4 * (top - a) && x.i <= top); if (back.length < 2) return null;
+    v = -mid(back.map(({ lm }) => m(lm, 15, 16, 0) - m(lm, 23, 24, 0))) / torso;
+  }
+  return Math.abs(v) > 0.3 ? (v > 0 ? 'right' : 'left') : null;
+}
+
+/**
  * Fast scan of a whole clip at low resolution to find the motion and the address frame.
  * slow: how many times slower than life the file plays, when that is known.
  * @returns { samples:[{i, lm}], address:int, start:int, end:int, stride:int, slow: how many times slower it seems to play }
  */
-export async function scanView(src, { view, kind = 'swing', slow = null, onProgress = () => {}, signal } = {}) {
+export async function scanView(src, { view, kind = 'swing', slow = null, onProgress = () => {}, onFrame = null, signal } = {}) {
   const N = src.frameCount, usual = Math.max(1, Math.round(src.fileFps / 30));
   let stride = Math.max(usual, Math.ceil(N / 260));
   const { w, h } = analysisSize(src.width, src.height, 640);
   const { c, ctx } = makeCanvas(w, h);
+  let box = null;
   const pass = async (from, to, stride, f0, f1) => {
     const samples = []; let prevGray = null, prevHip = null;
     resetTracking();
@@ -58,7 +80,7 @@ export async function scanView(src, { view, kind = 'swing', slow = null, onProgr
       await src.drawFrame(i, ctx, w, h);
       let pose = null;
       if (view !== 'oh') {
-        pose = detectPose(c, prevHip, 1000 * stride / src.fileFps);
+        pose = detectPose(c, prevHip, 1000 * stride / src.fileFps, box);
         if (pose) prevHip = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
       }
       // motion energy (used for the overhead view and as a backup)
@@ -67,13 +89,15 @@ export async function scanView(src, { view, kind = 'swing', slow = null, onProgr
       if (prevGray) { for (let p = 0; p < g.length; p += 7) energy += Math.abs(g[p] - prevGray[p]) > 18 ? 1 : 0; energy /= g.length / 7; }
       prevGray = g;
       samples.push({ i, lm: pose ? pose.lm : null, energy });
+      if (onFrame) onFrame(c, w, h, pose ? pose.lm.map((p) => [p[0] * w, p[1] * h, p[2], p[3]]) : null);
       onProgress(Math.min(1, f0 + (f1 - f0) * ((i - from) / (to - from))));
       if (samples.length % 4 === 0) await yieldUI();
     }
     return samples;
   };
-  const find = (S, st) => findSwing(S, view, src.fileFps / st, { kind, slow }), long = stride > 1.5 * usual;
+  const ratio = w / h, find = (S, st) => findSwing(S, view, src.fileFps / st, { kind, slow, ratio }), long = stride > 1.5 * usual;
   let samples = await pass(0, N, stride, 0, long ? 0.7 : 1);
+  if (view !== 'oh') { box = groundOff(samples); if (box) samples = await pass(0, N, stride, 0.5, long ? 0.7 : 1); }
   const bad = clipProblem(samples, view, kind);
   if (bad) throw clipError(bad, bad === 'no-golfer' ? 'No golfer was found in this clip.' : 'Nothing in this clip moves like a swing.');
   let r = find(samples, stride);
@@ -83,24 +107,116 @@ export async function scanView(src, { view, kind = 'swing', slow = null, onProgr
     const sec = src.fileFps * r.slow, a = Math.max(0, Math.round(r.takeaway - 1.5 * sec)), b = Math.min(N, Math.round(r.end + 0.5 * sec) + 1);
     samples = await pass(a, b, Math.max(fine, Math.ceil((b - a) / 260)), 0.7, 1); stride = Math.max(fine, Math.ceil((b - a) / 260)); r = find(samples, stride);
   }
-  return { ...r, samples, stride, w, h };
+  const short = kind === 'swing' && view !== 'oh' ? cutShort(samples, r.drop, ratio) : null;
+  if (short) throw clipError(short, short === 'ends-early' ? 'The clip ends before the ball is hit.' : 'The clip starts when the swing is already under way.');
+  return { ...r, samples, stride, w, h, box };
+}
+
+/**
+ * On a sunny day the body model can take the golfer's shadow on the ground for the golfer: a body on its head, the feet of the two together. Then
+ * the ground from the feet down is left out of what it is shown. @returns the part of the picture to look at, or null when all is well
+ */
+export function groundOff(samples) {
+  const y = (f, a, b) => (f[a][1] + f[b][1]) / 2, l = samples.filter((x) => x.lm), down = l.filter(({ lm: f }) => y(f, 11, 12) > y(f, 23, 24) && y(f, 27, 28) < y(f, 23, 24)).map(({ lm: f }) => y(f, 23, 24)).sort((a, b) => a - b);
+  return down.length >= 2 && down.length > 0.03 * l.length ? [0, 0, 1, Math.min(1, down[down.length >> 1] + 0.03)] : null;
+}
+
+/** A clip that stops with the hands still up at the top, or starts with them there: 'ends-early', 'starts-late' or null. drop: from handsDrop */
+export function cutShort(samples, drop, ratio = 1) {
+  if (drop) return drop.late ? 'starts-late' : null;
+  const up = handsUp(samples, ratio).filter(isNum); if (up.length < 8) return null;
+  const k = up.indexOf(Math.max(...up)), rise = up[k] - Math.min(...up.slice(0, k + 1)); return rise > 1 && up[k] - Math.min(...up.slice(k)) < 0.4 * rise ? 'ends-early' : null;
+}
+
+/** how high the hands are held above the hips in each look, in lengths of the upper body, up is up. ratio: the picture's width to its height, rate: looks a second */
+function handsUp(samples, ratio = 1, rate = 30) {
+  const F = samples.map(({ lm }) => lm && lm.map((p) => p && [p[0] * ratio, p[1], p[2], p[3]])), mid = (f, a, b, c) => (f[a][c] + f[b][c]) / 2, tall = F.map((f) => (f ? Math.hypot(mid(f, 11, 12, 0) - mid(f, 23, 24, 0), mid(f, 11, 12, 1) - mid(f, 23, 24, 1)) : NaN)), l = tall.filter(isNum).sort((x, y) => x - y), torso = l[l.length >> 1] || 0.2;
+  // (a reading in which the body shrinks to nothing is no reading; where the two wrists are apart, the one that goes as hands go)
+  const H = steadyHands(F.map((f, k) => (tall[k] >= 0.5 * torso ? f : null)), rate);
+  return medianFilter(fillGaps(H.map((h, k) => (h ? (mid(F[k], 23, 24, 1) - h.p[1]) / torso : NaN))), 3);
+}
+
+/** Which shot of the film each look belongs to: where nearly all of the picture changes at once, another one begins (a title, an edited clip) */
+function shots(samples) {
+  let id = 0; return samples.map((x, k) => { if (k && x.energy > 0.2) { let m = 0.01; for (let j = Math.max(1, k - 4); j <= Math.min(samples.length - 1, k + 4); j++) if (j !== k) m = Math.max(m, samples[j].energy); if (x.energy > 4 * m) id++; } return id; });
+}
+
+/**
+ * The downswing in a scan, whatever speed it plays at: the hands' long, fast fall from above the chest that ends at the ball. After the ball they
+ * go up again, unless the clip stops there. A golfer who walks about, waggles or lets the club down after the finish makes no such fall.
+ * ratio: the picture's width to its height, slow: how many times slower than life it may play, or a list of what it could be: how far the hands
+ * can go between two looks depends on that too
+ * @returns { from: the hands on their way up, top, near, low: about the ball (frames), depth, rise, D, U, T: frames the fall takes, the way up, and from
+ *   there to the ball; late: the clip starts with the swing under way } or null (a chip, a putt, a clip that stops at the top)
+ */
+export function handsDrop(samples, fileFps = 30, { ratio = 1, slow = 1 } = {}) {
+  if (samples.length < 8 || !samples.some((x) => x.lm)) return null;
+  const all = [slow].flat().flatMap((t) => fallsAt(samples, fileFps, ratio, t)); if (!all.length) return null;
+  // of two swings that look alike, the last is the shot: the practice swing comes before it. (Another one takes time to set up: what falls
+  // right after the ball belongs to the same swing, a hand lost in the follow-through)
+  const best = all.reduce((a, x) => (x.w > a.w ? x : a)), after = (x) => x.top > best.near && x.top - best.near < 5 * best.D;
+  return all.filter((x) => x.w > 0.85 * best.w && !after(x)).reduce((a, x) => (x.low > a.low || (x.low === a.low && x.w > a.w) ? x : a));
+}
+
+/** every long fall of the hands in a scan of a film that plays slow times slower than life, and w: how much each looks like a downswing */
+function fallsAt(samples, fileFps, ratio, slow) {
+  const n = samples.length, one = samples[1].i - samples[0].i, up = handsUp(samples, ratio, (slow * fileFps) / one), at = (k) => samples[k].i, all = [], shot = shots(samples);
+  for (let k = 1; k < n; k++) {
+    if (!(up[k] < up[k - 1]) || (k < n - 1 && up[k] > up[k + 1])) continue; // the hands at their lowest
+    let a = k, hi = up[k]; while (a > 0 && shot[a - 1] === shot[k] && up[a - 1] >= up[k] - 0.12) hi = Math.max(hi, up[--a]);
+    let b = k, after = up[k]; while (b < n - 1 && shot[b + 1] === shot[k] && up[b + 1] >= up[k] - 0.12) after = Math.max(after, up[++b]);
+    const d = hi - up[k], e = after - up[k]; if (d < 0.7) continue;
+    let i = k; while (i > a && up[i] < hi - 0.15 * d) i--; let j = i; while (j < k && up[j] > hi - 0.85 * d) j++;
+    if (one < 0.05 * fileFps && at(j) - at(i) < 0.055 * fileFps) continue; // no hands are that fast: the film jumps there
+    let q = i; while (q > 0 && shot[q - 1] === shot[k] && up[q] > hi - 0.85 * d) q--; const rose = up[q] <= hi - 0.85 * d; let r = q; while (r < i && up[r] < hi - 0.15 * d) r++;
+    // (a golfer who stops or pumps on the way down spends most of that time standing still: then by the last two thirds of the fall, which take 0.7 of it)
+    let z = k; while (z > i && up[z] < hi - 0.35 * d) z--; const last = 1.43 * Math.max(one, at(j) - at(z)), all0 = at(j) - at(i), D = Math.max(1, all0 > 4 * last && all0 > last + 8 * one ? Math.round(last) : all0);
+    const x = { from: at(q), top: at(i), near: at(j), low: at(k), depth: d, rise: e, D, U: rose ? at(r) - at(q) : null, T: rose ? at(k) - at(q) : null, late: !rose && up[q] > hi - 0.5 * d };
+    // Past the ball the hands are up again by half of it in 1.25 times the time they took to come down (19 in 20 of 175 real swings: in under 2.4 times). A
+    // golfer who stops at the ball and starts anew, or a film that is cut back to address, takes longer: that was not the shot
+    let u = k; while (u < n && shot[u] === shot[k] && up[u] < up[k] + 0.5 * d) u++; const back = u < n && shot[u] === shot[k] ? (at(u) - at(j)) / Math.max(D, 0.12 * fileFps * slow) : 0;
+    // (a fall in less time than life allows at this speed is a hand misread, on another golfer say, not a better swing)
+    x.w = Math.min(d, e < 0.4 ? 0.5 * d : e) * Math.sqrt(d / Math.max(D, 0.12 * fileFps)) * (rose || up[q] <= hi - 0.5 * d ? 1 : 0.5) * Math.exp(-Math.max(0, dropOdds(x, fileFps, slow) - 0.7)) * Math.min(1, 2.4 / Math.max(back, 0.1)); all.push(x);
+  }
+  return all;
+}
+
+// files play four or eight times slower than life, hardly ever two or sixteen
+const rarely = (times) => (times < 1.5 ? 0 : times < 3 ? 0.35 : times < 12 ? 0 : 0.35);
+/**
+ * How badly a playback speed fits a swing, going by how long the hands take up to the top and down to the ball in the file. In life (96
+ * swings filmed at normal speed, tour players and beginners) the fall takes 0.15 s, the way up 0.31 and both with the turn between them
+ * 0.77, give or take a third. drop: from handsDrop
+ */
+export function dropOdds(drop, fileFps, times) {
+  // (a film that changes speed, or a golfer who stops at the top: then the two that agree, and where the way up and the fall do not, the fall, since the ball is what it is about)
+  const f = (x, usual) => Math.log(Math.max(x, 0.5) / fileFps / usual), d = f(drop.D, 0.15), u = drop.U ? f(drop.U, 0.31) : d, t = drop.U ? f(drop.T, 0.77) : d, far = Math.abs(u - d) > 1.4, g = far ? d : Math.abs(t - u) > 1 && Math.abs(t - d) > 1 ? 0.64 * d + 0.36 * u : 0.37 * d + 0.21 * u + 0.42 * t;
+  return Math.abs(g - Math.log(times)) + rarely(times);
 }
 
 /**
  * The swing in a scan of unknown speed. A file may play four or eight times slower than life, and what is a burst of motion, a
- * stop, a creep depends on that. So the scan is read at each speed it could have, thirty looks a real second, and the speed at
+ * stop, a creep depends on that. Where the downswing is plain to see, it says how fast the file plays and where the swing is. Else (a
+ * chip) the scan is read at each speed it could have, thirty looks a real second, and the speed at
  * which the downswing and the whole swing last as long as they do in life is the one. rate: samples a second of the file.
  */
-export function findSwing(samples, view, rate, { kind = 'swing', slow = null } = {}) {
+export function findSwing(samples, view, rate, { kind = 'swing', slow = null, ratio = 1 } = {}) {
   if (view === 'oh' || kind === 'putt') return { ...findWindow(samples, view), slow: slow || 1 };
+  const one = samples.length > 1 ? samples[1].i - samples[0].i : 1, tries = slow ? [slow] : [1, 2, 4, 8];
+  const drop = handsDrop(samples, rate * one, { ratio, slow: tries });
+  if (drop) {
+    const shot = shots(samples), its = shot[samples.findIndex((x) => x.i === drop.low)]; samples = samples.filter((_, k) => shot[k] === its);
+    const times = slow || [1, 2, 4, 8, 16].reduce((x, t) => (dropOdds(drop, rate * one, t) < dropOdds(drop, rate * one, x) ? t : x), 1); let m = Math.max(1, Math.round((rate * times) / 30)); while (m > 1 && samples.length / m < 24) m--;
+    return { ...findWindow(m > 1 ? thin(samples, m) : samples, view, drop), slow: times, drop };
+  }
   let best = null;
   for (const times of slow ? [slow] : [1, 2, 4, 8, 16]) {
     const m = Math.max(1, Math.round((rate * times) / 30)); if (best && m > 1 && samples.length / m < 24) break;
-    const r = findWindow(m > 1 ? thin(samples, m) : samples, view), sec = rate * times, one = samples.length > 1 ? samples[1].i - samples[0].i : 1;
+    const r = findWindow(m > 1 ? thin(samples, m) : samples, view);
     const err = slowOdds(times, (r.end - r.takeaway) / one / rate, r.downFrames > 0 ? r.downFrames / one / rate : null);
-    if (!best || err < best.err) best = { ...r, slow: times, err, m, sec };
+    if (!best || err < best.err) best = { ...r, slow: times, err };
   }
-  const { err, m, sec, ...r } = best;
+  const { err, ...r } = best;
   return r;
 }
 
@@ -110,8 +226,7 @@ export function findSwing(samples, view, rate, { kind = 'swing', slow = null } =
  */
 export function slowOdds(times, motionSec, downSec) {
   const off = (sec, usual) => Math.min(2, Math.abs(Math.log(sec / times / usual)));
-  const rare = times < 1.5 ? 0 : times < 3 ? 0.3 : times < 12 ? 0 : 0.35; // files play four or eight times slower, hardly ever two or sixteen
-  return rare + (downSec > 0 ? off(downSec, 0.26) : 0.4) + 0.5 * off(Math.max(0.01, motionSec), 2); // (the end of the swing is not sharp: the golfer goes on moving)
+  return rarely(times) + (downSec > 0 ? off(downSec, 0.26) : 0.4) + 0.5 * off(Math.max(0.01, motionSec), 2); // (the end of the swing is not sharp: the golfer goes on moving)
 }
 
 /** every m samples put together: the middle one of each reading */
@@ -125,8 +240,9 @@ function thin(samples, m) {
 }
 
 const REST = 6; // looks, thirty a real second: standing still at address, not turning round in a waggle
-/** Find the main burst of hand motion relative to the hips, and the still address just before it. */
-export function findWindow(samples, view) {
+const AFTER = 48; // looks: the finish is held within this long after the ball
+/** Find the main burst of hand motion relative to the hips, and the still address just before it. drop: the downswing, where it was found (handsDrop) */
+export function findWindow(samples, view, drop = null) {
   const n = samples.length;
   const act = new Array(n).fill(0);
   // hands above the hips, in torso lengths of the clip (image y points down, so raised hands are negative)
@@ -152,8 +268,9 @@ export function findWindow(samples, view) {
     const P = [0, 1].map((c) => medianFilter(fillGaps(pos.map((p) => (p ? p[c] : NaN))), 3)), v = P[0].map((x, k) => (k ? Math.hypot(x - P[0][k - 1], P[1][k] - P[1][k - 1]) : 0));
     if (v.some((x) => x > 0)) fast = medianFilter(v, 3);
   }
-  const peak = Math.max(...fast.filter(isNum));
-  let pk = fast.indexOf(peak);
+  const look = (f) => { let k = 0; while (k < n - 1 && samples[k + 1].i <= f) k++; return k; }, dA = drop ? look(drop.from) : 0, dB = drop ? look(drop.low) : n - 1;
+  const peak = Math.max(...fast.slice(dA, dB + 1).filter(isNum));
+  let pk = fast.indexOf(peak, dA);
   // largest cumulative burst
   const hi = peak * 0.12;
   let bestSum = -1, bS = pk, bE = pk;
@@ -165,49 +282,53 @@ export function findWindow(samples, view) {
     if (sum > bestSum) { bestSum = sum; bS = k; bE = e; }
     k = e;
   }
-  let s = bS, e = bE;
+  let s = drop ? dA : bS, e = drop ? dB : bE;
   const lo = peak * 0.035;
   // Walk back to the still address. The hands also stop for a moment at the top of the backswing, which
   // a slow-motion clip stretches over many frames; that stop has the hands above the middle of the
   // chest, and address never does, so a stop with raised hands is walked through.
   const raised = (k) => isNum(lift[k]) && lift[k] < -0.5;
-  while (s > 0 && (a[s - 1] > lo || raised(s - 1))) s--;
+  // (A film may show the way up, be cut back to address and show it again with the shot: no hands come down that far between two looks. It starts after that)
+  let first = 0;
+  if (drop) { const L = medianFilter(fillGaps(lift), 3), jump = Math.max(0.6, (1.75 * drop.depth * (samples[1].i - samples[0].i)) / Math.max(drop.D, 1)); for (let k = dA; k > 2 && !first; k--) if (L[k] - L[k - 1] > jump && L[k - 1] < -0.5 && L[k - 2] < -0.5 && L[k - 3] < -0.5) first = k; }
+  while (s > first && (a[s - 1] > lo || raised(s - 1))) s--;
   // a slow-motion takeaway creeps: the hands leave address over many samples, each step under the
   // stillness line. Walk on back while they were still further from where the burst began (on their
   // way), and stop where they were holding still
   if (view !== 'oh' && pos[s]) {
     const px = medianFilter(fillGaps(pos.map((p) => (p ? p[0] : NaN))), 3), py = medianFilter(fillGaps(pos.map((p) => (p ? p[1] : NaN))), 3);
     let kk = s, miss = 0, dBest = 0;
-    for (let k = s - 1; k >= 0 && pos[k]; k--) {
+    for (let k = s - 1; k >= first && pos[k]; k--) {
       const d = Math.hypot(px[k] - px[s], py[k] - py[s]);
       if (d > dBest + 0.006) { dBest = d; kk = k; miss = 0; } else if (++miss > 2) break;
     }
     s = kk;
   }
-  while (e < n - 1 && a[e + 1] > lo) e++;
+  while (e < n - 1 && a[e + 1] > lo && !(drop && e - dB >= AFTER)) e++;
   // address = stillest sample in the stretch before the takeaway
-  let addr = Math.max(0, s - 1), best = Infinity;
-  for (let k = Math.max(0, s - 12); k < s; k++) { const v = (a[k] || 0) + (a[k + 1] || 0); if (v < best) { best = v; addr = k; } }
+  let addr = Math.max(first, s - 1), best = Infinity;
+  for (let k = Math.max(first, s - 12); k < s; k++) { const v = (a[k] || 0) + (a[k + 1] || 0); if (v < best) { best = v; addr = k; } }
   if (s - addr > 3) addr = s - 1;
   // A golfer who presses forward or waggles stops for a moment before the club goes back, with the club away from the ball. Address is
   // where they last stood still for a while: when that last stop is a short one and there is a real one within a second or so before it, that one
   const rest = (k) => { let i = k; while (i >= 0 && isNum(a[i]) && a[i] <= lo && !raised(i)) i--; return k - i; };
   if (view !== 'oh') {
     const last = rest(Math.max(0, s - 1));
-    if (last < REST) for (let k = s - 1 - last; k > Math.max(0, s - 40); k--) { const r = rest(k); if (r >= REST && r >= 2 * last) { addr = k - Math.min(2, r >> 2); break; } if (r) k -= r - 1; }
+    if (last < REST) for (let k = s - 1 - last; k > Math.max(first, s - 40); k--) { const r = rest(k); if (r >= REST && r >= 2 * last) { addr = k - Math.min(2, r >> 2); break; } if (r) k -= r - 1; }
   }
   // the downswing in file frames, for the playback speed: the lowest the hands get between two highs, the top and the finish, is
   // about impact. The hands may hang at the top for a while: the downswing starts where they last were about as high
   let downFrames = null, topAt = null;
   if (view !== 'oh') {
     const up = medianFilter(fillGaps(lift), 3), after = new Array(n).fill(Infinity); for (let k = Math.min(n - 1, e); k >= addr; k--) after[k] = Math.min(up[k], after[k + 1] ?? Infinity);
-    let kLow = -1, deep = 0, high = Infinity, top = 0, best = -Infinity; for (let k = addr; k <= e; k++) { high = Math.min(high, up[k]); const v = up[k] - Math.max(high, after[k]); if (v > 0.3 && v + up[k] > best) { best = v + up[k]; deep = v; kLow = k; top = high; } }
+    let kLow = -1, deep = 0, high = Infinity, top = 0, best = -Infinity; for (let k = addr; k <= e; k++) { high = Math.min(high, up[k]); const v = up[k] - Math.max(high, after[k]); if (drop ? k === dB : v > 0.3 && v + up[k] > best) { best = v + up[k]; deep = drop ? up[k] - high : v; kLow = k; top = high; } }
     if (kLow > 0) { let kTop = kLow; while (kTop > addr && up[kTop] > top + 0.03 * deep) kTop--; topAt = samples[kTop].i; downFrames = samples[kLow].i - samples[kTop].i; }
   }
   return {
     address: samples[addr].i,
     takeaway: samples[Math.max(0, s)].i,
     start: samples[Math.max(0, addr - 3)].i,
+    from: first ? samples[first].i : 0, // the film is cut here: what came before is of another moment
     end: samples[Math.min(n - 1, e + 4)].i,
     motionPeak: samples[pk].i,
     downFrames,
@@ -329,11 +450,19 @@ export function suggestClub(gray, W, H, f, o = {}) {
   return { grip, head, score: best.v, theta: best.th / D2R };
 }
 
+/** The golfer's height on the picture w x h and the part of it the club can be in, off the quick look at the clip (scanView), or null */
+function golferIn(scan, window, w, h) {
+  const l = (scan?.samples || []).filter((x) => x.lm && x.i >= window.start && x.i <= window.end).map((x) => x.lm.map((p) => [p[0] * w, p[1] * h, p[2], p[3]])); if (l.length < 4) return null;
+  const S = bodyPx(l), q = (a, u) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b[Math.round(u * (b.length - 1))]; }, X = l.flatMap((f) => [f[15][0], f[16][0]]), Y = l.flatMap((f) => [f[15][1], f[16][1]]);
+  return S > 20 ? { S, box: [q(X, 0.02) - 0.95 * S, q(Y, 0.02) - 0.95 * S, q(X, 0.98) + 0.95 * S, q(Y, 0.98) + 0.95 * S] } : null;
+}
+
 /**
  * Dense pass over the window: body pose every frame, club or putter tracking when seeded.
  * @param seed { kind:'club'|'putter', ...points in SOURCE pixels, at frame seed.frame }
+ * @param net the clubhead finder (clubnet.js), for a full swing: the club is then looked for in every frame and needs no marks. scan: from scanView; address: the frame before the swing starts
  */
-export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0, onFrame = null }) {
+export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0, onFrame = null, onClub = null, net = null, scan = null, address = null }) {
   const { w, h, s } = analysisSize(src.width, src.height, maxSide);
   const { c, ctx } = makeCanvas(w, h);
   const i0 = Math.max(0, window.start), i1 = Math.min(src.frameCount - 1, window.end);
@@ -341,6 +470,9 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
   for (let i = i0; i <= i1; i += every) idx.push(i);
   const lm = [], world = [], club = [], spot = [], prof = [];
   resetTracking();
+  // a full swing: the club is found by looking at every picture afterwards (clubeye.js); while the clip is read, small copies are kept
+  const near = net && headFs > 0 && idx.length >= 12 ? golferIn(scan, window, w, h) || { S: 0.6 * h, box: null } : null, eye = near && new ClubEye({ W: w, H: h, ...near }), tiny = eye && !eye.one ? makeCanvas(eye.w2, eye.h2) : null; if (tiny) tiny.ctx.imageSmoothingQuality = 'high';
+  const own = eye && seed?.auto === false && seed.grip && seed.head ? seed : null; if (eye) seed = null; // the club as the golfer put it right by hand
   let prefer = seed && seed.grip && seed.kind !== 'putter-oh' ? { hands: [(seed.grip[0] * s) / w, (seed.grip[1] * s) / h] } : null, prevGray = null;
   const needGray = !!seed;
   const seedK = seed ? Math.max(0, idx.findIndex((i) => i >= seed.frame)) : -1;
@@ -362,7 +494,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     const grey = () => { if (!small) return toGray(ctx.getImageData(0, 0, w, h)); small.ctx.drawImage(c, 0, 0, z.W, z.H); return toGray(small.ctx.getImageData(0, 0, z.W, z.H)); };
     const P = []; for (let q = 0; q < 21; q++) { await src.drawFrame(idx[Math.floor(((q + 0.5) * idx.length) / 21)], ctx, w, h); P.push(new Uint8ClampedArray(grey())); if (q % 6 === 5) await yieldUI(); }
     await src.drawFrame(idx[seedK], ctx, w, h);
-    const p0 = detectPose(c, prefer, 1000 * every / src.fileFps), g0 = grey(), q = z.W / w; resetTracking();
+    const p0 = detectPose(c, prefer, 1000 * every / src.fileFps, scan?.box), g0 = grey(), q = z.W / w; resetTracking();
     if (p0) {
       const f = p0.lm.map((p) => [p[0] * z.W, p[1] * z.H, p[2], p[3]]), hd = handsOf(f), mark = mk.head.map((v) => v * q);
       const L = Math.hypot(mark[0] - hd[0], mark[1] - hd[1]);
@@ -385,12 +517,13 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     await src.drawFrame(idx[k], ctx, w, h);
     let pose = null;
-    if (view !== 'oh') pose = detectPose(c, prefer, 1000 * every / src.fileFps);
+    if (view !== 'oh') pose = detectPose(c, prefer, 1000 * every / src.fileFps, scan?.box);
     if (pose) {
       prefer = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
       lm.push(pose.lm.map((p) => [p[0] * w, p[1] * h, p[2], p[3]]));
       world.push(pose.world);
     } else { lm.push(null); world.push(null); }
+    if (eye) { if (tiny) { tiny.ctx.drawImage(c, 0, 0, eye.w2, eye.h2); eye.keep(toGray(tiny.ctx.getImageData(0, 0, eye.w2, eye.h2))); } else eye.keep(toGray(ctx.getImageData(0, 0, w, h))); }
     if (onFrame) onFrame(c, w, h, lm[k]); // to look at only: the picture and the points are the tracker's own
     if (needGray) {
       const g = toGray(ctx.getImageData(0, 0, w, h));
@@ -412,8 +545,21 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
       }
       prevGray = g;
     }
-    onProgress((k + 1) / idx.length);
+    onProgress(((eye ? 0.8 : 1) * (k + 1)) / idx.length);
     if (k % 3 === 0) await yieldUI();
+  }
+  if (eye && lm.some(Boolean)) {
+    onClub?.(); // the body is read, now the club
+    // a phone held in the hand moves too: that is taken out first, and everything from here on lies in the address picture (cam says where it is in the others)
+    const k0 = Math.max(0, address == null ? 0 : idx.findIndex((i) => i >= address)), low = scan?.drop?.low, cam = await eye.steady(lm, headFs, k0, { until: isNum(low) ? idx.findIndex((i) => i >= low) + Math.round(0.03 * headFs) : Infinity, pause: yieldUI }), lay = (k, p) => (cam?.[k] ? toSteady(cam[k], p[0], p[1]) : p); if (cam) lm.forEach((f, k) => { if (f) lm[k] = f.map((p) => [...lay(k, p), p[2], p[3]]); });
+    const E = await eye.look(net, lm, headFs, { signal, pause: yieldUI, onProgress: (f) => onProgress(0.8 + 0.2 * f) }), H = eye.hands, px = (p, k = k0) => lay(k, p.map((v) => v * s)), kA = own ? k0 : lastAtRest(E, k0, headFs, eye.S);
+    const at = own ? { grip: px(own.grip), head: px(own.head), hosel: null, conf: 1, L: Math.hypot(...px(own.head).map((v, c) => v - (H[k0] || px(own.grip))[c])) } : clubAtAddress(E, H, kA, headFs, eye.S);
+    const kT = own?.top ? Math.max(0, idx.findIndex((i) => i >= own.top.frame)) : 0, top = own?.top?.grip && own.top.head ? { k: kT, grip: px(own.top.grip, kT), head: px(own.top.head, kT) } : null;
+    const L = at?.L || 0.52 * eye.S, h0 = H[kA] || H.find(Boolean), grip = at?.grip || h0, head = at?.hosel || at?.head || [h0[0], h0[1] + L];
+    heads = { W: w, H: h, q: 1, L, mark: at?.head || null, sure: at ? Math.min(1, at.conf / 0.3) : 0, seedK: kA, S: median(lm.slice(Math.max(0, kA - 5), kA + 6).filter(Boolean).map((f) => golferPx(f, view))) || eye.S, E, eye: true, grip: eye.grip, own: !!own };
+    shaft = { grip, head, L0: Math.hypot(head[0] - grip[0], head[1] - grip[1]), theta0: (Math.atan2(head[1] - grip[1], head[0] - grip[0]) * 180) / Math.PI };
+    if (at) for (let k = 0; k < idx.length; k++) spot[k] = eye.patch(k, at.head, Math.max(8, 0.13 * Math.hypot(at.head[0] - grip[0], at.head[1] - grip[1])), 17);
+    return { view, W: w, H: h, scale: s, idx, fileTimes: idx.map((i) => src.times[i]), lm, world, cam, raw: { lm: lm.map((f) => f && f.map((p) => p.slice())), world: world.map((f) => f && f.map((p) => p.slice())) }, heads, club: null, spot: at ? spot : null, prof: null, shaft, seedK: kA, seedKind: 'club', pin: top, address: at };
   }
   if (isOH && tracker && seedK > 0) {
     const back = makeTracker(seed, s, w, h);
@@ -843,7 +989,7 @@ export function repairPairSwaps(lm, world, pair = [11, 12], useDepth = false) {
  * A stretch longer than 0.4 s is left alone: that is not a slip, and there is nothing sound to join.
  * Returns the frames rebuilt.
  */
-export function repairArms(lm, world, fs = 30) {
+export function repairArms(lm, world, fs = 30, keepHands = false) {
   const n = lm.length;
   if (n < 8) return [];
   const d = (f, a, b) => Math.hypot(f[a][0] - f[b][0], f[a][1] - f[b][1]);
@@ -888,7 +1034,7 @@ export function repairArms(lm, world, fs = 30) {
   for (let k = 1; k < n - 1; k++) if (!bad[k] && bad[k - 1] && bad[k + 1]) bad[k] = 2;
   const grown = Uint8Array.from(bad);
   for (let k = 0; k < n; k++) if (bad[k]) { if (k > 0) grown[k - 1] = 1; if (k < n - 1) grown[k + 1] = 1; }
-  const JOINTS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], maxRun = Math.max(2, Math.round(0.4 * fs)), fixed = [];
+  const JOINTS = keepHands ? [11, 12, 13, 14] : [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], maxRun = Math.max(2, Math.round(0.4 * fs)), fixed = [];
   for (let a = 1; a < n - 1; a++) {
     if (!grown[a]) continue;
     let b = a;
@@ -1029,19 +1175,24 @@ export function smoothTrack(tr, fs, mode = 'swing') {
     tr.jointsBridged = repairJoints(lmF, wF, fs);
     tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12], tr.view === 'fo');
     tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24], tr.view === 'fo' || (tr.view === 'dtl' && mode === 'swing'));
-    tr.armsRebuilt = repairArms(lmF, wF, fs).length;
+    // both hands hold the club: a wrist that was lost goes back beside the other before the arms are looked at
+    if (mode === 'swing') tr.wristsJoined = wristsTogether(lmF, wF, fs, undefined, tr.heads?.grip).moved;
+    tr.armsRebuilt = repairArms(lmF, wF, fs, mode === 'swing').length;
     const fast = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     const fcBody = mode === 'putt' ? 5 : 9, fcFast = mode === 'putt' ? 7 : 14;
+    // single slipped readings go by a median over a thirtieth of a second at most. In an ordinary film that is one frame: the hands are down
+    // at the ball for one or two frames only, and a median of five took them half way up to the chest there
+    const steady = (a) => { const w = fs < 45 ? 1 : fs < 90 ? 3 : 5; return w > 1 ? medianFilter(a, w) : a; };
     const out = Array.from({ length: n }, () => new Array(J));
     const wout = Array.from({ length: n }, () => new Array(J));
     for (let j = 0; j < J; j++) {
       const fc = fast.has(j) ? fcFast : fcBody;
-      const xs = lowpass(medianFilter(lmF.map((f) => f[j][0]), 5), fc, fs);
-      const ys = lowpass(medianFilter(lmF.map((f) => f[j][1]), 5), fc, fs);
+      const xs = lowpass(steady(lmF.map((f) => f[j][0])), fc, fs);
+      const ys = lowpass(steady(lmF.map((f) => f[j][1])), fc, fs);
       const vs = lmF.map((f) => f[j][3]);
-      const wx = lowpass(medianFilter(wF.map((f) => f[j][0]), 5), fc, fs);
-      const wy = lowpass(medianFilter(wF.map((f) => f[j][1]), 5), fc, fs);
-      const wz = lowpass(medianFilter(wF.map((f) => f[j][2]), 5), fc, fs);
+      const wx = lowpass(steady(wF.map((f) => f[j][0])), fc, fs);
+      const wy = lowpass(steady(wF.map((f) => f[j][1])), fc, fs);
+      const wz = lowpass(steady(wF.map((f) => f[j][2])), fc, fs);
       for (let k = 0; k < n; k++) { out[k][j] = [xs[k], ys[k], lmF[k][j][2], vs[k]]; wout[k][j] = [wx[k], wy[k], wz[k]]; }
     }
     tr.lmRaw = tr.lm; tr.lm = out; tr.world = wout;

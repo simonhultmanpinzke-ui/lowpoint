@@ -3,6 +3,8 @@
 // (body3d.js), the camera is worked out from the joints both agree on, and the solved body is put back on the picture. Hands,
 // elbows, knees and feet are then drawn toward the dots, as far as the body model is sure of them and the two are close.
 import { solveBody } from './body3d.js';
+import { palm } from './clubdirs.js';
+import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
 import { lambdaFor, whittaker } from './smooth.js';
 
@@ -13,6 +15,9 @@ const FIT = [LM.lel, LM.rel, LM.lwr, LM.rwr, LM.lknee, LM.rknee, LM.lank, LM.ran
 // half as much. The legs it reads well even where one hides the other, the arms only where it says so
 export const PULL = { fo: [0.4, 0.6, 0.7, 0.5, 0.8, 0.85, 0.85, 0.7], dtl: [0.5, 0.6, 0.75, 0.4, 0.8, 0.85, 0.85, 0.8] };
 export const NEAR = [0.09, 0.2, 0.2, 0.09, 0.25, 0.25, 0.25, 0.25];
+// The shoulders on the video go with the dots much further than in the 3D golfer: a dot sits on top of the shoulder, where one looks for it, and the joint a few
+// centimetres under it. Against shoulders marked by eye on 29 real golfers they went from 9 cm off to 6 from behind, and from 7.3 to 6.5 face on
+export const ON_VIDEO = { fo: [0.7, 0.15, 4], dtl: [0.9, 0.15, 4] }; // how much of the dot, how far off it counts half as much, and how sharply it is let go of further out
 export const SURE = { d: 0.08 }; // metres: how much better one way round has to fit than the other before it is certain which dot is which
 
 // how a phone usually stands: where, and how far from it most do (0: anything goes); and how many dots count as one, as they err together
@@ -78,9 +83,12 @@ export const seenPhone = (v, heightM = v.heightM) => { const s = heightM && v.li
  * @returns [k][DRAWN.length][x, y] in the picture's pixels, or null when the body could not be solved
  */
 export function bodyOnPicture(v, { hand = 'right', heightM = 1.78, F = null } = {}) {
+  F = F || solveBody({ [v.view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); return F && drawnJoints(v, F, heightM, ON_VIDEO[v.view]).out;
+}
+
+function drawnJoints(v, F, heightM, shoulders = null) {
   const tr = v.tr, lm = tr.lm, view = v.view, n = lm.length;
-  F = F || solveBody({ [view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); if (!F) return null;
-  const { p, put } = fitCamera(F, lm, { view, W: tr.W, H: tr.H, cal: v.cal, seen: seenPhone(v, heightM) }), s = p[0], g0 = PULL[view] || PULL.fo, fs = v.fs || 60;
+  const { p, put } = fitCamera(F, lm, { view, W: tr.W, H: tr.H, cal: v.cal, seen: seenPhone(v, heightM) }), s = p[0], g0 = (PULL[view] || PULL.fo).slice(), far = NEAR.slice(), e2 = NEAR.map(() => 2), fs = v.fs || 60; if (shoulders) [g0[0], far[0], e2[0]] = shoulders;
   const even = (a, fc) => (n > 8 ? whittaker(Float64Array.from(a), new Float64Array(n).fill(1), lambdaFor(fs, fc)) : a);
   const out = Array.from({ length: n }, () => new Array(DRAWN.length)), near = (k, l) => Math.hypot(k[0] - l[0], k[1] - l[1]);
   for (let i = 0; i < DRAWN.length; i += 2) {
@@ -94,9 +102,30 @@ export function bodyOnPicture(v, { hand = 'right', heightM = 1.78, F = null } = 
         return [0, 1].map((x) => (a[x] + b[x]) / 2 + (w * (a[x] - b[x]) + (1 - c) * (q[x] - r[x])) / 2).concat(0, w < 0 ? b[3] : a[3]);
       });
       // (evened out, so that a limb that comes and goes does not make the drawing jump; but a dot that jumps away is let go of at once)
-      const close = dot.map((a, k) => (a ? g0[g] / (1 + (near(a, at[e][k]) / (s * NEAR[g])) ** 2) : 0)), pull = even(dot.map((a, k) => (a ? close[k] * Math.max(0, Math.min(1, leg ? (a[3] + 0.3) / 0.4 : (a[3] - 0.05) / 0.45)) : 0)), 6);
+      const close = dot.map((a, k) => (a ? g0[g] / (1 + (near(a, at[e][k]) / (s * far[g])) ** e2[g]) : 0)), pull = even(dot.map((a, k) => (a ? close[k] * Math.max(0, Math.min(1, leg ? (a[3] + 0.3) / 0.4 : (a[3] - 0.05) / 0.45)) : 0)), 6);
       for (let k = 0; k < n; k++) { const q = at[e][k], a = dot[k], w = Math.max(0, Math.min(close[k], pull[k])); out[k][i + e] = [q[0] + w * ((a ? a[0] : 0) - q[0]), q[1] + w * ((a ? a[1] : 0) - q[1])]; }
     }
   }
-  return out;
+  return { out, p, put };
+}
+
+/**
+ * The solved body against the film: how far each joint has to move, square to the line of sight, to land where it is drawn on the
+ * picture. How far from the lens it is stays as solved: the picture does not say. The wrists go together, by where the club shows the
+ * hands to be (its grip is seen better than a wrist behind the other one).
+ * @returns [k]{ [landmark]: [x, y, z] } in metres
+ */
+export function offFilm(v, F, { heightM = 1.78, hand = 'right' } = {}) {
+  const { out, p, put } = drawnJoints(v, F, heightM), e = 1e-3, S = sides(hand), wrists = [S.leadWr, S.trailWr], club = v.tr.headCentred ? v.tr.clubDisp || v.tr.club : null;
+  // how far point X has to move across the line of sight to be seen at d
+  const across = (X, d) => {
+    const q = put(p, X), G = [0, 1, 2].map((c) => { const Y = X.slice(0, 3); Y[c] += e; const r = put(p, Y); return [(r[0] - q[0]) / e, (r[1] - q[1]) / e]; });
+    const a = G.reduce((z, g) => z + g[0] * g[0], 0), b = G.reduce((z, g) => z + g[0] * g[1], 0), c = G.reduce((z, g) => z + g[1] * g[1], 0), D = a * c - b * b || 1, rx = d[0] - q[0], ry = d[1] - q[1], u = (c * rx - b * ry) / D, w = (a * ry - b * rx) / D;
+    return G.map((g) => g[0] * u + g[1] * w);
+  };
+  return out.map((row, k) => {
+    const o = {}, at = club?.[k]?.hands, f = F[k]; row.forEach((d, i) => { o[DRAWN[i]] = across(f[DRAWN[i]], d); });
+    if (at && Number.isFinite(at[0])) { const g = palm(f, S), d = across(g.map((x, c) => x + (f[wrists[0]][c] + f[wrists[1]][c]) / 2), at); for (const j of wrists) o[j] = d; }
+    return o;
+  });
 }

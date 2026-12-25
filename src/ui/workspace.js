@@ -40,7 +40,8 @@ const STATUS = [
 // grey in the tables: shown, but too unsure to score or coach on
 const LOW_CONF = SCORE_MIN_CONF;
 
-export function renderWorkspace(root, state, { go, back }) {
+/** fixClub: opens the page where the club can be put right by hand, or null when these clips are not at hand */
+export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   disposeWorkspace();
   const R = state.result;
   if (!state.diag) state.diag = diagnose(R, R.launch);
@@ -143,7 +144,7 @@ export function renderWorkspace(root, state, { go, back }) {
       R, ws, S, posList, ideal,
       fixes: seen.map((f) => ({ title: f.title, P: f.evidence?.[0]?.P, a: fixed3D(f.id) })),
       clubName: kind === 'swing' ? clubLabel(R.club) : '',
-      locked: !full, onUnlock: unlock, onPos: (id) => { ws.sel = id; }, onClean: (v) => { if (v) root.dataset.bare = '1'; else delete root.dataset.bare; },
+      locked: !full, onUnlock: unlock, onFixClub: fixClub, onPos: (id) => { ws.sel = id; }, onClean: (v) => { if (v) root.dataset.bare = '1'; else delete root.dataset.bare; },
     });
     stop = studio.stop;
     disposers.push(() => studio.dispose());

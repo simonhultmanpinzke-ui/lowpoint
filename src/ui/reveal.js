@@ -88,6 +88,12 @@ export function rescoreLesson(state, club) {
   return updateLesson(state.lessonId, { ...lessonFields(R, state.diag), since: since(R, state.diag, state.lessonId) });
 }
 
+/** The same clips measured again, with the club put right by hand: the lesson they gave stays one lesson and takes the new numbers. */
+export function remeasureLesson(state) {
+  const R = state.result; state.diag = diagnose(R, R.launch);
+  return updateLesson(state.lessonId, { ...lessonFields(R, state.diag), since: since(R, state.diag, state.lessonId) });
+}
+
 /** Two short sentences from the measurements: what to keep, and how to practise. */
 export function coachNote(lesson) {
   const f = lesson.fixes || [];

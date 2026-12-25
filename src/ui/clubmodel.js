@@ -374,7 +374,7 @@ export function buildClub(spec, L, envMap) {
     faceDark: std({ color: 0x4a4d53, metalness: 0.85, roughness: 0.42 }),
     soleMetal: std({ color: 0xb4b8bf, metalness: 1, roughness: 0.3 }),
     shaftSteel: std({ color: 0xdfe2e7, metalness: 1, roughness: 0.18 }),
-    shaftGraphite: new THREE.MeshPhysicalMaterial({ envMap, color: 0x2a2c31, metalness: 0.4, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.15 }),
+    shaftGraphite: new THREE.MeshPhysicalMaterial({ envMap, color: 0xc4c9d1, metalness: 0.3, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.15 }), // a light one: a dark one is lost against the dark room
     ferrule: new THREE.MeshPhysicalMaterial({ envMap, color: 0x0d0d0f, metalness: 0, roughness: 0.25, clearcoat: 1 }),
     accent: std({ color: 0xb8bcc4, metalness: 1, roughness: 0.25 }),
     grip: new THREE.MeshStandardMaterial({ color: 0x1d1e21, metalness: 0, roughness: 0.78 }),

@@ -4,6 +4,7 @@ import { LM } from '../engine/landmarks.js';
 import { nearestIndex, isNum } from '../util/math.js';
 import { clubSeenPath, turnFrame } from '../engine/smooth.js';
 import { DRAWN } from '../engine/onpicture.js';
+import { toFrame } from '../engine/steady.js';
 import { LOOK } from './look.js';
 
 // the clubhead where it was seen, the sightings joined up across the rest (engine/smooth.js), worked out once a track
@@ -55,15 +56,15 @@ export function startIndex(v) {
 
 /**
  * Where the swing happens in a view's picture: { body, all } as [x0, y0, x1, y1] in its pixels, the golfer over the whole swing
- * and the same with the path of the clubhead. Null when nobody was tracked.
+ * and the same with the path of the clubhead, as the camera moved when it was held in the hand. Null when nobody was tracked.
  */
 export function swingBox(v) {
-  const tr = v.tr, W = tr.W, H = tr.H, put = (b, x, y) => { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); };
+  const tr = v.tr, W = tr.W, H = tr.H, put = (b, X, Y, k) => { const M = tr.cam?.[k], [x, y] = M ? toFrame(M, X, Y) : [X, Y]; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); };
   const E = v.events, a = E?.P ? E.P.P1.k : (E?.phases?.address?.k ?? 0), z = E?.P ? E.P.P10.k : (E?.phases?.finish?.k ?? tr.idx.length - 1), body = [Infinity, Infinity, -Infinity, -Infinity];
-  if (tr.lm) for (let k = Math.max(0, Math.round(a)); k <= Math.min(tr.lm.length - 1, Math.round(z)); k++) for (const p of tr.lm[k] || []) if (p && !(p[3] < 0.3)) put(body, p[0], p[1]);
+  if (tr.lm) for (let k = Math.max(0, Math.round(a)); k <= Math.min(tr.lm.length - 1, Math.round(z)); k++) for (const p of tr.lm[k] || []) if (p && !(p[3] < 0.3)) put(body, p[0], p[1], k);
   if (!isFinite(body[0])) { if (!tr.club) return null; for (const c of tr.club) if (c) for (const p of [c.heel, c.toe, c.ball, c.grip, c.head]) if (p) put(body, p[0], p[1]); if (!isFinite(body[0])) return null; }
   const all = body.slice(), sp = tr.view === 'oh' || v.view === 'oh' ? null : seenPath(v);
-  if (sp) for (let k = Math.max(0, Math.round(a)); k <= Math.min(sp.length - 1, Math.round(z)); k++) if (sp[k]?.head) put(all, sp[k].head[0], sp[k].head[1]);
+  if (sp) for (let k = Math.max(0, Math.round(a)); k <= Math.min(sp.length - 1, Math.round(z)); k++) if (sp[k]?.head) put(all, sp[k].head[0], sp[k].head[1], k);
   const grow = (b, m) => [Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(W, b[2] + m), Math.min(H, b[3] + m)], m = 0.035 * (body[3] - body[1]);
   return { body: grow(body, m), all: grow(all, m) };
 }
@@ -73,7 +74,13 @@ export function swingBox(v) {
  * `shownW` is the drawn width on screen, so lines keep their weight at any size. `mark` circles one
  * part of the body or club for a fix card: 'hips', 'shoulders', 'head', 'leadArm', 'hands', 'clubhead', 'feet'.
  */
-export function drawOverlay(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
+export function drawOverlay(d, k, o) {
+  // everything lies in the address picture: with a phone held in the hand, this frame shows it a little shifted, and so it is drawn
+  const M = d.v.tr.cam?.[k], { ctx } = d; if (!M) return draw(d, k, o);
+  ctx.save(); ctx.transform(M.a, M.b, -M.b, M.a, M.x, M.y); try { draw(d, k, o); } finally { ctx.restore(); }
+}
+
+function draw(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
   const { ctx, v } = d, tr = v.tr;
   const lw = Math.max(1.5, (tr.W / Math.max(160, shownW || tr.W)) * 2);
   const col = { lead: LOOK.lead, trail: LOOK.trail, plane: LOOK.plane, hand: LOOK.hand, handDown: LOOK.handDown, tracer: LOOK.club, down: LOOK.down, gold: LOOK.gold, white: 'rgba(255,255,255,0.95)', faint: 'rgba(255,255,255,0.45)' };

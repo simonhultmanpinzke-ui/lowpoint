@@ -1,0 +1,219 @@
+// The club in every frame, found by looking at the pictures (clubnet.js), with nothing marked by the golfer.
+//
+// While the clip is read once for the body, a small grey copy of each picture is kept. Then, with the hands known through the whole
+// swing and the scene without the golfer known from the clip itself, the network looks at the square round the hands in each frame and
+// says where the clubhead, the end of the shaft and the top of the grip are. What it says of one frame can be wrong, or nothing when the
+// club is out of sight: clubhead.js turns it into one swing of one club.
+import { cutter, lookFor, peaks, together } from './clubnet.js';
+import { bodyPx, steadyHands } from './hands.js';
+import { outline } from './clubhead.js';
+import { cameraPath, relay, toSteady } from './steady.js';
+
+const KEEP = 240; // how tall the golfer is in the pictures kept
+const SURE = 0.9; // how sure of the clubhead one look has to be to be enough
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** the middle value of each pixel over some pictures: the scene without the golfer. 0 where none of them shows it */
+function middle(P) {
+  const n = P.length, o = new Uint8Array(P[0].length), v = new Uint8Array(n);
+  for (let i = 0; i < o.length; i++) { let c = 0; for (let q = 0; q < n; q++) { const x = P[q][i]; if (!x) continue; let j = c++; while (j > 0 && v[j - 1] > x) { v[j] = v[j - 1]; j--; } v[j] = x; } o[i] = c ? v[c >> 1] : 0; }
+  return o;
+}
+
+/**
+ * Which pictures are the one before them over again: a film that was brought to another rate shows some of them twice (one in eight of the clips
+ * people put online). The club then seems to stand still for a frame in the middle of the swing: in 3D it goes on (clubdirs.js).
+ * (What the network finds in them is as good as elsewhere: showing it the pictures round the pair in place of the same one again made it no better.)
+ * @param G greys, one array a frame @returns per frame true or false
+ */
+export function shownAgain(G) {
+  const n = G.length, m = new Float32Array(n); // how much of the picture is another than in the one before
+  for (let k = 1; k < n; k++) { const a = G[k - 1], b = G[k]; let c = 0; for (let i = 0; i < a.length; i += 3) { const d = a[i] - b[i]; if (d > 8 || d < -8) c++; } m[k] = (3 * c) / a.length; }
+  const most = (a, b) => { let v = 0; for (let k = Math.max(1, a); k <= Math.min(n - 1, b); k++) if (m[k] > v) v = m[k]; return v; };
+  return Array.from(m, (v, k) => { if (!k) return false; const round = Math.min(most(k - 3, k - 1), most(k + 1, k + 3)); return round > 0.004 && v < 0.05 * round; });
+}
+
+export class ClubEye {
+  /** W, H: the picture the body is read from; S: the golfer's height in it; box: [x0, y0, x1, y1] of it to keep (all when not given) */
+  constructor({ W, H, S, box = null }) {
+    const z = Math.min(1, KEEP / S); this.w2 = 2 * Math.round(W * z); this.h2 = 2 * Math.round(H * z); if (z === 1) { this.w2 = W; this.h2 = H; this.one = true; }
+    const w = this.one ? W : this.w2 >> 1, h = this.one ? H : this.h2 >> 1; this.q = W / w; // pixels of the body's picture in one of these
+    const b = box ? box.map((v) => v / this.q) : [0, 0, w, h]; this.x0 = Math.max(0, Math.floor(b[0])); this.y0 = Math.max(0, Math.floor(b[1])); this.w = Math.min(w, Math.ceil(b[2])) - this.x0; this.h = Math.min(h, Math.ceil(b[3])) - this.y0;
+    this.G = []; this.S = S; this.W = W; this.H = H;
+  }
+
+  /** the next frame, grey, w2 x h2: kept at half that size */
+  keep(g) {
+    const { w, h, x0, y0, w2 } = this, o = new Uint8Array(w * h);
+    // (0 is kept for what a picture does not show)
+    if (this.one) for (let y = 0; y < h; y++) for (let x = 0, i = (y + y0) * w2 + x0, j = y * w; x < w; x++) o[j++] = Math.max(1, g[i++] + 0.5);
+    else for (let y = 0; y < h; y++) for (let x = 0, i = 2 * ((y + y0) * w2 + x0), j = y * w; x < w; x++, i += 2, j++) o[j] = Math.max(1, (g[i] + g[i + 1] + g[i + w2] + g[i + w2 + 1]) / 4 + 0.5);
+    this.G.push(o);
+  }
+
+  /**
+   * A phone held in the hand: every picture is laid over that of frame k0, and from here on it is as if it had stood on a tripod.
+   * @param lm: the golfer's points per frame, in the body's picture, until: the frame up to which the feet stand still
+   * @returns per frame where a place of the steady picture lies in the one filmed (steady.js, in the body's picture), or null when the phone stood still
+   */
+  async steady(lm, fs, k0, { until = Infinity, pause = null } = {}) {
+    const { q, w, h } = this, ox = this.x0 + 0.5, oy = this.y0 + 0.5, S = this.S / q, f = lm.map((f) => f && f.map((p) => [p[0] / q - ox, p[1] / q - oy])), cam = await cameraPath(this.G, w, h, f, S, k0, fs, { until, pause }); if (!cam) return null;
+    const X = [], Y = []; f.forEach((f, k) => { if (f) for (const j of [15, 16]) { const p = toSteady(cam[k], ...f[j]); X.push(p[0]); Y.push(p[1]); } }); X.sort((a, b) => a - b); Y.sort((a, b) => a - b); const at = (v, u) => v[Math.round(u * (v.length - 1))], r = 0.95 * S;
+    const N = await relay(this.G, w, h, cam, [at(X, 0.02) - r, at(Y, 0.02) - r, at(X, 0.98) + r, at(Y, 0.98) + r], pause); this.G = N.G; this.w = N.w; this.h = N.h; this.x0 += N.x0; this.y0 += N.y0;
+    return cam.map((M) => ({ a: M.a, b: M.b, x: q * (M.x + ox - M.a * ox + M.b * oy), y: q * (M.y + oy - M.b * ox - M.a * oy) }));
+  }
+
+  /**
+   * Looks at the club in every frame.
+   * @param net clubnet.js, lm: the body's points per frame (or null) in the body's picture, fs: frames a real second
+   * @returns per frame null, or { hands, skip } where it was not looked at, or { hands, eye: true, cand: the likeliest places of the head, butt, hosel: of the top
+   *   of the grip and the end of the shaft, { x, y, p } each, seen, toward }, in pixels of the body's picture
+   */
+  async look(net, lm, fs, { onProgress = null, signal = null, pause = null } = {}) {
+    const n = this.G.length, S = bodyPx(lm) || this.S, H = steadyHands(lm, fs, { S }).map((s) => s && s.p), E = new Array(n).fill(null); this.hands = H; this.S = S; this.grip = null; if (!n) return E;
+    const every = Math.max(1, Math.round(fs / 60)), see = (k, c) => this.see(net, k, c, fs); this.scene = null;
+    for (let k = 0; k < n; k++) {
+      const c = H[k]; if (!c) continue;
+      // slow motion: sixty looks a second at the swing back and the finish, the downswing gets them all
+      if (every > 1 && k % every) { const a = H[k - 1] || c, b = H[k + 1] || c; if ((dist(a, b) / S) * (fs / 2) < 1.6) { E[k] = { hands: c, skip: true, cand: [] }; continue; } }
+      E[k] = see(k, c);
+      if (k % 4 === 3) { onProgress?.((k + 1) / n); if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); if (pause) await pause(); }
+    }
+    dropScenery(E, H, S);
+    // the hands once more, now that the club's own end is known; where they were somewhere else altogether, one more look round the right place
+    let g = handsOnClub(lm, E, H, fs, S), again = 0;
+    for (let k = 0; k < n; k++) if (E[k]?.eye && g.H[k] && dist(g.H[k], E[k].hands) > 0.16 * S) { E[k] = see(k, g.H[k]); if (++again % 4 === 0 && pause) await pause(); }
+    if (again) { dropScenery(E, H, S); g = handsOnClub(lm, E, H, fs, S); }
+    const twice = shownAgain(this.G); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
+    // (where the golfer is, and whether there is anything at the places it was not sure of: clubhead.js credible)
+    for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].body = lm[k] ? outline(lm[k], S) : null; for (const c of E[k].cand) if (c.p < SURE) c.bare = this.differs(k, c); }
+    this.hands = g.H; this.grip = g.M; return E;
+  }
+
+  /** the scene without the golfer */
+  ground() { const { G } = this, n = G.length, m = Math.min(n, 21); return (this.scene ||= middle(Array.from({ length: m }, (_, i) => G[Math.floor(((i + 0.5) * n) / m)]))); }
+
+  /** how much frame k shows something else at a place than the scene without the golfer, in greys (of 255), give or take three pixels of a phone that shakes; NaN where the scene is not known */
+  differs(k, c) {
+    const { G, w, h, q, x0, y0 } = this, g = G[k], s = this.ground(), cx = Math.round(c.x / q - x0 - 0.5), cy = Math.round(c.y / q - y0 - 0.5), r = Math.max(3, Math.round((0.022 * this.S) / q) + 1), H = new Uint16Array(256); let least = NaN;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      H.fill(0); let m = 0;
+      for (let y = Math.max(0, cy - r, -dy); y <= Math.min(h - 1, cy + r, h - 1 - dy); y++) for (let x = Math.max(0, cx - r, -dx); x <= Math.min(w - 1, cx + r, w - 1 - dx); x++) { const a = g[y * w + x], b = s[(y + dy) * w + x + dx]; if (a && b) { H[a > b ? a - b : b - a]++; m++; } }
+      if (m < 0.5 * (2 * r + 1) ** 2) continue; let v = 0, sum = H[0]; while (sum < 0.8 * m) sum += H[++v]; if (!(v >= least)) least = v; // (four in five of the pixels are within this)
+    }
+    return least;
+  }
+
+  /** one look: frame k, the square round c */
+  see(net, k, c, fs) {
+    const { G, w, h, q } = this, n = G.length, at = (i) => G[Math.max(0, Math.min(n - 1, i))], d = Math.max(1, Math.round(fs / 45));
+    this.ground(); this.cut ||= cutter(w, h, net.n);
+    const P = [G[k], at(k - d), at(k + d), this.scene], one = (o) => lookFor(net, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c);
+    // not sure: a second look in the mirror, one from a little nearer and one from a little further off, and what they agree on
+    if (e.cand[0]?.p >= SURE) return e; return this.evidence(together([L, one({ flip: true }), one({ zoom: 0.87 }), one({ flip: true, zoom: 1.15 })]), c);
+  }
+
+  evidence(L, hands) {
+    const { q, x0, y0 } = this, up = (p) => ({ x: (p.x + x0) * q, y: (p.y + y0) * q, p: p.p });
+    return { hands, eye: true, cand: peaks(L, L.head, 4, 0.01).map(up), butt: peaks(L, L.butt, 2).map(up), hosel: peaks(L, L.hosel, 2).map(up), seen: L.seen, toward: L.toward, off: L.head.off };
+  }
+
+  /** a patch of n x n greys round a place (in the body's picture), r to each side, in every frame: where the ball lies (events.js) */
+  patch(k, c, r, N) {
+    const { G, w, h, q, x0, y0 } = this, g = G[k], o = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = (c[0] + r * ((2 * i) / (N - 1) - 1)) / q - x0 - 0.5, y = (c[1] + r * ((2 * j) / (N - 1) - 1)) / q - y0 - 0.5, a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, z = b * w + a; o[j * N + i] = a < 0 || b < 0 || a >= w - 1 || b >= h - 1 || !(g[z] && g[z + 1] && g[z + w] && g[z + w + 1]) ? NaN : (g[z] * (1 - u) + g[z + 1] * u) * (1 - v) + (g[z + w] * (1 - u) + g[z + w + 1] * u) * v; }
+    return o;
+  }
+}
+
+/**
+ * Takes out what looks like a clubhead and is part of the scene: a place that lights up with the hands here, there and somewhere else again, and never
+ * for sure. A club that swings goes by a place once on the way up and once on the way down. (88 real swings: 28 such places in the frames judged by eye, the clubhead
+ * was in none of them; one of them, a dozen looks long, outweighed the real head beside it.)
+ */
+export function dropScenery(E, H, S) {
+  const all = E.flatMap((e, k) => (e?.eye && H[k] ? e.cand.map((c) => ({ c, h: H[k] })) : [])), out = new Set();
+  for (const { c } of all) {
+    if (c.p >= SURE) continue; const at = [];
+    for (const o of all) { if (Math.abs(o.c.x - c.x) > 0.02 * S || dist([o.c.x, o.c.y], [c.x, c.y]) > 0.02 * S) continue; if (o.c.p >= SURE) { at.length = 0; break; } if (at.every((h) => dist(h, o.h) > 0.1 * S)) at.push(o.h); }
+    if (at.length > 2) out.add(c);
+  }
+  if (out.size) for (const e of E) if (e?.eye) e.cand = e.cand.filter((c) => !out.has(c));
+}
+
+/**
+ * The place most of some frames agree on: lists of { x, y, p, w }, one a frame; r: how near counts as the same. p: how much of the frames' certainty lies there.
+ * w: how much a sighting weighs, when that is not p
+ */
+function agree(lists, r) {
+  const all = lists.flat(); let best = null;
+  for (const c of all) { let s = 0, x = 0, y = 0, q = 0; for (const p of all) { const u = dist([p.x, p.y], [c.x, c.y]) / r; if (u < 1) { const f = 1 - u * u, w = (p.w ?? p.p) * f; s += w; x += w * p.x; y += w * p.y; q += p.p * f; } } if (!best || s > best.s) best = { s, x: x / s, y: y / s, q }; }
+  return best && { x: best.x, y: best.y, p: best.q / lists.length };
+}
+
+/**
+ * The last frame in which the club still lies behind the ball: it starts back a little before the hands do, by which address was found (gone by over 7 cm
+ * in 15 of 48 real clips). From the sure sightings alone; the frame given when there are too few of them.
+ * @param E from look, k0: address by the hands, S: the golfer's height
+ */
+export function lastAtRest(E, k0, fs, S) {
+  const sure = (from, to) => { const C = []; for (let k = Math.max(0, Math.floor(from)); k <= to && k < E.length; k++) { const c = E[k]?.eye && E[k].cand[0]; if (c?.p > 0.85) C.push([k, c.x, c.y]); } return C; };
+  // on the ground: a club held up in front of the golfer is still too (from behind, one that goes back along the ground comes nearer, up to 0.18 lower in the picture)
+  const was = sure(k0 - 1.5 * fs, k0), floor = Math.max(...was.map((c) => c[2])) - 0.28 * S, low = was.filter((c) => c[2] > floor);
+  // in the air by the frame given (the wrists take it back while the hands hardly move, or the film is sped up there): then where it last lay low, however long ago
+  const now = sure(k0, k0 + Math.max(2, 0.07 * fs))[0], up = !!now && now[2] < floor, C = up ? low : low.filter((c) => c[0] >= Math.floor(k0 - 0.7 * fs));
+  let rest = null; for (const a of C) { const near = C.filter((b) => dist([a[1], a[2]], [b[1], b[2]]) < 0.02 * S); if (!rest || near.length > rest.length) rest = near; }
+  if (!rest || (!up && (rest.length < 4 || rest[rest.length - 1][0] - rest[0][0] < 0.1 * fs))) return k0;
+  const m = [1, 2].map((i) => rest.map((c) => c[i]).sort((x, y) => x - y)[rest.length >> 1]), off = C.map((c) => dist([c[1], c[2]], m) / S); let i = C.length - 1; while (off[i] >= 0.025) i--;
+  if (up) return C[i][0];
+  // it goes on from there: a waggle comes back
+  for (let j = i + 2; j < C.length; j++) if (off[j] < off[j - 1] - 0.01) return k0;
+  return i < C.length - 1 && k0 - C[i][0] <= 0.35 * fs ? C[i][0] : k0;
+}
+
+/**
+ * The club as it lies behind the ball, from the frames round address in which the hands are still.
+ * @param E from look, H: the hands, k0: the address frame, S: the golfer's height
+ * @returns { grip, head, hosel: [x, y] or null, conf: 0 to 1, L: from the hands to the head } or null when no club was seen there
+ */
+export function clubAtAddress(E, H, k0, fs, S) {
+  let near = []; const h0 = H[k0]; if (!h0) return null;
+  for (const still of [0.025, 0.06]) { near = []; for (const st of [-1, 1]) for (let k = st < 0 ? k0 : k0 + 1; k >= 0 && k < E.length && Math.abs(k - k0) <= 0.5 * fs; k += st) { if (!H[k] || dist(H[k], h0) > still * S) break; if (E[k]?.eye) near.push(k <= k0 ? { ...E[k], cand: E[k].cand.map((c) => ({ ...c, w: c.p / (1.03 - Math.min(1, c.p)) })) } : E[k]); } if (near.length >= 4) break; }
+  // how long the club gets on screen in the swing, where it was seen for sure: at the ball it is a little shorter than that
+  const far = E.map((e, k) => (e?.eye && H[k] && e.cand[0]?.p > 0.8 ? dist([e.cand[0].x, e.cand[0].y], H[k]) : 0)).filter((l) => l > 0).sort((a, b) => a - b), most = far.length >= 12 ? far[Math.floor(0.92 * (far.length - 1))] : 0, fits = (l) => (most ? Math.max(0.1, Math.exp(-0.5 * (Math.max(0, Math.abs(l / most - 0.87) - 0.1) / 0.1) ** 2)) : 1);
+  if (!near.length) { let b = null; E.forEach((e, k) => { if (e?.eye && (b === null || Math.abs(k - k0) < Math.abs(b - k0))) b = k; }); if (b === null) return null; near.push(E[b]); }
+  // a club at the ball: its head lies below the hands, a third to three quarters of the golfer's height away
+  let late = false; const low = (e) => e.cand.filter((p) => { const l = dist([p.x, p.y], h0) / S; return p.y > h0[1] + 0.1 * S && l > 0.27 && l < 0.85; }).map((p) => { const f = fits(dist([p.x, p.y], h0)); return { ...p, p: p.p * f, ...(p.w ? { w: p.w * f } : null) }; });
+  let head = agree(near.map(low), 0.05 * S);
+  // a black one can be lost in its own shadow until it moves (1 of 175 clips): then where it is first seen for sure, as it starts back
+  if (!(head?.p > 0.03)) { const e = E.find((e, k) => k > k0 && k - k0 <= 0.25 * fs && e?.eye && low(e).some((p) => p.p > 0.8)); if (!e) return null; near = [e]; head = agree(near.map(low), 0.05 * S); late = true; }
+  const butt = agree(near.map((e) => e.butt.filter((p) => dist([p.x, p.y], h0) < 0.2 * S)), 0.04 * S), hosel = agree(near.map((e) => e.hosel.filter((p) => dist([p.x, p.y], [head.x, head.y]) < 0.12 * S)), 0.04 * S);
+  const L = dist([head.x, head.y], h0), u = [(head.x - h0[0]) / L, (head.y - h0[1]) / L];
+  return { grip: butt?.p > 0.15 ? [butt.x, butt.y] : [h0[0] - 0.05 * S * u[0], h0[1] - 0.05 * S * u[1]], head: [head.x, head.y], hosel: hosel?.p > 0.1 ? [hosel.x, hosel.y] : null, conf: late ? 0.1 : Math.min(1, head.p), L, frames: near.length };
+}
+
+/**
+ * Where the hands are by the club: a little down the shaft from its end, as far as the body model has them on this grip.
+ * @param H the hands by the body model alone, per frame
+ * @returns { H: the hands per frame, M: per frame what the club says of them, [x, y, how likely] each, or null }
+ */
+export function handsOnClub(lm, E, H, fs, S) {
+  const n = E.length, P = (p) => [p.x, p.y], ends = (e) => { const c = e.cand[0], ok = c && c.p > 0.2; return e.butt.filter((b) => b.p > 0.15).map((b) => { const l = ok ? dist(P(b), P(c)) : 0; return { b: P(b), p: b.p * (ok ? 1 : 0.7), l, u: l > 0.03 * S ? [(c.x - b.x) / l, (c.y - b.y) / l] : null }; }); };
+  const seen = E.map((e) => (e?.eye ? ends(e) : null)), long = [], down = [];
+  seen.forEach((s, k) => { const z = s?.[0]; if (!z?.u || z.p < 0.6 || z.l < 0.35 * S || !H[k]) return; long.push(z.l); const v = [H[k][0] - z.b[0], H[k][1] - z.b[1]]; if (Math.hypot(...v) < 0.08 * S) down.push((v[0] * z.u[0] + v[1] * z.u[1]) / S); });
+  const mid = (v, d) => (v.length > 4 ? v.sort((a, b) => a - b)[v.length >> 1] : d), L = mid(long, 0.5 * S), sH = Math.max(0.01, Math.min(0.06, mid(down, 0.025))) * S;
+  const M = seen.map((s) => (s?.length ? s.map((z) => { const g = z.u ? sH * Math.min(1, z.l / (0.6 * L)) : 0; return [z.b[0] + (z.u ? z.u[0] * g : 0), z.b[1] + (z.u ? z.u[1] * g : 0), Math.min(0.99, z.p)]; }) : null));
+  // (the frames in between that were not looked at know nothing of the club: they follow from those that were)
+  const R = steadyHands(lm.map((f, k) => (E[k]?.skip ? null : f)), fs, { S, more: M }), out = R.map((r) => r && r.p.slice()), on = R.map((r) => r?.by === 'club');
+  // where the club's end was not seen the hands stay beside the body's reading the way they did just before and after, so that nothing jumps
+  const off = R.map((r, k) => (on[k] && H[k] ? [r.p[0] - H[k][0], r.p[1] - H[k][1]] : null)), far = 0.12 * fs; let a = -1;
+  for (let k = 0, b = 0; k < n; k++) {
+    if (on[k]) { a = k; continue; } if (!R[k]) continue; if (b <= k) { b = k + 1; while (b < n && !on[b]) b++; }
+    const A = a >= 0 ? k - a : Infinity, B = b < n ? b - k : Infinity; if (A === Infinity && B === Infinity) break;
+    if (A + B <= far) { const u = A / (A + B); out[k] = [0, 1].map((c) => R[a].p[c] * (1 - u) + R[b].p[c] * u); continue; }
+    const near = (i, d) => (off[i] && Math.hypot(...off[i]) < 0.12 * S ? Math.max(0, 1 - d / far) : 0), wa = near(a, A), wb = near(b, B), w = Math.max(1, wa + wb);
+    if (H[k] && dist(H[k], out[k]) < 0.02 * S) out[k] = [0, 1].map((c) => out[k][c] + (wa * (off[a]?.[c] || 0) + wb * (off[b]?.[c] || 0)) / w);
+  }
+  for (let k = 0, l = -1; k <= n; k++) { if (k < n && !out[k]) continue; for (let j = l + 1; j < k; j++) if (H[j]) { const u = (j - l) / (k - l); out[j] = l < 0 ? (k < n ? out[k].slice() : H[j]) : k < n ? [0, 1].map((c) => out[l][c] * (1 - u) + out[k][c] * u) : out[l].slice(); } l = k; }
+  return { H: out, M };
+}

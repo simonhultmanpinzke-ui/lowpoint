@@ -1,0 +1,128 @@
+// The club found in the pictures (src/engine/clubnet.js, clubeye.js), the hands on it (hands.js) and a phone that moves (steady.js).
+import { readFileSync } from 'node:fs';
+import { cutter, lookFor, makeNet, peaks } from '../src/engine/clubnet.js';
+import { clubAtAddress, dropScenery, lastAtRest, shownAgain } from '../src/engine/clubeye.js';
+import { headPath, outline } from '../src/engine/clubhead.js';
+import { bodyPx, steadyHands } from '../src/engine/hands.js';
+import { cameraPath, toFrame } from '../src/engine/steady.js';
+
+let bad = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
+const rnd = ((s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646)(7), D2R = Math.PI / 180;
+
+// ---------- a drawn golfer: 240 pixels tall, hands at the waist, the club at any angle ----------
+const W = 400, H = 400, S = 240, FEET = [200, 340];
+const scene = (() => { // soft, uneven light and a horizon
+  const g = new Float32Array(W * H), wave = Array.from({ length: 24 }, () => [rnd() * 0.09, rnd() * 0.09, rnd() * 6.3, 3 + 5 * rnd()]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = y > 260 ? 105 : 165; for (const [a, b, c, h] of wave) v += h * Math.sin(a * x + b * y + c); g[y * W + x] = v; }
+  return g;
+})();
+function draw(hands, th, { club = true } = {}) {
+  const g = Float32Array.from(scene), line = (a, b, r, v) => { const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - r - 1)), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0]) + r + 1)), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - r - 1)), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1]) + r + 1)), dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy || 1; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)), d = Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy), w = Math.max(0, Math.min(1, r + 0.5 - d)); g[y * W + x] = g[y * W + x] * (1 - w) + v * w; } };
+  const hip = [200, 215], neck = [204, 130]; line(hip, [190, 278], 11, 60); line([190, 278], [186, 336], 8, 60); line(hip, [212, 278], 11, 55); line([212, 278], [216, 336], 8, 55); line(hip, neck, 17, 200); line([206, 108], [206, 108], 14, 150); line(neck, hands, 7, 190);
+  const head = [hands[0] + 0.52 * S * Math.cos(th), hands[1] + 0.52 * S * Math.sin(th)];
+  if (club) { line([hands[0] - 10 * Math.cos(th), hands[1] - 10 * Math.sin(th)], [hands[0] + 0.2 * S * Math.cos(th), hands[1] + 0.2 * S * Math.sin(th)], 1.6, 30); line(hands, head, 0.9, 235); line([head[0] - 4, head[1]], [head[0] + 4, head[1] + 1], 4, 240); }
+  return { g: Uint8Array.from(g, (v) => Math.max(1, Math.min(255, v + 4 * (rnd() - 0.5)))), head };
+}
+{
+  const net = await makeNet(readFileSync(new URL('../models/club.wasm', import.meta.url))), cut = cutter(W, H, net.n), off = [], sure = [];
+  const bare = Uint8Array.from(scene, (v) => Math.max(1, v)), at = (i) => [[232 - 30 * Math.cos(i / 3), 214 - 16 * i], (50 - 34 * i) * D2R];
+  for (let i = 0; i < 6; i++) { const P = [i, i - 0.3, i + 0.3].map((j) => draw(...at(j))), h = at(i)[0], L = lookFor(net, cut, [...P.map((p) => p.g), bare], h[0], h[1], S), p = peaks(L, L.head)[0]; off.push(p ? Math.hypot(p.x - P[0].head[0], p.y - P[0].head[1]) / S : 9); sure.push(p?.p || 0); }
+  check(off.filter((d) => d < 0.05).length >= 5, `the clubhead of a drawn golfer is found (off by ${off.map((d) => (100 * d).toFixed(1)).join(', ')} % of the height, sure ${sure.map((p) => p.toFixed(2)).join(', ')})`);
+  const h = at(1)[0], L = lookFor(net, cut, [draw(h, 0, { club: false }).g, draw(h, 0, { club: false }).g, draw(h, 0, { club: false }).g, bare], h[0], h[1], S), none = peaks(L, L.head)[0]?.p || 0;
+  check(none < 0.5, `with no club there it is not sure of one (${none.toFixed(2)})`);
+  const all = [L.head, L.hosel, L.butt].every((m) => Math.abs(m.p.reduce((a, b) => a + b, 0) + m.off - 1) < 1e-3); check(all, 'what it says of every place adds up to one');
+}
+
+{ // a sign in the background lights up again and again, the club goes by
+  const n = 40, H0 = Array.from({ length: n }, (_, k) => [200 + 4 * k, 200 - 3 * k]), club = (k) => ({ x: 200 + 9 * k, y: 300 - 5 * k, p: k % 5 ? 0.6 : 0.95 }), sign = (p) => ({ x: 330 + rnd(), y: 120 + rnd(), p });
+  const E = H0.map((h, k) => ({ eye: true, hands: h, cand: k % 4 === 0 ? [sign(0.4), club(k)] : [club(k)] })); dropScenery(E, H0, S);
+  check(E.every((e, k) => e.cand.length === 1 && e.cand[0].x === club(k).x), 'a thing in the background that looks like a clubhead is taken out, the club stays');
+  const F = H0.map((h, k) => ({ eye: true, hands: h, cand: k % 4 === 0 ? [sign(k === 20 ? 0.97 : 0.4)] : [] })); dropScenery(F, H0, S);
+  check(F.filter((e) => e.cand.length).length === 10, 'a place where the clubhead was plain to see once is kept');
+}
+
+{ // a black clubhead lost in its own shadow behind the ball is only seen when it starts back, and the hands are misread for a moment there
+  const n = 60, fs = 120, H0 = Array.from({ length: n }, (_, k) => [300, k >= 8 && k < 20 ? 324 : 300]), head = (k) => { const a = (94 + 0.05 * Math.max(0, k - 14) ** 2) * D2R; return { x: 300 + 124 * Math.cos(a), y: 300 + 124 * Math.sin(a), p: 0.95 }; };
+  const film = (seen) => H0.map((h, k) => ({ eye: true, hands: h, cand: k < seen ? [{ x: 305, y: 180, p: 0.4 }, { x: 292, y: 345, p: 0.17 }] : [head(k)], butt: [{ x: 301, y: 288, p: 0.6 }], hosel: [] })), at = clubAtAddress(film(16), H0, 2, fs, S), ball = head(0);
+  check(at && Math.hypot(at.head[0] - ball.x, at.head[1] - ball.y) < 0.02 * S && at.conf <= 0.1, `a clubhead that cannot be seen at address is taken from where it starts back (${at ? `off by ${((100 * Math.hypot(at.head[0] - ball.x, at.head[1] - ball.y)) / S).toFixed(1)} % of the height` : 'not found'})`);
+  check(clubAtAddress(film(50), H0, 2, fs, S) === null, 'one that is seen only much later says nothing of address');
+}
+
+{ // the clubhead starts back a moment before the hands do, by which address was found
+  const fs = 60, n = 60, k0 = 40, gone = (k, k1) => Math.max(0, k - k1), film = (x) => Array.from({ length: n }, (_, k) => ({ eye: true, hands: [300, 300], cand: [{ x: 300 + x(k) + 0.5 * (rnd() - 0.5), y: 424 + 0.5 * (rnd() - 0.5), p: 0.96 }], butt: [], hosel: [] }));
+  const at = lastAtRest(film((k) => -0.9 * gone(k, 30) ** 2), k0, fs, S); check(at >= 30 && at <= 33, `address is the last frame in which the club still lies behind the ball (${at}, it leaves after 30, the hands after ${k0})`);
+  check(lastAtRest(film(() => 0), k0, fs, S) === k0, 'a club that lies still up to there changes nothing');
+  check(lastAtRest(film((k) => (k > 22 && k < 34 ? -30 * Math.sin((Math.PI * (k - 22)) / 12) : 0)), k0, fs, S) === k0, 'nor does a waggle that comes back to the ball');
+  const F = film((k) => -0.9 * gone(k, 30) ** 2); F.forEach((e) => { e.cand[0].p = 0.6; }); check(lastAtRest(F, k0, fs, S) === k0, 'nor one that was never seen for sure');
+}
+
+{ // the hands hardly move while the wrists take the club back: by the frame they gave as address the club is in the air (3 of 175 real clips)
+  const n = 40, film = (at) => Array.from({ length: n }, (_, k) => { const [x, y, p = 0.98] = at(k); return { eye: true, hands: [300, 300], cand: p ? [{ x: 300 + x * S, y: 300 + y * S, p }] : [], butt: [], hosel: [] }; });
+  const back = (k, k1, v) => { const a = Math.max(0, k - k1) * v; return [0.4 + 0.25 * a, 0.55 - 0.9 * Math.sin(Math.max(0, a - 0.35)), a > 0.45 && a < 0.9 ? 0.55 : 0.98]; };
+  const slow = lastAtRest(film((k) => back(k, 2, 0.08)), 14, 30, S); check(slow <= 3, `then address is where it last lay on the ground, half a second before (frame ${slow}, it leaves after 2, the hands after 14)`);
+  const sped = lastAtRest(film((k) => (k === 1 ? [0, 0, 0] : back(k, 0, 0.22))), 6, 480, S); check(sped === 0, `and in a film that opens as it leaves, the first picture (${sped})`);
+  const nearer = lastAtRest(film((k) => [0.4 + 0.004 * k, 0.55 + 0.0035 * Math.max(0, k - 5) ** 2]), 12, 30, S); check(nearer >= 5 && nearer <= 8, `from behind the club comes nearer and lower in the picture as it goes back: that is still the ground (${nearer}, it leaves after 5)`);
+  check(lastAtRest(film((k) => (k < 8 ? [0.5, -0.4] : [0.4, 0.55])), 14, 30, S) === 14, 'a club held up in front and then put down is at the ball where it is put down, not where it was held');
+}
+
+{ // a golfer who stands still: the network takes a place by the other foot for the head in most of the pictures, and is sure of the club once it moves. The hands are read a little to and fro
+  const fs = 60, n = 70, k0 = 30, L = 124, H0 = Array.from({ length: n }, (_, k) => (k <= k0 ? [300 + (k === k0 ? 0 : 7 * Math.sin(2.1 * k)), 300 + (k === k0 ? 0 : 3 * Math.cos(k))] : [300 - 1.2 * (k - k0), 300 - 0.03 * (k - k0) ** 2])), ball = [285, 300 + L * 0.99], wrong = [352, 300 + L * 0.95];
+  const E = H0.map((h, k) => { const a = 97 * D2R + 0.0009 * Math.max(0, k - k0) ** 2; return { eye: true, hands: h, butt: [], hosel: [], cand: k > k0 - 4 ? [{ x: h[0] + L * Math.cos(a), y: h[1] + L * Math.sin(a), p: 0.97 }] : k % 5 ? [{ x: wrong[0], y: wrong[1], p: 0.45 }] : [{ x: ball[0], y: ball[1], p: 0.5 }] }; });
+  const at = clubAtAddress(E, H0, k0, fs, S), P = { P1: k0, P2: 60, P3: 75, P4: 90, P5: 100, P6: 104, P7: 107, P8: 110, P9: 116, P10: 140 };
+  check(Math.hypot(at.head[0] - ball[0], at.head[1] - ball[1]) < 0.03 * S, 'a few sure sights of the club at address weigh more than many unsure ones of something else');
+  const R = headPath(E, { view: 'fo', dir: 1, W: 600, H: 600, L: at.L, s: at.L / 0.95, fs, seedK: k0, mark: at.head, sure: Math.min(1, at.conf / 0.3), kImp: 107, P, club: '7i', edge: (k, x, y) => Math.min(x, y, 600 - x, 600 - y) }), far = R.path.slice(0, k0 + 1).map((p) => Math.hypot(p.x - ball[0], p.y - ball[1]) / S);
+  check(Math.max(...far) < 0.06, `while the hands stand still the club stays where it lies (off by ${(100 * Math.max(...far)).toFixed(1)} % of the height at the most)`);
+}
+
+{ // filmed from behind, the club at the top points away from the lens and goes out of sight behind the golfer. The network then names a sleeve, or an edge in the trees, and is not sure of it
+  const fs = 60, n = 150, L = 124, s = L / 0.95, Wd = 540, Hd = 720, Dc = Hd / s, P = { P1: 10, P2: 34, P3: 44, P4: 66, P5: 84, P6: 90, P7: 95, P8: 100, P9: 108, P10: 140 };
+  const mix = (keys) => (k) => { let i = 0; while (i < keys.length - 2 && k >= keys[i + 1][0]) i++; const [ka, a] = keys[i], [kb, b] = keys[i + 1], u = Math.max(0, Math.min(1, (k - ka) / (kb - ka))), q = u * u * (3 - 2 * u); return a.map((v, c) => v + (b[c] - v) * q); }, unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const hand = mix([[10, [285, 330]], [34, [262, 322]], [44, [240, 268]], [66, [222, 214]], [84, [238, 262]], [95, [290, 326]], [108, [250, 262]], [140, [236, 222]]]), way = mix([[10, [0.02, 0.62, -0.78]], [34, [-1, 0.03, 0]], [44, [-0.35, -0.42, 0.84]], [55, [0.72, -0.2, 0.62]], [66, [0.97, 0.12, -0.2]], [76, [0.6, -0.33, 0.7]], [84, [-0.3, -0.5, 0.8]], [90, [-1, -0.03, 0]], [95, [0.02, 0.62, -0.78]], [100, [1, 0, 0]], [108, [0.45, -0.35, 0.82]], [140, [-0.88, 0.15, -0.35]]]);
+  const put = (h, d) => { const q1 = Dc / (Dc + 0.95 * d[0]), x = Wd / 2 + (h[0] - Wd / 2 + d[1] * L) * q1, y = Hd / 2 + (h[1] - Hd / 2 - d[2] * L) * q1; return [x, y]; };
+  const lm = (k) => { const f = Array.from({ length: 33 }, () => [0, 0, 0, 1]), h = hand(k), at = (j, x, y) => { f[j] = [x, y, 0, 1]; }; at(0, 292, 236); at(7, 278, 232); at(8, 276, 234); at(11, 268, 262); at(12, 254, 258); at(13, (268 + h[0]) / 2 + 4, (262 + h[1]) / 2 + 6); at(14, 206, 262); at(15, h[0] + 2, h[1]); at(16, h[0] - 2, h[1] + 2); at(23, 232, 330); at(24, 226, 330); at(25, 252, 384); at(26, 246, 384); at(27, 246, 440); at(28, 240, 440); at(31, 268, 446); at(32, 262, 446); return f; };
+  const gone = (k) => k >= 58 && k <= 74, film = (named) => Array.from({ length: n }, (_, k) => { const h = hand(k), [x, y] = put(h, unit(way(k))); return { eye: true, hands: h, butt: [], hosel: [], body: outline(lm(k), S), cand: gone(k) ? [named(k)] : [{ x, y, p: 0.97 }] }; });
+  const go = (named) => headPath(film(named), { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs, seedK: 10, mark: put(hand(10), unit(way(10))), sure: 1, kImp: 95, P, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path, off = (R, at) => R.map((p, k) => (gone(k) && k > 59 && k < 73 ? Math.hypot(p.x - at(k)[0], p.y - at(k)[1]) / S : null)).filter((v) => v !== null), true2 = (k) => put(hand(k), unit(way(k)));
+  // (how far the club dips while it is out of sight nobody can tell from the pictures: a quarter of the height is what is asked)
+  const sleeve = [206, 262], edge = [172, 168], A = go(() => ({ x: sleeve[0] + rnd(), y: sleeve[1] + rnd(), p: 0.6, bare: 80 })), B = go(() => ({ x: edge[0] + rnd(), y: edge[1] + rnd(), p: 0.4, bare: 3 }));
+  check(Math.min(...off(A, () => sleeve)) > 0.08 && Math.max(...off(A, true2)) < 0.25, `the club goes out of sight at the top: it is not drawn on the sleeve the network took for it (nearest ${(100 * Math.min(...off(A, () => sleeve))).toFixed(0)} % of the height from it, off by ${(100 * Math.max(...off(A, true2))).toFixed(0)} at the most)`);
+  check(Math.min(...off(B, () => edge)) > 0.12 && Math.max(...off(B, true2)) < 0.25, `nor on an edge in the background where nothing has changed (nearest ${(100 * Math.min(...off(B, () => edge))).toFixed(0)} % from it, off by ${(100 * Math.max(...off(B, true2))).toFixed(0)} at the most)`);
+  const C = go((k) => { const [x, y] = true2(k); return { x, y, p: 0.95, bare: 40 }; }); check(Math.max(...off(C, true2)) < 0.03, `a clubhead that is plain to see there is drawn where it is (off by ${(100 * Math.max(...off(C, true2))).toFixed(1)} %)`);
+  // one that goes out of sight at speed and comes back at speed has been somewhere in between
+  const dip = (k) => { const b = 0.1 - 0.002 * (k - 66) ** 2, u = -0.16 + 0.0045 * (k - 66) ** 2; return [Math.sqrt(1 - b * b - u * u), b, u]; }, way3 = (k) => (k >= 53 && k <= 79 ? dip(k) : k < 53 ? unit(mix([[10, [0.02, 0.62, -0.78]], [34, [-1, 0.03, 0]], [44, [-0.35, -0.42, 0.84]], [53, dip(53)]])(k)) : unit(mix([[79, dip(79)], [84, [-0.3, -0.5, 0.8]], [90, [-1, -0.03, 0]], [95, [0.02, 0.62, -0.78]], [100, [1, 0, 0]], [108, [0.45, -0.35, 0.82]], [140, [-0.88, 0.15, -0.35]]])(k))), at3 = (k) => put(hand(k), way3(k));
+  const E3 = film(() => ({ x: 0, y: 0, p: 0 })).map((e, k) => { const [x, y] = at3(k); return { ...e, cand: k >= 59 && k <= 73 ? [] : [{ x, y, p: 0.97 }] }; }), D = headPath(E3, { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs, seedK: 10, mark: at3(10), sure: 1, kImp: 95, P, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path, worst = Math.max(...off(D, at3));
+  check(worst < 0.06, `a club that goes out of sight at speed and comes back at speed is carried on in between (off by ${(100 * worst).toFixed(1)} % of the height at the most)`);
+  // at 30 pictures a second: a bird in the sky, named for the clubhead in one picture between two that see the club. No club goes there and straight back
+  const aside = (k, t) => { const h = hand(k), q = true2(k), c = Math.cos(t * D2R), z = Math.sin(t * D2R), x = q[0] - h[0], y = q[1] - h[1]; return { x: h[0] + x * c - y * z, y: h[1] + x * z + y * c }; };
+  const E4 = film((k) => { const [x, y] = true2(k); return { x, y, p: 0.97 }; }); E4[118].cand = [{ ...aside(118, 50), p: 0.82 }]; for (const j of [116, 120]) E4[j].cand[0].p = 0.8;
+  const half = Object.fromEntries(Object.entries(P).map(([p, k]) => [p, k / 2])), F = headPath(E4.filter((_, k) => k % 2 === 0), { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs: 30, seedK: 5, mark: true2(10), sure: 1, kImp: 47.5, P: half, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path, far = (k) => Math.hypot(F[k / 2].x - true2(k)[0], F[k / 2].y - true2(k)[1]) / S;
+  check(far(118) < 0.04 && !F[59].seen, `a bird in the sky beside the golfer, named for the clubhead in one picture, is not taken for it (off by ${(100 * far(118)).toFixed(1)} % of the height)`);
+}
+
+{ // a film brought from 25 pictures a second to 30 shows every sixth one twice
+  const shot = (k) => draw([232 - 30 * Math.cos(k / 3), 214 - 5 * k], (50 - 14 * k) * D2R).g, film = [], twice = [];
+  for (let k = 0; k < 24; k++) { film.push(shot(k)); twice.push(false); if (k % 5 === 4) { film.push(film[film.length - 1].map((v) => Math.max(1, v - (rnd() < 0.1 ? 1 : 0)))); twice.push(true); } }
+  check(shownAgain(film).every((v, k) => v === twice[k]), 'a picture that is shown twice is known by it');
+  check(!shownAgain(Array.from({ length: 24 }, () => shot(0))).some(Boolean), 'a golfer who stands still is not a picture shown twice');
+}
+
+// ---------- the hands ----------
+{
+  const n = 60, fs = 60, way = (k) => [300 + 90 * Math.sin(k / 12), 300 - 70 * Math.cos(k / 12)], lost = (k) => k >= 20 && k < 26;
+  const lm = Array.from({ length: n }, (_, k) => { const f = Array.from({ length: 33 }, () => [0, 0, 0, 1]), h = way(k), leg = (hip, knee, ankle, x) => { f[hip] = [x, 300, 0, 1]; f[knee] = [x, 354, 0, 1]; f[ankle] = [x, 408, 0, 1]; }; leg(23, 25, 27, 320); leg(24, 26, 28, 300); f[15] = [h[0] - 4, h[1], 0, 0.9]; f[16] = lost(k) ? [300, 300, 0, 0.6] : [h[0] + 4, h[1], 0, 0.9]; return f; });
+  const R = steadyHands(lm, fs), off = R.map((r, k) => Math.hypot(r.p[0] - way(k)[0], r.p[1] - way(k)[1]) / bodyPx(lm)); check(Math.max(...off) < 0.03, `one wrist dropped onto the hip for a tenth of a second does not pull the hands along (${(100 * Math.max(...off)).toFixed(1)} % of the height)`);
+}
+
+// ---------- a phone held in the hand ----------
+{
+  const w = 240, h = 320, n = 24, base = new Float32Array((w + 80) * (h + 80)), bw = w + 80; for (let i = 0; i < 700; i++) { const x = Math.floor(rnd() * (bw - 12)), y = Math.floor(rnd() * (h + 66)), a = 3 + Math.floor(rnd() * 9), b = 3 + Math.floor(rnd() * 9), v = 40 + 180 * rnd(); for (let q = y; q < y + b; q++) for (let p = x; p < x + a; p++) base[q * bw + p] = v; }
+  for (let i = 0; i < 3; i++) { const c = base.slice(); for (let y = 1; y < h + 79; y++) for (let x = 1; x < bw - 1; x++) { const j = y * bw + x; base[j] = (c[j] * 4 + (c[j - 1] + c[j + 1] + c[j - bw] + c[j + bw]) * 2 + c[j - bw - 1] + c[j - bw + 1] + c[j + bw - 1] + c[j + bw + 1]) / 16; } } // no lens draws an edge as sharp as that
+  const film = (move) => Array.from({ length: n }, (_, k) => { const [dx, dy] = move(k), g = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x + 40 + dx, v = y + 40 + dy, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, i = b * bw + a; g[y * w + x] = Math.max(1, (base[i] * (1 - s) + base[i + 1] * s) * (1 - t) + (base[i + bw] * (1 - s) + base[i + bw + 1] * s) * t); } return g; });
+  const stand = (move) => Array.from({ length: n }, (_, k) => { const [dx, dy] = move(k), f = Array.from({ length: 33 }, () => [120 - dx, 120 - dy, 0, 1]), put = (j, x, y) => { f[j] = [x - dx, y - dy, 0, 1]; }; put(0, 120, 60); put(11, 132, 95); put(12, 108, 95); put(13, 134, 125); put(14, 106, 125); put(15, 122, 150); put(16, 118, 150); put(23, 128, 155); put(24, 112, 155); put(25, 129, 205); put(26, 111, 205); put(27, 130, 255); put(28, 110, 255); put(29, 131, 260); put(30, 109, 260); put(31, 134, 263); put(32, 106, 263); return f; });
+  const drift = (k) => [0.6 * k, 5 * Math.sin(k / 8)], cam = await cameraPath(film(drift), w, h, stand(drift), 210, 0, 60); let off = 9; if (cam) off = Math.max(...cam.map((M, k) => { const p = toFrame(M, 120, 255), [dx, dy] = drift(k); return Math.hypot(p[0] - (120 - dx), p[1] - (255 - dy)); }));
+  check(off < 0.6, `a phone that wanders ${Math.hypot(...drift(n - 1)).toFixed(0)} pixels is followed (off by ${off.toFixed(2)} pixels at the most)`);
+  check((await cameraPath(film(() => [0, 0]), w, h, stand(() => [0, 0]), 210, 0, 60)) === null, 'a phone on a stand is left alone');
+}
+
+console.log(bad ? `${bad} failed` : 'all passed');
+process.exit(bad ? 1 : 0);

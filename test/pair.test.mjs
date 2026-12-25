@@ -36,9 +36,10 @@ for (const [name, fo, dtl, off] of [
   // with the phones right, the hands come out where they are though the golfer was read 5 cm off
   const right = [{ ...M, phone: fo, at: (k) => k }, { ...O, phone: dtl, at: (k) => (k / 120 - O.t0) * O.fs }], off5 = F.map((f) => f.map((q) => [q[0] + 0.04, q[1] - 0.03, q[2], 1])), hs = handsOfPair({ t, F: off5, views: right }), miss = hs.map((h, k) => Math.hypot(...h.map((x, c) => x - M.S[k].hand[c]))).slice(4, -14).sort((a, b) => a - b);
   check(miss[Math.floor(miss.length * 0.9)] < 0.035, `${name}: the hands from both pictures (9 in 10 within ${(miss[Math.floor(miss.length * 0.9)] * 100).toFixed(1)} cm, from 5 cm off)`);
-  // the 3D clubhead against the two pictures: right on them, and said when it is not
-  const k7 = 130, ok = offPicture(M.S.map((s) => s.head), right, k7), wrong = offPicture(M.S.map((s) => [s.head[0], s.head[1] - 0.4, s.head[2]]), right, k7);
+  // the 3D clubhead against the two pictures, at the ball: right on them, and said when it is not
+  const k7 = 140, ok = offPicture(M.S.map((s) => s.head), right, k7), wrong = offPicture(M.S.map((s) => [s.head[0], s.head[1] - 0.4, s.head[2]]), right, k7);
   check(ok.every((x) => x.miss < 0.05), `${name}: the true clubhead lands on both pictures`); check(wrong.find((x) => x.view === 'dtl').miss > 0.3, `${name}: one 40 cm too near the golfer is caught by the camera behind`);
+  const out = offPicture(M.S.map((s) => s.head), right, 130); check(Number.isNaN(out[0].miss) && out[1].miss < 0.05, `${name}: a camera the clubhead has left the picture of has no say`);
 }
 // too little to go by: say so rather than guess
 { const M = film('fo', [230, 4, 0, 0, 1.1, 0, 0], 120, 0, 0.01), O = film('dtl', [230, 4, 0, 0, 1.1, 0, 0], 120, 0, 0.01); O.club.forEach((c) => { c.seen = false; }); check(pairPhones({ t: M.S.map((_, k) => k / 120), F: M.S.map((s) => s.f), views: [{ ...M, phone: M.true, at: (k) => k }, { ...O, phone: O.true, at: (k) => k }], from: 0, to: 150, len }) === null, 'without the clubhead in the second film the phones are left as they were'); }
