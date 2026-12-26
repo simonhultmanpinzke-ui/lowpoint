@@ -1,7 +1,7 @@
 // The club found in the pictures (src/engine/clubnet.js, clubeye.js), the hands on it (hands.js) and a phone that moves (steady.js).
 import { readFileSync } from 'node:fs';
 import { cutter, lookFor, makeNet, peaks } from '../src/engine/clubnet.js';
-import { clubAtAddress, dropScenery, lastAtRest, shownAgain } from '../src/engine/clubeye.js';
+import { ClubEye, clubAtAddress, dropScenery, lastAtRest, shownAgain } from '../src/engine/clubeye.js';
 import { headPath, outline } from '../src/engine/clubhead.js';
 import { bodyPx, steadyHands } from '../src/engine/hands.js';
 import { cameraPath, toFrame } from '../src/engine/steady.js';
@@ -31,7 +31,22 @@ function draw(hands, th, { club = true } = {}) {
   check(off.filter((d) => d < 0.05).length >= 5, `the clubhead of a drawn golfer is found (off by ${off.map((d) => (100 * d).toFixed(1)).join(', ')} % of the height, sure ${sure.map((p) => p.toFixed(2)).join(', ')})`);
   const h = at(1)[0], L = lookFor(net, cut, [draw(h, 0, { club: false }).g, draw(h, 0, { club: false }).g, draw(h, 0, { club: false }).g, bare], h[0], h[1], S), none = peaks(L, L.head)[0]?.p || 0;
   check(none < 0.5, `with no club there it is not sure of one (${none.toFixed(2)})`);
+  // a film that opens on a black picture: what is laid beside the first ones shows nothing of the scene
+  const K = [1, 2, 3].map((i) => { const P = [i, i + 0.3].map((j) => draw(...at(j))), c = at(i)[0], L = lookFor(net, cut, [P[0].g, new Uint8Array(W * H).fill(1), P[1].g, bare], c[0], c[1], S), p = peaks(L, L.head)[0]; return p ? Math.hypot(p.x - P[0].head[0], p.y - P[0].head[1]) / S : 9; });
+  check(K.every((d) => d < 0.05), `a black picture beside a frame does not blind it (off by ${K.map((d) => (100 * d).toFixed(1)).join(', ')} % of the height)`);
   const all = [L.head, L.hosel, L.butt].every((m) => Math.abs(m.p.reduce((a, b) => a + b, 0) + m.off - 1) < 1e-3); check(all, 'what it says of every place adds up to one');
+}
+
+{ // the pictures laid beside a frame to see what moves: a few before and after it, in slow motion
+  const eye = (G) => { const e = new ClubEye({ W, H, S }); for (const g of G) e.keep(g); return e; }, club = (k) => draw([232 - 2 * k, 214 - 3 * k], (50 - 6 * k) * D2R).g, n = 16, F = Array.from({ length: n }, (_, k) => club(k)), which = (e, k, d) => e.G.indexOf(e.beside(k, d));
+  // lamps go on and off a hundred times a second, film at 240: every other picture is a tenth darker, near the lamp more than that; of two lamps one goes on as the other goes off
+  for (const [lit, what] of [[(x) => 0.94 - 0.12 * x, 'under a lamp that flickers'], [(x) => 1.1 - 0.2 * x, 'between two, one on when the other is off']]) {
+    const e = eye(F.map((g, k) => (k % 2 ? g.map((v, i) => Math.max(1, Math.min(255, v * lit((i % W) / W)))) : g))), odd = []; for (let k = 5; k < n - 5; k++) for (const d of [-5, 5]) { const j = which(e, k, d); odd.push((j - k) % 2 !== 0 || Math.abs(j - k) < 4 || Math.sign(j - k) !== Math.sign(d)); }
+    check(!odd.some(Boolean), `${what} a frame is laid beside one in the same light (${odd.filter(Boolean).length} of ${odd.length} are not)`);
+  }
+  // a film of 60 pictures a second brought to 120 shows each of them twice: the copy shows nothing that moves
+  const twice = eye(F.map((_, k) => F[k >> 1])), one = eye(F), other = [twice, one].map((e) => { let c = 0; for (let k = 3; k < n - 3; k++) for (const d of [-3, 3]) if (e.beside(k, d) !== e.G[k + d]) c++; return c; });
+  check(!other[0] && !other[1], `in steady light it is the picture asked for, never a nearer one that looks more like it (${other.join(' and ')} are not)`);
 }
 
 { // a sign in the background lights up again and again, the club goes by

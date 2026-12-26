@@ -72,7 +72,7 @@ export class ClubEye {
    */
   async look(net, lm, fs, { onProgress = null, signal = null, pause = null } = {}) {
     const n = this.G.length, S = bodyPx(lm) || this.S, H = steadyHands(lm, fs, { S }).map((s) => s && s.p), E = new Array(n).fill(null); this.hands = H; this.S = S; this.grip = null; if (!n) return E;
-    const every = Math.max(1, Math.round(fs / 60)), see = (k, c) => this.see(net, k, c, fs); this.scene = null;
+    const every = Math.max(1, Math.round(fs / 60)), see = (k, c) => this.see(net, k, c, fs); this.scene = this.L = null;
     for (let k = 0; k < n; k++) {
       const c = H[k]; if (!c) continue;
       // slow motion: sixty looks a second at the swing back and the finish, the downswing gets them all
@@ -105,11 +105,30 @@ export class ClubEye {
     return least;
   }
 
+  /** how light each place of picture k is: the means of squares of 16 pixels, 0 where it shows nothing */
+  light(k) {
+    const { G, w, h } = this, L = (this.L ||= []); if (L[k]) return L[k];
+    const g = G[k], bw = Math.ceil(w / 16), n = bw * Math.ceil(h / 16), s = new Float32Array(n), m = new Uint16Array(n); for (let y = 1; y < h; y += 3) for (let x = 1; x < w; x += 3) { const v = g[y * w + x], b = (y >> 4) * bw + (x >> 4); if (v) { s[b] += v; m[b]++; } }
+    return (L[k] = s.map((v, b) => (m[b] > 12 ? v / m[b] : 0)));
+  }
+
+  /**
+   * The picture d frames on from k, or the nearest to that one in the same light as k. Lamps go on and off a hundred times a second: in slow motion every other picture
+   * is a tenth darker, or lighter by one lamp and darker by another, and all of that would look like something that moves. In the same light the middle one of the places
+   * is within 1 % (99 in 100 pairs of the real clips within 2), in another 5 to 10 % off. (By the light alone, not by which picture looks most like k: that is the one in
+   * which the least has moved, or k over again in a film that shows its pictures twice.)
+   */
+  beside(k, d) {
+    const { G } = this, n = G.length, j = Math.max(0, Math.min(n - 1, k + d)), way = Math.sign(d); if (Math.abs(d) < 3) return G[j];
+    const A = this.light(k), off = (i) => { const B = this.light(i), v = []; for (let b = 0; b < A.length; b++) if (A[b] && B[b]) v.push(Math.abs(A[b] - B[b]) / (A[b] + 8)); return v.length ? v.sort((x, y) => x - y)[v.length >> 1] : 0; }, far = off(j); if (far < 0.03) return G[j];
+    for (const e of [1, -1, 2, -2]) { const i = j + way * e; if (i >= 0 && i < n && off(i) < far / 3) return G[i]; } return G[j];
+  }
+
   /** one look: frame k, the square round c */
   see(net, k, c, fs) {
-    const { G, w, h, q } = this, n = G.length, at = (i) => G[Math.max(0, Math.min(n - 1, i))], d = Math.max(1, Math.round(fs / 45));
+    const { G, w, h, q } = this, d = Math.max(1, Math.round(fs / 45));
     this.ground(); this.cut ||= cutter(w, h, net.n);
-    const P = [G[k], at(k - d), at(k + d), this.scene], one = (o) => lookFor(net, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c);
+    const P = [G[k], this.beside(k, -d), this.beside(k, d), this.scene], one = (o) => lookFor(net, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c);
     // not sure: a second look in the mirror, one from a little nearer and one from a little further off, and what they agree on
     if (e.cand[0]?.p >= SURE) return e; return this.evidence(together([L, one({ flip: true }), one({ zoom: 0.87 }), one({ flip: true, zoom: 1.15 })]), c);
   }

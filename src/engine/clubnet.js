@@ -62,13 +62,27 @@ export function cutter(w, h, n) {
 }
 
 /**
+ * Makes what is laid beside a frame as light as the frame is: lamps flicker in a film of 240 pictures a second, and a phone turns its exposure up and down.
+ * What shows something else altogether is left out (the frame itself in its place): a film that opens on a black picture, a cut.
+ * @param A the frame, B: another picture of the same place, changed here; greys, 0 off the picture. next: it was taken a moment before or after, so it should look the same
+ */
+function asLight(A, B, next) {
+  let n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0; const H = new Uint16Array(512); // how many times as light, in 128ths
+  for (let i = 0; i < A.length; i += 3) { const x = A[i], y = B[i]; if (!x || !y) continue; n++; a += x; b += y; aa += x * x; bb += y * y; ab += x * y; H[Math.min(511, Math.round((128 * x) / y))]++; }
+  if (n < 100) return; const same = (ab / n - (a * b) / n / n) / Math.sqrt((aa / n - (a / n) ** 2) * (bb / n - (b / n) ** 2) + 1e-6);
+  if (next && same < 0.5) { B.set(A); return; }
+  let s = 0, i = 0; while (s + H[i] < n / 2) s += H[i++]; const g = (i - 0.5 + (n / 2 - s) / H[i]) / 128; if (Math.abs(g - 1) < 0.02) return;
+  for (let i = 0; i < B.length; i++) if (B[i]) B[i] = Math.max(1, Math.min(255, Math.round(B[i] * g)));
+}
+
+/**
  * Looks at one frame. pics: [the frame, one before, one after, the scene], greys of w x h; (cx, cy) the hands and S the golfer's height, in those pixels.
  * flip: look in a mirror; zoom: at so many times as much of the picture
  * @returns { x0, y0, s: the square looked at, m: places along its side, head, hosel, butt: { p: likelihood of each place (m x m), off: of being outside the square }, seen, toward }
  */
 export function lookFor(net, cut, pics, cx, cy, S, { flip = false, zoom = 1 } = {}) {
   const n = net.n, side = net.side * S * zoom, s = Math.max(8, Math.round(side)), x0 = Math.round(cx - side / 2), y0 = Math.round(cy - side / 2), nn = n * n, T = (net.pic ||= [0, 1, 2, 3].map(() => new Uint8Array(nn))), I = net.input, C = net.channels;
-  pics.forEach((G, i) => cut(G, x0, y0, s, T[i])); if (flip) for (const t of T) for (let y = 0; y < n; y++) t.subarray(y * n, y * n + n).reverse();
+  pics.forEach((G, i) => { cut(G, x0, y0, s, T[i]); if (i) asLight(T[0], T[i], i < 3); }); if (flip) for (const t of T) for (let y = 0; y < n; y++) t.subarray(y * n, y * n + n).reverse();
   let k = 1, m = 0, v = 0; const A = T[0]; for (let i = 0; i < nn; i++) if (A[i]) { k++; m += A[i]; } m /= k; for (let i = 0; i < nn; i++) if (A[i]) v += (A[i] - m) ** 2; const z = 1 / (Math.sqrt(v / k) + 10);
   for (let i = 0, o = 0; i < nn; i++, o += C) { const a = A[i]; if (!a) { I[o] = I[o + 1] = I[o + 2] = I[o + 3] = I[o + 4] = 0; continue; } I[o] = (a - m) * z; I[o + 1] = (a - (T[1][i] || a)) * 2 * z; I[o + 2] = (a - (T[2][i] || a)) * 2 * z; I[o + 3] = (a - (T[3][i] || a)) * 2 * z; I[o + 4] = 1; }
   // the maps come out at a quarter of the size with four places in each pixel, all three kinds side by side
