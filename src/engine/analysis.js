@@ -211,7 +211,9 @@ function headsIn3D(V, fused, P, { hand, club }) {
   const at = {}; for (const p of POSITIONS) if (P[p] && isNum(P[p].k) && !(P[p].estimated && /P[89]/.test(p))) at[p] = P[p].k; // (P8 and P9 of a clip that stops before them are only guessed)
   // when the ball was struck: to the moment where the clubhead's way past it says, half a frame before the first picture it is gone from, or only about
   const p7 = P.P7, x7 = p7 && isNum(p7.t) ? between(fused.t, p7) : NaN, hit = !isNum(x7) ? null : p7.exact ? { x: x7, off: 0.25 } : /^ball/.test(p7.method) ? { x: x7 - 0.5, off: 0.5 } : { x: x7, off: 1.5 };
-  return clubIn3D({ views, t: fused.t, F: fused.frames, S, P: at, kA: V[fused.base].addrK, len: spec.len + 0.012, hit });
+  // when the pictures saw it leave the place it lay in
+  const off = V[fused.base].events?.takeaway, go = off?.rest ? between(fused.t, off) : null;
+  return clubIn3D({ views, t: fused.t, F: fused.frames, S, P: at, kA: V[fused.base].addrK, len: spec.len + 0.012, hit, go });
 }
 
 // how far the 3D clubhead may lie from the one in the video at impact, metres: about the width of a driver's head
@@ -229,10 +231,14 @@ function positionsIn3D(ev, fused, heads, { hand, kA, drop }) {
   for (const p of order) P[p] = now.P[p] && !now.P[p].estimated ? now.P[p] : was[p];
   if (/^ball/.test(was.P7.method) || was.P7.exact) P.P7 = was.P7;
   if (!(P.P9.k > P.P8.k)) for (const p of ['P8', 'P9']) P[p] = was[p]; // through the ball the club can be lost: that says nothing about the rest
-  const row = [now.takeaway, ...order.map((p) => P[p]), was.P10]; for (let i = 1; i < row.length; i++) if (!(row[i].k > row[i - 1].k)) return false;
-  for (const p of order) was[p] = P[p]; ev.takeaway = now.takeaway; if (now.clubTop) ev.clubTop = { ...now.clubTop, seen: ev.clubTop?.seen ?? true };
+  // (a picture that saw the club lie still and leave says when it set off; the 3D goes by its speed)
+  const off = ev.takeaway.rest ? ev.takeaway : now.takeaway, row = [off, ...order.map((p) => P[p]), was.P10]; for (let i = 1; i < row.length; i++) if (!(row[i].k > row[i - 1].k)) return false;
+  for (const p of order) was[p] = P[p]; ev.takeaway = off; if (now.clubTop) ev.clubTop = { ...now.clubTop, seen: ev.clubTop?.seen ?? true };
   return true;
 }
+
+/** the film, or the piece of it that this swing is in, opens with the club already on its way back: when the swing began is not in it */
+const opensLate = (v) => v.tr.idx[0] <= (v.vs?.scan?.from || 0) && !v.events.takeaway.rest && v.events.takeaway.t - v.t[0] < 0.05;
 
 /** What each camera that found the clubhead has of it, on the master clock, and where that camera stood. */
 function clubViews(V, fused) {
@@ -482,7 +488,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   if (kind === 'swing') {
     const MV = V[fused.base];
     const ctx = {
-      t: fused.t, frames: fused.frames, mode: fused.mode, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop, clockGuessed: !!MV.vs?.timeGuessed,
+      t: fused.t, frames: fused.frames, mode: fused.mode, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop, clockGuessed: !!MV.vs?.timeGuessed, opensLate: opensLate(MV),
       fo: V.fo ? { t: V.fo.t, canon: V.fo.canon, club: V.fo.club, tmap: fused.base === 'fo' ? null : V.fo.tmap } : null,
       dtl: V.dtl ? { t: V.dtl.t, canon: V.dtl.canon, club: V.dtl.club, tmap: fused.base === 'dtl' ? null : V.dtl.tmap } : null,
       club3, hand, club: session.club, solved: !!fused.solved, club3d: heads3 ? club3d : null,
@@ -520,6 +526,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     if (v.fs < 100) notes.push(`${VIEW_NAMES[key]}: only ${Math.round(v.fs)} frames per real second; fast events (impact, club speed) are less precise.`);
   }
   if (kind === 'swing') {
+    if (opensLate(V[master])) notes.push('The clip opens too close to the start of the backswing, or after it, so how long the backswing took is a guess and the tempo is not judged. Start filming a moment earlier.');
     const gone = notInClip(V[master].events.P); if (gone.length) notes.push(`The hands do not come to rest in the clip, so ${gone.includes('P8') ? 'nothing after the ball is measured' : 'the finish is not measured'}. Hold the phone still and let it run until the swing is over.`);
   }
   if (kind === 'swing' && keys.some((key) => V[key].vs?.timeGuessed)) {

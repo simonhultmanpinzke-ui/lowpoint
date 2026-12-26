@@ -51,10 +51,15 @@ function draw(hands, th, { club = true } = {}) {
 
 { // the clubhead starts back a moment before the hands do, by which address was found
   const fs = 60, n = 60, k0 = 40, gone = (k, k1) => Math.max(0, k - k1), film = (x) => Array.from({ length: n }, (_, k) => ({ eye: true, hands: [300, 300], cand: [{ x: 300 + x(k) + 0.5 * (rnd() - 0.5), y: 424 + 0.5 * (rnd() - 0.5), p: 0.96 }], butt: [], hosel: [] }));
-  const at = lastAtRest(film((k) => -0.9 * gone(k, 30) ** 2), k0, fs, S); check(at >= 30 && at <= 33, `address is the last frame in which the club still lies behind the ball (${at}, it leaves after 30, the hands after ${k0})`);
+  const at = lastAtRest(film((k) => -0.9 * gone(k, 30) ** 2), k0, fs, S); check(at >= 27 && at <= 30, `address is one of the last frames in which the club still lies behind the ball (${at}, it leaves after 30, the hands after ${k0})`);
   check(lastAtRest(film(() => 0), k0, fs, S) === k0, 'a club that lies still up to there changes nothing');
   check(lastAtRest(film((k) => (k > 22 && k < 34 ? -30 * Math.sin((Math.PI * (k - 22)) / 12) : 0)), k0, fs, S) === k0, 'nor does a waggle that comes back to the ball');
-  const F = film((k) => -0.9 * gone(k, 30) ** 2); F.forEach((e) => { e.cand[0].p = 0.6; }); check(lastAtRest(F, k0, fs, S) === k0, 'nor one that was never seen for sure');
+  const F = film((k) => -0.9 * gone(k, 30) ** 2); F.forEach((e) => { e.cand[0].p = 0.6; }); const dim = lastAtRest(F, k0, fs, S); check(dim >= 27 && dim <= 30, `one that was seen dimly all along is known by where it lay still (${dim})`);
+  F.forEach((e) => { e.cand[0].x += 12 * (rnd() - 0.5); e.cand[0].y += 12 * (rnd() - 0.5); }); check(lastAtRest(F, k0, fs, S) === k0, 'but not when the dim sightings are here and there');
+  // from behind it comes straight at the phone first: 15 cm down in the picture in a quarter of a second, and only then up and away
+  const down = Array.from({ length: n }, (_, k) => { const u = Math.max(0, k - 30) / fs, c = S / 1.75, v = Math.max(0, u - 0.27); return { eye: true, hands: [300, 300], cand: [{ x: 360 - 9 * c * v * v, y: 424 + 0.15 * c * Math.sin((Math.PI / 2) * Math.min(1, u / 0.27)) ** 2 - 14 * c * v * v, p: 0.96 }], butt: [], hosel: [] }; });
+  const beh = lastAtRest(down, k0, fs, S, 'dtl'); check(beh >= 27 && beh <= 31, `from behind too, where it hardly moves in the picture at first (${beh}, it leaves after 30)`);
+  const half = down.map((e, k) => (k % 2 ? { hands: e.hands, skip: true, cand: [] } : e)), two = lastAtRest(half, k0, fs, S, 'dtl'); check(two >= 27 && two <= 31, `and where only every other picture was looked at (${two})`);
 }
 
 { // the hands hardly move while the wrists take the club back: by the frame they gave as address the club is in the air (3 of 175 real clips)

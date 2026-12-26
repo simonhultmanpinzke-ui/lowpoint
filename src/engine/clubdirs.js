@@ -168,11 +168,12 @@ export const palm = (f, S) => { const a = nrm([0, 1, 2].map((c) => f[S.leadWr][c
  * @param o { views: [{ view, club: [j] { hands: [x, y], head: [x, y], seen, conf }, L: marked length hands to head on screen,
  *   W, H, s: pixels a metre, dir, phone: where the camera stood, if known, at(k) -> frame of that camera (a fraction) at master frame k }], t: the master clock,
  *   F: [k][33] joints in metres, S: sides(hand), P: { P1.. -> master frame }, kA, len: the club's own length, hands to the
- *   middle of its head, hit: { x: when the ball was struck, a master frame with a fraction, off: how far off that may be, in frames } if known }
+ *   middle of its head, hit: { x: when the ball was struck, a master frame with a fraction, off: how far off that may be, in frames } if known,
+ *   go: when it was seen to leave the place it lay in, a master frame with a fraction, if it was }
  * @returns { d: [k] unit vectors, hands: [k] where the club is held, held: how far that is below the top of the grip, wrists: [k] the middle of the wrists, head: [k] middle
  *   of the clubhead, Lm: from the hands to it, conf: [k] } metres, or null
  */
-export function clubIn3D({ views, t, F, S, P, kA, len, hit = null }) {
+export function clubIn3D({ views, t, F, S, P, kA, len, hit = null, go = null }) {
   const n = t.length; if (n < 8 || !views.length) return null;
   const dt = (t[n - 1] - t[0]) / (n - 1), film = views.length === 1 && views[0].phone, palms = film || views.length > 1, W0 = F.map((f) => [0, 1, 2].map((c) => (f[S.leadWr][c] + f[S.trailWr][c]) / 2));
   let H = W0;
@@ -221,6 +222,8 @@ export function clubIn3D({ views, t, F, S, P, kA, len, hit = null }) {
   // it rests as long as the head and the hands stay put
   const Q = Array.from({ length: n }, (_, k) => lead.at(k)), far = (k) => (Q[k] && Q[kA] ? Math.max(Math.hypot(Q[k].head[0] - Q[kA].head[0], Q[k].head[1] - Q[kA].head[1]), Math.hypot(Q[k].hand[0] - Q[kA].hand[0], Q[k].hand[1] - Q[kA].hand[1])) / lead.v.L : 9);
   let r0 = kA, r1 = kA; while (r0 > 0 && far(r0 - 1) < 0.05) r0--; while (r1 < n - 1 && far(r1 + 1) < 0.05) r1++;
+  // (from behind it comes straight at the phone first and hardly moves in the picture: held as at address until it did, it then had to jump round. 9 of 24 real swings, 2 with this)
+  if (go != null && go < r1) { r1 = Math.max(0, Math.floor(go)); r0 = Math.min(r0, r1); }
   // it sets off from rest and stops at the top, so it covers little ground just after the one and round the other: taken as even, the club
   // seems to point away from the target long before it does, and from behind that way fits the picture as well as the true one
   if (r1 < K.P2) keys[0][0] = r1;

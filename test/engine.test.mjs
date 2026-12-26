@@ -5,6 +5,7 @@ import { fuse3D } from '../src/engine/geometry.js';
 import { computeSwingMetrics, topOfHill } from '../src/engine/metrics.js';
 import { computePuttMetrics, principalDir, faceAngle } from '../src/engine/putting.js';
 import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../src/engine/events.js';
+import { leavesRest as _leavesRest } from '../src/engine/atrest.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { sinceLast } from '../src/engine/since.js';
 import { smoothTrack, clipProblem, findSwing, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
@@ -1063,6 +1064,28 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
     const v = (t) => (t < 1 ? 0 : t < 1.2 ? 6 * (t - 1) : t < 1.6 ? 1.2 - 0.5 * Math.sin(((t - 1.2) / 0.4) * Math.PI) : 1.2 + 9 * (t - 1.6)), way = [0]; for (let i = 1; i <= 3600; i++) way.push(way[i - 1] + v(i / 1200) / 1200);
     const a = _clubLeaves((k) => ({ head: [-way[Math.round((k / f) * 1200)], NaN, 0.03] }), Math.round(1.95 * f), f) / f; ok(Math.abs(a - 1) < 0.05, `a slow start with a slower place in it, ${f} fps: ${a.toFixed(3)} s, true 1.000 s`);
   }
+}
+
+// ---------- when the club leaves the place it lay in ----------
+{
+  const jit = (k, a) => 0.003 * Math.sin(k * a), t0 = 1.013;
+  // from behind the head comes straight at the phone first: it sinks 15 cm in the picture in a quarter of a second, all but stops there and only then goes up (eight real swings)
+  const down = (t) => { const u = t - t0; if (u <= 0) return [0.7, 0.03]; const z = 0.03 - 0.15 * Math.sin((Math.PI / 2) * Math.min(1, u / 0.27)) ** 2, v = Math.max(0, u - 0.27); return [0.7 - 9 * v * v, z + 14 * v * v]; };
+  // face on it goes to the side at once
+  const side = (t) => { const u = Math.max(0, t - t0); return [-8 * u * u, 0.03 + 2 * u * u * u]; };
+  for (const fs of [30, 60, 120, 240]) for (const [name, way, behind] of [['from behind', down, true], ['face on', side, false]]) {
+    const r = _leavesRest((k) => way(k / fs).map((x, i) => x + jit(k, i ? 7.3 : 3.1)), Math.round(1.45 * fs), fs, { behind, forward: (p) => p[behind ? 1 : 0] });
+    ok(r && Math.abs(r.k / fs - t0) < 0.03, `${fs} fps, ${name}: the club leaves its place at ${r && (r.k / fs).toFixed(3)} s, true ${t0} s`);
+  }
+  const fs = 60, at = (f) => (k) => { const p = f(k / fs); return p && p.map((x, i) => x + jit(k, i ? 7.3 : 3.1)); }, opt = { behind: false, forward: (p) => p[0] };
+  // pressed 6 cm toward the target first, and back from there: it starts where it turns
+  const press = (t) => { const u = t - 0.8; if (u <= 0) return [0, 0.03]; if (u < 0.3) return [0.06 * Math.sin((Math.PI / 2) * (u / 0.3)) ** 2, 0.03]; return [0.06 - 8 * (u - 0.3) ** 2, 0.03]; };
+  const q = _leavesRest(at(press), 90, fs, opt); ok(q && Math.abs(q.k / fs - 1.1) < 0.04, `pressed forward first: ${q && (q.k / fs).toFixed(3)} s, true 1.100 s`);
+  ok(_leavesRest(at((t) => [0.5 * Math.sin(9 * t), 0.1]), 90, fs, opt) === null, 'a club that never lies still has no place to leave');
+  ok(_leavesRest((k) => (k < 63 ? null : at(side)(k)), 87, fs, opt) === null, 'nor has one that was only seen once it was on its way');
+  // it lay still beside the ball, was picked up and set down 9 cm behind it: the last place counts
+  const twice = (t) => (t < 0.4 ? [0, 0.03] : t < 0.7 ? [-0.09 * Math.sin((Math.PI / 2) * ((t - 0.4) / 0.3)), 0.03 + 0.05 * Math.sin(Math.PI * ((t - 0.4) / 0.3))] : [-0.09 - 8 * Math.max(0, t - t0) ** 2, 0.03]);
+  const w = _leavesRest(at(twice), 87, fs, opt); ok(w && Math.abs(w.k / fs - t0) < 0.03 && Math.abs(w.place[0] + 0.09) < 0.01, `set down again behind the ball: ${w && (w.k / fs).toFixed(3)} s, true ${t0} s`);
 }
 
 // ---------- when the club turns at the top (tempo is timed to it) ----------

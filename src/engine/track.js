@@ -552,7 +552,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     onClub?.(); // the body is read, now the club
     // a phone held in the hand moves too: that is taken out first, and everything from here on lies in the address picture (cam says where it is in the others)
     const k0 = Math.max(0, address == null ? 0 : idx.findIndex((i) => i >= address)), low = scan?.drop?.low, cam = await eye.steady(lm, headFs, k0, { until: isNum(low) ? idx.findIndex((i) => i >= low) + Math.round(0.03 * headFs) : Infinity, pause: yieldUI }), lay = (k, p) => (cam?.[k] ? toSteady(cam[k], p[0], p[1]) : p); if (cam) lm.forEach((f, k) => { if (f) lm[k] = f.map((p) => [...lay(k, p), p[2], p[3]]); });
-    const E = await eye.look(net, lm, headFs, { signal, pause: yieldUI, onProgress: (f) => onProgress(0.8 + 0.2 * f) }), H = eye.hands, px = (p, k = k0) => lay(k, p.map((v) => v * s)), kA = own ? k0 : lastAtRest(E, k0, headFs, eye.S);
+    const E = await eye.look(net, lm, headFs, { signal, pause: yieldUI, onProgress: (f) => onProgress(0.8 + 0.2 * f) }), H = eye.hands, px = (p, k = k0) => lay(k, p.map((v) => v * s)), kA = own ? k0 : lastAtRest(E, k0, headFs, eye.S, view);
     const at = own ? { grip: px(own.grip), head: px(own.head), hosel: null, conf: 1, L: Math.hypot(...px(own.head).map((v, c) => v - (H[k0] || px(own.grip))[c])) } : clubAtAddress(E, H, kA, headFs, eye.S);
     const kT = own?.top ? Math.max(0, idx.findIndex((i) => i >= own.top.frame)) : 0, top = own?.top?.grip && own.top.head ? { k: kT, grip: px(own.top.grip, kT), head: px(own.top.head, kT) } : null;
     const L = at?.L || 0.52 * eye.S, h0 = H[kA] || H.find(Boolean), grip = at?.grip || h0, head = at?.hosel || at?.head || [h0[0], h0[1] + L];

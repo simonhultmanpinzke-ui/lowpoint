@@ -1734,12 +1734,17 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
 - The lesson was then run on the 39 real swings, 24 of them tour players'. It told 15 of the 24 something they do not need: "trail elbow flies out at the top" to 10 of 12
   filmed from behind, a wrong set-up to 5 of 12 from the front. Five numbers did not measure what their tour range is said of: which way the trail elbow points, stance width,
   ball position, forward bend at the top and past the ball, and the arm-to-shaft angle at address seen from the front. The first two are measured the way the range means it now,
-  the others are shown without a verdict (rows 83 to 85 of `bench/track/LOOP.md`). None of the 24 gets that advice any more; 5 of them still get some: tempo 3, a short turn 2,
-  the club at the top 1, a reverse pivot 1. The score in the middle is 96 for the tour players (was 93) and 94 for the 15 amateurs (was 92), so it hardly tells them apart.
+  the others are shown without a verdict (rows 83 to 85 of `bench/track/LOOP.md`). None of the 24 gets that advice any more; 4 of them still get some: a short turn 2,
+  tempo 1, the club at the top 1, a reverse pivot 1. The score in the middle is 96 for the tour players (was 93) and 94 for the 15 amateurs (was 92), so it hardly tells them apart.
 - On 75 made swings, where the true numbers are known, the lesson calls out 92 of 100 numbers that are far out with two cameras, 90 face on, 88 from behind, and 5, 5 and 6 of 100
   that are fine. Two numbers cannot be read from the body points at all, the tilt of the hips and the side bend at address: shown as less certain, no longer judged.
 - A clip that stops before the finish has no finish: P10, and what was only guessed on the way there, is not measured, judged or listed, and "About this analysis" says so. Before,
   the last frame was taken for the finish. The coach's note praises something at impact or the top before something at address.
+- When the backswing starts. Filmed from behind, a clubhead that goes straight back comes at the phone and hardly moves in the picture: the app took the start where the head
+  turns up, up to a quarter of a second late, and the tempo went with it. It goes by place now: where the head lay still, and when it left that place for good (`atrest.js`).
+  The start was read by eye on 39 real swings, and on 20 more before the rule was run on them. In those 20 it is within 42 ms in nine of ten from behind (100 before) and
+  40 face on (57 before). The app's own tempo, on 32 of the 39, was 0.25 off in the middle from behind and 0.79 at worst, and is 0.08 and 0.22 off now. The 3D club and the frame
+  of address go by the same start; a clip that opens too late to show it has its tempo shown, not judged (rows 86 to 89).
 - Tests changed on purpose. `club3d.test.mjs`: the club is a real length (0.952 m, was 1.1) and goes through the ball as fast as a real one. `pair.test.mjs`: the clubhead is
   held against the two pictures at the ball, not ten frames before it, where it has left one of them. All else in `test/` is new: which swing of a clip is the shot, a golfer
   who stops on the way, a picture shown twice, the head taken from where it starts back, the club behind the golfer's back, the grip under the trail arm. In the new
@@ -1747,3 +1752,5 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   never followed was taken out again, since the finder does not meet it (see above).
   With the lesson: `engine.test.mjs` expects the trail elbow to point the way the forearm hangs (it was held against the middle of the shoulder-wrist line), and
   `solved-metrics.test.mjs` expects the ball 3.7 cm in front of the middle of the clubhead, at 69.3 % of the stance (was 60, the clubhead itself).
+  With the start of the backswing: two checks in `clubeye.test.mjs` asked for the old answer and were changed. Address had to be 0 to 3 frames after the club set off, now 0 to 3
+  before; and a club that was only ever seen dimly had to leave address where the hands put it, now it counts when the dim sightings stay in one place, and not when they jump about.

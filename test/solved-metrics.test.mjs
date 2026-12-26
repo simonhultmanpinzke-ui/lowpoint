@@ -24,6 +24,11 @@ if (!(['P1', 'P4', 'P7', 'P8'].every((p) => A.metrics.pelvisTilt.values[p].conf 
   const cut = { ...P, P9: { ...P.P9, estimated: true }, P10: { ...P.P10, estimated: true, method: 'the clip ends before the finish' } }, C = computeSwingMetrics({ ...ctx, P: cut, solved: true, club3d }).metrics, at = (p, M = C) => Object.values(M).filter((m) => m.values[p]).length;
   if (!(at('P10') === 0 && at('P9') === 0 && at('P8') === at('P8', A.metrics) && ['P1', 'P4', 'P7'].every((p) => at(p) === at(p, A.metrics)) && at('P10', A.metrics) > 5)) { bad++; console.log('FAIL a finish that is not in the clip is measured:', ['P1', 'P4', 'P7', 'P8', 'P9', 'P10'].map((p) => `${p} ${at(p)} of ${at(p, A.metrics)}`).join(', ')); }
 }
+// a clip that opens with the club already on its way: how long the backswing took is a guess, shown and not judged; the way down is timed as before
+{
+  const sure = (id, p, M) => M[id].values[p].conf, L = computeSwingMetrics({ ...ctx, solved: true, club3d, opensLate: true }).metrics;
+  if (!(sure('tempoRatio', 'P7', A.metrics) > 0.8 && sure('tempoRatio', 'P7', L) < 0.45 && sure('backswingTime', 'P4', L) < 0.45 && sure('downswingTime', 'P7', L) > 0.8)) { bad++; console.log('FAIL the tempo of a clip that opens late is judged'); }
+}
 // a position is passed between two frames: the chest turning 2 degrees a frame and the club 10, read where they were at that moment
 {
   const spin = (f, k) => f.map((q, j) => { if (j !== 11 && j !== 12) return q; const c = Math.cos(2 * k * D), z = Math.sin(2 * k * D), m = [0, 1].map((i) => (f[11][i] + f[12][i]) / 2), x = q[0] - m[0], y = q[1] - m[1]; return [m[0] + c * x - z * y, m[1] + z * x + c * y, q[2], q[3]]; });

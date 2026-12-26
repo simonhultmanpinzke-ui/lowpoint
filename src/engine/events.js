@@ -3,6 +3,7 @@
 // view cannot see) and club(k) -> { grip:[X,Y,Z], head:[X,Y,Z], conf } or null.
 import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
+import { leavesRest } from './atrest.js';
 import { isNum, nearestIndex, lowpass, fillGaps } from '../util/math.js';
 
 const nanSafe = (v) => (isNum(v) ? v : 0);
@@ -447,13 +448,17 @@ export function detectSwingEvents(s, hand, addrK = 0) {
   }
   // (a golfer who holds the club off: the trail arm is level a moment before the shaft is. Both are put where they meet, in their order)
   if (!(P.P9.t > P.P8.t)) { const m = (P.P8.t + P.P9.t) / 2; for (const [p, t] of [['P8', Math.max(m - dt / 2, (P.P7.t + m) / 2)], ['P9', m + dt / 2]]) P[p] = { ...P[p], k: nearestIndex(s.t, t), t }; }
-  // the swing starts when the club does
-  let go = null;
-  if (hasClub) go = clubLeaves((k) => { const c = k < n ? club(k) : null; return c && (c.conf ?? 1) > 0.15 ? c : null; }, Math.min(kTop, P.P2.k), fs, s.axes);
-  const kGo = go == null ? kTA : Math.max(0, Math.min(kTop - 1, Math.round(go)));
+  // the swing starts when the club does: off the place it lay in, where one camera's picture shows it lying still; otherwise by how it gathers speed
+  let go = null, rest = null;
+  if (hasClub) {
+    const seen = (k) => { const c = k >= 0 && k < n ? club(k) : null; return c && (c.conf ?? 1) > 0.15 ? c : null; }, kE = Math.min(kTop, P.P2.k), h = club(kA).head, behind = !isNum(h[0]);
+    if (behind || !isNum(h[1])) rest = leavesRest((k) => { const c = seen(k); return c && [c.head[behind ? 1 : 0], c.head[2]]; }, kE, fs, { behind, forward: (p) => p[behind ? 1 : 0] }); // (from behind, further toward the target is higher up in the picture)
+    go = rest ? rest.k : clubLeaves(seen, kE, fs, s.axes);
+  }
+  if (go != null) go = Math.max(0, Math.min(kTop - 1, go));
   return {
     P,
-    takeaway: { k: kGo, t: go == null ? tTA : s.t[kGo] },
+    takeaway: { k: go == null ? kTA : Math.round(go), t: go == null ? tTA : when(go), rest: !!rest }, // rest: the club was seen to lie still and leave
     clubTop: { k: kTop, t: tClubTop, seen: topSeen },
     peakHandSpeedK: vmaxK,
     hasClub,

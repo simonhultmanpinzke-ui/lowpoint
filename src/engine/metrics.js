@@ -143,8 +143,8 @@ export function stanceLine(F, kA, S) {
 }
 
 // The width of the shoulders as golfers mean it, tip to tip, from the two joints, which sit further in: 33 cm apart on a golfer of 1.78 m (15 real
-// clips from the front), whose shoulders are about 42 cm wide. That is 41.1 cm for US men of 175.6 cm on average (survey of 1988 to 1994, CDC Vital and
-// Health Statistics 11/249; the breadth as healthline.com/health/average-shoulder-width gives it from there, the height read in the report itself)
+// clips from the front), whose shoulders are taken as about 42 cm wide. That is an estimate: healthline.com/health/average-shoulder-width gives 41.1 cm for US
+// men, and the survey it names (CDC Vital and Health Statistics 11/249) could not be checked for it
 export const shoulderWidth = (a, b) => 1.27 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const BALL_R = 0.0213;
 
@@ -578,13 +578,15 @@ export function computeSwingMetrics(ctx) {
   // through the swing (most broadcast replays) bends the ratio too. Shown, not scored, unless the golfer
   // gives the capture rate.
   const cTempo = (ctx.clubTop && ctx.clubTop.seen === false) || ctx.clockGuessed ? 0.4 : 0.9;
+  // a clip that opens with the club already on its way does not show how long the backswing took
+  const cBack = ctx.opensLate ? Math.min(cTempo, 0.4) : cTempo;
   // the two times share the clip's clock: a downswing no swing has (a slow-motion clip set to normal
   // speed) drops both, and the ratio, which does not depend on the clock, stays
   if (tImp - tTop <= PLAUSIBLE.downswingTime[1]) {
-    put('backswingTime', 'P4', tTop - tTA, cTempo);
+    put('backswingTime', 'P4', tTop - tTA, cBack);
     put('downswingTime', 'P7', tImp - tTop, cTempo);
   }
-  put('tempoRatio', 'P7', (tTop - tTA) / ((tImp - tTop) || 1e-6), cTempo);
+  put('tempoRatio', 'P7', (tTop - tTA) / ((tImp - tTop) || 1e-6), cBack);
 
   // ---------- kinematic sequence ----------
   const seq = kinematicSequence(ctx, S, pel, tho);

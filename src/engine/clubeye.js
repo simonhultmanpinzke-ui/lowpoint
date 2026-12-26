@@ -7,6 +7,7 @@
 import { cutter, lookFor, peaks, together } from './clubnet.js';
 import { bodyPx, steadyHands } from './hands.js';
 import { outline } from './clubhead.js';
+import { leavesRest } from './atrest.js';
 import { cameraPath, relay, toSteady } from './steady.js';
 
 const KEEP = 240; // how tall the golfer is in the pictures kept
@@ -152,11 +153,20 @@ function agree(lists, r) {
 }
 
 /**
- * The last frame in which the club still lies behind the ball: it starts back a little before the hands do, by which address was found (gone by over 7 cm
- * in 15 of 48 real clips). From the sure sightings alone; the frame given when there are too few of them.
- * @param E from look, k0: address by the hands, S: the golfer's height
+ * The last frame in which the club still lies behind the ball. It starts back before the hands do, by which address was found: by eye it had left by then in
+ * 15 of 33 real swings from behind and in 9 of 19 face on, by up to 0.35 s.
+ * @param E from look, k0: address by the hands, S: the golfer's height in pixels, view: 'fo' or 'dtl'
  */
-export function lastAtRest(E, k0, fs, S) {
+export function lastAtRest(E, k0, fs, S, view = 'fo') {
+  const k = lastLow(E, k0, fs, S), m = 1.75 / S, behind = view === 'dtl', at = (j) => { if (!E[j]?.eye) return undefined; const c = E[j].cand[0]; return c?.p > 0.25 ? [c.x * m, -c.y * m] : null; };
+  // from where it is well on its way back to where it left the place it lay in: what comes straight at the phone hardly moves in the picture at first
+  const h = at(k) || at(k + 1) || at(k - 1); if (!h) return k;
+  let on = k; while (on < E.length && !(Math.hypot((at(on)?.[0] ?? h[0]) - h[0], (at(on)?.[1] ?? h[1]) - h[1]) > 0.35)) on++; if (on >= E.length) return k;
+  const r = leavesRest(at, on, fs, { behind, grain: m, forward: (p) => p[behind ? 1 : 0] }); return r ? Math.min(k, Math.max(0, Math.floor(r.k))) : k;
+}
+
+/** The same from the sure sightings alone, by where the club last lay low; k0 when there are too few of them. (Gone by over 7 cm at k0 in 15 of 48 real clips) */
+function lastLow(E, k0, fs, S) {
   const sure = (from, to) => { const C = []; for (let k = Math.max(0, Math.floor(from)); k <= to && k < E.length; k++) { const c = E[k]?.eye && E[k].cand[0]; if (c?.p > 0.85) C.push([k, c.x, c.y]); } return C; };
   // on the ground: a club held up in front of the golfer is still too (from behind, one that goes back along the ground comes nearer, up to 0.18 lower in the picture)
   const was = sure(k0 - 1.5 * fs, k0), floor = Math.max(...was.map((c) => c[2])) - 0.28 * S, low = was.filter((c) => c[2] > floor);
