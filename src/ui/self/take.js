@@ -1,16 +1,8 @@
 // Taking it out of the app: the picture with its drawings, the positions side by side on one sheet, or a film of everything done on the screen, with the golfer's voice.
-import { h } from '../dom.js';
 
 export function videoType() {
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return null;
   return ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || null;
-}
-
-/** Hand a file over: the phone's share sheet, or a download. @returns 'shared' | 'saved' | null when the golfer changed their mind */
-export async function handOver(blob, name) {
-  const f = new File([blob], name, { type: blob.type });
-  try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'Lowpoint' }); return 'shared'; } } catch (e) { if (e?.name === 'AbortError') return null; }
-  const url = URL.createObjectURL(blob), a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); return 'saved';
 }
 
 const mark = (g, x, y, size) => { g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = '#F8F4EA'; g.font = `800 ${size}px "Bricolage Grotesque", sans-serif`; g.fillText('Low', x, y); const w = g.measureText('Low').width; g.fillStyle = '#EF6B3E'; g.font = `italic 500 ${size}px "Fraunces", serif`; g.fillText('point', x + w + size * 0.02, y); return w + g.measureText('point').width; };

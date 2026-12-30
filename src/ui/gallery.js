@@ -11,6 +11,7 @@ import { swingIcon } from './drawings.js';
 import { clipTitle, VIEW_ORDER } from './home.js';
 import { listClips, clipBlob, deleteClip, listSketches } from '../store/library.js';
 import { lessonById } from '../store/wallet.js';
+import { handOver, onPage } from '../util/handover.js';
 
 export const VIEW_NAME = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 const svg = (...d) => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, d.map((p) => s('path', { d: p })));
@@ -87,13 +88,13 @@ export function openViewer(swings, first, { pics, from = () => null, go, analyse
     acts.replaceChildren(...[
       l && go ? h('button', { type: 'button', class: 'btn primary', onclick: () => leave(() => go('lesson', q.id, 'swing')) }, !c.kept ? 'Open the lesson' : q.kind === 'putt' ? 'Open the stroke' : 'Open the swing') : q.fresh && analyse ? h('button', { type: 'button', class: 'btn primary', onclick: async () => { const bl = await blobOf(c); if (bl) leave(() => analyse(bl, c.view)); } }, 'Analyse') : null,
       go ? h('button', { type: 'button', class: 'gv-a', onclick: async () => { const bl = await blobOf(c); if (bl) leave(() => go('draw', { clip: { id: c.id, lessonId: c.lessonId, kept: c.kept, view: c.view, name: nameOf(c), blob: bl }, from: origin })); } }, svg(PEN), h('span', {}, 'Self analysis')) : null,
-      h('button', { type: 'button', class: 'gv-a', onclick: (e) => send(c, e.currentTarget) }, svg(SHARE), h('span', {}, 'Share')),
+      h('button', { type: 'button', class: 'gv-a', onclick: (e) => send(c, e.currentTarget) }, svg(SHARE), h('span', {}, onPage() ? 'Save' : 'Share')),
       own ? null : h('button', { type: 'button', class: 'gv-a gv-del', onclick: () => ask(q, c) }, svg(BIN), h('span', {}, 'Delete')),
     ].filter(Boolean)); wheel.paint(true);
   };
   /** the other camera, at the same moment of the swing as near as the two videos' lengths tell */
   const turn = (k) => { const q = cur(), p = pages.get(q.id); if (k === camOf(q)) return; cam[q.id] = k; play('tap'); haptic('select'); const u = p.v.duration ? p.v.currentTime / p.v.duration : 0, on = !p.v.paused, v = pics.of(q.clips[k], 'gv-v in', { now: true }); v.addEventListener('loadedmetadata', () => { v.currentTime = u * v.duration; if (on) v.play().catch(() => {}); }, { once: true }); p.v.pause(); p.v.replaceWith(v); p.v = v; arm(p); say(); };
-  const send = async (c, btn) => { const bl = await blobOf(c); if (!bl) return; const f = new File([bl], `Lowpoint ${cur().name}.${/webm/.test(bl.type) ? 'webm' : 'mp4'}`, { type: bl.type || 'video/mp4' }); try { if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }); else { const a = h('a', { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } btn.classList.add('did'); setTimeout(() => btn.classList.remove('did'), 1400); play('check'); } catch { /* put away again */ } };
+  const send = async (c, btn) => { const bl = await blobOf(c); if (!bl) return; try { if (!(await handOver(bl, `Lowpoint ${cur().name}.${/webm/.test(bl.type) ? 'webm' : 'mp4'}`))) return; btn.classList.add('did'); setTimeout(() => btn.classList.remove('did'), 1400); play('check'); } catch (e) { when.textContent = e.message; haptic('warning'); setTimeout(() => { if (when.textContent === e.message) say(); }, 3600); } };
   // a deleted video cannot be brought back: the row of buttons turns into the question, and the answer is held down
   const ask = (q, c) => { play('soft'); haptic('medium'); const two = q.clips.length > 1; acts.replaceChildren(h('button', { type: 'button', class: 'btn on-dark-btn', onclick: () => { play('tap'); say(); } }, 'Keep it'), holdButton(two ? `Delete ${VIEW_NAME[c.view].toLowerCase()}` : 'Delete the video', async () => { await deleteClip(c.id); const p = pages.get(q.id); p?.box.animate?.([{ transform: 'none', opacity: 1 }, { transform: 'scale(0.6) translateY(40px)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }); setTimeout(() => { if (two) { q.clips.splice(q.clips.indexOf(c), 1); pages.delete(q.id); p.box.remove(); lay(); say(); } else { swings = swings.filter((x) => x !== q); pages.delete(q.id); p?.box.remove(); if (!swings.length) { onDelete(c.id); return close(true); } i = Math.min(i, swings.length - 1); slide.jump(i); lay(); say(); run(vid()); } onDelete(c.id); }, 240); }, { hint: 'Hold it down' })); acts.firstChild.focus({ preventScroll: true }); };
   const goTo = (k, v = 0) => { const n = Math.max(0, Math.min(swings.length - 1, k)); if (n !== i) { vid()?.pause(); wheel.stop(); i = n; notch('ratchet', 0); lay(); say(); run(vid()); } slide.set(i, v); };

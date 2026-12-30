@@ -25,6 +25,7 @@ import { openPlans } from './paywall.js';
 import { openMe as meSheet } from './me.js';
 import { flame } from './sheet.js';
 import { play, haptic, answerEveryTap } from './sound.js';
+import { readySaver } from '../util/handover.js';
 import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessonById } from '../store/wallet.js';
 import { startStore } from '../store/purchases.js';
 import { troublePage } from './trouble.js';
@@ -636,7 +637,7 @@ export function boot() {
     const hd = root().dataset.screen === 'home' && document.querySelector('.home-hd');
     if (hd) hd.replaceWith(homeHeader({ name: state.name, openMe, go }));
   });
-  connectCloud();
+  connectCloud(); readySaver();
   startStore();
 }
 export { state };

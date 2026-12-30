@@ -21,7 +21,8 @@ import { createPanels, svg, tile, row, choice } from './self/panel.js';
 import { fig, P_, man, dots } from './self/man.js';
 import { guidesFor } from './self/guides.js';
 import { lightOf } from './self/light.js';
-import { compose, cropOf, sizeFor, sheetOf, filmStage, handOver, videoType } from './self/take.js';
+import { compose, cropOf, sizeFor, sheetOf, filmStage, videoType } from './self/take.js';
+import { handOver, onPage } from '../util/handover.js';
 
 const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.125, '⅛×']], SHORT = { P1: 'Address', P4: 'Top', P7: 'Impact', P10: 'Finish' }, BUTTER = '#F3EBB2', EMBER = '#FF6A35';
 const TIPS = ['Slide a finger over the picture to move through the swing', 'Rest a finger on the picture to see it slowly', 'Tap twice to look closer, two fingers to move it'];
@@ -251,7 +252,7 @@ function studio(main, first, { leave, back, go }) {
       row('Picture', 'This frame with your drawings', 'M4.500 8h3l1.500-2.200h6L16.500 8h3v10.500h-15zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6', () => { close(); picture(); }),
       pos > 1 ? row('Positions side by side', 'Your swing on one sheet', 'M4 5h4.500v14H4zM9.800 5h4.500v14H9.800zM15.500 5H20v14h-4.500z', () => { close(); positions(); }) : null,
       can ? row('Your swing in light', active.body.club?.size ? 'The whole way of the club in one picture' : 'The whole way of your hands in one picture', 'M12 21L4 9M12 21L8 5.500M12 21l1-17M12 21l6-14.500M12 21l8.500-9', () => { close(); onePicture(); }) : null,
-      videoType() ? row('Film with your voice', 'Play, draw and talk. All of it is filmed', 'M12 14.500a3 3 0 0 0 3-3v-5a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3M6.500 11.500a5.500 5.500 0 0 0 11 0M12 17v3.500', () => { close(); startFilm(true); }) : null,
+      videoType() ? row('Film with your voice', onPage() ? 'In the app. This preview has no microphone' : 'Play, draw and talk. All of it is filmed', 'M12 14.500a3 3 0 0 0 3-3v-5a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3M6.500 11.500a5.500 5.500 0 0 0 11 0M12 17v3.500', () => { close(); startFilm(true); }, { disabled: onPage() }) : null,
       videoType() ? row('Film without sound', null, 'M4.500 8.500A2.500 2.500 0 0 1 7 6h5.500A2.500 2.500 0 0 1 15 8.500v7a2.500 2.500 0 0 1-2.500 2.500H7a2.500 2.500 0 0 1-2.500-2.500zM15 11l4.500-3v8L15 13', () => { close(); startFilm(false); }) : null,
     ].filter(Boolean);
   }
@@ -280,7 +281,7 @@ function studio(main, first, { leave, back, go }) {
   // ---------- taking it along
   const sheer = () => (P, n) => (n === 1 && how === 'wipe' ? { from: wipe * stage.clientWidth } : n === 1 && how === 'blend' ? { alpha: blend } : {});
   const blink = () => { flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); play('shutter'); haptic('medium'); };
-  function show(blob, name, title, el) { const sh = openSheet({ title, wide: true }); sh.el.classList.add('sf-sheet', 'sf-out'); const url = el.src, share = h('button', { type: 'button', class: 'btn primary', onclick: async () => { haptic('light'); const r = await handOver(blob, name); if (r) { play('check'); haptic('success'); share.textContent = r === 'shared' ? 'Shared' : 'Saved'; share.classList.add('is-done'); } } }, 'Share or save'); const print = h('div', { class: 'sf-print' }, el); el.addEventListener('load', () => print.classList.toggle('wide', el.naturalWidth > 1.6 * el.naturalHeight)); sh.body.append(print, share); sh.done.then(() => URL.revokeObjectURL(url)); }
+  function show(blob, name, title, el) { const sh = openSheet({ title, wide: true }); sh.el.classList.add('sf-sheet', 'sf-out'); const url = el.src, share = h('button', { type: 'button', class: 'btn primary', onclick: async () => { haptic('light'); why.hidden = true; try { const r = await handOver(blob, name); if (r) { play('check'); haptic('success'); share.textContent = r === 'shared' ? 'Shared' : 'Saved'; share.classList.add('is-done'); } } catch (e) { why.textContent = e.message; why.hidden = false; haptic('warning'); } } }, onPage() ? 'Save' : 'Share or save'), why = h('p', { class: 'sf-why', role: 'status', hidden: true }); const print = h('div', { class: 'sf-print' }, el); el.addEventListener('load', () => print.classList.toggle('wide', el.naturalWidth > 1.6 * el.naturalHeight)); sh.body.append(print, share, why); sh.done.then(() => URL.revokeObjectURL(url)); }
   const img = (blob) => h('img', { src: URL.createObjectURL(blob), alt: '' });
   async function picture() { setPlaying(false); for (const P of panes) if (P.sel) P.select(null); const cv = document.createElement('canvas'), crop = cropOf(stage, panes); [cv.width, cv.height] = sizeFor(crop, 2000); compose(cv, stage, panes, { sheer: sheer(), crop }); blink(); const out = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.93)); if (out && !gone) setTimeout(() => show(out, 'lowpoint-frame.jpg', 'Your picture', img(out)), 260); else if (!out) say('The picture could not be made here'); }
   /** the picture of a moment, once it is really on the screen: an older wish may still be under way */

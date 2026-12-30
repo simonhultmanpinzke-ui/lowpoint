@@ -17,6 +17,7 @@ import { lock } from './sheet.js';
 import { LOOK } from './look.js';
 import { play as beep, haptic } from './sound.js';
 import { density } from '../util/device.js';
+import { handOver } from '../util/handover.js';
 import { VIEW_NAMES } from '../engine/analysis.js';
 import { inStep } from '../engine/instep.js';
 import { bodyAt, clubAt } from '../engine/between.js';
@@ -369,9 +370,8 @@ export function createStudio(o) {
     g.textAlign = 'left'; g.fillStyle = '#FAFAFA'; g.font = `640 18px "Bricolage Grotesque", ${F}`; g.letterSpacing = '-0.9px'; g.fillText('Low', 14, base); const lw = g.measureText('Low').width;
     g.fillStyle = '#EF6B3E'; g.font = 'italic 400 18px Fraunces, Georgia, serif'; g.letterSpacing = '-0.3px'; g.fillText('point', 14 + lw, base); g.letterSpacing = '0px';
     g.textAlign = 'right'; g.fillStyle = 'rgba(242, 237, 227, 0.66)'; g.font = `550 11.5px ${F}`; g.fillText([at, clubName].filter(Boolean).join(' · '), W - 14, base - 1);
-    const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) return; const f = new File([blob], 'lowpoint-swing.jpg', { type: 'image/jpeg' });
-    try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
-    const url = URL.createObjectURL(blob), a = h('a', { href: url, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); say('Picture saved');
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) return;
+    try { if ((await handOver(blob, 'lowpoint-swing.jpg')) === 'saved') say('Picture saved'); } catch (e) { say(e.message); }
   }
 
   const onKey = (e) => {
