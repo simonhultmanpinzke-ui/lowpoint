@@ -15,14 +15,17 @@ export async function handOver(blob, name) {
 
 const mark = (g, x, y, size) => { g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = '#F8F4EA'; g.font = `800 ${size}px "Bricolage Grotesque", sans-serif`; g.fillText('Low', x, y); const w = g.measureText('Low').width; g.fillStyle = '#EF6B3E'; g.font = `italic 500 ${size}px "Fraunces", serif`; g.fillText('point', x + w + size * 0.02, y); return w + g.measureText('point').width; };
 
+/** The wordmark in a corner of a picture. g may still be mirrored: it is set straight first. */
+export const sign = (g, x, y, size) => { g.setTransform(1, 0, 0, 1, 0, 0); g.shadowColor = 'rgba(12, 11, 10, 0.45)'; g.shadowBlur = size * 0.4; mark(g, x, y, size); g.shadowBlur = 0; };
+
 /** What the stage shows now, on a canvas of its own. panes: each with el, video, box(), paint(g, scale), flip, shade() */
-export function compose(cv, stage, panes, { sign = true, sheer = null, crop = cropOf(stage, panes) } = {}) {
+export function compose(cv, stage, panes, { signed = true, sheer = null, crop = cropOf(stage, panes) } = {}) {
   const r0 = stage.getBoundingClientRect(), k = cv.width / crop.w, g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#0F0E0C'; g.fillRect(0, 0, cv.width, cv.height);
   panes.forEach((P, n) => {
     const r = P.el.getBoundingClientRect(), b = P.box(), x = r.left - r0.left - crop.x, y = r.top - r0.top - crop.y, how = sheer?.(P, n) || {}; g.save(); g.scale(k, k); g.translate(x, y); g.beginPath(); g.rect(how.from || 0, 0, r.width - (how.from || 0), r.height); g.clip();
     g.globalAlpha = how.alpha ?? 1; try { if (P.flip) { g.save(); g.translate(2 * b.x + b.w, 0); g.scale(-1, 1); } g.drawImage(P.video, b.x, b.y, b.w, b.h); if (P.flip) g.restore(); } catch { /* not ready */ } g.globalAlpha = 1; P.paint(g, 1); g.restore();
   });
-  if (sign) { const s = Math.max(18, cv.width * 0.032); mark(g, s, cv.height - s, s); }
+  if (signed) { const s = Math.max(20, cv.width * 0.04); sign(g, s, cv.height - s, s); }
 }
 export const sizeFor = (crop, maxSide) => { const k = Math.min(3, maxSide / Math.max(crop.w, crop.h)); return [Math.round((crop.w * k) / 2) * 2, Math.round((crop.h * k) / 2) * 2]; };
 /** The part of the stage that holds a picture (its pixels), without the dark above and below it */

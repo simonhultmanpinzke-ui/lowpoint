@@ -22,7 +22,7 @@ const clone = (l) => l.map((q) => ({ ...q, pts: q.pts.map((p) => p.slice()) })),
  */
 export function makePane(file, o) {
   const src = URL.createObjectURL(file), video = h('video', { class: 'sf-video', playsinline: true, muted: true, preload: 'auto', src }); video.muted = true;
-  const canvas = h('canvas', { class: 'sf-canvas', 'aria-label': 'Drawing area over the video' }), loupe = h('canvas', { class: 'sf-loupe', 'aria-hidden': 'true' }), el = h('div', { class: 'sf-pane' }, video, canvas, loupe);
+  const canvas = h('canvas', { class: 'sf-canvas', 'aria-label': 'Drawing area over the video' }), loupe = h('canvas', { class: 'sf-loupe', 'aria-hidden': 'true' }), soft = h('canvas', { class: 'sf-soft', width: 24, height: 40, 'aria-hidden': 'true' }), el = h('div', { class: 'sf-pane' }, soft, video, canvas, loupe);
   const P = { file, el, video, canvas, src, times: null, shapes: [], sel: null, cur: null, z: 1, ox: 0, oy: 0, flip: false, body: null, want: null, ready: false, back: [], ahead: [], dirty: true };
   const bbs = new WeakMap(); let guide = null, near = null, resting = 0, born = null; // guide: the line a drawing just fell into; born: the drawing that is popping into place
 
@@ -74,9 +74,9 @@ export function makePane(file, o) {
   P.paint = (g = null, scale = 0) => {
     const b = box(); if (!b.W || !b.H) return; const own = !g;
     if (own) {
-      if (!P.dirty && video.paused && !P.cur && !resting) return; P.dirty = false; const d = Math.min(3, density()), cw = Math.round(b.W * d), ch = Math.round(b.H * d); if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+      if (!P.dirty && video.paused && !P.cur && !resting) { if (P.softLate && !video.seeking) backdrop(b); return; } P.dirty = false; const d = Math.min(3, density()), cw = Math.round(b.W * d), ch = Math.round(b.H * d); if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       const vs = video.style; vs.width = `${b.w.toFixed(1)}px`; vs.height = `${b.h.toFixed(1)}px`; vs.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)${P.flip ? ' scaleX(-1)' : ''}`;
-      g = canvas.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, b.W, b.H);
+      g = canvas.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, b.W, b.H); backdrop(b);
     } else { g.save(); g.scale(scale, scale); }
     const X = toPx(b), t = P.now(), L = o.layers(P); g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip();
     if (L.grid) grid(g, b); body(g, X, b, L); g.restore();
@@ -92,6 +92,8 @@ export function makePane(file, o) {
     }
     if (!own) g.restore();
   };
+  // where the picture does not fill the stage, the picture itself stands behind it, soft and dark; painted anew a few times a second at most
+  let softAt = 0; const backdrop = (b) => { const bare = b.y > 1 || b.x > 1 || b.y + b.h < b.H - 1 || b.x + b.w < b.W - 1; soft.classList.toggle('on', bare); const now = performance.now(); if (!bare || now - softAt < 180 || !video.videoWidth) { if (bare && video.videoWidth) P.softLate = true; return; } softAt = now; P.softLate = false; const c = soft.getContext('2d'), k = Math.max(b.W / b.w, b.H / b.h), w = Math.min(1, b.W / b.w / k), ht = Math.min(1, b.H / b.h / k); try { c.drawImage(video, (video.videoWidth * (1 - w)) / 2, (video.videoHeight * (1 - ht)) / 2, video.videoWidth * w, video.videoHeight * ht, 0, 0, 24, 40); } catch { /* not ready */ } };
   /** The body and the drawings on a picture w wide and h high whose corner is at 0, 0 of g (the video itself is painted by the caller) */
   P.paintOn = (g, w, h, layers = o.layers(P)) => { const b = { x: 0, y: 0, w, h, W: w, H: h }, X = toPx(b); g.save(); if (layers.grid) grid(g, b); body(g, X, b, layers); if (layers.marks !== false) for (const q of P.shapes) paintShape(g, q, X, P.now()); g.restore(); };
   /** A small picture of what is on the screen now, as a data URL */

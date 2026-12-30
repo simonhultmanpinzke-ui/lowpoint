@@ -4,12 +4,12 @@ import { h } from '../dom.js';
 import { VideoSource } from '../../engine/video.js';
 import { density } from '../../util/device.js';
 import { play, haptic } from '../sound.js';
-import { notch } from '../feel.js';
+import { notch, still } from '../feel.js';
 
 const MAIN = new Set(['P1', 'P4', 'P7', 'P10']);
 
 /**
- * @param o { duration(), time(), seek(t, phase): phase 'start' | 'move' | 'end', onPart(a, b): the part to play, onFlag(id): go there, onFlagMove(id, t, done) }
+ * @param o { duration(), time(), seek(t, phase): phase 'start' | 'move' | 'end', onPart(a, b, byApp): the part to play, onFlag(id): go there, onFlagMove(id, t, done) }
  * quiet: the flags are only dots on its edge (their names stand somewhere else)
  * @returns { el, load(file, frame(u): the frame of the file at 0..1 of the strip), paint(), part, setPart(a, b), flags(list), scan(u), dispose }
  */
@@ -34,7 +34,7 @@ export function createStrip({ duration, time, seek, onPart = () => {}, onFlag = 
   // ---------- the part that plays
   const pull = (btn, i) => {
     let on = null;
-    btn.addEventListener('pointerdown', (e) => { if (!duration()) return; e.preventDefault(); e.stopPropagation(); btn.setPointerCapture?.(e.pointerId); on = e.pointerId; el.classList.add('trim'); haptic('light'); });
+    btn.addEventListener('pointerdown', (e) => { if (!duration()) return; cancelAnimationFrame(slide); e.preventDefault(); e.stopPropagation(); btn.setPointerCapture?.(e.pointerId); on = e.pointerId; el.classList.add('trim'); haptic('light'); });
     btn.addEventListener('pointermove', (e) => {
       if (on !== e.pointerId) return; const d = duration(), min = Math.min(0.5, 0.12 / d); let x = at(e); const f = list.find((q) => Math.abs(q.t / d - x) * film.clientWidth < 6), was = part[i]; if (f) x = f.t / d;
       x = i ? Math.max(part[0] + min, x) : Math.min(part[1] - min, x); if (x < 0.012) x = 0; if (x > 0.988) x = 1; if (x === was) return; if (f || x === 0 || x === 1) notch('snap', 60); part = i ? [part[0], x] : [x, part[1]]; lay(); onPart(...part.map((q) => q * d)); seek(x * d, 'move');
@@ -45,7 +45,11 @@ export function createStrip({ duration, time, seek, onPart = () => {}, onFlag = 
   };
   pull(endA, 0); pull(endB, 1);
   const lay = () => { el.style.setProperty('--a', part[0]); el.style.setProperty('--b', part[1]); el.classList.toggle('cut', part[0] > 0 || part[1] < 1); };
-  const setPart = (a, b) => { part = [a, b]; lay(); onPart(a * duration(), b * duration()); };
+  let slide = 0;
+  const setPart = (a, b, { glide = false, byApp = false } = {}) => {
+    cancelAnimationFrame(slide); const told = () => onPart(part[0] * duration(), part[1] * duration(), byApp); if (!glide || still()) { part = [a, b]; lay(); told(); return; }
+    const [a0, b0] = part, t0 = performance.now(), go = (now) => { const u = Math.max(0, Math.min(1, (now - t0) / 620)), e = 1 - (1 - u) ** 4; part = [a0 + (a - a0) * e, b0 + (b - b0) * e]; lay(); told(); if (u < 1) slide = requestAnimationFrame(go); }; slide = requestAnimationFrame(go);
+  };
 
   // ---------- the flags
   function flags(next) {
@@ -82,5 +86,5 @@ export function createStrip({ duration, time, seek, onPart = () => {}, onFlag = 
   }
   function paint() { const x = u(); el.style.setProperty('--u', x.toFixed(5)); if (el.classList.contains('on') || el.classList.contains('trim')) { const t = time(); clock.textContent = t.toFixed(2); } film.setAttribute('aria-valuenow', String(Math.round(x * 100))); }
   const ro = new ResizeObserver(() => { draw(); flags(list); }); ro.observe(film); lay();
-  return { el, load, paint, flags, setPart, get part() { return part.map((q) => q * duration()); }, get cut() { return part[0] > 0 || part[1] < 1; }, scan: (x) => { el.classList.toggle('scan', x != null); if (x != null) el.style.setProperty('--s', x); }, dispose: () => { job++; src?.dispose(); ro.disconnect(); } };
+  return { el, load, paint, flags, setPart, get part() { return part.map((q) => q * duration()); }, get cut() { return part[0] > 0 || part[1] < 1; }, scan: (x) => { el.classList.toggle('scan', x != null); if (x != null) el.style.setProperty('--s', x); }, dispose: () => { job++; cancelAnimationFrame(slide); src?.dispose(); ro.disconnect(); } };
 }

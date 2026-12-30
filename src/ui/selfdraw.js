@@ -19,6 +19,8 @@ import { fromAnalysis } from './self/known.js';
 import { clipTiles } from './self/clips.js';
 import { createPanels, svg, tile, row, choice } from './self/panel.js';
 import { fig, P_, man, dots } from './self/man.js';
+import { guidesFor } from './self/guides.js';
+import { lightOf } from './self/light.js';
 import { compose, cropOf, sizeFor, sheetOf, filmStage, handOver, videoType } from './self/take.js';
 
 const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.125, '⅛×']], SHORT = { P1: 'Address', P4: 'Top', P7: 'Impact', P10: 'Finish' }, BUTTER = '#F3EBB2', EMBER = '#FF6A35';
@@ -73,7 +75,7 @@ function studio(main, first, { leave, back, go }) {
     });
     P.clip = clip; P.twin = twin; P.part = [0, Infinity]; P.flags = []; P.tag = h('span', { class: 'sf-who' }, h('i', {}), clip.name || 'Your video'); P.el.append(P.tag);
     P.strip = createStrip({
-      duration: P.duration, time: P.now, onPart: (a, b) => { P.part = [a, P.strip.cut && b < P.duration() - 0.001 ? b : Infinity]; save(P); }, onFlag: (id) => { const f = P.flags.find((q) => q.id === id); if (f) { goTo(P, f.t); say(f.long, 1400); } },
+      duration: P.duration, time: P.now, onPart: (a, b, byApp) => { P.part = [a, P.strip.cut && b < P.duration() - 0.001 ? b : Infinity]; P.trimmed = !!byApp && P.strip.cut; if (!byApp) save(P); }, onFlag: (id) => { const f = P.flags.find((q) => q.id === id); if (f) { goTo(P, f.t); say(f.long, 1400); } },
       onFlagMove: (id, t, done) => { const f = P.flags.find((q) => q.id === id); if (!f) return; f.t = t; P.own = true; goTo(P, t); if (done) { P.flags.sort((a, b) => a.t - b.t); setFlags(P, P.flags); play('snap'); haptic('medium'); save(P); } },
       seek: (t, phase) => { if (phase === 'start') { quiet(); setPlaying(false); } if (t != null) goTo(P, t); if (phase === 'end') save(P); },
     });
@@ -85,6 +87,20 @@ function studio(main, first, { leave, back, go }) {
     P.flags = list.map(nameFlag); P.strip.flags(P.flags.map((f, i) => ({ ...f, fresh }))); P.marksAt = null; wheel.paint(true); P.dirty = true; relink();
     if (fresh && P === active && list.length) { list.forEach((_, i) => setTimeout(() => { if (!gone) notch('snap', 0); }, 90 + i * 70)); }
   }
+  /** the golfer walking up and picking up the tee is left out: the strip's ends come in to the swing by themselves, and the picture goes to address */
+  function toSwing(P) {
+    if (P.own || P.strip.cut || P.twin || P.sized) return; P.sized = true; const f = Object.fromEntries(P.flags.map((q) => [q.id, q.t])), d = P.duration(); if (f.P1 == null || f.P7 == null || !d) return;
+    const m = 0.4 * (f.P7 - f.P1), a = Math.max(0, f.P1 - m), b = Math.min(d, (f.P10 ?? f.P7 + 1.2 * m) + m); if (P === active && !playing && P.now() < 0.05 && !P.shapes.length) P.seek(f.P1);
+    if (b - a > 0.72 * d) return; setTimeout(() => { if (gone || P.strip.cut || P.own) return; P.strip.setPart(a / d, b / d, { glide: true, byApp: true }); if (P === active) { play('snap'); haptic('light'); say('Only the swing plays. Pull the ends for more', 3400); } }, 1100);
+  }
+  /** the lines golfers check a swing against, from how this one stood at address */
+  const hasGuides = () => active.shapes.some((q) => q.guide);
+  function putGuides() {
+    const P = active; if (hasGuides()) { P.remember(); P.shapes = P.shapes.filter((q) => !q.guide); P.select(null); P.dirty = true; play('erase'); haptic('light'); changed(P, 'shapes'); return; }
+    const f = P.flags.find((q) => q.id === 'P1'); if (!P.body?.known.size || !f) { P.wantGuides = true; say(P.lookSay || 'Finding you in the video first…', 0); return; } P.wantGuides = false;
+    const v = P.video, L2 = guidesFor({ known: P.body.known, club: P.body.club, i: P.frameAt(f.t), view: viewOf(P), w: v.videoWidth, h: v.videoHeight }); if (!L2.length) { say('You could not be seen clearly enough at address', 3000); return; }
+    setPlaying(false); goTo(P, f.t); L.marks = true; P.remember(); say(L2.some((q) => q.guide === 'shaft') || viewOf(P) === 'fo' ? 'As you stood at address. Drag any of them' : 'As you stood at address. Lay a line on the shaft yourself', 3600); L2.forEach((q, n) => setTimeout(() => { if (gone || !panes.includes(P)) return; P.add(q); notch('snap', 0); }, 260 + n * 150));
+  }
   const markAt = (i) => { const P = active; if (!P) return null; if (!P.marksAt) P.marksAt = new Map(P.flags.map((f) => [P.frameAt(f.t), f.color])); return P.marksAt.get(i) || null; };
   async function ready(P) {
     const c = P.clip; if (P.twin) { P.body = P.twin.body; if (P.twin.flags.length) setFlags(P, P.twin.flags.map((f) => ({ ...f }))); } else if (c.id) { const k = await openSketch(c.id); if (gone) return; if (k) { P.shapes = (k.shapes || []).map(plain); if (k.flags) { P.own = true; setFlags(P, k.flags); } if (k.part) P.strip.setPart(...k.part); if (k.t && c.at == null) P.seek(k.t); P.dirty = true; sync(); if (P.shapes.length) say(P.shapes.length === 1 ? 'Your drawing is still here' : `Your ${P.shapes.length} drawings are still here`); } }
@@ -92,14 +108,14 @@ function studio(main, first, { leave, back, go }) {
     // analysed already: the body, the club and the positions are known. Else the phone looks for them, out of the golfer's way
     try {
       const got = c.sample ? await sampleSwing() : c.kept && c.lessonId ? await openPast(c.lessonId) : null;
-      if (got) { const k = fromAnalysis(got.R, c.view); got.close(); if (gone) return; if (k?.known.size) { P.body = { known: k.known, club: k.club, gap: 12, shown: 0, all: true }; if (!P.own) setFlags(P, k.flags, true); P.dirty = true; relink(); return; } }
+      if (got) { const k = fromAnalysis(got.R, c.view); got.close(); if (gone) return; if (k?.known.size) { P.body = { known: k.known, club: k.club, gap: 12, shown: 0, all: true }; if (!P.own) { setFlags(P, k.flags, true); toSwing(P); } P.dirty = true; relink(); return; } }
     } catch (e) { console.warn('the analysis of it could not be read', e); }
     if (gone || !panes.includes(P)) return;
     // looked for once before: what was found then is here
-    const old = c.id && await openBody(c.id); if (gone || !panes.includes(P)) return; if (old?.frames?.length) { const known = new Map(), J = old.joints; old.frames.forEach((f, n) => known.set(f, Array.from({ length: 33 }, (_, j) => [J[(n * 33 + j) * 3], J[(n * 33 + j) * 3 + 1], J[(n * 33 + j) * 3 + 2]]))); P.body = { known, club: null, gap: 12, shown: 0, all: true, kept: true }; if (!P.own && old.flags?.length) setFlags(P, old.flags, true); P.dirty = true; relink(); return; }
+    const old = c.id && await openBody(c.id); if (gone || !panes.includes(P)) return; if (old?.frames?.length) { const known = new Map(), J = old.joints; old.frames.forEach((f, n) => known.set(f, Array.from({ length: 33 }, (_, j) => [J[(n * 33 + j) * 3], J[(n * 33 + j) * 3 + 1], J[(n * 33 + j) * 3 + 2]]))); P.body = { known, club: null, gap: 12, shown: 0, all: true, kept: true }; if (!P.own && old.flags?.length) { setFlags(P, old.flags, true); toSwing(P); } P.dirty = true; relink(); return; }
     P.finder = createBody(P.file, {
       onFound: () => { P.dirty = true; }, onProgress: (u) => { P.look = u < 1 ? u : null; P.strip.scan(P.look); if (u >= 1) { P.body.all = true; storeBody(P); if (panels.open === 'see') panels.el?.querySelector('.sf-look')?.remove(); } },
-      onPlaces: (l) => { P.auto = l; if (!P.own && (!P.flags.length || !P.finder.told)) { P.finder.told = true; setFlags(P, l, true); for (const K of P.kids || []) if (!K.own) setFlags(K, l.map((f) => ({ ...f }))); } else if (!P.own) setFlags(P, l); relink(); }, onSay: (t) => { P.lookSay = t; if (anyBody()) say(t); },
+      onPlaces: (l) => { P.auto = l; if (!P.own && (!P.flags.length || !P.finder.told)) { P.finder.told = true; setFlags(P, l, true); for (const K of P.kids || []) if (!K.own) setFlags(K, l.map((f) => ({ ...f }))); } else if (!P.own) setFlags(P, l); toSwing(P); if (P.wantGuides && P === active) putGuides(); relink(); }, onSay: (t) => { P.lookSay = t; if (anyBody()) say(t); },
     });
     P.body = { known: P.finder.known, club: null, gap: 40, shown: 0 }; setTimeout(() => { if (!gone) P.finder?.run(() => playing || wheel.busy || panes.some((Q) => Q.gesture()) || !!film || making); }, 900);
   }
@@ -208,6 +224,7 @@ function studio(main, first, { leave, back, go }) {
         tile('Grid', fig(P_('M15 6v32M29 6v32M6 15h32M6 29h32')), L.grid, layer('grid')),
         tile('Mirror', fig(P_('M22 5v34', { 'stroke-dasharray': '3 4' }), P_('M17 12L6 34h11zM27 12l11 22H27z')), active.flip, (v) => { active.flip = v; active.dirty = true; }),
         tile('Drawings', fig(P_('M9 35l3-10L30 7l7 7-18 18z'), P_('M26 11l7 7')), L.marks, layer('marks'))),
+      row(hasGuides() ? 'Take the check lines off' : 'Put the check lines on', hasGuides() ? null : 'Plane, hips and head, from how you stood', 'M5 20L19 6M9 4v16M16.500 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', () => { close(); putGuides(); }),
       look ? h('p', { class: 'sf-look' }, h('i', {}), 'Still looking at the frames in between') : null,
       t ? h('div', { class: 'sf-tempo' }, h('span', {}, h('small', {}, 'Tempo'), h('b', {}, roll.el, h('i', {}, ' : 1'))), h('div', { class: 'sf-tempo-bar', style: { '--x': t.up / (t.up + t.dn) } }, h('i', {}, `${t.up.toFixed(2)} s back`), h('i', {}, `${t.dn.toFixed(2)} s down`))) : null,
       active.shapes.length ? holdButton(['Rub out the drawing', 'Rub out both drawings'][active.shapes.length - 1] || `Rub out all ${active.shapes.length} drawings`, () => { active.remember(); active.shapes = []; active.select(null); active.dirty = true; changed(active, 'shapes'); close(); say('Rubbed out. Undo brings them back'); }, { cls: 'sf-hold', hint: 'Keep holding' }) : null,
@@ -222,9 +239,10 @@ function studio(main, first, { leave, back, go }) {
     ];
   }
   function outPanel(close) {
-    const pos = active.flags.length; return [
+    const pos = active.flags.length, can = active.body?.known.size && ['P4', 'P7'].every((id) => active.flags.some((q) => q.id === id)); return [
       row('Picture', 'This frame with your drawings', 'M4.500 8h3l1.500-2.200h6L16.500 8h3v10.500h-15zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6', () => { close(); picture(); }),
       pos > 1 ? row('Positions side by side', 'Your swing on one sheet', 'M4 5h4.500v14H4zM9.800 5h4.500v14H9.800zM15.500 5H20v14h-4.500z', () => { close(); positions(); }) : null,
+      can ? row('Your swing in light', active.body.club?.size ? 'The whole way of the club in one picture' : 'The whole way of your hands in one picture', 'M12 21L4 9M12 21L8 5.500M12 21l1-17M12 21l6-14.500M12 21l8.500-9', () => { close(); onePicture(); }) : null,
       videoType() ? row('Film with your voice', 'Play, draw and talk. All of it is filmed', 'M12 14.500a3 3 0 0 0 3-3v-5a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3M6.500 11.500a5.500 5.500 0 0 0 11 0M12 17v3.500', () => { close(); startFilm(true); }) : null,
       videoType() ? row('Film without sound', null, 'M4.500 8.500A2.500 2.500 0 0 1 7 6h5.500A2.500 2.500 0 0 1 15 8.500v7a2.500 2.500 0 0 1-2.500 2.500H7a2.500 2.500 0 0 1-2.500-2.500zM15 11l4.500-3v8L15 13', () => { close(); startFilm(false); }) : null,
     ].filter(Boolean);
@@ -257,10 +275,16 @@ function studio(main, first, { leave, back, go }) {
   function show(blob, name, title, el) { const sh = openSheet({ title, wide: true }); sh.el.classList.add('sf-sheet', 'sf-out'); const url = el.src, share = h('button', { type: 'button', class: 'btn primary', onclick: async () => { haptic('light'); const r = await handOver(blob, name); if (r) { play('check'); haptic('success'); share.textContent = r === 'shared' ? 'Shared' : 'Saved'; share.classList.add('is-done'); } } }, 'Share or save'); const print = h('div', { class: 'sf-print' }, el); el.addEventListener('load', () => print.classList.toggle('wide', el.naturalWidth > 1.6 * el.naturalHeight)); sh.body.append(print, share); sh.done.then(() => URL.revokeObjectURL(url)); }
   const img = (blob) => h('img', { src: URL.createObjectURL(blob), alt: '' });
   async function picture() { setPlaying(false); for (const P of panes) if (P.sel) P.select(null); const cv = document.createElement('canvas'), crop = cropOf(stage, panes); [cv.width, cv.height] = sizeFor(crop, 2000); compose(cv, stage, panes, { sheer: sheer(), crop }); blink(); const out = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.93)); if (out && !gone) setTimeout(() => show(out, 'lowpoint-frame.jpg', 'Your picture', img(out)), 260); else if (!out) say('The picture could not be made here'); }
-  const landed = (P, t) => new Promise((res) => { const v = P.video, ok = () => { v.removeEventListener('seeked', ok); clearTimeout(to); requestAnimationFrame(() => requestAnimationFrame(res)); }, to = setTimeout(ok, 1200); v.addEventListener('seeked', ok); P.seek(t); });
+  /** the picture of a moment, once it is really on the screen: an older wish may still be under way */
+  const landed = (P, t) => new Promise((res) => { const v = P.video, x = P.timeOf(P.frameAt(t)), until = performance.now() + 2500, look = () => { if (gone || performance.now() > until || (!v.seeking && P.want == null && Math.abs(v.currentTime - x) < 0.02)) { requestAnimationFrame(() => requestAnimationFrame(res)); return; } if (!v.seeking && P.want == null) P.seek(x); setTimeout(look, 25); }; P.seek(x); setTimeout(look, 25); });
   async function positions() {
     setPlaying(false); const P = active, t0 = P.now(), want = ['P1', 'P3', 'P4', 'P5', 'P7', 'P10'], all = P.flags, list = all.length <= 6 ? all : [...all.filter((f) => f.mine), ...all.filter((f) => want.includes(f.id))].sort((a, b) => a.t - b.t).slice(0, 7); making = true; stage.classList.add('making'); say('Putting your positions together…', 0);
     try { const out = await sheetOf(P, list, { at: (t) => { play('tick'); return landed(P, t); } }); if (gone) return; blink(); say(''); show(out, 'lowpoint-positions.jpg', 'Your positions', img(out)); } catch (e) { console.warn(e); say('The sheet could not be made here'); } finally { making = false; stage.classList.remove('making'); P.seek(t0); }
+  }
+  async function onePicture() {
+    if (making) return; setPlaying(false); const P = active, t0 = P.now(), f = Object.fromEntries(P.flags.map((q) => [q.id, q.t])); making = true; stage.classList.add('making'); say('The shutter stands open…', 0); haptic('light');
+    // the swing runs past once while the light is drawn
+    try { const end = f.P10 ?? f.P9 ?? f.P7 + 1.6 * (f.P7 - f.P4), start = f.P1 ?? f.P4; for (let n = 0; n <= 9 && !gone; n++) { P.seek(start + ((end - start) * n) / 9); notch('ratchet', 0); await new Promise((r) => setTimeout(r, 90)); } await landed(P, f.P7); if (gone) return; const out = await lightOf(P, { start, top: f.P4, hit: f.P7, end }); if (gone) return; if (!out) { say('Too little of the club could be seen in this video', 3600); return; } blink(); say(''); show(out, 'lowpoint-swing.jpg', 'Your swing, in light', img(out)); } catch (e) { console.warn(e); say('The picture could not be made here'); } finally { making = false; if (!gone) { stage.classList.remove('making'); P.seek(t0); } }
   }
   const recT = rolling('0:00', { cls: 'num' }), recB = h('button', { type: 'button', class: 'sf-rec', 'aria-label': 'Stop filming', onclick: () => stopFilm() }, h('i', { class: 'sf-rec-dot' }), recT.el, h('i', { class: 'sf-rec-lvl', 'aria-hidden': 'true' }), h('b', {}, 'Stop'));
   async function startFilm(voice) {
@@ -277,8 +301,8 @@ function studio(main, first, { leave, back, go }) {
   // ---------- kept with the clip
   const save = (P) => { if (P.twin) return; clearTimeout(P.saving); P.saving = setTimeout(() => store(P), 800); };
   async function store(P) {
-    clearTimeout(P.saving); const c = P.clip; if (P.twin || c.sample || !P.video.videoWidth) return; const any = P.shapes.length || P.own || P.strip.cut; if (!any && !P.kept) return;
-    const d = { shapes: P.shapes.map(plain), flags: P.own ? P.flags.map(({ id, t, name, long, mine }) => ({ id, t, name, long, mine })) : null, part: P.strip.cut ? P.part.map((t, i) => Math.max(0, Math.min(1, t === Infinity ? 1 : t / P.duration()))) : null, t: P.now(), thumb: P.shapes.length ? P.thumb() : null };
+    clearTimeout(P.saving); const c = P.clip; if (P.twin || c.sample || !P.video.videoWidth) return; const cut = P.strip.cut && !P.trimmed, any = P.shapes.length || P.own || cut; if (!any && !P.kept) return;
+    const d = { shapes: P.shapes.map(plain), flags: P.own ? P.flags.map(({ id, t, name, long, mine }) => ({ id, t, name, long, mine })) : null, part: cut ? P.part.map((t, i) => Math.max(0, Math.min(1, t === Infinity ? 1 : t / P.duration()))) : null, t: P.now(), thumb: P.shapes.length ? P.thumb() : null };
     if (!c.id) { if (c.saving) return; c.saving = true; try { c.id = await saveRecording(c.blob, { view: viewOf(P), at: new Date().toISOString() }); c.lessonId = c.id.slice(0, c.id.lastIndexOf(':')); if (!gone) say('Kept in your library, drawings and all'); } catch { c.saving = false; return; } c.saving = false; } P.kept = true; await keepSketch(c.id, d); storeBody(P);
   }
   function storeBody(P) { const c = P.clip, B = P.body; if (!c.id || c.sample || P.twin || !B?.all || B.kept || !B.known.size) return; B.kept = true; const frames = [...B.known.keys()].sort((a, b) => a - b), joints = new Float32Array(frames.length * 99); frames.forEach((f, n) => B.known.get(f).forEach((q, j) => joints.set([q[0], q[1], q[2] ?? 1], (n * 33 + j) * 3))); keepBody(c.id, { frames, joints, flags: (P.auto || []).map(({ id, t }) => ({ id, t })) }); }

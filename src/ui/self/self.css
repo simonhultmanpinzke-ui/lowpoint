@@ -19,6 +19,7 @@
 @keyframes sf-in-r { from { opacity: 0; transform: translateX(40px); } }
 .sf-video { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; transform-origin: 0 0; will-change: transform; }
 .sf-video[style*="scaleX(-1)"] { transform-origin: 50% 50%; }
+.sf-soft { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; filter: blur(18px) brightness(0.3) saturate(1.15); transform: scale(1.12); transition: opacity 0.5s; pointer-events: none; } .sf-soft.on { opacity: 1; } .sf-stage.two:not([data-how="beside"]) .sf-pane ~ .sf-pane .sf-soft { display: none; }
 .sf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .sf-stage.drawing .sf-canvas { cursor: crosshair; } .sf-stage.scrubbing .sf-canvas { cursor: ew-resize; }
 .sf-loupe { position: absolute; left: 0; top: 0; z-index: 4; width: 112px; height: 112px; border-radius: 50%; pointer-events: none; opacity: 0; scale: 0.6; box-shadow: 0 0 0 2.5px var(--lime), 0 14px 34px rgba(0, 0, 0, 0.5); transition: opacity 0.14s, scale 0.22s var(--pop); }
