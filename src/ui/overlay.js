@@ -9,7 +9,7 @@ import { LOOK } from './look.js';
 
 // the clubhead where it was seen, the sightings joined up across the rest (engine/smooth.js), worked out once a track
 const seenCache = new WeakMap();
-const seenPath = (v) => {
+export const seenPath = (v) => {
   const tr = v.tr; if (!tr.club) return null;
   let p = seenCache.get(tr);
   if (!p) {

@@ -3,7 +3,7 @@
 // again in full. Nothing here is uploaded or synced; deleting the app or a clip removes it.
 import { toShelf, fromShelf } from './shelf.js';
 
-const DB = 'lowpoint-library', STORE = 'clips', SHELF = 'analyses', KEEP = 30; // lessons' worth of clips kept, newest first
+const DB = 'lowpoint-library', STORE = 'clips', SHELF = 'analyses', PAD = 'sketches', KEEP = 30; // lessons' worth of clips kept, newest first
 const REC_KEEP = 40; // clips filmed in the app and not analysed yet, newest first
 
 let dbp = null;
@@ -11,11 +11,12 @@ function open() {
   if (dbp) return dbp;
   dbp = new Promise((res, rej) => {
     if (!('indexedDB' in window)) return rej(new Error('no storage'));
-    const r = indexedDB.open(DB, 2); // (2: 30 December 2026, the analyses beside the videos)
+    const r = indexedDB.open(DB, 3); // (2: 30 December 2026, the analyses beside the videos; 3: 30 December, what was drawn on them)
     r.onupgradeneeded = () => {
       const db = r.result, has = db.objectStoreNames;
       if (!has.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' }).createIndex('at', 'at');
       if (!has.contains(SHELF)) db.createObjectStore(SHELF, { keyPath: 'id' });
+      if (!has.contains(PAD)) db.createObjectStore(PAD, { keyPath: 'id' });
     };
     r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); dbp = null; }; res(db); };
     r.onerror = () => rej(r.error);
@@ -76,8 +77,20 @@ export async function clipBlob(id) {
 
 /** Deletes a video, and with it the analysis it was part of: that opens with all of its videos or not at all. */
 export async function deleteClip(id) {
-  try { await tx('readwrite', (st) => st.delete(id)); await dropAnalysis(id.slice(0, id.lastIndexOf(':'))); return true; } catch { return false; }
+  try { await tx('readwrite', (st) => st.delete(id)); await dropAnalysis(id.slice(0, id.lastIndexOf(':'))); await tx('readwrite', (st) => st.delete(id), PAD).catch(() => {}); await dropAnalysis(`self:${id}`); return true; } catch { return false; }
 }
+
+// ---------------------------------------------------------------------------------------------
+// self analysis: what was drawn on a clip, its flags and the part that plays, kept with the clip
+
+/** Keep what was drawn on a clip. d: { shapes, flags, part, t: where it was left, thumb: a small picture of it (data URL) } */
+export async function keepSketch(clipId, d) { try { await tx('readwrite', (st) => st.put({ ...d, id: clipId, at: new Date().toISOString() }), PAD); return true; } catch { return false; } }
+export async function openSketch(clipId) { try { return (await tx('readonly', (st) => req(st.get(clipId)), PAD)) || null; } catch { return null; } }
+/** The body found in a clip that has no analysis: { frames, joints: Float32Array (33 x 3 a frame), flags: [{ id, t }] }, so it is looked for only once */
+export async function keepBody(clipId, d) { try { await tx('readwrite', (st) => st.put({ ...d, id: `self:${clipId}` }), SHELF); return true; } catch { return false; } }
+export async function openBody(clipId) { try { return (await tx('readonly', (st) => req(st.get(`self:${clipId}`)), SHELF)) || null; } catch { return null; } }
+/** Every sketch, newest first */
+export async function listSketches() { try { return (await tx('readonly', (st) => req(st.getAll()), PAD)).sort((a, b) => (a.at < b.at ? 1 : -1)); } catch { return []; } }
 
 // ---------------------------------------------------------------------------------------------
 // the analyses
@@ -114,5 +127,6 @@ async function prune() {
   const drop = new Set([...ids.slice(KEEP), ...recs.slice(REC_KEEP)]);
   if (!drop.size) return;
   await tx('readwrite', (st) => { for (const c of all) if (drop.has(c.lessonId)) st.delete(c.id); });
-  await tx('readwrite', (st) => { for (const id of drop) st.delete(id); }, SHELF).catch(() => {});
+  await tx('readwrite', (st) => { for (const id of drop) st.delete(id); for (const c of all) if (drop.has(c.lessonId)) st.delete(`self:${c.id}`); }, SHELF).catch(() => {});
+  await tx('readwrite', (st) => { for (const c of all) if (drop.has(c.lessonId)) st.delete(c.id); }, PAD).catch(() => {});
 }

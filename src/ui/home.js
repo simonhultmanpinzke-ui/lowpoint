@@ -1,4 +1,5 @@
 // Home, progress and the legal pages.
+import { nameOf } from './self/clips.js';
 import { dateLang } from './units.js';
 import { gsap } from 'gsap';
 import { h, s, svgFrom, fmtVal, fmtRange, clear, CAM_DIAGRAM } from './dom.js';
@@ -86,9 +87,8 @@ export function homeScreen({ pick, go, name, openMe, sample }) {
 
   // draw on a video yourself: picks a video and opens the drawing screen (the library lives in the bar below).
   // The whole button is the camera's frame: corner marks on its corners, the words, the still and the pen
-  const pickVideo = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f) go('draw', { blob: f }); } });
-  const lib = h('label', { class: 'home-lib', role: 'button', tabindex: '0', 'aria-label': 'Self analysis: draw on a video', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickVideo.click(); } } },
-    words('Self analysis', 'Draw lines and angles', 'hl-word'), drawIcon(), arrow(), pickVideo);
+  const lib = h('button', { type: 'button', class: 'home-lib', 'aria-label': 'Self analysis: draw on a video, measure it, compare two', onclick: () => go('draw') },
+    words('Self analysis', 'Draw, measure, compare', 'hl-word'), drawIcon(), arrow());
   goRow.append(lib);
 
   // the swing score, drawn straight onto the page: the number in orange, its line over the last lessons behind it
@@ -894,8 +894,7 @@ export function libraryScreen({ topBar, go, analyse, sample, pick }) {
   const grid = h('div', { class: 'lib-grid' });
   const head = h('div', { class: 'lib-hd' }, h('h1', { class: 'shout' }, 'Your swings'),
     h('p', { class: 'note' }, 'Kept on this phone only, with the lesson each one made.'),
-    h('div', { class: 'lib-do' }, h('label', { class: 'btn lib-draw' }, 'Draw on any video',
-      h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: (e) => { const f = e.target.files && e.target.files[0]; if (f && /^video\//.test(f.type || 'video/')) go('draw', { blob: f, title: 'Draw on your swing', from: 'library' }); } })),
+    h('div', { class: 'lib-do' }, h('button', { type: 'button', class: 'btn lib-draw', onclick: () => go('draw', { from: 'library' }) }, 'Self analysis'),
       sample ? h('button', { type: 'button', class: 'btn lib-draw', onclick: (e) => sample(e.currentTarget) }, 'Sample swing') : null));
   const main = h('main', { class: 'page library' }, head, grid);
   let gone = false;
@@ -934,7 +933,7 @@ export function libraryScreen({ topBar, go, analyse, sample, pick }) {
   const openClip = (g, name) => clipSheet(g, { url, title: name, actions: (c, b, sh) => [
     lessonById(c.lessonId) ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId, 'swing'); } }, !c.kept ? 'Open the lesson' : c.kind === 'putt' ? 'Open the stroke' : 'Open the swing')
       : c.recorded && analyse ? h('button', { class: 'btn primary', onclick: () => { sh.close(); analyse(b, c.view); } }, 'Analyse this swing') : null,
-    h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { blob: b, title: `${name} · ${fmtDate(c.at)}`, from: 'library' }); } }, 'Draw on it'),
+    h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { clip: { id: c.id, lessonId: c.lessonId, kept: c.kept, view: c.view, name: nameOf(c), blob: b }, from: 'library' }); } }, 'Self analysis'),
     delBtn(async () => { await deleteClip(c.id); sh.close(); draw(); }),
   ] });
   draw();

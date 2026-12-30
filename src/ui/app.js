@@ -218,13 +218,12 @@ export function go(screen, arg) {
   if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] }, fixClub: state.kind === 'swing' && !state.sample && VIEWS_FOR.swing.some((v) => state.files[v] && state.views[v]) ? () => { state.redo = state.lessonId ? as(state.result) : null; go('mark', 0); } : null });
   if (screen === 'library') { const ls = libraryScreen({ topBar, go: toPast, analyse: analyseRecording, sample: trySample, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
-    const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
+    const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob, clip) => go('draw', { blob, clip, from: 'record' }) });
     screenDispose = rs.dispose;
     return r.append(...rs.els);
   }
   if (screen === 'draw') {
-    if (!arg || !arg.blob) return go('library');
-    const ds = drawScreen({ go, blob: arg.blob, title: arg.title, from: arg.from }); screenDispose = ds.dispose;
+    const ds = drawScreen({ go, ...arg }); screenDispose = ds.dispose; // no clip or video: it starts with choosing one
     return r.append(...ds.els);
   }
   if (screen === 'progress') return r.append(...progressScreen({ topBar, go: toPast, pick }), tabs('lessons'));

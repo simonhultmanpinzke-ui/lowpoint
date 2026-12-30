@@ -584,7 +584,7 @@ export function recordScreen({ go, onAnalyse, onImport, onDraw }) {
           if (clip.id) await deleteClip(clip.id);
           clips.splice(clips.indexOf(clip), 1); URL.revokeObjectURL(clip.url); drawTray(); sh.close();
         } }, 'Delete'),
-        h('button', { class: 'btn', onclick: () => { sh.close(); onDraw(clip.blob); } }, 'Draw on it'),
+        h('button', { class: 'btn', onclick: () => { sh.close(); onDraw(clip.blob, clip.id ? { id: clip.id, lessonId: clip.id.slice(0, clip.id.lastIndexOf(':')), view: clip.view, name: 'Just filmed', blob: clip.blob } : null); } }, 'Self analysis'),
         h('button', { class: 'btn primary', onclick: () => { sh.close(); onAnalyse(clip.blob, clip.view); } }, 'Analyse this swing')));
   }
 

@@ -84,6 +84,19 @@ const SOUNDS = {
   tap: (a, t) => click(a, t, { freq: 1800, q: 5, peak: 0.12, decay: 0.025 }),
   // one tick of a counting number
   tick: (a, t) => click(a, t, { freq: 3200, q: 12, peak: 0.05, decay: 0.012 }),
+  // one notch of a wheel: a ratchet, so short that a fast spin purrs
+  ratchet: (a, t) => { click(a, t, { freq: 4200, q: 9, peak: 0.07, decay: 0.008 }); click(a, t, { freq: 900, q: 4, peak: 0.05, decay: 0.012 }); },
+  // a tool lifted out of the bag, and one dropped back into it
+  pick: (a, t) => { click(a, t, { freq: 1500, q: 4, peak: 0.16, decay: 0.022 }); click(a, t + 0.045, { freq: 2700, q: 7, peak: 0.11, decay: 0.02 }); },
+  drop: (a, t) => { click(a, t, { freq: 2100, q: 6, peak: 0.08, decay: 0.018 }); click(a, t + 0.05, { freq: 700, q: 3, peak: 0.18, decay: 0.04 }); },
+  // something falls into line: a tiny bright latch
+  snap: (a, t) => { click(a, t, { freq: 3600, q: 10, peak: 0.1, decay: 0.012 }); tone(a, t, 1760, { peak: 0.03, attack: 0.002, decay: 0.07 }); },
+  // a shutter: open and shut
+  shutter: (a, t) => { click(a, t, { freq: 2500, q: 2, peak: 0.2, decay: 0.02 }); click(a, t + 0.06, { freq: 1700, q: 2, peak: 0.24, decay: 0.03 }); },
+  // rubbed out
+  erase: (a, t) => { click(a, t, { freq: 1200, q: 1.2, peak: 0.12, decay: 0.09 }); },
+  // a sheet or a card opening
+  open: (a, t) => { tone(a, t, 330, { type: 'triangle', peak: 0.045, attack: 0.006, decay: 0.12 }); tone(a, t + 0.05, 494, { type: 'triangle', peak: 0.04, attack: 0.006, decay: 0.16 }); },
   // a pure iron strike: a sharp transient and a short low body
   strike: (a, t) => {
     click(a, t, { freq: 5200, q: 2.5, peak: 0.4, decay: 0.018 });
