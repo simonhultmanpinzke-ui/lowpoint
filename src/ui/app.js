@@ -9,7 +9,12 @@ import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
 import { toFrame } from '../engine/steady.js';
 import { drawScreen } from './selfdraw.js';
-import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
+import { homeScreen } from './homescreen.js';
+import { lessonsScreen } from './lessonstab.js';
+import { homeHeader, lessonScreen, legalScreen, tabBar } from './home.js';
+import { libraryScreen } from './gallery.js';
+import { move, flood } from './moves.js';
+import { startGliding } from './glide.js';
 import { recordScreen } from './recorder.js';
 import { openSample } from './sample.js';
 import { clipBlob, asFile, clearAnalyses } from '../store/library.js';
@@ -80,7 +85,7 @@ function topBar(ctx, right, { dark = false, back = null, bare = false } = {}) {
   return h('header', { class: 'bar' + (dark ? ' dark' : '') },
     back ? h('button', { class: 'bar-back', type: 'button', onclick: () => { play('tap'); back.go(); }, 'aria-label': back.label || 'Back to ' + back.name },
       svgFrom('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'), h('span', {}, back.name))
-      : h('button', { class: 'brand', onclick: () => go('home'), 'aria-label': 'Lowpoint home' }, wordmark()),
+      : h('span', { class: 'bar-slot' }, h('button', { class: 'brand', onclick: () => beside('home'), 'aria-label': 'Lowpoint home' }, wordmark()), h('span', { class: 'bar-name', 'aria-hidden': 'true' })),
     ctx ? h('div', { class: 'ctx' }, ctx) : null,
     h('div', { class: 'spacer' }),
     right || null,
@@ -193,6 +198,11 @@ function runIntro() {
   });
 }
 
+/** The sections lie side by side: the page slides the way the bar goes. */
+const SIDE = ['home', 'library', 'progress'], beside = (s, ...a) => { const at = root().dataset.screen; return move(SIDE.indexOf(s) > SIDE.indexOf(at === 'lesson' ? 'progress' : at) ? 'left' : 'right', () => go(s, ...a)); };
+/** go() for a page that lies over the sections (an analysis, the camera, self analysis): back to one of them is a step out */
+const away = (s, ...a) => (TAB_NAMES[s] ? move('out', () => go(s, ...a)) : go(s, ...a));
+
 let screenDispose = null;
 export function go(screen, arg) {
   disposeWorkspace();
@@ -208,27 +218,35 @@ export function go(screen, arg) {
   if (TAB_NAMES[screen]) lastTab = arg === undefined ? [screen] : [screen, arg];
   r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson' || screen === 'library');
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
-  if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
-  const tabs = (id) => tabBar(id, { go, openMe, plus: openNew });
+  queueMicrotask(() => watchTitle(r));
+  if (screen !== 'reveal' && screen !== 'home' && !state.revealFly && !document.documentElement.dataset.move) queueMicrotask(() => arrive(r));
+  const tabs = (id) => tabBar(id, { go: beside, openMe, plus: openNew });
   if (screen === 'home') { const hs = homeScreen({ pick, go: toPast, name: state.name, openMe, sample: trySample }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
   if (screen === 'import') return r.append(...importScreen());
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
-  if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] }, fixClub: state.kind === 'swing' && !state.sample && VIEWS_FOR.swing.some((v) => state.files[v] && state.views[v]) ? () => { state.redo = state.lessonId ? as(state.result) : null; go('mark', 0); } : null });
+  if (screen === 'workspace') return renderWorkspace(r, state, { go: away, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] }, fixClub: state.kind === 'swing' && !state.sample && VIEWS_FOR.swing.some((v) => state.files[v] && state.views[v]) ? () => { state.redo = state.lessonId ? as(state.result) : null; go('mark', 0); } : null });
   if (screen === 'library') { const ls = libraryScreen({ topBar, go: toPast, analyse: analyseRecording, sample: trySample, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
-    const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob, clip) => go('draw', { blob, clip, from: 'record' }) });
+    const rs = recordScreen({ go: away, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob, clip) => go('draw', { blob, clip, from: 'record' }) });
     screenDispose = rs.dispose;
     return r.append(...rs.els);
   }
   if (screen === 'draw') {
-    const ds = drawScreen({ go, ...arg }); screenDispose = ds.dispose; // no clip or video: it starts with choosing one
+    const ds = drawScreen({ go: away, ...arg }); screenDispose = ds.dispose; // no clip or video: it starts with choosing one
     return r.append(...ds.els);
   }
-  if (screen === 'progress') return r.append(...progressScreen({ topBar, go: toPast, pick }), tabs('lessons'));
+  if (screen === 'progress') { const ls = lessonsScreen({ topBar, go: toPast, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('lessons')); }
   if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go, measure: measureAgain }), tabs('lessons'));
   if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar, back: { name: TAB_NAMES[lastTab[0]], go: () => go(...lastTab) } }));
+}
+
+/** The big title of a page goes up into the bar when it is scrolled away. */
+let titles = null;
+function watchTitle(r) {
+  titles?.disconnect(); titles = null; const bar = r.querySelector(':scope > .bar'), t = r.querySelector(':scope > main h1'), slot = bar?.querySelector('.bar-name'); if (!t || !bar || !slot) return; slot.textContent = t.textContent;
+  titles = new IntersectionObserver(([e]) => bar.classList.toggle('titled', !e.isIntersecting && e.boundingClientRect.top < 90), { rootMargin: '-64px 0px 0px 0px' }); titles.observe(t);
 }
 
 function arrive(r) {
@@ -246,7 +264,7 @@ document.addEventListener('pointerdown', (e) => {
 /** The plus in the bar: film swings with the camera (src/ui/recorder.js). */
 function openNew() {
   play('tap');
-  go('record');
+  flood(document.querySelector('.tab-plus .tab-ic'), () => go('record'), { round: true });
 }
 
 /** A clip filmed in the app goes on to an analysis: one angle, filmed at normal speed. */
@@ -279,7 +297,7 @@ async function reopen(id, tab = 'lesson') {
   const { R, D, files } = got; disposeViews();
   Object.assign(state, { kind: R.kind, result: R, diag: D, files, views: Object.fromEntries(Object.entries(R.views).map(([v, w]) => [v, w.vs])), launch: R.launch || {}, lessonId: id,
     sample: null, redo: null, stills: null, briefing: null, revealFly: null, ws: { tab, sel: R.kind === 'swing' ? 'P4' : 'top', T: null } });
-  go('workspace');
+  move('in', () => go('workspace'));
 }
 /** go() for the lists of past lessons */
 const toPast = (screen, arg, tab) => (screen === 'lesson' ? reopen(arg, tab) : go(screen, arg));
@@ -449,7 +467,7 @@ function importScreen() {
               h('p', { class: 'note', style: { margin: '4px 0 0' } }, kind === 'swing' ? 'Add club speed, path, face, spin and carry, and the lesson explains your ball flight from them.' : 'Add face and path at impact, attack angle, loft and skid from a putting analyser, and they replace the video estimates.')),
             h('button', { class: 'btn', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'Launch-monitor data and the putting lab come with Pro.' })) go('import'); } }, lock(), 'Unlock with Pro'))),
       err,
-      h('div', { class: 'imp-go' }, h('button', { class: 'btn', onclick: () => go('home') }, 'Back'), cont)),
+      h('div', { class: 'imp-go' }, h('button', { class: 'btn', onclick: () => away('home') }, 'Back'), cont)),
   ];
 }
 
@@ -989,7 +1007,7 @@ async function buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal })
 
 
 export function boot() {
-  followTextSize();
+  followTextSize(); startGliding();
   const q = location.search;
   if (/[?&]debug\b/.test(q)) { window.__tl = state; window.__tlgo = go; window.__tlw = W; } // test hooks for the e2e scripts
   const route = () => {
@@ -1009,9 +1027,6 @@ export function boot() {
     const el = document.querySelector('.bar-me'); if (el) el.replaceWith(barMe());
     const hd = root().dataset.screen === 'home' && document.querySelector('.home-hd');
     if (hd) hd.replaceWith(homeHeader({ name: state.name, openMe, go }));
-    // and the line under the greeting (a purchase or a ticked drill changes what it says)
-    const sub = root().dataset.screen === 'home' && document.querySelector('.home-sub');
-    if (sub) sub.replaceChildren(...todayLine());
   });
   connectCloud();
   startStore();
