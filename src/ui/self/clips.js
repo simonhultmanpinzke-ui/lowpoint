@@ -27,6 +27,7 @@ export function clipTiles({ onPick, onFilm = null, same = null }) {
   grid.append(...doing);
   (async () => {
     const [clips, pads] = await Promise.all([listClips(), listSketches()]); if (gone) return; const drawn = new Map(pads.map((q) => [q.id, q])), last = (c) => drawn.get(c.id)?.at || c.at, order = clips.slice().sort((a, b) => (last(a) < last(b) ? 1 : -1));
+    grid.classList.toggle('few', !order.length && !same); // (nothing filmed yet: the sample swing is the big picture)
     order.slice(0, 40).forEach((c, i) => {
       const pad = drawn.get(c.id), v = pics.of(c, ''), l = lessonById(c.lessonId), b = h('button', { type: 'button', class: 'sf-tile', style: { '--i': Math.min(i, 8) }, 'aria-label': `${nameOf(c)}${pad?.shapes?.length ? ', with your drawings' : ''}` }, v, pad?.thumb && pad.shapes?.length ? h('img', { src: pad.thumb, alt: '' }) : null, pad?.shapes?.length ? h('span', { class: 'sf-tile-n num' }, ic('M4.500 19.500l1-4L16.800 4.200a1.700 1.700 0 0 1 2.400 0l.6.6a1.700 1.700 0 0 1 0 2.400L8.500 18.500z'), String(pad.shapes.length)) : l?.score != null ? h('span', { class: 'sf-tile-n num sc' }, String(l.score)) : null, h('span', { class: 'sf-tile-t' }, nameOf(c)));
       alive(b, v);
