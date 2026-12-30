@@ -13,7 +13,7 @@ import { sampleSwing } from './sample.js';
 import { makePane } from './self/pane.js';
 import { createStrip } from './self/strip.js';
 import { createWheel } from './self/wheel.js';
-import { createTray, createInkBar, TOOLS, WIDTHS, hintOf } from './self/tray.js';
+import { createTray, createInkBar, createLevel, TOOLS, WIDTHS, hintOf } from './self/tray.js';
 import { createBody, between, placeName } from './self/body.js';
 import { fromAnalysis } from './self/known.js';
 import { clipTiles } from './self/clips.js';
@@ -68,7 +68,7 @@ function studio(main, first, { leave, back, go }) {
 
   function addPane(clip, { twin = null } = {}) {
     const P = makePane(asFile(clip.blob, clip.view || 'dtl'), {
-      tool: () => tool, ink: () => ink[tool] || BUTTER, width: () => WIDTHS[wi][1], here: () => here, layers: () => L,
+      tool: () => tool, ink: () => ink[tool] || BUTTER, width: () => WIDTHS[wi][1], here: () => here, layers: () => (levelling === P ? { ...L, grid: true } : L),
       insets: () => ({ top: topRoom(), bottom: 0, sight: panes.length > 1 && how === 'beside' ? (P.video.videoWidth > P.video.videoHeight ? 0.42 : 0.62) : 0 }),
       onChange: (why) => changed(P, why), onActive: setActive, onSay: say, onTap: () => { toggle(); wink(); }, onHold: (on) => holdSlow(on), onReady: () => ready(P), onError: () => { P.el.classList.add('broken'); say('This video could not be opened here. Try another one.', 0); },
       onScrub: (Q, dx, phase) => scrubBy(Q, dx, phase), onStep: (Q, d) => goFrame(Q, Q.frame() + d),
@@ -95,15 +95,16 @@ function studio(main, first, { leave, back, go }) {
   }
   /** the lines golfers check a swing against, from how this one stood at address */
   const hasGuides = () => active.shapes.some((q) => q.guide);
+  const checkLines = (P) => { const f = P.flags.find((q) => q.id === 'P1'), v = P.video; return P.body?.known.size && f ? guidesFor({ known: P.body.known, club: P.body.club, i: P.frameAt(f.t), view: viewOf(P), w: v.videoWidth, h: v.videoHeight, tilt: P.flip ? -P.tilt : P.tilt }) : null; };
   function putGuides() {
     const P = active; if (hasGuides()) { P.remember(); P.shapes = P.shapes.filter((q) => !q.guide); P.select(null); P.dirty = true; play('erase'); haptic('light'); changed(P, 'shapes'); return; }
     const f = P.flags.find((q) => q.id === 'P1'); if (!P.body?.known.size || !f) { P.wantGuides = true; say(P.lookSay || 'Finding you in the video first…', 0); return; } P.wantGuides = false;
-    const v = P.video, L2 = guidesFor({ known: P.body.known, club: P.body.club, i: P.frameAt(f.t), view: viewOf(P), w: v.videoWidth, h: v.videoHeight }); if (!L2.length) { say('You could not be seen clearly enough at address', 3000); return; }
+    const L2 = checkLines(P) || []; if (!L2.length) { say('You could not be seen clearly enough at address', 3000); return; }
     setPlaying(false); goTo(P, f.t); L.marks = true; P.remember(); say(L2.some((q) => q.guide === 'shaft') || viewOf(P) === 'fo' ? 'As you stood at address. Drag any of them' : 'As you stood at address. Lay a line on the shaft yourself', 3600); L2.forEach((q, n) => setTimeout(() => { if (gone || !panes.includes(P)) return; P.add(q); notch('snap', 0); }, 260 + n * 150));
   }
   const markAt = (i) => { const P = active; if (!P) return null; if (!P.marksAt) P.marksAt = new Map(P.flags.map((f) => [P.frameAt(f.t), f.color])); return P.marksAt.get(i) || null; };
   async function ready(P) {
-    const c = P.clip; if (P.twin) { P.body = P.twin.body; if (P.twin.flags.length) setFlags(P, P.twin.flags.map((f) => ({ ...f }))); } else if (c.id) { const k = await openSketch(c.id); if (gone) return; if (k) { P.shapes = (k.shapes || []).map(plain); if (k.flags) { P.own = true; setFlags(P, k.flags); } if (k.part) P.strip.setPart(...k.part); if (k.t && c.at == null) P.seek(k.t); P.dirty = true; sync(); if (P.shapes.length) say(P.shapes.length === 1 ? 'Your drawing is still here' : `Your ${P.shapes.length} drawings are still here`); } }
+    const c = P.clip; if (P.twin) { P.body = P.twin.body; if (P.twin.flags.length) setFlags(P, P.twin.flags.map((f) => ({ ...f }))); } else if (c.id) { const k = await openSketch(c.id); if (gone) return; if (k) { P.shapes = (k.shapes || []).map(plain); P.tilt = k.tilt || 0; if (k.flags) { P.own = true; setFlags(P, k.flags); } if (k.part) P.strip.setPart(...k.part); if (k.t && c.at == null) P.seek(k.t); P.dirty = true; sync(); if (P.shapes.length) say(P.shapes.length === 1 ? 'Your drawing is still here' : `Your ${P.shapes.length} drawings are still here`); } }
     if (c.at != null && !P.twin) P.seek(c.at); wheel.paint(true); if (panes.length === 1) tip(); if (P.twin) { P.twin.kids = [...(P.twin.kids || []), P]; relink(); return; }
     // analysed already: the body, the club and the positions are known. Else the phone looks for them, out of the golfer's way
     try {
@@ -165,7 +166,7 @@ function studio(main, first, { leave, back, go }) {
   }
 
   // ---------- which one the tools work on
-  function setActive(P) { if (active === P) return; active = P; for (const Q of panes) { Q.el.classList.toggle('is-on', Q === P && panes.length > 1); Q.strip.el.hidden = Q !== P; if (Q !== P && Q.sel) Q.select(null); } wheel.paint(true); sync(); }
+  function setActive(P) { if (active === P) return; if (levelling) setLevel(null); active = P; for (const Q of panes) { Q.el.classList.toggle('is-on', Q === P && panes.length > 1); Q.strip.el.hidden = Q !== P; if (Q !== P && Q.sel) Q.select(null); } wheel.paint(true); sync(); }
   function changed(P, why) { if (why === 'times') { P.marksAt = null; wheel.paint(true); return; } if (why === 'shapes') save(P); if (why === 'sel' || why === 'shapes') sync(); if (why === 'zoom') sync(); }
 
   // ---------- the bar along the top
@@ -196,7 +197,13 @@ function studio(main, first, { leave, back, go }) {
   });
   const deck = h('footer', { class: 'sf-deck' }, h('div', { class: 'sf-line' }, strips, flagB), h('div', { class: 'sf-drive' }, playBtn, wheel.el, speedB), tray.el);
   const picked = () => (active?.sel && active.shapes.includes(active.sel) ? active.sel : null);
-  function setTool(id) { tool = id; panels.close(); for (const P of panes) if (P.sel) P.select(null); stage.classList.toggle('drawing', !!id); if (id && !L.marks) { L.marks = true; for (const P of panes) P.dirty = true; } if (id) say(hintOf(id)); else say(''); sync(); }
+  // a phone that stood crooked: the picture is turned until the ground lies level, a grid over it
+  let levelling = null, stood = 0; const level = createLevel({ onTurn: (v) => { const P = levelling; if (!P) return; P.tilt = v; P.fit(); }, onDone: () => setLevel(null) });
+  function setLevel(P) {
+    if (P === levelling) return; const was = levelling; levelling = null; if (was) { was.dirty = true; save(was); if (how !== 'beside') lay(); const anew = was.tilt !== stood && was === active && hasGuides(); say(anew ? 'Straight. The check lines are set anew' : was.tilt ? 'Straight. Your drawings turned with it' : ''); if (anew) { was.remember(); was.shapes = was.shapes.filter((q) => !q.guide); const L2 = checkLines(was); if (L2) was.shapes.push(...L2.map((q) => ({ ...q, pts: q.pts.map((x) => x.slice()) }))); changed(was, 'shapes'); } }
+    if (P) { setTool(null); setPlaying(false); levelling = P; stood = P.tilt; P.zoomTo(1); P.dirty = true; say('Turn it until the ground lies level', 0); } level.set(P ? P.tilt : null); stage.classList.toggle('levelling', !!P); sync();
+  }
+  function setTool(id) { if (id && levelling) setLevel(null); tool = id; panels.close(); for (const P of panes) if (P.sel) P.select(null); stage.classList.toggle('drawing', !!id); if (id && !L.marks) { L.marks = true; for (const P of panes) P.dirty = true; } if (id) say(hintOf(id)); else say(''); sync(); }
   function sync() {
     const P = active; if (!P) return; undoB.disabled = !P.back.length; redoB.disabled = !P.ahead.length; const q = picked();
     inkbar.set(q ? { colour: q.color, width: q.w, here: q.at != null, picked: true } : tool ? { colour: ink[tool], width: WIDTHS[wi][1], here, picked: false } : null); stage.classList.toggle('inked', !!(q || tool));
@@ -222,9 +229,10 @@ function studio(main, first, { leave, back, go }) {
         tile('Hands', fig(man(), P_('M26.500 24C38 22 39 10 31 5', { class: 'hot b' })), L.hands, layer('hands')),
         club ? tile('Clubhead', fig(man(), P_('M31 38C46 24 38 3 18 4', { class: 'hot' })), L.club, layer('club')) : null,
         tile('Grid', fig(P_('M15 6v32M29 6v32M6 15h32M6 29h32')), L.grid, layer('grid')),
-        tile('Mirror', fig(P_('M22 5v34', { 'stroke-dasharray': '3 4' }), P_('M17 12L6 34h11zM27 12l11 22H27z')), active.flip, (v) => { active.flip = v; active.dirty = true; }),
+        tile('Mirror', fig(P_('M22 5v34', { 'stroke-dasharray': '3 4' }), P_('M17 12L6 34h11zM27 12l11 22H27z')), active.flip, (v) => { active.flip = v; active.tilt = -active.tilt || 0; active.dirty = true; }),
         tile('Drawings', fig(P_('M9 35l3-10L30 7l7 7-18 18z'), P_('M26 11l7 7')), L.marks, layer('marks'))),
       row(hasGuides() ? 'Take the check lines off' : 'Put the check lines on', hasGuides() ? null : 'Plane, hips and head, from how you stood', 'M5 20L19 6M9 4v16M16.500 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', () => { close(); putGuides(); }),
+      row('Straighten the picture', active.tilt ? `Turned ${Math.abs(active.tilt).toFixed(1)}°` : 'For a phone that stood crooked', 'M3.500 15.500l17-4.500M6 19.500h12M9.500 6.500a3 3 0 0 0 5-1', () => { close(); setLevel(active); }),
       look ? h('p', { class: 'sf-look' }, h('i', {}), 'Still looking at the frames in between') : null,
       t ? h('div', { class: 'sf-tempo' }, h('span', {}, h('small', {}, 'Tempo'), h('b', {}, roll.el, h('i', {}, ' : 1'))), h('div', { class: 'sf-tempo-bar', style: { '--x': t.up / (t.up + t.dn) } }, h('i', {}, `${t.up.toFixed(2)} s back`), h('i', {}, `${t.dn.toFixed(2)} s down`))) : null,
       active.shapes.length ? holdButton(['Rub out the drawing', 'Rub out both drawings'][active.shapes.length - 1] || `Rub out all ${active.shapes.length} drawings`, () => { active.remember(); active.shapes = []; active.select(null); active.dirty = true; changed(active, 'shapes'); close(); say('Rubbed out. Undo brings them back'); }, { cls: 'sf-hold', hint: 'Keep holding' }) : null,
@@ -263,8 +271,8 @@ function studio(main, first, { leave, back, go }) {
   /** one golfer exactly over the other: ankles on ankles, shoulders on shoulders, as they stood at address */
   function lay() {
     const [A, B] = panes; if (!B || how === 'beside') return false; const at = (P) => { const K = P.body?.known; if (!K?.size) return null; const f = P.flags.find((q) => q.id === 'P1'), q = between(K, f ? P.frameAt(f.t) : Math.min(...K.keys()), 60); return q && [[(q[27][0] + q[28][0]) / 2, (q[27][1] + q[28][1]) / 2], [(q[11][0] + q[12][0]) / 2, (q[11][1] + q[12][1]) / 2]]; }, a = at(A), z = at(B); if (!a || !z) return false;
-    const bx = A.box(), px = ([x, y]) => [bx.x + (A.flip ? 1 - x : x) * bx.w, bx.y + y * bx.h], foot = px(a[0]), sh = px(a[1]), up = Math.hypot(sh[0] - foot[0], sh[1] - foot[1]); const v = B.video, wz = Math.hypot((z[1][0] - z[0][0]) * v.videoWidth, (z[1][1] - z[0][1]) * v.videoHeight), dirx = ((z[1][0] - z[0][0]) * v.videoWidth * (B.flip ? -1 : 1)) / wz, diry = ((z[1][1] - z[0][1]) * v.videoHeight) / wz;
-    B.layOn(z[0], z[1], foot, [foot[0] + dirx * up, foot[1] + diry * up]); return true;
+    const foot = A.px(a[0]), sh = A.px(a[1]), up = Math.hypot(sh[0] - foot[0], sh[1] - foot[1]);
+    B.layOn(z[0], z[1], foot, [foot[0], foot[1] - up]); return true;
   }
   { let on = null; const move = (e) => { const r = stage.getBoundingClientRect(), was = wipe; wipe = Math.max(0.03, Math.min(0.97, (e.clientX - r.left) / r.width)); if (Math.abs(wipe - 0.5) < 0.012) { if (was !== 0.5) notch('snap', 60); wipe = 0.5; } laySheer(); };
     split.addEventListener('pointerdown', (e) => { e.preventDefault(); on = e.pointerId; split.setPointerCapture?.(on); split.classList.add('on'); haptic('light'); }); split.addEventListener('pointermove', (e) => { if (on === e.pointerId) move(e); }); for (const ev of ['pointerup', 'pointercancel']) split.addEventListener(ev, () => { on = null; split.classList.remove('on'); }); split.addEventListener('keydown', (e) => { const d = { ArrowLeft: -0.04, ArrowRight: 0.04 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); wipe = Math.max(0.03, Math.min(0.97, wipe + d)); laySheer(); } }); }
@@ -301,8 +309,8 @@ function studio(main, first, { leave, back, go }) {
   // ---------- kept with the clip
   const save = (P) => { if (P.twin) return; clearTimeout(P.saving); P.saving = setTimeout(() => store(P), 800); };
   async function store(P) {
-    clearTimeout(P.saving); const c = P.clip; if (P.twin || c.sample || !P.video.videoWidth) return; const cut = P.strip.cut && !P.trimmed, any = P.shapes.length || P.own || cut; if (!any && !P.kept) return;
-    const d = { shapes: P.shapes.map(plain), flags: P.own ? P.flags.map(({ id, t, name, long, mine }) => ({ id, t, name, long, mine })) : null, part: cut ? P.part.map((t, i) => Math.max(0, Math.min(1, t === Infinity ? 1 : t / P.duration()))) : null, t: P.now(), thumb: P.shapes.length ? P.thumb() : null };
+    clearTimeout(P.saving); const c = P.clip; if (P.twin || c.sample || !P.video.videoWidth) return; const cut = P.strip.cut && !P.trimmed, any = P.shapes.length || P.own || cut || P.tilt; if (!any && !P.kept) return;
+    const d = { shapes: P.shapes.map(plain), tilt: P.tilt || 0, flags: P.own ? P.flags.map(({ id, t, name, long, mine }) => ({ id, t, name, long, mine })) : null, part: cut ? P.part.map((t, i) => Math.max(0, Math.min(1, t === Infinity ? 1 : t / P.duration()))) : null, t: P.now(), thumb: P.shapes.length ? P.thumb() : null };
     if (!c.id) { if (c.saving) return; c.saving = true; try { c.id = await saveRecording(c.blob, { view: viewOf(P), at: new Date().toISOString() }); c.lessonId = c.id.slice(0, c.id.lastIndexOf(':')); if (!gone) say('Kept in your library, drawings and all'); } catch { c.saving = false; return; } c.saving = false; } P.kept = true; await keepSketch(c.id, d); storeBody(P);
   }
   function storeBody(P) { const c = P.clip, B = P.body; if (!c.id || c.sample || P.twin || !B?.all || B.kept || !B.known.size) return; B.kept = true; const frames = [...B.known.keys()].sort((a, b) => a - b), joints = new Float32Array(frames.length * 99); frames.forEach((f, n) => B.known.get(f).forEach((q, j) => joints.set([q[0], q[1], q[2] ?? 1], (n * 33 + j) * 3))); keepBody(c.id, { frames, joints, flags: (P.auto || []).map(({ id, t }) => ({ id, t })) }); }
@@ -319,6 +327,7 @@ function studio(main, first, { leave, back, go }) {
     raf = requestAnimationFrame(tick);
   };
   const onKey = (e) => {
+    if (e.target.closest?.('.dl')) return; // the ruler has its own arrow keys
     if (e.target.closest?.('input, textarea, .sheet') || document.querySelector('.scrim:not(.out)')) return; const k = e.key, cmd = e.metaKey || e.ctrlKey;
     if (k === ' ') { e.preventDefault(); toggle(); } else if (k === 'ArrowRight' || k === '.') wheel.step(1); else if (k === 'ArrowLeft' || k === ',') wheel.step(-1); else if ((k === 'Delete' || k === 'Backspace') && picked()) { active.remember(); active.shapes = active.shapes.filter((x) => x !== active.sel); active.select(null); play('erase'); changed(active, 'shapes'); active.dirty = true; } else if (cmd && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey ? active.redo() : active.undo()) play('tick'); } else if (cmd) return; else if (k === 'ArrowUp') { e.preventDefault(); hop(-1); } else if (k === 'ArrowDown') { e.preventDefault(); hop(1); } else if (k === 'm' || k === 'M') markHere(); else if (k === 's' || k === 'S') speedB.click(); else if (/^[1-8]$/.test(k)) { const id = TOOLS[k - 1][0], next = tool === id ? null : id; tray.set(next); play(next ? 'pick' : 'drop'); setTool(next); } else if (k === 'Escape') { if (panels.open) panels.close(); else if (picked()) active.select(null); else if (tool) { tray.set(null); setTool(null); } }
   };
@@ -329,7 +338,7 @@ function studio(main, first, { leave, back, go }) {
   stage.append(split, blendIn, posEl, glyph, slowTag, flash, chain, fitB); stage.dataset.how = how; laySheer();
   const A = addPane(first); active = null; setActive(A); sync();
   return {
-    els: [stage, top, recB, inkbar.el, cue, deck],
+    els: [stage, top, recB, inkbar.el, level.el, cue, deck],
     shown: () => { raf = requestAnimationFrame(tick); main._sd = { panes, get active() { return active; }, get link() { return link; }, get linked() { return linked; }, L, say }; }, // (_sd: read by the walk-throughs)
     dispose: () => { for (const P of panes) store(P); gone = true; cancelAnimationFrame(raf); clearTimeout(cueT); ro.disconnect(); panels.close(); film?.cancel(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', hide); wheel.dispose(); for (const P of panes) { P.finder?.stop(); P.strip.dispose(); P.dispose(); } delete main._sd; main.className = 'selfdraw'; },
   };

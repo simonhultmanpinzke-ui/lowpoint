@@ -1,4 +1,5 @@
 // The tools, standing in the bag along the bottom edge: a tap lifts one out in its own ink, another tap drops it back. All of them are always in sight.
+import { createDial } from '../dial.js';
 import { h, s } from '../dom.js';
 import { play, haptic } from '../sound.js';
 
@@ -52,4 +53,16 @@ export function createInkBar(o) {
       dots.forEach((b, i) => b.setAttribute('aria-pressed', String(INKS[i][1] === st.colour))); here.setAttribute('aria-pressed', String(!!st.here)); here.setAttribute('aria-label', st.here ? 'Only around this moment. Tap to show it all the time' : 'Shows all the time. Tap to show it only around this moment'); copy.hidden = del.hidden = !st.picked;
     },
   };
+}
+
+const MOST = 12, SOFT = 0.5;
+/** Putting a crooked picture straight: a ruler to turn, with a catch at 0. o { onTurn(degrees), onDone() } */
+export function createLevel(o) {
+  const items = Array.from({ length: (2 * MOST) / SOFT + 1 }, (_, i) => { const v = i * SOFT - MOST; return { v, big: v % 5 === 0, long: `${Math.abs(v)} degrees ${v < 0 ? 'to the left' : v ? 'to the right' : ''}`.trim() }; });
+  const show = (v) => { read.textContent = v ? `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}°` : '0°'; read.disabled = !v; };
+  const read = h('button', { type: 'button', class: 'sf-lv-n num', 'aria-label': 'Back to how it was filmed', onclick: () => { play('snap'); haptic('light'); dial.set(0); show(0); o.onTurn(0); } });
+  const dial = createDial({ items, value: 0, w: 13, cls: 'tape', label: 'Straighten the picture', onPick: (v) => { show(v); if (!v) { play('snap'); haptic('medium'); } o.onTurn(v); } });
+  const done = h('button', { type: 'button', class: 'sf-lv-ok', 'aria-label': 'Done', onclick: () => { play('check'); haptic('medium'); o.onDone(); } }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M5 12.5l4.600 4.500L19 7' })));
+  const el = h('div', { class: 'sf-level', role: 'group', 'aria-label': 'Straighten the picture' }, read, dial.el, done); el.inert = true;
+  return { el, set(v) { const on = v != null; el.classList.toggle('on', on); el.inert = !on; if (on) { show(v); dial.set(v); } } };
 }

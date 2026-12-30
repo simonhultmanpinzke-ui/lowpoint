@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { meant, shownAt, steep, angleAt, handlesOf, moveHandle } from '../src/ui/shapes.js';
 import { findStrike } from '../src/ui/self/ball.js';
 import { between, placesIn } from '../src/ui/self/body.js';
+import { placing, swell } from '../src/ui/self/level.js';
 let n = 0; const ok = (name, f) => { f(); n++; console.log('ok  ', name); }, okA = async (name, f) => { await f(); n++; console.log('ok  ', name); };
 const jit = (k) => Math.sin(k * 12.9898) * 1.4; // the same small shake every time
 
@@ -14,6 +15,10 @@ ok('a drawing of one moment shows there and nowhere else', () => { const q = { a
 ok('steepness and angles', () => { assert.ok(Math.abs(steep([0, 0], [10, 10]) - 45) < 1e-9); assert.ok(Math.abs(angleAt([10, 0], [0, 0], [0, 10]) - 90) < 1e-9); });
 ok('a box corner that is pulled leaves the opposite one where it is', () => { const q = { tool: 'rect', pts: [[0, 0], [1, 1]] }; moveHandle(q, 1, [2, -1]); assert.deepEqual(handlesOf(q)[3], [0, 1]); });
 ok('a body between two frames it was found in', () => { const K = new Map([[0, [[0, 0]]], [10, [[1, 2]]]]); assert.deepEqual(between(K, 5), [[0.5, 1]]); assert.equal(between(K, 40), null); });
+ok('a picture put straight: every point goes there and back, no corner of the frame stands empty', () => {
+  const b = { x: 12, y: 40, w: 360, h: 640 }; for (const tilt of [0, 3, -7.5, 12]) for (const flip of [false, true]) { const { px, n } = placing(b, tilt, flip); for (const p of [[0.1, 0.9], [0.5, 0.5], [1, 0]]) n(px(p)).forEach((v, i) => assert.ok(Math.abs(v - p[i]) < 1e-9)); for (const c of [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]]) n(c).forEach((v) => assert.ok(v > -1e-9 && v < 1 + 1e-9)); }
+  const { px } = placing(b, 5); const a = px([0.2, 0.5]), z = px([0.8, 0.5]); assert.ok(Math.abs((Math.atan2(z[1] - a[1], z[0] - a[0]) * 180) / Math.PI - 5) < 1e-9); assert.equal(swell(0, 3, 4), 1);
+});
 ok('no swing in a still picture', () => { assert.deepEqual(placesIn(Array.from({ length: 40 }, (_, i) => ({ i, lm: Array.from({ length: 33 }, (_, j) => [0.5, 0.1 + 0.02 * j, 0, 1]), energy: 0 })), 30, 0.56), []); });
 
 // a ground of uneven green, a white ball that goes at frame 41, a club that sweeps through, and a shoe that shines and moves a little later

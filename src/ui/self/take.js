@@ -23,7 +23,7 @@ export function compose(cv, stage, panes, { signed = true, sheer = null, crop = 
   const r0 = stage.getBoundingClientRect(), k = cv.width / crop.w, g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#0F0E0C'; g.fillRect(0, 0, cv.width, cv.height);
   panes.forEach((P, n) => {
     const r = P.el.getBoundingClientRect(), b = P.box(), x = r.left - r0.left - crop.x, y = r.top - r0.top - crop.y, how = sheer?.(P, n) || {}; g.save(); g.scale(k, k); g.translate(x, y); g.beginPath(); g.rect(how.from || 0, 0, r.width - (how.from || 0), r.height); g.clip();
-    g.globalAlpha = how.alpha ?? 1; try { if (P.flip) { g.save(); g.translate(2 * b.x + b.w, 0); g.scale(-1, 1); } g.drawImage(P.video, b.x, b.y, b.w, b.h); if (P.flip) g.restore(); } catch { /* not ready */ } g.globalAlpha = 1; P.paint(g, 1); g.restore();
+    g.globalAlpha = how.alpha ?? 1; P.film(g, b.x, b.y, b.w, b.h); g.globalAlpha = 1; P.paint(g, 1); g.restore();
   });
   if (signed) { const s = Math.max(20, cv.width * 0.04); sign(g, s, cv.height - s, s); }
 }
@@ -41,7 +41,7 @@ export async function sheetOf(P, flags, { at }) {
   // the golfer in the middle of each strip, where the body is known
   const xs = P.body?.known?.size ? [...P.body.known.values()].map((f) => (f[23][0] + f[24][0]) / 2).sort((a, b) => a - b) : null, c = xs ? xs[xs.length >> 1] : 0.5, left = Math.max(0, Math.min(w0 - w, c * w0 - w / 2));
   for (let i = 0; i < n; i++) {
-    await at(flags[i].t); const x = gap + i * (w + gap); g.save(); g.beginPath(); g.roundRect ? g.roundRect(x, gap, w, H, 22) : g.rect(x, gap, w, H); g.clip(); g.translate(x - left, gap); if (P.flip) { g.save(); g.translate(w0, 0); g.scale(-1, 1); } try { g.drawImage(P.video, 0, 0, w0, H); } catch { /* not ready */ } if (P.flip) g.restore(); P.paintOn(g, w0, H); g.restore();
+    await at(flags[i].t); const x = gap + i * (w + gap); g.save(); g.beginPath(); g.roundRect ? g.roundRect(x, gap, w, H, 22) : g.rect(x, gap, w, H); g.clip(); g.translate(x - left, gap); P.film(g, 0, 0, w0, H); P.paintOn(g, w0, H); g.restore();
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#F3EBB2'; g.font = '720 30px "Bricolage Grotesque", sans-serif'; g.fillText(flags[i].name, x + w / 2, H + gap + foot / 2 - 2);
   }
   g.globalAlpha = 0.9; if (n > 2) mark(g, gap + 14, H + gap + foot / 2 + 10, 28); return new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.92));

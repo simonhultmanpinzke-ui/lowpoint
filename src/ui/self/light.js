@@ -3,6 +3,7 @@
 // it is the hands that draw.
 import { between } from './body.js';
 import { sign } from './take.js';
+import { placing, paintIn } from './level.js';
 
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], BACK = [138, 132, 255], DOWN = [255, 106, 53], THROUGH = [243, 226, 150], css = (c, a) => `rgba(${c[0] | 0}, ${c[1] | 0}, ${c[2] | 0}, ${a})`;
 /** a curve through points, u from 0 to 1 between the second and the third */
@@ -19,8 +20,8 @@ export function wayOf({ known, club = null }, from, to) {
  */
 export async function lightOf(P, { start, top, hit, end }) {
   const v = P.video, vw = v.videoWidth, vh = v.videoHeight, k = Math.min(1.6, 1920 / Math.max(vw, vh)), W = Math.round((vw * k) / 2) * 2, H = Math.round((vh * k) / 2) * 2, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-  const F = [start, top, hit, end].map(P.frameAt), way = wayOf(P.body, F[0], F[3]), px = (p) => [(P.flip ? 1 - p[0] : p[0]) * W, p[1] * H]; if (way.length < 8) return null;
-  if (P.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); } g.drawImage(v, 0, 0, W, H); if (P.flip) g.restore();
+  const F = [start, top, hit, end].map(P.frameAt), way = wayOf(P.body, F[0], F[3]), px = placing({ x: 0, y: 0, w: W, h: H }, P.tilt, P.flip).px; if (way.length < 8) return null;
+  paintIn(g, v, 0, 0, W, H, P.tilt, P.flip);
   // dusk: dark towards the edges, the golfer in what is left of the light
   const f = between(P.body.known, F[2], 40), c = f ? px(mid(mid(f[11], f[12]), mid(f[25], f[26]))) : [W / 2, H / 2], tall = f ? Math.abs(px(mid(f[27], f[28]))[1] - px(f[0])[1]) : H * 0.5, dusk = g.createRadialGradient(c[0], c[1], tall * 0.25, c[0], c[1], Math.max(tall * 1.5, H * 0.62));
   dusk.addColorStop(0, '#A9A29C'); dusk.addColorStop(0.45, '#57525A'); dusk.addColorStop(1, '#25232C'); g.globalCompositeOperation = 'multiply'; g.fillStyle = dusk; g.fillRect(0, 0, W, H);

@@ -1,6 +1,7 @@
 // One video with its own drawings: where the picture sits, what is drawn on it, and what the fingers do to it.
 // One finger moves through the swing, or draws when a tool is in hand; two fingers move and enlarge the picture; a finger that rests plays it
 // slowly for as long as it rests. Drawings are kept in the video's own coordinates (0..1), so they stay put through zoom, turning and mirroring.
+import { placing, paintIn, swell } from './level.js';
 import { h } from '../dom.js';
 import { readVideoTiming } from '../../engine/mp4.js';
 import { density } from '../../util/device.js';
@@ -23,7 +24,7 @@ const clone = (l) => l.map((q) => ({ ...q, pts: q.pts.map((p) => p.slice()) })),
 export function makePane(file, o) {
   const src = URL.createObjectURL(file), video = h('video', { class: 'sf-video', playsinline: true, muted: true, preload: 'auto', src }); video.muted = true;
   const canvas = h('canvas', { class: 'sf-canvas', 'aria-label': 'Drawing area over the video' }), loupe = h('canvas', { class: 'sf-loupe', 'aria-hidden': 'true' }), soft = h('canvas', { class: 'sf-soft', width: 24, height: 40, 'aria-hidden': 'true' }), el = h('div', { class: 'sf-pane' }, soft, video, canvas, loupe);
-  const P = { file, el, video, canvas, src, times: null, shapes: [], sel: null, cur: null, z: 1, ox: 0, oy: 0, flip: false, body: null, want: null, ready: false, back: [], ahead: [], dirty: true };
+  const P = { file, el, video, canvas, src, times: null, shapes: [], sel: null, cur: null, z: 1, ox: 0, oy: 0, flip: false, tilt: 0, body: null, want: null, ready: false, back: [], ahead: [], dirty: true };
   const bbs = new WeakMap(); let guide = null, near = null, resting = 0, born = null; // guide: the line a drawing just fell into; born: the drawing that is popping into place
 
   // ---------- the video
@@ -63,19 +64,20 @@ export function makePane(file, o) {
   P.box = box; P.fit = () => { clampPan(); P.dirty = true; };
   // zooming by itself goes on a spring; under two fingers it follows them
   const zs = spring(0, { k: 260, c: 30, onStep: (u) => { if (!glide) return; P.z = glide.a.z + (glide.b.z - glide.a.z) * u; P.ox = glide.a.ox + (glide.b.ox - glide.a.ox) * u; P.oy = glide.a.oy + (glide.b.oy - glide.a.oy) * u; P.dirty = true; } }); let glide = null;
-  P.zoomTo = (z, c = null) => { const a = { z: P.z, ox: P.ox, oy: P.oy }; let b = { z: 1, ox: 0, oy: 0 }; if (z > 1.001) { const r = rest(); P.z = z; P.ox = c ? -(c[0] - 0.5) * r.w * z : 0; P.oy = c ? r.top + r.room / 2 - (r.y + r.h / 2) - (c[1] - 0.5) * r.h * z : 0; clampPan(); b = { z: P.z, ox: P.ox, oy: P.oy }; Object.assign(P, a); } else if (z < 1) { P.z = z; clampPan(); b = { z: P.z, ox: P.ox, oy: P.oy }; Object.assign(P, a); } glide = { a, b }; zs.jump(0); zs.set(1); };
+  P.zoomTo = (z, c = null) => { const a = { z: P.z, ox: P.ox, oy: P.oy }; let b = { z: 1, ox: 0, oy: 0 }; if (z > 1.001) { const r = rest(); P.z = z; const m = c ? off(c, r) : [0, 0]; P.ox = -m[0] * z; P.oy = c ? r.top + r.room / 2 - (r.y + r.h / 2) - m[1] * z : 0; clampPan(); b = { z: P.z, ox: P.ox, oy: P.oy }; Object.assign(P, a); } else if (z < 1) { P.z = z; clampPan(); b = { z: P.z, ox: P.ox, oy: P.oy }; Object.assign(P, a); } glide = { a, b }; zs.jump(0); zs.set(1); };
   P.least = least;
   /** Put the picture so that two points of it (0..1) land on two points of the pane (pixels): one swing exactly over another. */
-  P.layOn = (n0, n1, p0, p1) => { const r = rest(), len = Math.hypot((n1[0] - n0[0]) * r.w, (n1[1] - n0[1]) * r.h); if (!len) return; const z = dist(p0, p1) / len; P.laid = true; const b = { z, ox: p0[0] - (r.x + r.w / 2) - (fx(n0[0]) - 0.5) * r.w * z, oy: p0[1] - (r.y + r.h / 2) - (n0[1] - 0.5) * r.h * z }; glide = { a: { z: P.z, ox: P.ox, oy: P.oy }, b }; zs.jump(0); zs.set(1); };
+  P.layOn = (n0, n1, p0, p1) => { const r = rest(), m = off(n0, r), len = dist(m, off(n1, r)); if (!len) return; const z = dist(p0, p1) / len; P.laid = true; const b = { z, ox: p0[0] - (r.x + r.w / 2) - m[0] * z, oy: p0[1] - (r.y + r.h / 2) - m[1] * z }; glide = { a: { z: P.z, ox: P.ox, oy: P.oy }, b }; zs.jump(0); zs.set(1); };
   P.unlay = () => { if (!P.laid) return; P.laid = false; P.z = 1; P.ox = P.oy = 0; clampPan(); P.dirty = true; };
-  const fx = (x) => (P.flip ? 1 - x : x), toPx = (b) => (p) => [b.x + fx(p[0]) * b.w, b.y + p[1] * b.h], local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, toN = (q, b = box()) => [fx((q[0] - b.x) / b.w), (q[1] - b.y) / b.h];
+  const toPx = (b) => placing(b, P.tilt, P.flip).px, off = (p, r) => placing({ x: -r.w / 2, y: -r.h / 2, w: r.w, h: r.h }, P.tilt, P.flip).px(p), local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, toN = (q, b = box()) => placing(b, P.tilt, P.flip).n(q);
+  P.px = (p) => toPx(box())(p); P.film = (g, x, y, w, h) => { try { paintIn(g, video, x, y, w, h, P.tilt, P.flip); } catch { /* not ready */ } };
 
   // ---------- painting
   P.paint = (g = null, scale = 0) => {
     const b = box(); if (!b.W || !b.H) return; const own = !g;
     if (own) {
       if (!P.dirty && video.paused && !P.cur && !resting) { if (P.softLate && !video.seeking) backdrop(b); return; } P.dirty = false; const d = Math.min(3, density()), cw = Math.round(b.W * d), ch = Math.round(b.H * d); if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-      const vs = video.style; vs.width = `${b.w.toFixed(1)}px`; vs.height = `${b.h.toFixed(1)}px`; vs.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)${P.flip ? ' scaleX(-1)' : ''}`;
+      const vs = video.style; vs.width = `${b.w.toFixed(1)}px`; vs.height = `${b.h.toFixed(1)}px`; vs.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)${P.tilt ? ` rotate(${P.tilt}deg) scale(${swell(P.tilt, b.w, b.h).toFixed(4)})` : ''}${P.flip ? ' scaleX(-1)' : ''}`; vs.clipPath = P.tilt ? `polygon(${[[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map((q) => toN(q, b).map((u) => `${(u * 100).toFixed(2)}%`).join(' ')).join(', ')})` : '';
       g = canvas.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, b.W, b.H); backdrop(b);
     } else { g.save(); g.scale(scale, scale); }
     const X = toPx(b), t = P.now(), L = o.layers(P); g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip();
@@ -97,7 +99,7 @@ export function makePane(file, o) {
   /** The body and the drawings on a picture w wide and h high whose corner is at 0, 0 of g (the video itself is painted by the caller) */
   P.paintOn = (g, w, h, layers = o.layers(P)) => { const b = { x: 0, y: 0, w, h, W: w, H: h }, X = toPx(b); g.save(); if (layers.grid) grid(g, b); body(g, X, b, layers); if (layers.marks !== false) for (const q of P.shapes) paintShape(g, q, X, P.now()); g.restore(); };
   /** A small picture of what is on the screen now, as a data URL */
-  P.thumb = (side = 320) => { const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null; const k = side / Math.max(vw, vh), cv = document.createElement('canvas'); cv.width = Math.round(vw * k); cv.height = Math.round(vh * k); const c = cv.getContext('2d'), w = 390, h = (390 * vh) / vw; c.scale(cv.width / w, cv.width / w); try { if (P.flip) { c.save(); c.translate(w, 0); c.scale(-1, 1); } c.drawImage(video, 0, 0, w, h); if (P.flip) c.restore(); P.paintOn(c, w, h, { marks: true }); return cv.toDataURL('image/jpeg', 0.72); } catch { return null; } };
+  P.thumb = (side = 320) => { const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null; const k = side / Math.max(vw, vh), cv = document.createElement('canvas'); cv.width = Math.round(vw * k); cv.height = Math.round(vh * k); const c = cv.getContext('2d'), w = 390, h = (390 * vh) / vw; c.scale(cv.width / w, cv.width / w); try { P.film(c, 0, 0, w, h); P.paintOn(c, w, h, { marks: true }); return cv.toDataURL('image/jpeg', 0.72); } catch { return null; } };
   const grid = (g, b) => { g.lineWidth = 1; g.strokeStyle = 'rgba(248, 244, 234, 0.34)'; g.beginPath(); const n = 8, s = b.w / n; for (let i = 1; i < n; i++) { g.moveTo(b.x + i * s, b.y); g.lineTo(b.x + i * s, b.y + b.h); } for (let y = b.y + b.h - s; y > b.y; y -= s) { g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); } g.stroke(); };
   /** a way through the air: its dark edge all at once, then the ink piece by piece, so it never looks like beads on a string */
   const trail = (g, seg, w) => {
@@ -138,7 +140,7 @@ export function makePane(file, o) {
     if (!q) { loupe.classList.remove('on'); return; } const R = 56, d = Math.min(3, density()), b = box(), Z = 2.2; if (loupe.width !== Math.round(2 * R * d)) loupe.width = loupe.height = Math.round(2 * R * d);
     const g = loupe.getContext('2d'), up = q[1] > R * 2 + 44, x = Math.max(R + 4, Math.min(b.W - R - 4, up ? q[0] : q[0] + (q[0] > b.W / 2 ? -1 : 1) * (R + 50))), y = up ? q[1] - R - 40 : Math.max(R + 6, q[1]);
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, 2 * R, 2 * R); g.save(); g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.clip(); g.fillStyle = '#0d0c0b'; g.fillRect(0, 0, 2 * R, 2 * R); g.translate(R - q[0] * Z, R - q[1] * Z); g.scale(Z, Z);
-    try { if (P.flip) { g.save(); g.translate(2 * b.x + b.w, 0); g.scale(-1, 1); } g.drawImage(video, b.x, b.y, b.w, b.h); if (P.flip) g.restore(); } catch { /* not ready */ }
+    P.film(g, b.x, b.y, b.w, b.h);
     const X = toPx(b); for (const s of P.cur ? [...P.shapes, P.cur] : P.shapes) paintShape(g, { ...s, w: (s.w || 3.5) / 1.7 }, X, P.now()); g.restore();
     g.strokeStyle = 'rgba(248, 244, 234, 0.95)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(R - 9, R); g.lineTo(R - 3, R); g.moveTo(R + 3, R); g.lineTo(R + 9, R); g.moveTo(R, R - 9); g.lineTo(R, R - 3); g.moveTo(R, R + 3); g.lineTo(R, R + 9); g.stroke();
     loupe.style.transform = `translate(${(x - R).toFixed(1)}px, ${(y - R).toFixed(1)}px)`; loupe.classList.add('on');
