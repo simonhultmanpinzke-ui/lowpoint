@@ -11,6 +11,8 @@ import { freeUnlock, unlockLesson, lessonById, lessons, addLesson, updateLesson,
 import { diagnose } from '../engine/diagnose.js';
 import { sinceLast } from '../engine/since.js';
 import { PHASE_NAMES } from '../engine/putting.js';
+import { swingFrames } from './lesson/frames.js';
+import { swingStops } from './lesson/stops.js';
 
 export const CLUB_LIST = [['driver', 'Driver'], ['3w', '3 wood'], ['5w', '5 wood'], ['hybrid', 'Hybrid'], ['4i', '4 iron'], ['5i', '5 iron'], ['6i', '6 iron'], ['7i', '7 iron'], ['8i', '8 iron'], ['9i', '9 iron'], ['pw', 'Pitching wedge'], ['gw', 'Gap wedge'], ['sw', 'Sand wedge'], ['lw', 'Lob wedge']];
 const CLUB_NAMES = { driver: 'Driver', '3w': '3 wood', '5w': '5 wood', hybrid: 'Hybrid', pw: 'Pitching wedge', gw: 'Gap wedge', sw: 'Sand wedge', lw: 'Lob wedge' };
@@ -109,7 +111,6 @@ export function coachNote(lesson) {
     ? `${f.length > 1 ? 'These are quick fixes' : 'This is a quick fix'}: put ${f.length > 1 ? 'them' : 'it'} in on your next range session, then film again from the same spots.`
     : 'Give the drills ten minutes a day this week, then film again from the same spots.');
 }
-const firstSentence = (t) => { const m = String(t).match(/^.*?[.!?](\s|$)/); return m ? m[0].trim() : String(t); };
 
 /**
  * The best way to take this lesson up a tier without paying now. `want` is 'lesson' or 'indepth'.
@@ -171,9 +172,15 @@ export async function purchaseUnlock(lesson, want, opts = {}) {
 
 // ---------------------------------------------------------------------------------------------
 
+/** The picture a lesson is known by: the moment of impact, or the last position there is. */
+const keyPicture = (R) => { const F = swingFrames(R, swingStops(R)); return F.of(F.ids.includes('P7') ? 'P7' : F.ids.includes('impact') ? 'impact' : F.ids.at(-1)); };
+/** Where a square picture that fills a box lies against one that fills the screen: { x, y, k } */
+const within = (r) => { const W = window.innerWidth, H = window.innerHeight; return { x: r.left + r.width / 2 - W / 2, y: r.top + r.height / 2 - H / 2, k: Math.max(r.width, r.height) / Math.max(W, H) }; };
+const insetOf = (r, rad) => `inset(${r.top}px ${window.innerWidth - r.right}px ${window.innerHeight - r.bottom}px ${r.left}px round ${rad}px)`;
+
 /**
- * The unlock moment: the score alone, charging up and locking in, then flying into its place beside
- * the lesson. Tap or press a key to skip ahead.
+ * The unlock moment: the score over the golfer's own swing, charging up and locking in, then flying with the picture into its place
+ * on the lesson. Tap or press a key to skip ahead.
  */
 export function renderReveal(root, state, { go }) {
   const lesson = lessonById(state.lessonId) || saveLesson(state);
@@ -188,7 +195,9 @@ export function renderReveal(root, state, { go }) {
   const last = lessons().find((x) => x.id !== lesson.id && x.kind === lesson.kind && x.score != null && sameScoring(x, lesson));
   const word = h('div', { class: 'unlock-word' }, h('b', {}, lesson.band?.label || scoreWord(lesson.score)), last ? h('span', {}, `Last time ${last.score}`) : null);
   const say = h('div', { class: 'unlock-say' }, cap, word);
-  const bg = h('div', { class: 'unlock-bg', 'aria-hidden': 'true' });
+  // the picture the waiting screen ended on opens out to the whole screen and goes dark behind the number
+  const pic = h('img', { class: 'unlock-pic', alt: '' }), bg = h('div', { class: 'unlock-bg', 'aria-hidden': 'true' }, pic, h('i', { class: 'unlock-shade' })), was = state.waitedIn; state.waitedIn = null;
+  const pictured = keyPicture(state.result).then((p) => p && new Promise((res) => { pic.onload = pic.onerror = res; pic.src = p.url; })).then(() => { pic.classList.add('on'); if (!was || reduced() || !pic.naturalWidth) return; const o = { duration: 620, easing: 'cubic-bezier(.32,.72,.1,1)' }, a = within(was); pic.animate([{ transform: `translate(${a.x}px, ${a.y}px) scale(${a.k})` }, { transform: 'none' }], o); bg.animate([{ clipPath: insetOf(was, 0) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], o); }).catch(() => {});
   // the count itself is not announced, only the result once it locks in
   const said = h('p', { class: 'sr-only', role: 'status' });
   const stage = h('main', { class: 'unlock' }, bg, h('div', { class: 'unlock-mid' }, core, say), said);
@@ -213,7 +222,7 @@ export function renderReveal(root, state, { go }) {
   document.addEventListener('keydown', onSkip, true);
 
   (async () => {
-    await new Promise((r) => setTimeout(r, calm ? 0 : 350));
+    await Promise.race([pictured, new Promise((r) => setTimeout(r, 500))]); await new Promise((r) => setTimeout(r, calm ? 0 : 420));
     stage.classList.add('charging');
     await dial.run(lesson.score, { ms: 2300 });
     phase = 'hold';
@@ -283,24 +292,27 @@ function flyToLesson(stage, dial, { go, state, calm }) {
   document.body.append(stage);
   stage.classList.add('leaving');
   go('workspace');
-  const done = () => { stage.remove(); state.revealFly = false; document.dispatchEvent(new CustomEvent('tourline:landed')); };
+  const over = () => { state.revealFly = false; document.dispatchEvent(new CustomEvent('tourline:landed')); };
+  // the lesson's own picture, with its words and its shade, comes through the one that has just landed on it
+  const done = () => { over(); if (calm) { stage.remove(); return; } const f = stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out', fill: 'forwards' }); f.onfinish = f.oncancel = () => stage.remove(); };
   if (calm) { done(); return; }
   // let the lesson page lay out and paint under the still-opaque stage before measuring the landing spot
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   frame().then(frame).then(() => new Promise((r) => setTimeout(r, 90))).then(() => {
     const target = document.querySelector('.score-strip .dial');
     // the swing opens first and has no dial on it: the score gives way to the picture
-    if (!target) { stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' }).finished.then(done, done); return; }
+    if (!target) { done(); return; }
     land(stage, dial, target, done);
   });
 }
 
 function land(stage, dial, target, done) {
-  const a = dial.el.getBoundingClientRect(), b = target.getBoundingClientRect();
-  const sx = b.width / a.width, dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  const a = dial.el.getBoundingClientRect(), b = target.getBoundingClientRect(), hero = target.closest('.lh')?.querySelector('.lh-stage'), box = hero?.getBoundingClientRect(), pic = stage.querySelector('.unlock-pic'), bg = stage.querySelector('.unlock-bg');
+  const sx = b.width / a.width, dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2), o = { duration: 900, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' };
   stage.classList.add('flying');
-  const fly = dial.el.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${sx})` }],
-    { duration: 900, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' });
-  stage.querySelector('.unlock-bg').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, delay: 300, easing: 'ease-out', fill: 'forwards' });
+  const fly = dial.el.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${sx})` }], o);
+  // the picture closes down to the one on top of the lesson, the page comes into view around it
+  if (box && pic.naturalWidth) { const w = within(box); pic.animate([{ transform: 'none' }, { transform: `translate(${w.x}px, ${w.y}px) scale(${w.k})` }], o); bg.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: insetOf(box, 28) }], o); }
+  else bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, delay: 300, easing: 'ease-out', fill: 'forwards' });
   fly.finished.then(done, done);
 }

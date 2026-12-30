@@ -8,11 +8,11 @@ export const startOf = (c) => (c.recorded ? (c.swingAt || 0) + 0.6 : 0.1);
 
 export function clipPics() {
   const urls = new Map(), vids = new Set(); let gone = false;
-  const url = async (id) => { if (urls.has(id)) return urls.get(id); const b = await clipBlob(id); if (!b || gone) return null; const u = URL.createObjectURL(b); urls.set(id, u); return u; };
+  const url = async (id, blob = null) => { if (urls.has(id)) return urls.get(id); const b = blob || await clipBlob(id); if (!b || gone) return null; const u = URL.createObjectURL(b); urls.set(id, u); return u; };
   /** a video element that shows clip c, muted */
   const of = (c, cls = 'lib-thumb') => {
     const v = h('video', { class: cls, muted: true, playsinline: true, preload: 'metadata', loop: true, poster: stills.get(c.id) || null, 'aria-hidden': 'true' }); v.muted = true; vids.add(v);
-    v.ready = url(c.id).then((u) => { if (u && !gone) v.src = `${u}#t=${startOf(c)}`; }); // (a video told to play before it has a source forgets it)
+    v.ready = url(c.id, c.blob).then((u) => { if (u && !gone) v.src = `${u}#t=${startOf(c)}`; }); // (a video told to play before it has a source forgets it)
     if (!stills.has(c.id)) v.addEventListener('loadeddata', () => { try { const k = Math.min(1, 420 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas'); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); stills.set(c.id, cv.toDataURL('image/jpeg', 0.72)); } catch { /* the video itself will do */ } }, { once: true });
     return v;
   };

@@ -8,7 +8,7 @@ import { tourBand, lineChart, pathChart } from './charts.js';
 import { diagnose } from '../engine/diagnose.js';
 import { idealSwing } from '../engine/ideal.js';
 import { describeBuild } from '../engine/build.js';
-import { frameMetrics, notInClip, POSITIONS, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
+import { frameMetrics, P_NAMES, SWING_METRICS } from '../engine/metrics.js';
 import { PHASE_NAMES, PUTT_METRICS } from '../engine/putting.js';
 import { VIEW_NAMES, keyFrames } from '../engine/analysis.js';
 import { sides } from '../engine/geometry.js';
@@ -21,6 +21,7 @@ import { priceOf } from '../store/purchases.js';
 import { scoreDial, lock, check, reduced } from './sheet.js';
 import { lessonHero } from './lesson/hero.js';
 import { swingFrames } from './lesson/frames.js';
+import { swingStops, countsAt } from './lesson/stops.js';
 import { fixRow } from './lesson/fix.js';
 import { nextTiles } from './lesson/next.js';
 import { bestUnlock, applyUnlock, purchaseUnlock, coachNote, rescoreLesson, CLUB_LIST, sameScoring } from './reveal.js';
@@ -72,12 +73,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   let studio = null;
 
   // ---------- positions ----------
-  const posList = kind === 'swing'
-    ? POSITIONS.filter((P) => !notInClip(R.P).includes(P)).map((P) => ({ id: P, short: P, name: P_NAMES[P], t: R.P[P].t, est: !!R.P[P].estimated }))
-    : [['address', 'Address'], ['top', 'Top'], ['impact', 'Impact'], ['finish', 'Finish']]
-      .filter(([id]) => R.phases[id])
-      .map(([id, short]) => ({ id, short, name: PHASE_NAMES[id], t: R.phases[id].t }))
-      .concat([{ id: 'stroke', short: 'Stroke', name: 'Whole stroke', t: null }]);
+  const posList = swingStops(R);
   const posName = (id) => (kind === 'swing' ? `${id} · ${P_NAMES[id]}` : PHASE_NAMES[id] || id);
   if (!isNum(ws.T)) ws.T = (posList.find((p) => p.id === ws.sel && isNum(p.t)) || posList[0]).t;
 
@@ -205,19 +201,17 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   // The picture runs through the swing with the score on it (lesson/hero.js); under it one line says how the measurements sit against
   // the tour, and opens the rest: the counts, where the points went, the club it was judged as. What unlocks more is never folded.
   let hero = null, numLook = null; disposers.push(() => hero?.dispose());
-  const counts = (P) => { const n = [0, 0, 0]; for (const r of D.table) if (r.P === P && r.level >= 0 && r.conf >= LOW_CONF && r.ref?.tour) n[Math.min(2, r.level)]++; return n; };
+  const counts = (P) => countsAt(D, P);
   const stopsOf = () => posList.map((p) => ({ ...p, name: posName(p.id).replace(' · ', ' '), n: counts(p.id) }));
   function scoreStrip() {
     const label = kind === 'swing' ? 'Swing score' : 'Putting score';
-    const dial = scoreDial({ label });
+    const dial = scoreDial({ label }); let landed = null;
     dial.set(lesson.score);
     dial.el.setAttribute('aria-label', `${label}: ${lesson.score} out of 100`);
     // the unlock screen's dial flies in and lands here
     if (state.revealFly) {
       dial.el.classList.add('await');
-      const land = () => { dial.el.classList.remove('await'); document.removeEventListener('tourline:landed', land); };
-      document.addEventListener('tourline:landed', land);
-      disposers.push(land);
+      landed = new Promise((res) => { const land = () => { dial.el.classList.remove('await'); document.removeEventListener('tourline:landed', land); res(); }; document.addEventListener('tourline:landed', land); disposers.push(land); });
     }
     // one count per metric, judged as the score judges it: against the club's tour range, with room
     // for what the video can measure
@@ -255,7 +249,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
       if (open && !reduced()) more.animate([{ height: '0px', opacity: 0, overflow: 'hidden' }, { height: `${more.offsetHeight}px`, opacity: 1, overflow: 'hidden' }], { duration: 480, easing: 'cubic-bezier(.16,1,.3,1)' });
     });
     const actions = sideActions(), fix1 = D.focus?.[0]?.evidence?.[0]?.P, stops = stopsOf().filter((p) => isNum(p.t));
-    hero = lessonHero({ R, stops, start: stops.some((q) => q.id === fix1) ? fix1 : kind === 'swing' ? 'P7' : 'impact', dial: dial.el, word: h('span', { class: 'side-word' }, scoreWord(lesson.score)), sub: delta, open: jumpTo, may: () => ws.tab !== 'swing' });
+    hero = lessonHero({ R, stops, start: stops.some((q) => q.id === fix1) ? fix1 : kind === 'swing' ? 'P7' : 'impact', dial: dial.el, word: h('span', { class: 'side-word' }, scoreWord(lesson.score)), sub: delta, open: jumpTo, may: () => ws.tab !== 'swing', after: landed });
     return h('section', { class: 'score-strip', 'aria-label': 'Your score' }, hero.el, head, more, actions ? h('div', { class: 'strip-actions' }, actions) : null);
   }
 

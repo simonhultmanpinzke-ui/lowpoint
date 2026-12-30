@@ -39,4 +39,4 @@
 @media (min-width: 900px) and (min-height: 501px) { .page.im { align-content: center; } .im-w b { font-size: 30px; } .im-w small { font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .im-swap, .im-go.ready, .im-ok, .im-ok path { animation: none; } .im-fold, .im-t video { transition: none; } }
 /* the menu beside a button is dark in the player and light on a light page */
-html:not([data-tab="swing"], [data-sd], [data-screen="record"]) .st-menu { background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: 0 18px 50px -12px rgba(27, 26, 24, 0.4), 0 0 0 1px var(--hair); } html:not([data-tab="swing"], [data-sd], [data-screen="record"]) .st-item { color: var(--ink); min-height: 48px; font-size: 16px; } html:not([data-tab="swing"], [data-sd], [data-screen="record"]) .st-menu .st-tick { color: var(--accent-ink); }
+.st-menu.lite { background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: 0 18px 50px -12px rgba(27, 26, 24, 0.4), 0 0 0 1px var(--hair); } .st-menu.lite .st-item { color: var(--ink); min-height: 48px; font-size: 16px; } .st-menu.lite .st-tick { color: var(--accent-ink); }

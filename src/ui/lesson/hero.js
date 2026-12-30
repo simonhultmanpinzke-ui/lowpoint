@@ -8,10 +8,10 @@ import { createRail } from './rail.js';
 
 /**
  * @param o { R, stops: [{ id, short, name, t, n }], start: id to stop at, dial, word, sub, open(id), may(): are the pictures allowed to use the video now, onAt(id): at another position,
- *            quiet: no run through, small: the picture beside its name, without a score (the numbers) }
+ *            after: a Promise to wait for before it plays, quiet: no run through, small: the picture beside its name, without a score (the numbers) }
  * @returns { el, rail, frames, dispose }
  */
-export function lessonHero({ R, stops, start, dial = null, word, sub, open, may, onAt = () => {}, quiet = false, small = false }) {
+export function lessonHero({ R, stops, start, dial = null, word, sub, open, may, onAt = () => {}, quiet = false, small = false, after = null }) {
   const F = swingFrames(R, stops), shots = new Map(), pics = h('div', { class: 'lh-pics', 'aria-hidden': 'true' });
   const name = h('b', {}), note = h('span', {}), at = h('p', { class: 'lh-at' }, name, note), run = stops.filter((q) => F.ids.includes(q.id) || q.t == null), n = run.length, np = F.ids.length; // (a whole stroke, last in the row, has no picture of its own)
   let lit = null, i0 = -1, gone = false, busy = 0;
@@ -46,8 +46,10 @@ export function lessonHero({ R, stops, start, dial = null, word, sub, open, may,
     const t0 = performance.now(), ms = 1700; const step = (now) => { const u = Math.min(1, (now - t0) / ms); rail.to(u * (np - 1), { quick: true }); if (u < 1) busy = requestAnimationFrame(step); else { busy = 0; setTimeout(() => { if (!gone && !g && !rail.held) rail.to(home); }, 260); } }; busy = requestAnimationFrame(step);
   };
   for (const p of F.list) have(p);
-  let first = !F.list.length, passed = false; const off = F.on((p) => { have(p); if (first) { first = false; el.classList.add('ready'); } if (!quiet && !busy && !g && !rail.held && !passed && p.id) rail.to(p.x, { quick: true }); else put(F.at(rail.x)); if (!passed && F.list.filter((q) => q.id).length === np) { passed = true; if (!quiet) setTimeout(pass, 380); } });
-  if (F.list.length) { el.classList.add('ready'); put(F.at(quiet ? home : 0)); } if (quiet) rail.to(home, { quick: true }); else if (F.list.filter((q) => q.id).length === np) { passed = true; setTimeout(pass, 420); }
+  // (after the score has flown in, the run waits until it has landed: the picture under it stands still)
+  let held = !!after; const passSoon = (ms) => { if (!held) setTimeout(pass, ms); }; after?.then(() => { held = false; if (passed && !gone) setTimeout(pass, 260); });
+  let first = !F.list.length, passed = false; const off = F.on((p) => { have(p); if (first) { first = false; el.classList.add('ready'); } if (!quiet && !busy && !g && !rail.held && !passed && p.id) rail.to(p.x, { quick: true }); else put(F.at(rail.x)); if (!passed && F.list.filter((q) => q.id).length === np) { passed = true; if (!quiet) passSoon(380); } });
+  if (F.list.length) { el.classList.add('ready'); if (after) { const i = run.findIndex((q) => q.id === 'P7' || q.id === 'impact'); rail.to(i < 0 ? home : i, { quick: true }); } else put(F.at(quiet ? home : 0)); } if (quiet) rail.to(home, { quick: true }); else if (F.list.filter((q) => q.id).length === np) { passed = true; passSoon(420); }
   const go2 = () => { if (!gone) F.run(() => !gone && may()); }; go2();
   return { el, rail, frames: F, more: go2, dispose() { gone = true; halt(); rail.stop(); off(); } };
 }

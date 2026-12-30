@@ -11,7 +11,9 @@ export function popMenu(anchor, items, { label = 'Menu' } = {}) {
   play('tap'); haptic('select');
   const some = items.some((i) => i && i.on !== undefined), rows = items.filter(Boolean).map((i) => (i === '-' ? h('hr') : h('button', { type: 'button', class: 'st-item', role: i.on === undefined ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': i.on === undefined ? null : String(!!i.on), disabled: i.off || null, onclick: () => { closeMenu(); play('tap'); haptic('select'); i.act?.(); } },
     some ? h('i', { class: 'st-tick', 'aria-hidden': 'true' }, i.on ? s('svg', { viewBox: '0 0 16 16' }, s('path', { d: 'M3 8.5l3.2 3.2L13 4.8' })) : null) : null, i.icon || null, h('span', {}, i.label, i.sub ? h('small', {}, i.sub) : null))));
-  const list = h('div', { class: 'st-menu', role: 'menu', 'aria-label': label }, rows), back = h('div', { class: 'st-menu-back' }, list);
+  // dark over a video, light on a light page or in a light sheet
+  const lite = anchor.closest('.sheet') ? !anchor.closest('.st-dark') : !document.documentElement.matches('[data-tab="swing"], [data-sd], [data-screen="record"]');
+  const list = h('div', { class: 'st-menu' + (lite ? ' lite' : ''), role: 'menu', 'aria-label': label }, rows), back = h('div', { class: 'st-menu-back' }, list);
   document.body.append(back);
   // too long for a phone on its side: the parts stand beside each other, so nothing is under the fold
   const cut = rows.findIndex((r) => r.tagName === 'HR');

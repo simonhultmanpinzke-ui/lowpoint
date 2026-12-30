@@ -23,9 +23,11 @@ const PLUS = 'M12 5v14M5 12h14', CROSS = 'M6 6l12 12M18 6L6 18', CHEV = 'M9 5l7 
 /** @param o { state, views, clubs, start(), sample(el), topBar, save(), back(), again(): open this screen anew } @returns { els, dispose } */
 export function importScreen({ state, views, clubs, start, sample, topBar, save, back, again }) {
   const kind = state.kind, swing = kind === 'swing', urls = new Map(), cams = [], err = h('p', { class: 'error im-err', role: 'alert' });
-  const go = h('button', { type: 'button', class: 'btn primary large im-go', onclick: () => { if (go.disabled) return; if (!isPro()) delete state.files.oh; save(); start(err); } }, swing ? 'Analyse' : 'Continue');
+  const go = h('button', { type: 'button', class: 'btn primary large im-go', onclick: () => { if (go.disabled) return; if (!isPro()) delete state.files.oh; save(); start(err, seen()); } }, swing ? 'Analyse' : 'Continue');
   const tiles = {}, grid = h('div', { class: 'im-tiles n' + views.length }), swap = h('button', { type: 'button', class: 'im-swap', 'aria-label': 'These two are the other way round', onclick: () => turn() }, ic(SWAP));
   const both = h('button', { type: 'button', class: 'im-both', role: 'switch', onclick: () => { state.sameMoment = !state.sameMoment; play('tap'); haptic('select'); upd(); } }, h('span', {}, h('b', {}, `The same ${swing ? 'swing' : 'stroke'}`), h('small', {}, 'Filmed by both at the same time')), h('i', { class: 'im-sw', 'aria-hidden': 'true' }));
+  /** the first video as it stands in its tile right now: the next screen grows out of it */
+  const seen = () => { const v = views.find((q) => state.files[q]), box = tiles[v]?.box, vid = box?.querySelector('video.on'); if (!vid?.videoWidth) return null; const k = Math.min(1, 960 / Math.max(vid.videoWidth, vid.videoHeight)), pic = document.createElement('canvas'); pic.width = Math.round(vid.videoWidth * k); pic.height = Math.round(vid.videoHeight * k); try { pic.getContext('2d').drawImage(vid, 0, 0, pic.width, pic.height); } catch { return null; } return { rect: box.getBoundingClientRect(), pic }; };
   const n = () => views.filter((v) => state.files[v]).length;
   const upd = () => { const c = n(); go.disabled = !c; go.textContent = !c ? 'Choose a video first' : swing ? 'Analyse' : 'Continue'; go.classList.toggle('ready', !!c); bothBox.classList.toggle('open', c > 1); both.inert = c < 2; both.setAttribute('aria-checked', String(!!state.sameMoment)); swap.hidden = !(state.files.fo && state.files.dtl); };
 

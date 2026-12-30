@@ -35,6 +35,7 @@ import { startStore, isTestMode } from '../store/purchases.js';
 import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
 import { liveTrack } from './livetrack.js';
 import { troublePage } from './trouble.js';
+import { waitingScreen } from './waiting.js';
 
 const root = () => document.getElementById('app');
 
@@ -212,7 +213,7 @@ export function go(screen, arg) {
   r.dataset.screen = screen;
   // the page itself knows the screen too: home locks the page so it cannot scroll or bounce
   document.documentElement.dataset.screen = screen;
-  barsOver(/^(record|draw|reveal)$/.test(screen));
+  barsOver(/^(record|draw|reveal|process)$/.test(screen));
   window.scrollTo(0, 0);
   const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
   if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
@@ -220,7 +221,7 @@ export function go(screen, arg) {
   r.classList.toggle('has-tabs', screen === 'home' || screen === 'progress' || screen === 'lesson' || screen === 'library');
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
   queueMicrotask(() => watchTitle(r));
-  if (screen !== 'reveal' && screen !== 'home' && !state.revealFly && !document.documentElement.dataset.move) queueMicrotask(() => arrive(r));
+  if (!/^(reveal|process|home)$/.test(screen) && !state.revealFly && !document.documentElement.dataset.move) queueMicrotask(() => arrive(r));
   const tabs = (id) => tabBar(id, { go: beside, openMe, plus: openNew });
   if (screen === 'home') { const hs = homeScreen({ pick, go: toPast, name: state.name, openMe, sample: trySample }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
   if (screen === 'import') { const is = importer(); screenDispose = is.dispose; return r.append(...is.els); }
@@ -230,7 +231,7 @@ export function go(screen, arg) {
   if (screen === 'workspace') return renderWorkspace(r, state, { go: away, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] }, fixClub: state.kind === 'swing' && !state.sample && VIEWS_FOR.swing.some((v) => state.files[v] && state.views[v]) ? () => { state.redo = state.lessonId ? as(state.result) : null; go('mark', 0); } : null });
   if (screen === 'library') { const ls = libraryScreen({ topBar, go: toPast, analyse: analyseRecording, sample: trySample, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
-    const rs = recordScreen({ go: away, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob, clip) => go('draw', { blob, clip, from: 'record' }) });
+    const rs = recordScreen({ go: away, onAnalyse: analyseRecording, onImport: () => pick('swing'), left: () => state.hand === 'left' });
     screenDispose = rs.dispose;
     return r.append(...rs.els);
   }
@@ -327,7 +328,7 @@ function importer() {
   if (!state.kind) state.kind = 'swing'; // opened without a choice: a swing, not an error
   const views = VIEWS_FOR[state.kind];
   return importScreen({ state, views, clubs: CLUBS, topBar, save: savePrefs, sample: trySample, back: () => away('home'), again: () => go('import'),
-    start(err) {
+    start(err, tile) {
       if (!views.some((v) => state.files[v])) { err.textContent = 'Add at least one video.'; play('soft'); return; }
       // a camera read before, whose clip has since been removed or swapped, or read under another speed
       // setting, is read again (or left out), so the lesson is never built from the clip that was there before
@@ -338,7 +339,8 @@ function importer() {
       }
       state.redo = null;
       // a full swing goes straight to work: the club, the ball and the speed of the clip are found in the pictures
-      move('in', () => go(state.kind === 'swing' ? 'process' : 'mark', 0));
+      if (state.kind !== 'swing') return move('in', () => go('mark', 0));
+      growFrom = tile; go('process');
     } });
 }
 
@@ -679,21 +681,6 @@ async function markScreen(r, idx) {
 
 // ---------------------------------------------------------------------------------------------
 
-const SWING_TIPS = [
-  'Tour players reach the top with the chest turned about 90° and the hips about 45°.',
-  'At impact, tour players have the hips open about 35° to 45° while the chest is only slightly open.',
-  'The hands lead the clubhead at impact with irons: about 5° to 10° of forward shaft lean.',
-  'A good downswing peaks in order: pelvis, then chest, then arms, then the club.',
-  'Slow motion at 240 fps shows the club at impact that normal video blurs.',
-];
-// a putt gets putting: a line about the driver's hips has no place over someone's stroke
-const PUTT_TIPS = [
-  'Tour players take about twice as long going back as coming through, on short putts and long ones.',
-  'Where the face points at impact decides most of the ball’s start line.',
-  'The head stays very still until the ball has gone.',
-  'The shoulders rock and the wrists stay quiet: arms and putter move as one piece.',
-];
-
 /** No lesson can come from this clip: say why in its place, and take the golfer on (trouble.js). */
 function showTrouble(main, e, v, again) {
   const gone = screenDispose;
@@ -709,173 +696,18 @@ function showTrouble(main, e, v, again) {
   t.el.querySelector('h1').focus({ preventScroll: true });
 }
 
-async function processScreen(r) {
-  const views = VIEW_ORDER(state.kind).filter((v) => state.files[v]);
-  const items = {};
-  const list = h('div', { class: 'plist' });
-  for (const v of views) {
-    const bar = h('div', { class: 'progress' }, h('i'));
-    const st = h('span', { class: 'small muted' }, 'Waiting');
-    items[v] = { bar, st };
-    list.append(h('div', { class: 'it' }, h('b', {}, VIEW_NAMES[v]), st, bar));
-  }
-  list.hidden = views.length < 2; // one camera: the putt and its number say it all
-  const stage = h('p', { class: 'state' }, h('span', { class: 'spinner' }), h('span', {}, 'Starting'));
-  const ctl = new AbortController();
-  // the progress is a putt: the ball rolls toward the cup as the frames are tracked
-  const roll = progressPutt();
-  const green = h('div', { class: 'green', role: 'progressbar', 'aria-label': 'Analysis progress', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 },
-    roll.el);
-  const pctEl = h('b', { class: 'green-pct num' }, '0%');
-  const TIPS = state.kind === 'swing' ? SWING_TIPS : PUTT_TIPS;
-  const tip = h('p', { class: 'tip-line' });
-  let tipI = Math.floor(Math.random() * TIPS.length);
-  const nextTip = () => { tip.classList.remove('in'); setTimeout(() => { tip.textContent = TIPS[tipI++ % TIPS.length]; tip.classList.add('in'); }, reduced() ? 0 : 250); };
-  nextTip();
-  const tipTimer = setInterval(nextTip, 7000);
-  // leaving the page any way stops the work, so it cannot pull the golfer back to its result later
-  screenDispose = () => { clearInterval(tipTimer); ctl.abort(); };
-  const setTotal = (f) => {
-    const p = Math.max(0, Math.min(1, f));
-    roll.set(p);
-    green.setAttribute('aria-valuenow', String(Math.round(p * 100)));
-    pctEl.textContent = Math.round(p * 100) + '%';
-  };
-  const eyebrow = h('span', { class: 'eyebrow' }, 'Analysing');
-  const title = h('h1', {}, 'Reading ', h('em', {}, state.kind === 'swing' ? 'your swing' : 'your stroke'));
-  const lede = h('p', { class: 'lede' }, `Every frame is tracked at full resolution: body, ${state.kind === 'swing' ? 'club' : 'putter'}, ${views.length > 1 ? 'then the 3D model and ' : 'then '}the measurements. Keep this screen open.`);
-  const card = h('div', { class: 'card pad green-card' }, h('div', { class: 'green-top' }, stage, pctEl), green, list);
-  const live = liveTrack({ label: VIEW_NAMES[views[0]] });
-  // nothing else to press here: the one button stops the analysis
-  r.append(topBar(null, null, { bare: true, back: { name: 'Cancel', label: 'Cancel the analysis', go: () => leave() } }), h('main', { class: 'page narrow analysing' },
-    h('div', { class: 'an-words' }, eyebrow, title, lede), live.el, card,
-    h('div', { class: 'tip-card' }, h('span', { class: 'eyebrow' }, 'From the tour'), tip)));
-  let cur = null;
-  const say = (name, v) => { stage.lastChild.textContent = name + (v && views.length > 1 ? `: ${VIEW_NAMES[v].toLowerCase()}` : '') + '…'; };
-  // a clip's picture on the page before anything is read from it
-  const still = async (src, i) => {
-    try {
-      const k = Math.min(1, 960 / Math.max(src.width, src.height)), c0 = document.createElement('canvas');
-      c0.width = Math.round(src.width * k); c0.height = Math.round(src.height * k);
-      await src.drawFrame(i, c0.getContext('2d'), c0.width, c0.height);
-      if (!ctl.signal.aborted) live.frame(c0, c0.width, c0.height, null);
-    } catch { /* it comes with the tracking */ }
-  };
-  try {
-    // each clip is gone through once, quickly: where the swing is in it, and how fast it was filmed
-    const unread = views.filter((v) => !state.views[v]), SCAN = unread.length ? 0.16 : 0;
-    for (const [i, v] of unread.entries()) {
-      cur = v; live.name(VIEW_NAMES[v]); items[v].st.textContent = 'Finding the swing'; say(state.kind === 'swing' ? 'Finding the swing' : 'Finding the stroke', v);
-      await readClip(v, { signal: ctl.signal, onOpen: (src) => still(src, 0), onFrame: live.frame, onProgress: (f) => setTotal((SCAN * (i + f)) / unread.length) });
-      if (ctl.signal.aborted) return;
-      items[v].st.textContent = 'Waiting'; live.clear();
-    }
-    cur = null;
-    const session = {
-      kind: state.kind, ...who(),
-      views: Object.fromEntries(views.map((v) => [v, state.views[v]])),
-    };
-    // their own setup from the start, while the body model loads
-    if (!unread.length) await still(state.views[views[0]].src, state.views[views[0]].addressFrame);
-    const res = await processSession(session, {
-      signal: ctl.signal,
-      onStage: (name, v) => {
-        say(name, v);
-        if (v) { cur = v; live.name(VIEW_NAMES[v]); for (const k of views) items[k].st.textContent = k === v ? 'Tracking' : items[k].st.textContent; }
-        if (!v && cur) { items[cur].st.textContent = 'Done'; items[cur].bar.firstChild.style.width = '100%'; setTotal(0.92 + 0.06 * Math.random()); }
-      },
-      onFrame: live.frame,
-      onProgress: (f) => {
-        if (!cur) return;
-        const i = views.indexOf(cur);
-        const local = Math.max(0, Math.min(1, f * views.length - i));
-        items[cur].bar.firstChild.style.width = Math.round(local * 100) + '%';
-        if (local >= 1) items[cur].st.textContent = 'Done';
-        setTotal(SCAN + f * (0.92 - SCAN));
-      },
-    });
-    for (const k of views) { items[k].st.textContent = 'Done'; items[k].bar.firstChild.style.width = '100%'; }
-    setTotal(1);
-    roll.hole(() => play('cup'));
-    res.launch = isPro() && Object.keys(state.launch).length ? { ...state.launch } : null;
-    state.result = res;
-    state.diag = null;
-    state.briefing = null;
-    state.ws = null;
-    state.stills = null;
-    live.el.classList.add('done');
-    await buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal: ctl.signal });
-    if (ctl.signal.aborted) return;
-    if (state.redo) { state.redo = null; return go('workspace'); } // its score was unlocked before
-    go('reveal');
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
-    console.error(e);
-    if (!stage.isConnected) return;
-    clearInterval(tipTimer);
-    showTrouble(r.querySelector('main'), e, cur || views[0], () => go('process'));
-  }
-}
-
-/**
- * After the tracking: build the lesson in steps the golfer can watch, each one real work with what it
- * found. Every step stays on screen long enough to be read, so the whole build takes about ten seconds.
- */
-async function buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal }) {
-  const R = state.result;
-  const swing = R.kind === 'swing';
-  eyebrow.textContent = 'Almost there';
-  title.textContent = 'Building your lesson';
-  lede.textContent = 'Your score, the positions, and the fixes that matter most.';
-  if (pctEl) pctEl.hidden = true;
-  const steps = h('ol', { class: 'build-steps', 'aria-live': 'polite' });
-  list.replaceWith(steps);
-  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
-  // each step names what it is doing in the status line, then lands in the list with what it found
-  // a step marked `must` is one the lesson cannot exist without: its error stops the build with its own message
-  const step = async (text, doing, work, min = 1250, { must = false } = {}) => {
-    if (signal.aborted) return;
-    stage.lastChild.textContent = doing + '…';
-    const ic = h('i', { class: 'bs-ic' }, h('span', { class: 'spinner' }));
-    const v = h('b', { class: 'bs-v num' });
-    const li = h('li', { class: 'bstep' }, ic, h('span', { class: 'bs-t' }, text), v);
-    steps.append(li);
-    const t0 = performance.now();
-    let val = null;
-    try { val = await work(); } catch (e) { if (must) { li.remove(); throw e; } console.warn(e); }
-    const left = (reduced() ? 0 : min) - (performance.now() - t0);
-    if (left > 0) await wait(left);
-    li.classList.add('done');
-    ic.replaceChildren(check());
-    if (val) v.textContent = val;
-    play('tick');
-    haptic('light');
-  };
-  const vs = Object.values(R.views);
-  const frames = vs.reduce((a, v) => a + v.tr.idx.length, 0);
-  await step('Body tracked', 'Checking the body tracking', () => `${frames} frames`);
-  await step(swing ? 'Club traced' : 'Putter traced', swing ? 'Checking the club line' : 'Checking the putter line', () => {
-    const seen = vs.reduce((a, v) => a + (v.tr.club || []).filter((c) => c && (c.conf ?? 1) >= 0.3).length, 0);
-    return `${seen} of ${frames} frames`;
+/** Measuring the swing (waiting.js), and on to its score. */
+function processScreen(r) {
+  const views = VIEW_ORDER(state.kind).filter((v) => state.files[v]), from = growFrom; growFrom = null;
+  const w = waitingScreen({
+    state, views, who, from, read: readClip, leave: () => move('out', leave),
+    done() { if (state.redo) { state.redo = null; go('workspace'); } else { state.waitedIn = w.el.firstChild.getBoundingClientRect(); go('reveal'); } }, // (a swing measured again keeps the score it was opened with)
+    trouble(e, v) { const main = h('main', {}); clear(r).append(topBar(null, null, { bare: true, back: { name: 'Back', label: 'Back to the videos', go: () => move('out', leave) } }), main); r.dataset.screen = document.documentElement.dataset.screen = 'trouble'; barsOver(false); showTrouble(main, e, v, () => go('process')); },
   });
-  if (R.fused?.mode === 'two-view') await step('3D model built from both cameras', 'Building your 3D model', () => `${R.fused.t.length} frames`, 1500);
-  await step(swing ? 'Swing positions found' : 'Stroke phases found', swing ? 'Finding P1 to P10' : 'Finding the stroke phases', () => {
-    if (!swing) return `${Object.keys(R.phases || {}).length} phases`;
-    const est = Object.values(R.P).filter((p) => p.estimated).length;
-    return est ? `${10 - est} of 10 seen` : 'P1 to P10';
-  });
-  await step('Measured against the tour', 'Measuring against the tour', () => {
-    state.diag ??= diagnose(R, R.launch);
-    try { if (!(state.redo && remeasureLesson(state))) saveLesson(state); } catch (e) { console.warn(e); } // the lesson page saves it again if this fails
-    return `${state.diag.table.filter((r) => r.level >= 0).length} checks`;
-  }, 1700, { must: true });
-  await step('Picked your focus', 'Picking what to work on first', () => { const n = state.diag.focus.length; return n ? `${n} ${n === 1 ? 'fix' : 'fixes'}` : 'nothing major'; });
-  if (state.diag.focus.length) await step('Marked up your key frames', 'Marking up your key frames', async () => { const st = await focusStills(state, sides(R.hand)); return `${Object.values(st).filter(Boolean).length} stills`; }, 1300);
-  stage.firstChild.replaceWith(check());
-  stage.lastChild.textContent = 'Your lesson is ready';
-  if (!reduced() && !signal.aborted) await wait(650);
+  screenDispose = w.dispose; r.append(w.el); w.run();
 }
-
+/** The tile a swing was chosen in, for the picture that grows out of it */
+let growFrom = null;
 
 export function boot() {
   followTextSize(); startGliding();
