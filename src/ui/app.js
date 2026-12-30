@@ -3,7 +3,7 @@
 import { units, setUnits } from './units.js';
 import { barsOver } from '../native/bars.js';
 import { followTextSize } from '../util/textsize.js';
-import { h, clear, svgFrom, CAM_DIAGRAM, icon } from './dom.js';
+import { h, clear, svgFrom, icon } from './dom.js';
 import { openView, looksLikeSwing, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
@@ -16,6 +16,7 @@ import { libraryScreen } from './gallery.js';
 import { move, flood } from './moves.js';
 import { startGliding } from './glide.js';
 import { recordScreen } from './recorder.js';
+import { importScreen } from './importer.js';
 import { openSample } from './sample.js';
 import { clipBlob, asFile, clearAnalyses } from '../store/library.js';
 import { openPast } from './past.js';
@@ -23,7 +24,7 @@ import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, remeasureLesson, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
 import { progressPutt } from './puttscene.js';
-import { flame, lock, check, reduced, openSheet } from './sheet.js';
+import { flame, check, reduced, openSheet } from './sheet.js';
 import { soundOn, setSound, play, haptic } from './sound.js';
 import { focusStills } from './overlay.js';
 import { sides } from '../engine/geometry.js';
@@ -222,7 +223,7 @@ export function go(screen, arg) {
   if (screen !== 'reveal' && screen !== 'home' && !state.revealFly && !document.documentElement.dataset.move) queueMicrotask(() => arrive(r));
   const tabs = (id) => tabBar(id, { go: beside, openMe, plus: openNew });
   if (screen === 'home') { const hs = homeScreen({ pick, go: toPast, name: state.name, openMe, sample: trySample }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
-  if (screen === 'import') return r.append(...importScreen());
+  if (screen === 'import') { const is = importer(); screenDispose = is.dispose; return r.append(...is.els); }
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
@@ -321,154 +322,24 @@ function pick(kind) {
 
 // ---------------------------------------------------------------------------------------------
 
-function importScreen() {
+/** Choosing the videos (importer.js), and on from there with what was chosen. */
+function importer() {
   if (!state.kind) state.kind = 'swing'; // opened without a choice: a swing, not an error
-  const kind = state.kind;
-  const views = VIEWS_FOR[kind];
-  const err = h('p', { class: 'error', role: 'alert' });
-  const cont = h('button', { class: 'btn primary large', onclick: () => start() }, kind === 'swing' ? 'Analyse' : 'Continue');
-  const updateCont = () => { const n = views.filter((v) => state.files[v]).length; cont.disabled = !n; sameRow.hidden = n < 2; };
-
-  const dropFor = (v, i) => {
-    const camK = h('span', { class: 'drop-k' }, `Camera ${i + 1}`);
-    if (v === 'oh' && !isPro()) {
-      return h('div', { class: 'drop locked-drop' },
-        h('span', { class: 'opt pro-tag' }, 'Pro'),
-        camK,
-        h('div', { class: 'name' }, VIEW_NAMES[v]),
-        h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])),
-        h('div', { class: 'hint' }, 'Face angle, path and strike, from a phone held straight above the ball.'),
-        h('button', { class: 'btn', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'The putting lab and launch-monitor data come with Pro.' })) go('import'); } }, lock(), 'Unlock with Pro'));
-    }
-    const input = h('input', { type: 'file', accept: 'video/*,.mov,.mp4,.m4v', class: 'sr', id: 'file-' + v });
-    const box = h('label', { class: 'drop', for: 'file-' + v });
-    let url = null, bad = ''; // bad: the name of a file that could not be opened
-    const render = () => {
-      if (url) { URL.revokeObjectURL(url); url = null; }
-      clear(box);
-      const f = state.files[v];
-      box.classList.toggle('filled', !!f);
-      if (v === 'oh' || (kind === 'putt' && v !== 'fo')) box.append(h('span', { class: 'opt' }, v === 'oh' ? 'face and path' : 'recommended'));
-      if (kind === 'swing' && v === 'dtl') box.append(h('span', { class: 'opt' }, 'recommended'));
-      camK.textContent = `Camera ${i + 1}`;
-      box.classList.toggle('bad', !!bad);
-      box.append(camK, h('div', { class: 'name' }, VIEW_NAMES[v]));
-      if (f) {
-        const vid = h('video', { muted: true, playsinline: true, preload: 'metadata' });
-        const tick = h('span', { class: 'drop-ok', 'aria-hidden': 'true', hidden: true }, check());
-        // ready only once the clip opens; one that cannot be opened says so here, not on the next page
-        vid.addEventListener('loadedmetadata', () => { tick.hidden = false; camK.textContent = `Camera ${i + 1} · ready`; }, { once: true });
-        vid.addEventListener('error', () => { if (state.files[v] !== f) return; delete state.files[v]; bad = f.name; play('soft'); render(); updateCont(); }, { once: true });
-        box.append(tick);
-        vid.src = url = URL.createObjectURL(f);
-        vid.addEventListener('loadeddata', () => { vid.currentTime = Math.min(0.5, vid.duration / 2); });
-        box.append(vid, h('div', { class: 'row' }, h('span', { class: 'hint' }, f.name), h('button', { class: 'btn ghost', onclick: (e) => { e.preventDefault(); delete state.files[v]; render(); updateCont(); } }, 'Remove')));
-      } else {
-        box.append(h('div', { class: 'cam' }, svgFrom(CAM_DIAGRAM[v])), h('div', bad ? { class: 'hint drop-bad', role: 'alert' } : { class: 'hint' }, bad ? `“${bad}” can’t be opened. Try another video, or save it again as an MP4.` : {
-          fo: 'In front of you, at hip to chest height. Fit your whole body, the club and the ball.',
-          dtl: `Behind you, in line with your hands and pointing at the target, at ${kind === 'swing' ? 'hip' : 'waist'} height.`,
-          oh: 'Straight above the ball, lens down. Fit a stroke length on both sides of it.',
-        }[v]), h('div', { class: 'drop-cta' }, h('span', { class: 'drop-btn' }, icon('plus'), 'Choose a video'), matchMedia('(hover: hover) and (pointer: fine)').matches ? h('span', {}, 'or drop it here') : null));
+  const views = VIEWS_FOR[state.kind];
+  return importScreen({ state, views, clubs: CLUBS, topBar, save: savePrefs, sample: trySample, back: () => away('home'), again: () => go('import'),
+    start(err) {
+      if (!views.some((v) => state.files[v])) { err.textContent = 'Add at least one video.'; play('soft'); return; }
+      // a camera read before, whose clip has since been removed or swapped, or read under another speed
+      // setting, is read again (or left out), so the lesson is never built from the clip that was there before
+      for (const [v, vs] of Object.entries(state.views)) {
+        if (vs.file === state.files[v] && vs.capture === state.capture) continue;
+        try { vs.src.dispose(); } catch { /* ignore */ }
+        delete state.views[v];
       }
-      box.append(input);
-    };
-    // a picked clip lands with a small settle and a check, so the choice feels taken
-    const landed = () => { if (reduced()) return; box.classList.remove('just'); void box.offsetWidth; box.classList.add('just'); play('tick'); haptic('light'); };
-    input.addEventListener('change', () => { if (input.files[0]) { bad = ''; state.files[v] = input.files[0]; render(); updateCont(); landed(); } });
-    box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
-    box.addEventListener('dragleave', () => box.classList.remove('over'));
-    box.addEventListener('drop', (e) => {
-      e.preventDefault(); box.classList.remove('over');
-      const f = e.dataTransfer.files[0];
-      if (!f) return;
-      // a dropped file skips the picker's filter: only a video is taken
-      if (!/^video\//.test(f.type) && !/\.(mov|mp4|m4v|webm)$/i.test(f.name)) { err.textContent = `${f.name} is not a video.`; play('soft'); return; }
-      err.textContent = ''; bad = '';
-      state.files[v] = f; render(); updateCont(); landed();
-    });
-    render();
-    return box;
-  };
-
-  const seg = (opts, get, set) => {
-    const el = h('div', { class: 'seg', role: 'group' });
-    const draw = () => { clear(el); for (const [val, label] of opts) el.append(h('button', { type: 'button', 'aria-pressed': String(get() === val), onclick: () => { set(val); draw(); } }, label)); };
-    draw();
-    return el;
-  };
-  const heightIn = h('input', { class: 'input', type: 'number', min: 120, max: 220, value: state.heightCm, inputmode: 'numeric', id: 'height' });
-  heightIn.addEventListener('input', () => { const v = +heightIn.value; if (v >= 120 && v <= 220) state.heightCm = v; });
-  // a height out of range is not used: show the one that is
-  heightIn.addEventListener('change', () => { if (+heightIn.value !== state.heightCm) heightIn.value = state.heightCm; });
-  const clubSel = h('select', { class: 'input', id: 'club' }, CLUBS.map(([v, l]) => h('option', { value: v, selected: state.club === v }, l)));
-  clubSel.addEventListener('change', () => { state.club = clubSel.value; });
-  const capSel = h('select', { class: 'input', id: 'cap' },
-    h('option', { value: 'auto', selected: state.capture === 'auto' }, kind === 'swing' ? 'Detect from the swing' : 'Detect from the stroke'),
-    h('option', { value: 'slow240', selected: state.capture === 'slow240' }, '240 fps slow motion'),
-    h('option', { value: 'slow120', selected: state.capture === 'slow120' }, '120 fps slow motion'),
-    h('option', { value: 'real', selected: state.capture === 'real' }, 'Normal speed'));
-  capSel.addEventListener('change', () => { state.capture = capSel.value; });
-  const same = h('input', { type: 'checkbox', checked: state.sameMoment });
-  // whether two clips are of one swing is a question for two clips
-  const sameRow = h('label', { class: 'check' }, same, h('span', {}, h('b', {}, 'Same ' + (kind === 'swing' ? 'swing' : 'stroke') + ', filmed at the same time'), h('br'), h('span', { class: 'note' }, `Leave this off if each camera filmed a different ${kind === 'swing' ? 'swing' : 'stroke'}.`)));
-  same.addEventListener('change', () => { state.sameMoment = same.checked; });
-
-  const lmFields = kind === 'swing'
-    ? [['clubSpeed', 'Club speed', 'mph'], ['ballSpeed', 'Ball speed', 'mph'], ['clubPath', 'Club path', '° (+ in-to-out)'], ['faceAngle', 'Face angle', '° (+ open)'], ['attackAngle', 'Attack angle', '°'], ['dynamicLoft', 'Dynamic loft', '°'], ['launch', 'Launch angle', '°'], ['spin', 'Spin rate', 'rpm'], ['spinAxis', 'Spin axis', '° (+ right)'], ['carry', 'Carry', 'yd'], ['impactHeight', 'Impact height', 'mm'], ['impactOffset', 'Impact offset', 'mm (+ toe)']]
-    : [['faceImpact', 'Face at impact', '° (+ open)'], ['pathImpact', 'Path at impact', '° (+ in-to-out)'], ['faceAim', 'Face aim at address', '°'], ['riseAngle', 'Attack angle', '°'], ['dynamicLoft', 'Dynamic loft', '°'], ['skid', 'Skid distance', 'in'], ['ballSpeed', 'Ball speed', 'mph']];
-  const lmGrid = h('div', { class: 'form' }, lmFields.map(([k, label, unit]) => {
-    const inp = h('input', { class: 'input num', type: 'number', step: 'any', id: 'lm-' + k, value: state.launch[k] ?? '', inputmode: 'decimal' });
-    inp.addEventListener('input', () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) state.launch[k] = v; else delete state.launch[k]; });
-    return h('div', { class: 'field' }, h('label', { for: 'lm-' + k }, `${label} (${unit})`), inp);
-  }));
-
-  async function start() {
-    err.textContent = '';
-    savePrefs();
-    if (!isPro()) delete state.files.oh;
-    if (!views.some((v) => state.files[v])) { err.textContent = 'Add at least one video.'; play('soft'); return; }
-    // a camera read before, whose clip has since been removed or swapped, or read under another speed
-    // setting, is read again (or left out), so the lesson is never built from the clip that was there before
-    for (const [v, vs] of Object.entries(state.views)) {
-      if (vs.file === state.files[v] && vs.capture === state.capture) continue;
-      try { vs.src.dispose(); } catch { /* ignore */ }
-      delete state.views[v];
-    }
-    state.redo = null;
-    // a full swing goes straight to work: the club, the ball and the speed of the clip are found in the pictures
-    go(kind === 'swing' ? 'process' : 'mark', 0);
-  }
-  updateCont();
-  return [
-    topBar(kind === 'swing' ? 'Full swing' : 'Putting'),
-    h('main', { class: 'page' },
-      h('header', { class: 'imp-hd' },
-      h('h1', {}, 'Import ', h('em', {}, kind === 'swing' ? 'your swing' : 'your stroke')),
-      h('p', { class: 'lede' }, kind === 'swing'
-        ? 'One angle gives you your swing in 3D with every number. Film both at the same time and each turn is measured from two sides.'
-        : 'Down the line shows the shoulder tilt and turn. Face on shows the head, wrists and rhythm. Overhead shows face angle, path and strike.')),
-      h('section', { class: 'sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'The clips'),
-        h('div', { class: kind === 'swing' ? 'grid2' : 'grid3' }, views.map(dropFor)),
-        kind === 'swing' ? h('p', { class: 'imp-sample' }, 'No video at hand? ', h('button', { type: 'button', class: 'linkish', onclick: (e) => trySample(e.currentTarget) }, 'Open a sample swing')) : null),
-      h('section', { class: 'sec imp-you' }, h('span', { class: 'sec-tab' }, h('b', {}, '02'), kind === 'swing' ? 'You and the club' : 'You and the putter'),
-        h('div', { class: 'form' },
-          h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Golfer'), seg([['right', 'Right-handed'], ['left', 'Left-handed']], () => state.hand, (v) => { state.hand = v; })),
-          h('div', { class: 'field' }, h('label', { for: 'height' }, 'Height (cm)'), heightIn),
-          kind === 'swing' ? h('div', { class: 'field' }, h('label', { for: 'club' }, 'Club'), clubSel, h('span', { class: 'note' }, 'The tour ranges and your score are for this club.')) : null,
-          h('div', { class: 'field' }, h('label', { for: 'cap' }, 'Recorded at'), capSel)),
-        sameRow,
-        isPro()
-          ? h('details', { class: 'disclose', style: { marginTop: '18px' } },
-            h('summary', {}, kind === 'swing' ? 'Launch monitor data (optional)' : 'Putting analyser data (optional)'),
-            h('p', { class: 'note' }, 'Measured numbers replace the video estimates of the same thing and are used to explain ball flight.'),
-            lmGrid)
-          : h('div', { class: 'disclose locked-row', style: { marginTop: '18px' } },
-            h('div', {}, h('b', {}, kind === 'swing' ? 'Launch monitor data' : 'Putting analyser data'), h('span', { class: 'pro-tag' }, 'Pro'),
-              h('p', { class: 'note', style: { margin: '4px 0 0' } }, kind === 'swing' ? 'Add club speed, path, face, spin and carry, and the lesson explains your ball flight from them.' : 'Add face and path at impact, attack angle, loft and skid from a putting analyser, and they replace the video estimates.')),
-            h('button', { class: 'btn', onclick: async () => { if (await openPlans({ focus: 'pro', reason: 'Launch-monitor data and the putting lab come with Pro.' })) go('import'); } }, lock(), 'Unlock with Pro'))),
-      err,
-      h('div', { class: 'imp-go' }, h('button', { class: 'btn', onclick: () => away('home') }, 'Back'), cont)),
-  ];
+      state.redo = null;
+      // a full swing goes straight to work: the club, the ball and the speed of the clip are found in the pictures
+      move('in', () => go(state.kind === 'swing' ? 'process' : 'mark', 0));
+    } });
 }
 
 function disposeViews() { for (const v of Object.values(state.views)) try { v.src.dispose(); } catch { /* ignore */ } state.views = {}; }
