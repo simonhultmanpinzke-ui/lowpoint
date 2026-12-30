@@ -5,7 +5,7 @@ import { h, s, svgFrom, fmtVal, fmtRange, clear, CAM_DIAGRAM } from './dom.js';
 import { reduced, flame, lock, check, celebrate, scoreDial, openSheet } from './sheet.js';
 import { wordmark, splitWords } from './intro.js';
 import { openPlans } from './paywall.js';
-import { listClips, clipBlob, deleteClip } from '../store/library.js';
+import { listClips, clipBlob, deleteClip, clearAnalyses } from '../store/library.js';
 import { play, haptic } from './sound.js';
 import { coachNote, clubName } from './reveal.js';
 import { lessonById, lessons, liveStreak, W, activeSub, isPro, recheckFor, toggleDrill, todayKey, clearHistory } from '../store/wallet.js';
@@ -715,7 +715,7 @@ export function progressScreen({ topBar, go, pick }) {
       const sh = openSheet({ title: 'Delete lesson history?' });
       sh.body.append(h('p', {}, 'This removes every saved lesson summary, score and practice tick on this device and in your account storage. Purchases, credits and your plan are kept. This cannot be undone.'),
         h('div', { class: 'sheet-actions' }, h('button', { class: 'btn', onclick: () => sh.close(false) }, 'Cancel'), h('button', { class: 'btn danger', onclick: () => sh.close(true) }, 'Delete history')));
-      if (await sh.done) { clearHistory(); go('progress'); }
+      if (await sh.done) { clearHistory(); clearAnalyses(); go('progress'); }
     } }, 'Delete lesson history')));
   }
   return [topBar('Progress'), main];
@@ -743,7 +743,6 @@ function scoreLine(ls, best, W, go) {
   return [svg, h('div', { class: 'ht-hits' }, hits)];
 }
 
-/** A saved lesson from the history: its summary, fixes and practice plan. The video stays on the device it was filmed on. */
 const HOW = { in: 'In the tour range', closer: 'Closer', same: 'About the same', further: 'Further away' };
 /** What became of the last lesson's fixes: the answer to two weeks of practice, first on the page. Null when there is nothing to hold it against. */
 export function sinceCard(lesson) {
@@ -757,7 +756,11 @@ export function sinceCard(lesson) {
       h('div', { class: 'sn-v num' }, h('span', {}, fmtVal(x.was, x.unit)), s('svg', { viewBox: '0 0 18 10', 'aria-hidden': 'true' }, s('path', { d: 'M1 5h15M12 1l4 4-4 4' })), h('b', {}, fmtVal(x.v, x.unit))), moveBand(x)))));
 }
 
-export function lessonScreen(id, { topBar, go }) {
+/**
+ * A saved lesson whose analysis is not on this phone: its summary, fixes and practice plan. (With the analysis here the whole swing opens instead: app.js openPast.)
+ * measure(lesson): measures its videos again, where they are still here.
+ */
+export function lessonScreen(id, { topBar, go, measure = null }) {
   const l = lessons().find((x) => x.id === id);
   if (!l) { go('progress'); return []; }
   const T = LESSON_TIERS[l.tier];
@@ -796,7 +799,7 @@ export function lessonScreen(id, { topBar, go }) {
   }
   if (l.later) main.append(h('p', { class: 'note', style: { marginTop: '20px' } }, `${l.later} more ${l.later === 1 ? 'pattern was' : 'patterns were'} saved for the next lesson.`));
   // the video is in the Library on the phone that analysed it; elsewhere the lesson shows its summary
-  const vidNote = h('p', { class: 'note', style: { marginTop: '28px' } }, 'Videos stay on the device you filmed them on, so past lessons show their summary and plan.');
+  const vidNote = h('p', { class: 'note', style: { marginTop: '28px' } }, 'The video of this lesson is not on this phone, so only its summary and plan are here.');
   const actions = h('div', { class: 'row lesson-acts' }, h('button', { class: 'btn', onclick: () => go('progress') }, 'All lessons'));
   main.append(vidNote, actions);
   listClips().then((all) => {
@@ -804,12 +807,15 @@ export function lessonScreen(id, { topBar, go }) {
     if (!mine.length || !main.isConnected) return;
     // the video first: it is what a golfer opens an old lesson for
     vidNote.remove();
-    watch.hidden = false;
-    watch.append(h('button', { class: 'btn sm', onclick: () => {
+    const look = h('button', { class: 'btn sm', onclick: () => {
       const urls = [];
       const sh = clipSheet(mine, { url: (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; }, title: clipTitle(mine[0], l) });
       sh.done.then(() => urls.forEach((u) => URL.revokeObjectURL(u)));
-    } }, mine.length > 1 ? 'Watch the videos' : 'Watch the video'));
+    } }, mine.length > 1 ? 'Watch the videos' : 'Watch the video');
+    if (!measure || !l.views?.length || !l.views.every((v) => mine.some((c) => c.view === v))) { watch.hidden = false; watch.append(look); return; }
+    main.querySelector('.lesson-hd').after(h('section', { class: 'card pad lesson-open' },
+      h('p', {}, `Your ${mine.length > 1 ? 'videos are' : 'video is'} still here. Measured again, about a minute, the whole ${l.kind === 'putt' ? 'stroke' : 'swing'} opens here from then on, in 3D and with every number. The score may move a little.`),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm primary', onclick: (e) => { e.currentTarget.disabled = true; measure(l); } }, 'Open it in full'), look)));
   });
   return [topBar(null, null, { back: { name: 'Lessons', go: () => go('progress') } }), main];
 }
@@ -926,7 +932,7 @@ export function libraryScreen({ topBar, go, analyse, sample, pick }) {
     return b;
   };
   const openClip = (g, name) => clipSheet(g, { url, title: name, actions: (c, b, sh) => [
-    lessonById(c.lessonId) ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId); } }, 'Open the lesson')
+    lessonById(c.lessonId) ? h('button', { class: 'btn primary', onclick: () => { sh.close(); go('lesson', c.lessonId, 'swing'); } }, !c.kept ? 'Open the lesson' : c.kind === 'putt' ? 'Open the stroke' : 'Open the swing')
       : c.recorded && analyse ? h('button', { class: 'btn primary', onclick: () => { sh.close(); analyse(b, c.view); } }, 'Analyse this swing') : null,
     h('button', { class: 'btn', onclick: () => { sh.close(); go('draw', { blob: b, title: `${name} · ${fmtDate(c.at)}`, from: 'library' }); } }, 'Draw on it'),
     delBtn(async () => { await deleteClip(c.id); sh.close(); draw(); }),

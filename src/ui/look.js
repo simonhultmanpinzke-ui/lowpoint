@@ -4,6 +4,7 @@
 export const LOOK = {
   lead: '#F2383F', leadBar: '#FF9C97', leadBand: '#B4211B', trail: '#2E63FF', trailBar: '#8DC1FF', trailBand: '#1A2CB8',
   gold: '#F8C93F', goldBar: '#DDA74A', torso: '#5A5200', club: '#29BFEA', down: '#FF9D21', hand: '#B4E9F8', handDown: '#FFD9A3', plane: '#A78BFA', ink: '#EDEDEF',
+  other: '#FF8AD4', // another swing beside this one: its name, its numbers, its golfer in 3D
   // the sequence chart
   pelvis: '#2F8FFF', thorax: '#D04BE8', arm: '#FF9340', head: '#36D35E',
   // how a number sits against the tour

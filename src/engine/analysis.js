@@ -540,7 +540,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   if (fused && fused.mode !== 'two-view') notes.push(`Only ${fused.mode.replace(' only', '')} was available: depth comes from the body model's estimate, so rotation numbers are approximate.`);
 
   return {
-    kind, hand, club: session.club, heightM: profile.heightM, master, views: V, fused, club3d: heads3 ? drawn(onGround(heads3, Pk.P1.k)) : club3d, apart, ...result, notes,
+    kind, hand, club: session.club, heightM: profile.heightM, sameMoment: !!session.sameMoment, master, views: V, fused, club3d: heads3 ? drawn(onGround(heads3, Pk.P1.k)) : club3d, apart, ...result, notes,
     createdAt: Date.now(),
   };
 }

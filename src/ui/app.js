@@ -12,6 +12,8 @@ import { drawScreen } from './selfdraw.js';
 import { homeScreen, homeHeader, progressScreen, lessonScreen, legalScreen, tabBar, libraryScreen, todayLine } from './home.js';
 import { recordScreen } from './recorder.js';
 import { openSample } from './sample.js';
+import { clipBlob, asFile, clearAnalyses } from '../store/library.js';
+import { openPast } from './past.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
 import { renderReveal, remeasureLesson, saveLesson, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
@@ -22,7 +24,7 @@ import { focusStills } from './overlay.js';
 import { sides } from '../engine/geometry.js';
 import { diagnose } from '../engine/diagnose.js';
 import { levelFor } from '../store/rewards.js';
-import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, clearHistory } from '../store/wallet.js';
+import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, lessonById, clearHistory } from '../store/wallet.js';
 import { startStore, isTestMode } from '../store/purchases.js';
 import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
 import { liveTrack } from './livetrack.js';
@@ -39,13 +41,17 @@ const state = {
   views: {},                     // view -> view state from openView
   launch: {},
   result: null,
-  redo: false,                   // the same clips once more, the club put right by hand: the lesson stays the one it was
+  redo: null,                    // { hand, club, heightM, sameMoment }: the same clips once more, as they were measured then; the lesson stays the one it was
 };
 try {
   const saved = JSON.parse(localStorage.getItem('tourline:prefs') || '{}');
   Object.assign(state, { name: saved.name || '', hand: saved.hand || state.hand, heightCm: saved.heightCm || state.heightCm, club: saved.club || state.club });
 } catch { /* storage may be unavailable */ }
 const savePrefs = () => { try { localStorage.setItem('tourline:prefs', JSON.stringify({ name: state.name, hand: state.hand, heightCm: state.heightCm, club: state.club })); } catch { /* ignore */ } };
+
+/** Who the clips are measured as, and with which club: the golfer's settings, or for clips measured before what they were measured as then. */
+const who = () => state.redo || { hand: state.hand, club: state.club, heightM: state.heightCm / 100, sameMoment: state.sameMoment };
+const as = ({ hand, club, heightM, sameMoment }) => ({ hand, club, heightM, sameMoment: !!sameMoment });
 
 const VIEWS_FOR = { swing: ['fo', 'dtl'], putt: ['fo', 'dtl', 'oh'] };
 const VIEW_ORDER = (kind) => VIEWS_FOR[kind];
@@ -126,7 +132,7 @@ function openMe() {
       const c = openSheet({ title: 'Delete lesson history?' });
       c.body.append(h('p', {}, 'This removes every saved lesson summary, score and practice tick on this device and in your account storage. Purchases, credits and your plan are kept. This cannot be undone.'),
         h('div', { class: 'sheet-actions' }, h('button', { class: 'btn', onclick: () => c.close(false) }, 'Cancel'), h('button', { class: 'btn danger', onclick: () => c.close(true) }, 'Delete history')));
-      if (await c.done) { clearHistory(); go(root().dataset.screen === 'progress' ? 'progress' : 'home'); }
+      if (await c.done) { clearHistory(); clearAnalyses(); go(root().dataset.screen === 'progress' ? 'progress' : 'home'); }
     }, 'danger')) : '',
     isTestMode() ? h('p', { class: 'note me-foot' }, 'Purchases on this page are in test mode.') : '');
   const was = state.name;
@@ -204,13 +210,13 @@ export function go(screen, arg) {
   // each new screen rises into place; the reveal has its own entrance and the flight lands on the lesson as it is
   if (screen !== 'reveal' && screen !== 'home' && !state.revealFly) queueMicrotask(() => arrive(r));
   const tabs = (id) => tabBar(id, { go, openMe, plus: openNew });
-  if (screen === 'home') { const hs = homeScreen({ pick, go, name: state.name, openMe, sample: trySample }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
+  if (screen === 'home') { const hs = homeScreen({ pick, go: toPast, name: state.name, openMe, sample: trySample }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
   if (screen === 'import') return r.append(...importScreen());
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
   if (screen === 'reveal') return renderReveal(r, state, { topBar, go });
-  if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] }, fixClub: state.kind === 'swing' && !state.sample && VIEWS_FOR.swing.some((v) => state.files[v] && state.views[v]) ? () => { state.redo = !!state.lessonId; go('mark', 0); } : null });
-  if (screen === 'library') { const ls = libraryScreen({ topBar, go, analyse: analyseRecording, sample: trySample, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
+  if (screen === 'workspace') return renderWorkspace(r, state, { go, back: { to: lastTab, name: TAB_NAMES[lastTab[0]] }, fixClub: state.kind === 'swing' && !state.sample && VIEWS_FOR.swing.some((v) => state.files[v] && state.views[v]) ? () => { state.redo = state.lessonId ? as(state.result) : null; go('mark', 0); } : null });
+  if (screen === 'library') { const ls = libraryScreen({ topBar, go: toPast, analyse: analyseRecording, sample: trySample, pick }); screenDispose = ls.dispose; return r.append(...ls.els, tabs('library')); }
   if (screen === 'record') {
     const rs = recordScreen({ go, onAnalyse: analyseRecording, onImport: () => pick('swing'), onDraw: (blob) => go('draw', { blob, title: 'Draw on your swing', from: 'record' }) });
     screenDispose = rs.dispose;
@@ -221,8 +227,8 @@ export function go(screen, arg) {
     const ds = drawScreen({ go, blob: arg.blob, title: arg.title, from: arg.from }); screenDispose = ds.dispose;
     return r.append(...ds.els);
   }
-  if (screen === 'progress') return r.append(...progressScreen({ topBar, go, pick }), tabs('lessons'));
-  if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go }), tabs('lessons'));
+  if (screen === 'progress') return r.append(...progressScreen({ topBar, go: toPast, pick }), tabs('lessons'));
+  if (screen === 'lesson') return r.append(...lessonScreen(arg, { topBar, go, measure: measureAgain }), tabs('lessons'));
   if (screen === 'terms' || screen === 'privacy') return r.append(...legalScreen(screen, { topBar, back: { name: TAB_NAMES[lastTab[0]], go: () => go(...lastTab) } }));
 }
 
@@ -260,9 +266,38 @@ async function trySample(at) {
   try { disposeViews(); await openSample(state); go('workspace'); } catch (e) { console.warn('sample', e); if (at?.isConnected) { at.disabled = false; at.textContent = 'The sample could not be opened. Try again'; } else if (was) at.textContent = was; }
 }
 
+/**
+ * A lesson out of the past, from any list of them. Where this phone still has its analysis and its videos the whole swing opens again, as it was
+ * right after the analysis: the video with its tracking, the 3D golfer, every number. Otherwise its summary, with the way to measure it again.
+ */
+let opening = 0;
+async function reopen(id, tab = 'lesson') {
+  const my = ++opening, note = h('div', { class: 'opening', role: 'status' }), late = setTimeout(() => note.append(h('span', { class: 'spinner' }), 'Opening your swing…'), 250); // (most open before it is worth saying)
+  root().append(note);
+  const got = lessonById(id) && await openPast(id), gone = my !== opening || !note.isConnected; clearTimeout(late); note.remove();
+  if (gone) return got?.close(); // the golfer went somewhere else meanwhile
+  if (!got) return go('lesson', id);
+  const { R, D, files } = got; disposeViews();
+  Object.assign(state, { kind: R.kind, result: R, diag: D, files, views: Object.fromEntries(Object.entries(R.views).map(([v, w]) => [v, w.vs])), launch: R.launch || {}, lessonId: id,
+    sample: null, redo: null, stills: null, briefing: null, revealFly: null, ws: { tab, sel: R.kind === 'swing' ? 'P4' : 'top', T: null } });
+  go('workspace');
+}
+/** go() for the lists of past lessons */
+const toPast = (screen, arg, tab) => (screen === 'lesson' ? reopen(arg, tab) : go(screen, arg));
+
+/** A past lesson whose analysis is not on this phone, but whose videos are: they are measured once more, for the same lesson. */
+async function measureAgain(l) {
+  const files = {}; for (const v of l.views) { const b = await clipBlob(`${l.id}:${v}`); if (!b) return; files[v] = asFile(b, v); }
+  disposeViews(); play('tap'); state.redo = null;
+  Object.assign(state, { kind: l.kind, result: null, diag: null, briefing: null, ws: null, stills: null, sample: null, files, launch: {}, capture: 'auto', lessonId: l.id, redo: { ...who(), club: l.club || state.club } });
+  go(l.kind === 'swing' ? 'process' : 'mark', 0);
+}
+/** Back from an analysis that was not finished: to the lesson it was for, or to the clips. */
+const leave = () => { const again = state.redo; state.redo = null; if (!again) go('import'); else if (state.result) go('workspace'); else go(...lastTab); };
+
 function pick(kind) {
   state.kind = kind; state.files = {}; state.launch = {}; state.capture = 'auto'; disposeViews();
-  state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null; state.sample = null; state.redo = false;
+  state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null; state.sample = null; state.redo = null;
   play('tap');
   go('import');
 }
@@ -382,7 +417,7 @@ function importScreen() {
       try { vs.src.dispose(); } catch { /* ignore */ }
       delete state.views[v];
     }
-    state.redo = false;
+    state.redo = null;
     // a full swing goes straight to work: the club, the ball and the speed of the clip are found in the pictures
     go(kind === 'swing' ? 'process' : 'mark', 0);
   }
@@ -456,15 +491,15 @@ async function markScreen(r, idx) {
   main.append(h('div', { class: 'card pad mark-load' }, h('span', { class: 'eyebrow' }, stepLine), h('h2', {}, `Finding the ${state.kind === 'swing' ? 'swing' : 'stroke'}`), h('p', { class: 'muted' }, 'Scanning the clip for the motion and the address position. The precise body model loads the first time (31 MB).'), status, bar));
 
   let vs = state.views[v];
-  const guess = async () => { await suggestSeed(vs, state.kind, { hand: state.hand, club: state.club, heightM: state.heightCm / 100 }); vs.seedHand = state.hand; vs.seedClub = state.club; };
+  const { hand, club } = who(), guess = async () => { await suggestSeed(vs, state.kind, who()); vs.seedHand = hand; vs.seedClub = club; };
   try {
     if (!vs) vs = await readClip(v, { onProgress: (f) => { bar.firstChild.style.width = Math.round(f * 100) + '%'; } });
     if (!vs.seed) {
       // a swing that was analysed: the club as it was found there. Otherwise it is looked for now
       const tr = state.result?.views?.[v]?.vs === vs && state.result.views[v].tr, got = tr && tr.address;
       const here = (p) => toFrame(tr.cam?.[tr.seedK], p[0], p[1]).map((q) => q / tr.scale); // (a phone held in the hand: where it lies in this very picture)
-      if (got) { vs.seed = { kind: 'club', frame: vs.addressFrame, grip: here(got.grip), head: here(got.head), auto: true }; vs.seedHand = state.hand; vs.seedClub = state.club; } else await guess();
-    } else if (vs.seed.auto && (vs.seedHand !== state.hand || vs.seedClub !== state.club)) {
+      if (got) { vs.seed = { kind: 'club', frame: vs.addressFrame, grip: here(got.grip), head: here(got.head), auto: true }; vs.seedHand = hand; vs.seedClub = club; } else await guess();
+    } else if (vs.seed.auto && (vs.seedHand !== hand || vs.seedClub !== club)) {
       // the dots were placed for the other hand or another club and not moved since: place them again for this one
       await guess();
     }
@@ -727,7 +762,7 @@ async function markScreen(r, idx) {
     atSeg, todoList, autoNote, topNote, canTop ? clearTop : null);
   syncAt();
   const next = h('button', { class: 'btn primary large', onclick: () => { vs.seed = seed; if (idx + 1 < views.length) go('mark', idx + 1); else go('process'); } }, idx + 1 < views.length ? `Next: ${VIEW_NAMES[views[idx + 1]].toLowerCase()}` : state.kind === 'swing' ? 'Analyse again' : 'Analyse');
-  const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => go(state.redo ? 'workspace' : 'import') }, 'Back');
+  const back = idx > 0 ? h('button', { class: 'btn', onclick: () => go('mark', idx - 1) }, 'Back') : h('button', { class: 'btn', onclick: () => leave() }, 'Back');
   const speedNow = () => (timeSel.value === 'auto' ? vs.timeReason : timeSel.selectedOptions[0]?.textContent || '');
   const speedSum = h('span', { class: 'note' });
   const drawSpeed = () => { const t = speedNow() || ''; speedSum.textContent = t.charAt(0).toUpperCase() + t.slice(1); };
@@ -824,7 +859,7 @@ async function processScreen(r) {
   const card = h('div', { class: 'card pad green-card' }, h('div', { class: 'green-top' }, stage, pctEl), green, list);
   const live = liveTrack({ label: VIEW_NAMES[views[0]] });
   // nothing else to press here: the one button stops the analysis
-  r.append(topBar(null, null, { bare: true, back: { name: 'Cancel', label: 'Cancel the analysis', go: () => go(state.redo ? 'workspace' : 'import') } }), h('main', { class: 'page narrow analysing' },
+  r.append(topBar(null, null, { bare: true, back: { name: 'Cancel', label: 'Cancel the analysis', go: () => leave() } }), h('main', { class: 'page narrow analysing' },
     h('div', { class: 'an-words' }, eyebrow, title, lede), live.el, card,
     h('div', { class: 'tip-card' }, h('span', { class: 'eyebrow' }, 'From the tour'), tip)));
   let cur = null;
@@ -849,7 +884,7 @@ async function processScreen(r) {
     }
     cur = null;
     const session = {
-      kind: state.kind, hand: state.hand, heightM: state.heightCm / 100, club: state.club, sameMoment: state.sameMoment,
+      kind: state.kind, ...who(),
       views: Object.fromEntries(views.map((v) => [v, state.views[v]])),
     };
     // their own setup from the start, while the body model loads
@@ -883,7 +918,7 @@ async function processScreen(r) {
     live.el.classList.add('done');
     await buildLesson({ eyebrow, title, lede, list, stage, pctEl, signal: ctl.signal });
     if (ctl.signal.aborted) return;
-    if (state.redo) { state.redo = false; return go('workspace'); } // its score was unlocked before
+    if (state.redo) { state.redo = null; return go('workspace'); } // its score was unlocked before
     go('reveal');
   } catch (e) {
     if (e && e.name === 'AbortError') return;

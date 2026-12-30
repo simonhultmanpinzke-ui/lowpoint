@@ -3,7 +3,7 @@ import { h } from './dom.js';
 import { scoreDial, celebrate, reduced, flame } from './sheet.js';
 import { badgeCoin } from './badges.js';
 import { openPlans } from './paywall.js';
-import { saveClips } from '../store/library.js';
+import { saveClips, keepAnalysis } from '../store/library.js';
 import { play, haptic } from './sound.js';
 import { swingScore, rewardLesson, scoreWord } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
@@ -25,8 +25,8 @@ export function saveLesson(state) {
   if (!state.diag) state.diag = diagnose(R, R.launch);
   const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag), since: since(R, state.diag) });
   state.lessonId = rec.id;
-  // the videos go in the library, on this device only
-  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score });
+  // the videos go in the library, on this device only, and the analysis with them: the lesson opens again as it is now
+  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score }); keepAnalysis(rec.id, R, state.diag);
   return rec;
 }
 
@@ -84,14 +84,18 @@ export function rescoreLesson(state, club) {
   state.briefing = null;
   state.stills = null;
   if (state.sample) { Object.assign(state.sample, lessonFields(R, state.diag)); return state.sample; }
-  if (!state.lessonId) return null;
-  return updateLesson(state.lessonId, { ...lessonFields(R, state.diag), since: since(R, state.diag, state.lessonId) });
+  return state.lessonId ? rewrite(state) : null;
 }
 
 /** The same clips measured again, with the club put right by hand: the lesson they gave stays one lesson and takes the new numbers. */
 export function remeasureLesson(state) {
-  const R = state.result; state.diag = diagnose(R, R.launch);
-  return updateLesson(state.lessonId, { ...lessonFields(R, state.diag), since: since(R, state.diag, state.lessonId) });
+  state.diag = diagnose(state.result, state.result.launch);
+  return rewrite(state);
+}
+/** The saved lesson with what its analysis says now, and that analysis kept in place of the one before. Null when the lesson is gone. */
+function rewrite({ lessonId: id, result: R, diag: D }) {
+  const l = updateLesson(id, { ...lessonFields(R, D), since: since(R, D, id) }); if (l) keepAnalysis(id, R, D);
+  return l;
 }
 
 /** Two short sentences from the measurements: what to keep, and how to practise. */

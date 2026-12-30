@@ -23,6 +23,7 @@ import { scoreDial, lock, check, reduced } from './sheet.js';
 import { bestUnlock, applyUnlock, purchaseUnlock, coachNote, rescoreLesson, CLUB_LIST, sameScoring } from './reveal.js';
 import { scoreDiagnosis, SCORE_MIN_CONF } from '../engine/score.js';
 import { planView, sinceCard } from './home.js';
+import { pickBeside, openBeside, besides, dayOf } from './compare.js';
 import { play, haptic } from './sound.js';
 import { barsOver } from '../native/bars.js';
 
@@ -144,6 +145,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
       R, ws, S, posList, ideal,
       fixes: seen.map((f) => ({ title: f.title, P: f.evidence?.[0]?.P, a: fixed3D(f.id) })),
       clubName: kind === 'swing' ? clubLabel(R.club) : '',
+      pickOther: () => pickBeside(R, state.sample ? { sample: true } : { id: lesson?.id, at: lesson?.at }),
       locked: !full, onUnlock: unlock, onFixClub: fixClub, onPos: (id) => { ws.sel = id; }, onClean: (v) => { if (v) root.dataset.bare = '1'; else delete root.dataset.bare; },
     });
     stop = studio.stop;
@@ -158,9 +160,10 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   build.lesson = () => {
     const main = h('div', { class: 'ws lesson-main', role: 'tabpanel' });
     const angle = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
-    main.append(h('p', { class: 'ws-what' }, [state.sample ? 'Sample swing' : kind === 'swing' ? 'Full swing' : 'Putting', ...(kind === 'swing' ? [clubLabel(R.club)] : []), views.length > 1 ? 'both angles' : angle[views[0]]].filter(Boolean).join(' · ')));
+    const past = lesson?.at && !state.sample && dayOf(lesson.at) !== dayOf(Date.now()) ? dayOf(lesson.at) : null;
+    main.append(h('p', { class: 'ws-what' }, [state.sample ? 'Sample swing' : past || (kind === 'swing' ? 'Full swing' : 'Putting'), ...(kind === 'swing' ? [clubLabel(R.club)] : []), views.length > 1 ? 'both angles' : angle[views[0]]].filter(Boolean).join(' · ')));
     if (lesson) main.append(scoreStrip());
-    const sn = sinceCard(lesson); if (sn) main.append(sn);
+    const sn = sinceCard(lesson); if (sn) { main.append(sn); beside(sn, lesson.since); }
     main.append(focusSection());
     if (state.sample) main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
     if (R.fused?.mode !== 'two-view' && kind === 'swing') {
@@ -182,6 +185,13 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     main.append(...[nextCard(), briefRow(), aboutCard()].filter(Boolean));
     return main;
   };
+
+  /** under what became of the last lesson's fixes: that swing beside this one, where this phone still has it */
+  async function beside(card, was) {
+    if (!(await besides(R, lesson.id)).some((x) => x.id === was.id)) return;
+    const b = h('button', { type: 'button', class: 'btn sm', onclick: async () => { play('tap'); b.disabled = true; const x = await openBeside(was.id, was.at, lesson.at); b.disabled = false; if (!b.isConnected) { x?.close(); return; } if (x) { showTab('swing', 'lesson'); studio.compare(x); land(); } } }, kind === 'putt' ? 'See both strokes' : 'See both swings');
+    card.append(h('p', { class: 'since-see' }, b));
+  }
 
   /** the way to the written briefing, a page of the lesson */
   function briefRow() {

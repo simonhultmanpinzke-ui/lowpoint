@@ -9,7 +9,8 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { rigFrames } from '../engine/rig.js';
-import { clubSpec, slerp } from '../engine/club3d.js';
+import { clubSpec } from '../engine/club3d.js';
+import { bodyAt, clubAt } from '../engine/between.js';
 import { sides } from '../engine/geometry.js';
 import { LM } from '../engine/landmarks.js';
 import { robustSmooth, lambdaFor, turnFrame } from '../engine/smooth.js';
@@ -25,22 +26,6 @@ const MAX_DIFF = 4; // difference lines drawn at once, the largest first
 const STAGE = '#050506', FLOOR = '#47474B', FOV = 28;
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const mid3 = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-const mix3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
-const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
-/** the joints at a moment between two frames */
-export function bodyAt(F, x) {
-  const n = F.length, k = Math.max(0, Math.min(n - 1, Math.floor(x))), u = Math.max(0, Math.min(1, x - k)); if (u < 0.002 || k + 1 >= n) return F[k];
-  const A = F[k], B = F[k + 1]; return A.map((p, j) => [p[0] + (B[j][0] - p[0]) * u, p[1] + (B[j][1] - p[1]) * u, p[2] + (B[j][2] - p[2]) * u, p[3]]);
-}
-/** the club at a moment between two frames: turned about the hands, not slid */
-export function clubAt(C, x) {
-  if (!C) return null;
-  const n = C.length, k = Math.max(0, Math.min(n - 1, Math.floor(x))), u = Math.max(0, Math.min(1, x - k)), a = C[k], b = C[k + 1]; if (u < 0.002 || !a || !b) return a || (u > 0.5 ? b : null) || null;
-  const axis = slerp(a.axis, b.axis, u), grip = mix3(a.grip, b.grip, u), L = a.len || dist3(a.grip, a.head), out = { ...a, axis, grip, head: [grip[0] - axis[0] * L, grip[1] - axis[1] * L, grip[2] - axis[2] * L] };
-  if (a.toe && b.toe) { const t = slerp(a.toe, b.toe, u), d = t[0] * axis[0] + t[1] * axis[1] + t[2] * axis[2], q = [t[0] - axis[0] * d, t[1] - axis[1] * d, t[2] - axis[2] * d], l = Math.hypot(...q) || 1; out.toe = q.map((v) => v / l); out.face = cross3(out.toe, axis); }
-  return out;
-}
 
 function dotTexture(fill) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -92,8 +77,9 @@ export class Viewer3D {
     this.controls = new OrbitControls(this.camera, r.domElement);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, enablePan: false, minDistance: 1.2, maxDistance: 14, maxPolarAngle: Math.PI * 0.497 });
     this.controls.target.set(0, 0.92, 0.2 * this.hs);
-    this.controls.addEventListener('change', () => { this.dirty = true; });
-    this.controls.addEventListener('start', () => { this.fly = null; this.preset = null; this.onOrbit?.(); });
+    // turned or zoomed by hand: from then on it stands where the golfer put it, until they go back (back()). A tap alone is neither
+    this.controls.addEventListener('start', () => { if (this.fly) { this.fly.ms = 0; this.flyStep(); } this.held = this.camera.position.clone(); });
+    this.controls.addEventListener('change', () => { this.dirty = true; if (this.preset && this.held && this.held.distanceTo(this.camera.position) > 0.015) { this.preset = null; this.onOrbit?.(); } });
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x4c4d55, 1.35));
     const dl = new THREE.DirectionalLight(0xffffff, 1.75); dl.position.set(1.4, 4.2, 3 * this.hs); dl.castShadow = true; dl.shadow.mapSize.set(2048, 2048);
     Object.assign(dl.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 0.5, far: 10 }); dl.shadow.bias = -0.0006; dl.shadow.normalBias = 0.01; this.scene.add(dl);
@@ -191,7 +177,7 @@ export class Viewer3D {
     const both = this.compare === 'both' && this.ideal, grey = '#A1A1A6', u = draw(this.F, this.club, both ? grey : [LOOK.hand, LOOK.handDown], both ? grey : [LOOK.club, LOOK.down]);
     this.handLine = u.hand || null; this.handLineFade = u.handFade || null; this.headLine = u.head || null; this.headLineFade = u.headFade || null;
     if (both) {
-      const gp = draw(this.ideal.frames, this.ideal.club3d, GHOST, GHOST);
+      const paint = this.ideal.color || GHOST, gp = draw(this.ideal.frames, this.ideal.club3d, paint, paint);
       // the fixed club path only where the fix changes it: a body fix that leaves the club on the same path would only lay a
       // bright copy over the golfer's and hide the bodies
       let apart = 0; if (u.headPts && gp.headPts) for (let k = k0; k <= kEnd; k++) { const a = u.headPts[k], b = gp.headPts[k]; if (a && b) apart = Math.max(apart, a.distanceTo(b)); }
@@ -252,15 +238,15 @@ export class Viewer3D {
   }
 
   /**
-   * The fixed swing to compare with (engine/ideal.js: { frames, club3d, ball, applied }): see-through orange on top of the golfer's
-   * own ('both'), or on its own instead of it ('fixed'). Call after setData.
+   * The fixed swing to compare with (engine/ideal.js: { frames, club3d, ball, applied }), or another of the golfer's swings (with its color): see-through on
+   * top of the golfer's own ('both'), or on its own instead of it ('fixed'). Call after setData.
    */
   setIdeal(I) {
     if (this.failed || !this.F0) return;
     this.disposeGhost();
     if (!I || !I.frames || I.frames.length !== this.F0.length) { this.setCompare('you'); return; }
     this.ideal = I;
-    const col = new THREE.Color(GHOST);
+    const paint = I.color || GHOST, col = new THREE.Color(paint);
     // drawn after the golfer: a depth pass first, so only the front of the see-through figure shows (no limbs seen through limbs),
     // pushed back a hair so it hides where it coincides with the golfer's own
     const off = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 };
@@ -285,7 +271,7 @@ export class Viewer3D {
     this.dLines = new LineSegments2(lg, new LineMaterial({ color: col, linewidth: 2.6, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, worldUnits: false }));
     this.dLines.renderOrder = 23; this.dLines.frustumCulled = false; this.dLines.visible = false; this.root.add(this.dLines);
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_DIFF * 3), 3));
-    this.dDots = new THREE.Points(dg, new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, map: dotTexture(GHOST), transparent: true, depthTest: false, depthWrite: false, alphaTest: 0.02 }));
+    this.dDots = new THREE.Points(dg, new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, map: dotTexture(paint), transparent: true, depthTest: false, depthWrite: false, alphaTest: 0.02 }));
     this.dDots.renderOrder = 24; this.dDots.frustumCulled = false; this.dDots.visible = false; this.root.add(this.dDots);
     // a turn happens inside the body: the hip or shoulder line, yours in white and the fixed one in orange, drawn long and on top
     const S = this.S;
@@ -371,11 +357,13 @@ export class Viewer3D {
   /** 'fo', 'dtl', 'top', 'tgt' (from the target) or 'back'; the camera glides there unless told not to */
   setPreset(name, glide = true) {
     if (this.failed) return;
-    this.preset = name; this.onPreset?.(); const s = this.spot(name), hs = this.hs;
+    this.preset = this.last = name; this.held = null; this.onPreset?.(); const s = this.spot(name), hs = this.hs; this.controls.maxDistance = Math.max(6, 1.7 * s.far);
     const cur = this.camera.position.clone().sub(this.controls.target), r = cur.length() || 1, from = { az: Math.atan2(cur.x, cur.z * hs), el: Math.asin(Math.max(-1, Math.min(1, cur.y / r))), far: r, at: this.controls.target.clone() };
     let d = s.az - from.az; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); from.az = s.az - d;
     const still = !glide || matchMedia('(prefers-reduced-motion: reduce)').matches; this.fly = { from, to: s, t0: performance.now(), ms: still ? 0 : 520 }; if (still) this.flyStep();
   }
+  /** after it was turned or zoomed: back to where it stood */
+  back() { if (!this.failed && !this.preset && this.last) this.setPreset(this.last); }
   flyStep() {
     const { from, to, t0, ms } = this.fly, x = ms ? Math.min(1, (performance.now() - t0) / ms) : 1, u = x * x * (3 - 2 * x), L = (a, b) => a + (b - a) * u, az = L(from.az, to.az), el = L(from.el, to.el), far = L(from.far, to.far);
     this.controls.target.lerpVectors(from.at, to.at, u); this.camera.position.copy(this.controls.target).add(new THREE.Vector3(Math.sin(az) * Math.cos(el) * far, Math.sin(el) * far, Math.cos(az) * Math.cos(el) * far * this.hs)); this.camera.lookAt(this.controls.target);

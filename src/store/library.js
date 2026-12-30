@@ -1,6 +1,9 @@
 // The library: the golfer's own swing and putt videos, kept on this device only (IndexedDB), next to
-// the lesson each one made. Nothing here is uploaded or synced; deleting the app or a clip removes it.
-const DB = 'lowpoint-library', STORE = 'clips', KEEP = 30; // lessons' worth of clips kept, newest first
+// the lesson each one made, and beside them the analysis itself (shelf.js), so that a past swing opens
+// again in full. Nothing here is uploaded or synced; deleting the app or a clip removes it.
+import { toShelf, fromShelf } from './shelf.js';
+
+const DB = 'lowpoint-library', STORE = 'clips', SHELF = 'analyses', KEEP = 30; // lessons' worth of clips kept, newest first
 const REC_KEEP = 40; // clips filmed in the app and not analysed yet, newest first
 
 let dbp = null;
@@ -8,18 +11,23 @@ function open() {
   if (dbp) return dbp;
   dbp = new Promise((res, rej) => {
     if (!('indexedDB' in window)) return rej(new Error('no storage'));
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => { const s = r.result.createObjectStore(STORE, { keyPath: 'id' }); s.createIndex('at', 'at'); };
-    r.onsuccess = () => res(r.result);
+    const r = indexedDB.open(DB, 2); // (2: 30 December 2026, the analyses beside the videos)
+    r.onupgradeneeded = () => {
+      const db = r.result, has = db.objectStoreNames;
+      if (!has.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' }).createIndex('at', 'at');
+      if (!has.contains(SHELF)) db.createObjectStore(SHELF, { keyPath: 'id' });
+    };
+    r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); dbp = null; }; res(db); };
     r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error('open in another window'));
   });
   dbp.catch(() => { dbp = null; });
   return dbp;
 }
-const tx = async (mode, fn) => {
+const tx = async (mode, fn, store = STORE) => {
   const db = await open();
   return new Promise((res, rej) => {
-    const t = db.transaction(STORE, mode), st = t.objectStore(STORE);
+    const t = db.transaction(store, mode), st = t.objectStore(store);
     let out;
     Promise.resolve(fn(st)).then((v) => { out = v; });
     t.oncomplete = () => res(out);
@@ -54,11 +62,11 @@ export async function saveRecording(blob, meta = {}) {
   return row.id;
 }
 
-/** Every clip, newest first, without the video (open one with clipBlob). */
+/** Every clip, newest first, without the video (open one with clipBlob). kept: the analysis it was part of is here too (openAnalysis). */
 export async function listClips() {
   try {
-    const all = await tx('readonly', (st) => req(st.getAll()));
-    return (all || []).map(({ blob, ...r }) => ({ ...r, size: blob?.size || 0 })).sort((a, b) => (a.at < b.at ? 1 : -1));
+    const all = await tx('readonly', (st) => req(st.getAll())), kept = new Set(await tx('readonly', (st) => req(st.getAllKeys()), SHELF));
+    return (all || []).map(({ blob, ...r }) => ({ ...r, size: blob?.size || 0, kept: kept.has(r.lessonId) })).sort((a, b) => (a.at < b.at ? 1 : -1));
   } catch { return []; }
 }
 
@@ -66,9 +74,37 @@ export async function clipBlob(id) {
   try { const r = await tx('readonly', (st) => req(st.get(id))); return r?.blob || null; } catch { return null; }
 }
 
+/** Deletes a video, and with it the analysis it was part of: that opens with all of its videos or not at all. */
 export async function deleteClip(id) {
-  try { await tx('readwrite', (st) => st.delete(id)); return true; } catch { return false; }
+  try { await tx('readwrite', (st) => st.delete(id)); await dropAnalysis(id.slice(0, id.lastIndexOf(':'))); return true; } catch { return false; }
 }
+
+// ---------------------------------------------------------------------------------------------
+// the analyses
+
+/** Keep a finished analysis (R, its diagnosis D) with the lesson it made. About 1.5 MB for two cameras in slow motion, next to videos of 10 MB and up. */
+export async function keepAnalysis(lessonId, R, D) {
+  try { const text = JSON.stringify(toShelf(R, D)); await tx('readwrite', (st) => st.put({ id: lessonId, text }), SHELF); return true; } catch (e) { console.warn('analysis not kept', e); return false; }
+}
+
+/**
+ * A past analysis with the videos it was made from: { R, D, files: { view: File } }. Null where this phone does not have all of it: it was made before
+ * analyses were kept, by another version of the app, or one of its videos has been deleted.
+ */
+export async function openAnalysis(lessonId) {
+  try {
+    const row = await tx('readonly', (st) => req(st.get(lessonId)), SHELF), got = row && fromShelf(JSON.parse(row.text)); if (!got) return null;
+    const files = {};
+    for (const view of Object.keys(got.R.views)) { const c = await tx('readonly', (st) => req(st.get(`${lessonId}:${view}`))); if (!c?.blob) return null; files[view] = asFile(c.blob, view); }
+    return { ...got, files };
+  } catch (e) { console.warn('analysis not opened', e); return null; }
+}
+/** a kept video as the file it was picked as (a browser may hand back a plain blob) */
+export const asFile = (b, view) => (b instanceof File ? b : new File([b], `${view}.${/webm/.test(b.type || '') ? 'webm' : 'mp4'}`, { type: b.type || 'video/mp4' }));
+
+export async function dropAnalysis(lessonId) { try { await tx('readwrite', (st) => st.delete(lessonId), SHELF); } catch { /* there was none */ } }
+/** With the lesson history gone, the analyses go too; the videos stay in the library. */
+export async function clearAnalyses() { try { await tx('readwrite', (st) => st.clear(), SHELF); } catch { /* none kept */ } }
 
 async function prune() {
   const all = await listClips();
@@ -78,4 +114,5 @@ async function prune() {
   const drop = new Set([...ids.slice(KEEP), ...recs.slice(REC_KEEP)]);
   if (!drop.size) return;
   await tx('readwrite', (st) => { for (const c of all) if (drop.has(c.lessonId)) st.delete(c.id); });
+  await tx('readwrite', (st) => { for (const id of drop) st.delete(id); }, SHELF).catch(() => {});
 }

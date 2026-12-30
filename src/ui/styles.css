@@ -333,6 +333,9 @@ details.disclose[open] summary::before { transform: rotate(45deg); }
 .reading .doc ul, .reading .doc ol { padding-left: 22px; }
 .state { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 14px; }
 .reading .state { margin: 18px 0; }
+.opening { position: fixed; z-index: 60; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 10px; padding: 11px 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 15px; white-space: nowrap; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24); }
+.opening:empty { display: none; }
+.opening .spinner { border-color: color-mix(in srgb, var(--bg) 32%, transparent); border-top-color: var(--bg); }
 .spinner { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--hair-strong); border-top-color: var(--ink); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } .choice:hover { transform: none; } }
@@ -3008,6 +3011,7 @@ h1:not(.greet), h2, .shout, .sheet-title { word-spacing: 0.06em; }
 .lt-more { width: 100%; margin-top: 14px; }
 .lessons-tab .lt-rest > .sec { margin-top: 26px; }
 .lesson-watch { margin-top: 10px; }
+.lesson-open { margin: -4px 0 24px; } .lesson-open p { margin: 0 0 14px; font-size: 15px; line-height: 1.45; color: var(--ink-2); } .lesson-open .row { gap: 10px; }
 .lib-media.two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--bg); } .lib-media.two .lib-thumb { min-width: 0; }
 .lib-new { position: absolute; left: 8px; bottom: 8px; padding: 8px 12px; border-radius: 99px; background: var(--sulfur); color: #0B0B0C; font: 600 12.5px/1 var(--font-ui); }
 .clip-sheet .sheet-title { margin-bottom: 16px; } .clip-side { display: grid; gap: 12px; margin-top: 12px; justify-items: start; } .clip-side .note { margin: 0; } .clip-side .sheet-actions { width: 100%; margin-top: 4px; }
@@ -3400,3 +3404,14 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .if-drill { display: none; } .if-t { font-size: 19px; } .if-ring { width: 52px; height: 52px; } .if-score { font-size: 20px; } .if-next { gap: 8px; padding: 10px 14px; } .if-next > span:last-child { font-size: 13px; } }
 /* a short, wide phone: the timeline runs under the numbers as well, so there is room to scrub */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .st.flat:not(.bare) { grid-template: "stage nums" minmax(0, 1fr) "stage tools" auto "ctl ctl" auto / minmax(0, 1fr) 104px; } .st.flat:not(.bare) .st-ctl { border-top: 1px solid rgba(255, 255, 255, 0.1); } .st.flat:not(.bare) .st-tools { padding-bottom: 2px; } }
+
+/* ---------- another swing beside this one (30 December) ---------- */
+.st { --other: #FF8AD4; }
+.st-pane[data-id="was"] .st-pick-b b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--other); }
+.st-num .x { min-height: 14px; font-size: 12px; font-weight: 650; color: var(--other); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st.pair button.st-num { height: 76px; } .st.pair:not(.all):not(.flat) .st-nums { height: 80px; }
+.cmp .lesson-row { width: 100%; } .cmp .lesson-row:disabled { opacity: 0.45; } .cmp .lesson-row.is-on { opacity: 1; } .cmp .spinner { display: none; } .cmp .is-on .spinner { display: block; }
+.cmp .lr-score { color: var(--i); }
+.since-see { margin: 0; }
+/* the 3D golfer turned by hand: the way back beside its name */
+.st .st-home { width: 34px; padding: 0; justify-content: center; } .st .st-home svg { width: 17px; height: 17px; opacity: 0.95; } .st .st-home[hidden] { display: none; }

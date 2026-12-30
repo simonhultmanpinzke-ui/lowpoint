@@ -29,19 +29,19 @@ const LEVEL = ['In the tour range', 'Just outside', 'Well outside'];
 
 /**
  * @param o { R, clubName, heightCm, go(k): show a frame, free: the numbers shown without Pro (null when all are), onLocked: opens the plans }
- * @returns { el, setFrame(k), refresh, read(): the row as text, ok }
+ * @returns { el, setFrame(k), setOther(o): the numbers of another swing at the same moment under them, { R, name, frame(k): its frame for one of this swing } or null, refresh, read(): the row as text, ok }
  */
 export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null, onLocked }) {
   const L = liveSeries(R), putt = R.kind === 'putt', el = h('div', { class: 'st-nums', role: 'group', 'aria-label': 'Numbers at this frame' });
-  if (!L) return { el, setFrame() {}, refresh() {}, read: () => [], ok: false };
+  if (!L) return { el, setFrame() {}, setOther() {}, refresh() {}, read: () => [], ok: false };
   const has = (id) => LIVE[id] && L.m[id]?.some(isNum), all = Object.keys(LIVE).filter((id) => (putt ? PUTT_SET.includes(id) : LIVE[id].group !== 'putt') && has(id));
   const saved = putt ? null : read().show, base = putt ? PUTT_SET : BODY_TEN.concat('clubSpeed');
-  let show = (free || (Array.isArray(saved) && saved.length ? saved : base)).filter((id) => all.includes(id)), ranges = read().ranges !== false, tiles = [], k0 = -1;
+  let show = (free || (Array.isArray(saved) && saved.length ? saved : base)).filter((id) => all.includes(id)), ranges = read().ranges !== false, tiles = [], k0 = -1, other = null;
 
   const draw = () => {
     clear(el); tiles = show.map((id) => {
-      const v = h('b', {}), w = h('span', { class: 'w' }), b = h('button', { type: 'button', class: 'st-num', onclick: () => { play('tap'); haptic('select'); openOne(id); } }, h('span', { class: 'n' }, LIVE[id].short || LIVE[id].label), v, w);
-      el.append(b); return { id, b, v, w, last: '' };
+      const v = h('b', {}), w = h('span', { class: 'w' }), x = other ? h('span', { class: 'x' }) : null, b = h('button', { type: 'button', class: 'st-num', onclick: () => { play('tap'); haptic('select'); openOne(id); } }, h('span', { class: 'n' }, LIVE[id].short || LIVE[id].label), v, w, x);
+      el.append(b); return { id, b, v, w, x, last: '' };
     });
     if (free) {
       const left = all.length - show.length;
@@ -52,11 +52,14 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
   const setFrame = (k) => {
     if (k === k0) return; k0 = k;
     for (const q of tiles) {
-      const a = liveAt(L, R, q.id, k), lv = ranges && a.level != null ? String(a.level) : '', str = say(q.id, a.v), word = q.id === 'clubSpeed' || q.id === 'handSpeed' ? 'mph' : q.id === 'tempo' ? 'back to down' : a.word, key = `${str}|${word}|${lv}|${a.more}`;
+      const a = liveAt(L, R, q.id, k), lv = ranges && a.level != null ? String(a.level) : '', str = say(q.id, a.v), word = q.id === 'clubSpeed' || q.id === 'handSpeed' ? 'mph' : q.id === 'tempo' ? 'back to down' : a.word, o = other && liveAt(other.L, other.R, q.id, other.frame(k)), was = o ? say(q.id, o.v) + (o.word && o.word !== a.word && /°|″|cm/.test(say(q.id, o.v)) ? ` ${o.word}` : '') : '', key = `${str}|${word}|${lv}|${a.more}|${was}`;
       if (q.last === key) continue; q.last = key; q.v.textContent = str; if (lv > 0) q.v.append(arrow(lv, a.more)); q.w.textContent = word || ' '; q.b.dataset.level = lv;
-      q.b.setAttribute('aria-label', `${LIVE[q.id].label}: ${str} ${word}${lv ? `, ${LEVEL[lv].toLowerCase()}${lv > 0 ? (a.more ? ', too much' : ', too little') : ''}` : ''}`);
+      if (q.x) q.x.textContent = was;
+      q.b.setAttribute('aria-label', `${LIVE[q.id].label}: ${str} ${word}${lv ? `, ${LEVEL[lv].toLowerCase()}${lv > 0 ? (a.more ? ', too much' : ', too little') : ''}` : ''}${was ? `. ${other.name}: ${was}` : ''}`);
     }
   };
+
+  const setOther = (o) => { const B = o && liveSeries(o.R); other = B ? { ...o, L: B } : null; el.classList.toggle('two', !!other); draw(); };
 
   // ---------- one number through the swing ----------
   function openOne(id) {
@@ -112,5 +115,5 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
   }
 
   draw();
-  return { el, setFrame, refresh: draw, ok: true, pick: free ? onLocked : openPick, read: () => tiles.map((q) => ({ name: LIVE[q.id].short || LIVE[q.id].label, value: q.v.textContent, word: q.w.textContent.trim(), level: q.b.dataset.level })) };
+  return { el, setFrame, setOther, refresh: draw, ok: true, pick: free ? onLocked : openPick, read: () => tiles.map((q) => ({ name: LIVE[q.id].short || LIVE[q.id].label, value: q.v.textContent, word: q.w.textContent.trim(), other: q.x?.textContent || '', level: q.b.dataset.level })) };
 }

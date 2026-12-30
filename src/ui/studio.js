@@ -12,9 +12,13 @@ import { createInk } from './ink.js';
 import { createFilm } from './film.js';
 import { popMenu, closeMenu } from './menu.js';
 import { lock } from './sheet.js';
+import { LOOK } from './look.js';
 import { play as beep, haptic } from './sound.js';
 import { density } from '../util/device.js';
 import { VIEW_NAMES } from '../engine/analysis.js';
+import { inStep } from '../engine/instep.js';
+import { bodyAt, clubAt } from '../engine/between.js';
+import { sides } from '../engine/geometry.js';
 import { nearestIndex, clamp, isNum } from '../util/math.js';
 
 const KEY = 'lowpoint:studio';
@@ -36,6 +40,7 @@ const I = {
   eye: ['M2.8 12c2.4-4.2 5.6-6.2 9.2-6.2s6.8 2 9.2 6.2c-2.4 4.2-5.6 6.2-9.2 6.2S5.2 16.2 2.8 12z', 'M12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6z'],
   golfer: ['M13.4 3a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4z', 'M12.8 8.4l-1.5 5.8 2.7 2.9v4M11.3 14.2L9 21.1M12.6 8.8L7.6 7.4M7.6 7.4l-4.2 4.4'],
   film: ['M3.6 6h16.8v12H3.6zM9.2 6v12M14.8 6v12'],
+  back: ['M9.2 5.2L5 9.4l4.2 4.2M5.4 9.4h8.4a5 5 0 0 1 0 10H9.4'],
   loop: ['M16.8 3.4l2.9 2.9-2.9 2.9M4.2 11.6v-1.5a3.8 3.8 0 0 1 3.8-3.8h11.4M7.2 20.6l-2.9-2.9 2.9-2.9M19.8 12.4v1.5a3.8 3.8 0 0 1-3.8 3.8H4.6'],
   prev: ['M15 6v12l-9.5-6zM19 6v12'], next: ['M9 6v12l9.5-6zM5 6v12'],
   play: ['M7.5 5.2v13.6c0 .7.7 1.1 1.3.7l10.4-6.8a.8.8 0 0 0 0-1.4L8.8 4.5c-.6-.4-1.3 0-1.3.7z'], pause: ['M7.2 5h3v14h-3zM13.8 5h3v14h-3z'],
@@ -55,11 +60,12 @@ function along(xs, ys, x) {
 /**
  * @param o { R: the analysis, ws: what the lesson remembers ({ T, layers, compare, speed, studio }), S: lead and trail landmarks,
  *   posList: [{ id, short, name, t }], ideal: the fixed swing or null, fixes: [{ title, P, a }], title, sub, clubName,
- *   locked: the chart and most numbers need Pro, onUnlock(), onFixClub(): the club is off, put it right by hand (or null), onPos(id) }
- * @returns { el, setT, selectPos, showFix, share, clean, stop, place, dispose }
+ *   locked: the chart and most numbers need Pro, onUnlock(), onFixClub(): the club is off, put it right by hand (or null), onPos(id),
+ *   pickOther(): lets the golfer choose another of their swings ({ R, name, mine: what this one is called beside it, close } or null) }
+ * @returns { el, setT, selectPos, showFix, share, clean, stop, place, compare(other), dispose }
  */
 export function createStudio(o) {
-  const { R, ws, S, posList, ideal, fixes = [], clubName = '', locked = false, onUnlock, onFixClub = null, onPos, onClean } = o, kind = R.kind;
+  const { R, ws, S, posList, ideal, fixes = [], clubName = '', locked = false, onUnlock, onFixClub = null, onPos, onClean, pickOther = null } = o, kind = R.kind;
   const M = R.views[R.master], t0 = M.t[0], t1 = M.t[M.t.length - 1], cams = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
   const solid = !!R.fused && (!!R.fused.solved || R.fused.mode === 'two-view'), seq = !!R.sequence?.t?.length, kinds = [...cams, ...(solid ? ['3d'] : []), ...(seq ? ['ks'] : [])];
   const NAME = { '3d': '3D golfer', ks: 'Kinematic sequence' }, SHORT = { '3d': '3D', ks: 'KS' }; cams.forEach((k) => { NAME[k] = VIEW_NAMES[k]; SHORT[k] = VIEW_NAMES[k]; });
@@ -69,16 +75,18 @@ export function createStudio(o) {
   if (!isNum(ws.T)) ws.T = t0; if (!SPEEDS.some(([v]) => v === ws.speed)) ws.speed = was.speed || 0.25; if (ws.loop === undefined) ws.loop = was.loop !== false;
   const on = (id) => st.ids.slice(0, st.n).includes(id), marks = posList.filter((p) => isNum(p.t)), KEYS = kind === 'swing' ? ['P1', 'P4', 'P7'] : ['address', 'top', 'impact'];
   const SIDES = [['fo', 'Face on'], ['dtl', 'Down the line'], ['tgt', 'From the target'], ['back', 'From behind you'], ['top', 'From above']], STYLES = [['body', 'Figure'], ['skeleton', 'Skeleton'], ['xray', 'See-through']];
-  let playing = false, turn = 0, kF = 0, lastAsk = 0, viewer = null, film = null, flat = null, bare = false;
+  let playing = false, turn = 0, kF = 0, lastAsk = 0, viewer = null, film = null, flat = null, bare = false, other = null; // other: the swing beside this one
 
   // ---------- the parts of the stage ----------
-  const surf = {}, pane = {};
-  const own = (d, T) => (d.v.tmap ? d.v.tmap(T) : T);
+  const surf = {}, pane = {}, names = {};
+  const own = (d, T) => { const t = d.clock ? d.clock(T) : T; return d.v.tmap ? d.v.tmap(t) : t; };
+  const nameOf = (id) => (other && cams.includes(id) ? other.mine : SHORT[id]);
 
-  function camera(key) {
-    const v = R.views[key], W = v.tr.W, H = v.tr.H, src = v.vs.src, cv = h('canvas', { class: 'st-cv', role: 'img', 'aria-label': `${VIEW_NAMES[key]} video with the tracking` }), ctx = cv.getContext('2d'), el = h('div', { class: 'st-video' }, cv);
+  // clock: from this swing's time to the time of the swing the video is of, where that is another one
+  function camera(key, v = R.views[key], S = o.S, clock = null) {
+    const W = v.tr.W, H = v.tr.H, src = v.vs.src, cv = h('canvas', { class: 'st-cv', role: 'img', 'aria-label': `${VIEW_NAMES[v.view] || VIEW_NAMES[key]} video with the tracking${clock ? `, ${other.name}` : ''}` }), ctx = cv.getContext('2d'), el = h('div', { class: 'st-video' }, cv);
     const big = Math.min(1, 1600 / Math.max(src.width || W, src.height || H)), still = document.createElement('canvas'); still.width = Math.round((src.width || W) * big); still.height = Math.round((src.height || H) * big); const sctx = still.getContext('2d'), soft = document.createElement('canvas'), sg = soft.getContext('2d'); soft.width = 14; soft.height = Math.max(4, Math.round(14 * H / W));
-    const box = swingBox(v), d = { key, v, ctx, k0: startIndex(v), want: -1, shown: -1, live: false }, files = src.times, idx = v.tr.idx;
+    const box = swingBox(v), d = { key, v, clock, ctx, k0: startIndex(v), want: -1, shown: -1, live: false }, files = src.times, idx = v.tr.idx;
     // the time in the file for a moment on the clock, and back
     const rows = M.t.map((T) => along(v.t, idx.map((i) => files[i]), own(d, T))); d.toFile = (T) => along(M.t, rows, T); d.toClock = (f) => along(rows, M.t, f);
     let w = 0, ht = 0, a = 0, b = 0, dpr = 1, base = { s: 1, x: 0, y: 0 }, own2 = null, busy = false, whole = false;
@@ -146,7 +154,7 @@ export function createStudio(o) {
   function golfer3D() {
     const el = h('div', { class: 'st-3d' }); viewer = new Viewer3D(el, { hand: R.hand, kind, heightM: R.heightM });
     if (!viewer.failed) {
-      viewer.setData(R); if (ideal?.applied?.length) viewer.setIdeal(ideal); viewer.setCompare(ws.compare && ideal?.applied?.length ? ws.compare : 'you'); viewer.setLayers(L); viewer.setStyle(st.style);
+      viewer.setData(R); if (shade) ghost(...shade); else { if (ideal?.applied?.length) viewer.setIdeal(ideal); viewer.setCompare(ws.compare && ideal?.applied?.length ? ws.compare : 'you'); } viewer.setLayers(L); viewer.setStyle(st.style);
       viewer.setPreset(st.cam || (kind === 'putt' || R.master === 'fo' ? 'fo' : 'dtl'), false);
     }
     return { el, size: (w, ht, a, b) => { viewer.setPad?.(a, b); }, setT(T) { if (!viewer.failed) viewer.setFrame(playing ? along(R.fused.t, R.fused.t.map((_, i) => i), T) : nearestIndex(R.fused.t, T)); }, redraw() { if (!viewer.failed) viewer.setLayers(L); } };
@@ -163,16 +171,18 @@ export function createStudio(o) {
 
   const surface = (id) => {
     if (surf[id]) return surf[id];
-    const f = (surf[id] = id === '3d' ? golfer3D() : id === 'ks' ? chart() : camera(id)), sel = h('div', { class: 'st-sel' });
-    pane[id] = h('div', { class: 'st-pane', 'data-kind': cams.includes(id) ? 'cam' : id }, f.el, sel); panes.append(pane[id]);
-    sel.append(btn('st-pick-b', null, `Showing ${NAME[id]}. Change it`, (e) => pickKind(id, e.currentTarget), h('b', {}, SHORT[id]), ic('updown')));
+    const f = (surf[id] = id === '3d' ? golfer3D() : id === 'ks' ? chart() : id === 'was' ? camera(id, other.R.views[other.cam], sides(other.R.hand), other.step.at) : camera(id)), sel = h('div', { class: 'st-sel' });
+    pane[id] = h('div', { class: 'st-pane', 'data-kind': f.d ? 'cam' : id, 'data-id': id }, f.el, sel); panes.append(pane[id]);
+    sel.append(btn('st-pick-b', null, `Showing ${NAME[id]}. Change it`, (e) => pickKind(id, e.currentTarget), (names[id] = h('b', {}, nameOf(id))), ic('updown')));
     if (id === '3d' && !viewer.failed) {
       const name = h('b', {}), side = btn('st-pick-b', null, 'Where to look from', (e) => popMenu(e.currentTarget, SIDES.map(([k, label]) => ({ label, on: viewer.preset === k, act: () => { st.cam = k; viewer.setPreset(k); draw(); } })), { label: 'Where to look from' }), name, ic('updown'));
-      const draw = () => { name.textContent = SIDES.find(([k]) => k === viewer.preset)?.[1] || 'Turned'; }; viewer.onPreset = draw; viewer.onOrbit = draw; draw(); sel.append(side);
+      // turned or zoomed by hand: a button back to where it stood, and two quick taps do the same
+      const home = btn('st-pick-b st-home', 'back', 'Back to where it stood', () => { beep('tap'); haptic('select'); viewer.back(); }), draw = () => { name.textContent = SIDES.find(([k]) => k === viewer.preset)?.[1] || 'Turned'; home.hidden = !!viewer.preset; }; viewer.onPreset = draw; viewer.onOrbit = draw; draw(); sel.append(side, home);
+      let tap = null; f.el.addEventListener('pointerup', (e) => { const n = performance.now(), two = tap && n - tap.t < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30; tap = two ? null : { t: n, x: e.clientX, y: e.clientY }; if (two && !viewer.preset) { haptic('select'); viewer.back(); } });
     }
     return f;
   };
-  const pickKind = (id, b) => popMenu(b, kinds.map((k) => ({ label: NAME[k], on: k === id, act: () => swap(id, k) })), { label: 'What this part shows' });
+  const pickKind = (id, b) => popMenu(b, [...kinds.map((k) => ({ label: NAME[k], on: k === id, act: () => swap(id, k) })), ...(id === 'was' ? ['-', { label: 'Another swing', act: () => choose() }, { label: 'Stop comparing', act: () => compare(null) }] : [])], { label: 'What this part shows' });
   function swap(a, b) { if (a === b) return; const i = st.ids.indexOf(a), j = st.ids.indexOf(b); if (j >= 0) st.ids[j] = a; else st.ids.push(a); st.ids[i] = b; stop(); place(); }
   /** bring a part of the stage in, or take it away */
   function show(id, want = true) {
@@ -181,6 +191,29 @@ export function createStudio(o) {
     if (want) { if (st.n < Math.min(3, kinds.length)) st.n++; st.ids.splice(st.n - 1, 0, id); } else { st.ids.push(id); if (st.n > 1) st.n--; }
     save({ n: st.n }); place();
   }
+
+  // ---------- another swing beside this one ----------
+  // Its video stands next to this one's, from the same side, and runs in step with it: the same position at the same moment, whatever the tempo of each. In 3D it stands over this one.
+  /** x: what pickOther gives, or null to stop */
+  function compare(x) {
+    stop(); const step = x && inStep(R, x.R), cam = step && [...st.ids, ...cams].find((k) => cams.includes(k) && x.R.views[k]); if (x && !cam) { x.close?.(); say('These two were not filmed from the same side'); return; }
+    const back = other ? other.back : { n: st.n, ids: st.ids.slice() }; alone(); if (!x) Object.assign(st, back);
+    other = x ? { ...x, step, cam, back } : null; el.classList.toggle('pair', !!other);
+    nums.setOther(other && other.R.fused ? { R: other.R, name: other.name, frame: (k) => nearestIndex(other.R.fused.t, step.at(R.fused.t[k])) } : null);
+    if (other) {
+      kinds.push('was'); NAME.was = `The other swing, ${other.name}`; SHORT.was = other.name; st.ids = [cam, 'was', ...st.ids.filter((k) => k !== cam)]; st.n = Math.max(2, Math.min(st.n, 3));
+    }
+    if (other && solid && other.R.fused?.solved && other.R.hand === R.hand) ghost(overThis(other), 'both'); else if (shade) ghost(ideal, ws.compare);
+    for (const id of Object.keys(names)) names[id].textContent = nameOf(id); place();
+  }
+  /** the other swing off the stage and its videos let go */
+  function alone() { if (!other) return; drop('was'); st.ids = st.ids.filter((k) => k !== 'was'); kinds.splice(kinds.indexOf('was'), 1); other.close?.(); other = null; }
+  const drop = (id) => { pane[id]?.remove(); delete pane[id]; delete surf[id]; delete names[id]; };
+  /** its 3D golfer at this swing's moments */
+  const overThis = ({ R: B, step }) => { const at = R.fused.t.map((T) => along(B.fused.t, B.fused.t.map((_, i) => i), step.at(T))); return { frames: at.map((x) => bodyAt(B.fused.frames, x)), club3d: B.club3d ? at.map((x) => clubAt(B.club3d, x)) : null, ball: null, applied: [], color: LOOK.other }; };
+  let shade = null; // what stands over the golfer in 3D: the fixed swing, or the other one
+  const ghost = (I, mode) => { shade = [I, mode]; if (viewer && !viewer.failed) { viewer.setIdeal(I); viewer.setCompare(I ? mode || 'you' : 'you'); } };
+  const choose = async () => { stop(); const x = await pickOther?.(); if (!x) return; if (!el.isConnected) return x.close?.(); compare(x); };
 
   // ---------- where they stand ----------
   const shape = (id) => { if (id === 'ks') return 1.7; if (id === '3d') return 0.74; const b = surf[id]?.box?.body; return b ? clamp((b[2] - b[0]) / (b[3] - b[1]), 0.5, 1.1) : 0.75; };
@@ -199,7 +232,8 @@ export function createStudio(o) {
   function place() {
     const low = lying.matches && el.clientWidth > 420; if (low !== flat) { flat = low; el.classList.toggle('flat', flat); spots.hidden = flat ? !saved().spotsFlat : saved().spots === false; }
     el.dataset.n = st.n; const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
-    const ids = st.ids.slice(0, st.n); for (const id of ids) surface(id);
+    const ids = st.ids.slice(0, st.n), side = other && ids.find((k) => cams.includes(k) && other.R.views[k]); if (side && side !== other.cam) { other.cam = side; drop('was'); } // (the other swing from the side this one is shown from)
+    for (const id of ids) surface(id);
     const cs = cells(ids, W, H);
     for (const id of Object.keys(pane)) pane[id].hidden = !ids.includes(id);
     ids.forEach((id, i) => { const c = cs[i], p = pane[id]; Object.assign(p.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.w}px`, height: `${c.h}px` }); p.classList.toggle('left', c.x > 0); p.classList.toggle('under', c.y > 0); p.classList.toggle('tight', c.w < 230); surf[id].size(c.w, c.h, 0, 0); });
@@ -218,10 +252,11 @@ export function createStudio(o) {
     ...(solid && ideal?.applied?.length ? ['-', ...[['you', 'Your swing'], ['both', 'The fix over your swing'], ['fixed', 'Only the fixed swing']].map(([m, label]) => ({ label, on: (ws.compare || 'you') === m, act: () => setCompare(m) }))] : [])], { label: 'Your fixes on the swing' });
   const posOf = (P) => { const p = posList.find((q) => q.id === P); return p ? (kind === 'swing' ? `${p.id} ${p.name}` : p.name) : ''; };
   const SAY = { you: 'Your swing as filmed', both: 'Orange is your own swing with the fix', fixed: 'Your own swing with the fix' };
-  const setCompare = (m) => { ws.compare = m; if (!on('3d')) show('3d'); surface('3d'); viewer.setCompare(m); drawFix(); say(SAY[m]); };
+  const setCompare = (m) => { ws.compare = m; if (!on('3d')) show('3d'); surface('3d'); if (shade && shade[0] !== ideal) ghost(ideal, m); else viewer.setCompare(m); drawFix(); say(SAY[m]); };
   const more = (e) => popMenu(e.currentTarget, [
     { label: 'Swing positions', on: !spots.hidden, act: () => { const v = spots.hidden; spots.hidden = !v; save(flat ? { spotsFlat: v } : { spots: v }); place(); } }, { label: 'Frames of the swing', on: !!film && !film.el.hidden, act: () => { const v = !film || film.el.hidden; showFilm(v); save({ film: v }); place(); } }, '-',
     { label: surf[cams[0]]?.whole ? 'The golfer, as large as it fits' : 'The whole picture', act: () => reframe() },
+    pickOther ? '-' : null, pickOther ? (other ? { label: 'Stop comparing', act: () => compare(null) } : { label: 'Compare with another swing', sub: 'Side by side and in step', act: () => choose() }) : null,
     onFixClub ? '-' : null, onFixClub ? { label: 'Put the club right', sub: 'If the line is not on your club', act: () => { stop(); onFixClub(); } } : null], { label: 'More' });
   // the tools: a drawing over its name, along the bottom edge
   const tool = (cls, name, word, label, act) => btn(`st-t ${cls}`, name, label === word ? word : `${word}: ${label.toLowerCase()}`, act, h('span', {}, word));
@@ -313,7 +348,7 @@ export function createStudio(o) {
   }
   function start() {
     if (playing) return; if (ws.T >= t1 - 0.02) setT(t0); playing = true; const my = ++turn; playB.replaceChildren(ic('pause')); playB.setAttribute('aria-label', 'Pause');
-    for (const id of st.ids.slice(0, st.n)) if (cams.includes(id)) follow(surf[id].d, my);
+    for (const id of st.ids.slice(0, st.n)) if (surf[id]?.d) follow(surf[id].d, my);
     last = performance.now(); raf = requestAnimationFrame(tick);
   }
   function stop() {
@@ -343,11 +378,12 @@ export function createStudio(o) {
         if (id === '3d') g.drawImage(viewer.snapshot(), x, y, r.width, r.height); else if (surf[id].canvas) g.drawImage(surf[id].canvas, x, y, r.width, r.height);
         else if (surf[id].svg) { const v = surf[id].svg(), q = v.getBoundingClientRect(), c = v.cloneNode(true); c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', q.width * k); c.setAttribute('height', q.height * k); c.setAttribute('font-family', 'system-ui, sans-serif'); const im = new Image(); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(c))}`; await im.decode(); g.drawImage(im, q.left - r0.left, q.top - r0.top, q.width, q.height); }
       } catch { /* the rest still makes a picture */ }
+      if (other && surf[id].d) { g.font = `650 12px ${getComputedStyle(el).fontFamily}`; const t = nameOf(id), w = g.measureText(t).width, m = id === 'was' ? 14 : 0; g.fillStyle = 'rgba(20, 20, 22, 0.72)'; g.beginPath(); g.roundRect(x + 8, y + 8, w + 20 + m, 26, 13); g.fill(); if (m) { g.fillStyle = LOOK.other; g.beginPath(); g.arc(x + 21, y + 21, 4, 0, 7); g.fill(); } g.fillStyle = '#EDEDEF'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(t, x + 18 + m, y + 21.5); }
       g.restore();
     }
     g.save(); ink.paint(g, 1); g.restore(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     const tiles = nums.ok ? nums.read() : [], per = Math.max(1, Math.floor(W / 92)), few = tiles.slice(0, per), F = getComputedStyle(el).fontFamily, C = { 0: '#3DD968', 1: '#FF9F2E', 2: '#FF4D4D' };
-    few.forEach((q, i) => { const x = (W * (i + 0.5)) / few.length; g.fillStyle = '#EDEDEF'; g.font = `600 9.5px ${F}`; g.fillText(q.name.toUpperCase(), x, H + 22); g.fillStyle = C[q.level] || '#EDEDEF'; g.font = `700 19px ${F}`; g.fillText(q.value, x, H + 45); g.fillStyle = '#A1A1A6'; g.font = `500 9px ${F}`; g.fillText(q.word.toUpperCase(), x, H + 60); });
+    few.forEach((q, i) => { const x = (W * (i + 0.5)) / few.length; g.fillStyle = '#EDEDEF'; g.font = `600 9.5px ${F}`; g.fillText(q.name.toUpperCase(), x, H + 22); g.fillStyle = C[q.level] || '#EDEDEF'; g.font = `700 19px ${F}`; g.fillText(q.value, x, H + 45); g.fillStyle = q.other ? LOOK.other : '#A1A1A6'; g.font = q.other ? `650 11px ${F}` : `500 9px ${F}`; g.fillText(q.other || q.word.toUpperCase(), x, H + 60); });
     // signed with the wordmark, and on the right what it shows: the position, the club
     const base = H + foot - 13, near = marks.reduce((a, m) => (Math.abs(m.t - ws.T) < Math.abs((a?.t ?? Infinity) - ws.T) ? m : a), null), at = near && Math.abs(near.t - ws.T) < 0.02 ? (kind === 'swing' ? `${near.id} ${near.name}` : near.name) : '';
     g.textAlign = 'left'; g.fillStyle = '#FAFAFA'; g.font = `640 18px "Bricolage Grotesque", ${F}`; g.letterSpacing = '-0.9px'; g.fillText('Low', 14, base); const lw = g.measureText('Low').width;
@@ -369,7 +405,7 @@ export function createStudio(o) {
   // it is widest with the phone on its side, which is worth saying the first few times
   if (window.innerHeight > window.innerWidth * 1.3 && window.innerWidth < 600) { const n = was.turned || 0; if (n < 2) { save({ turned: n + 1 }); setTimeout(() => { if (el.offsetParent) say('Turn the phone for the wide view', 'turn'); }, 1200); } }
   return {
-    el, setT, selectPos, showFix, share, clean, stop, place,
-    dispose() { stop(); closeMenu(); clearTimeout(sayT); clearTimeout(tapT); document.removeEventListener('keydown', onKey); lying.removeEventListener('change', place); ro.disconnect(); ink.dispose(); film?.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(el); },
+    el, setT, selectPos, showFix, share, clean, stop, place, compare,
+    dispose() { stop(); if (other) { const { back } = other; alone(); Object.assign(st, back); } closeMenu(); clearTimeout(sayT); clearTimeout(tapT); document.removeEventListener('keydown', onKey); lying.removeEventListener('change', place); ro.disconnect(); ink.dispose(); film?.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(el); },
   };
 }
