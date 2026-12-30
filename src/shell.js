@@ -54,6 +54,8 @@ frame.allow = 'camera; microphone; fullscreen; autoplay; clipboard-write';
 const q = new URLSearchParams(location.search);
 q.set('mobile', '1');
 frame.src = `${location.pathname}?${q}${location.hash}`;
+// once the app is there, nothing light behind it: it showed as a thin line round the corners of the dark screens
+frame.addEventListener('load', () => { frame.style.background = 'none'; });
 
 const time = el('span', 'lp-time');
 const home = el('div', 'lp-home');

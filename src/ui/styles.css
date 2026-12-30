@@ -1311,6 +1311,7 @@ button.fr-head { cursor: pointer; transition: background 0.2s var(--ease); }
    hairlines instead of pills and shadows. Light only: it is built to be read outdoors.
    ========================================================================== */
 body { background: var(--bg); }
+html.night, html.night body { background: #1B1A17; }
 .brand { font: 400 25px/1 var(--font-display); letter-spacing: -0.01em; }
 .wm-low { font-weight: 400; letter-spacing: -0.01em; }
 h1, h2, .greet, .shout, .focus-title, .lb-name,

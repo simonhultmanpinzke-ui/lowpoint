@@ -11,7 +11,7 @@
 .st.landed .st-stage { animation: st-land 0.7s var(--out); } @keyframes st-land { from { transform: scale(0.965); } }
 
 /* the stage */
-.st-stage { grid-area: stage; position: relative; min-height: 0; overflow: hidden; border-radius: 0 0 26px 26px; background: var(--night-2); }
+.st-stage { grid-area: stage; position: relative; min-height: 0; overflow: hidden; --round: 0 0 26px 26px; background: var(--night-2); } .st-stage::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: var(--round); box-shadow: 0 0 0 28px var(--night-1); pointer-events: none; } /* (painted over, as in self.css) */
 .st-panes { position: absolute; inset: 0; }
 .st-pane { position: absolute; overflow: hidden; background: var(--night-2); }
 .st-pane.left { box-shadow: inset 3px 0 0 var(--night-1); } .st-pane.left > :first-child { left: 3px; }
@@ -75,7 +75,7 @@
 .st.bare :is(.st-box, .st-tools, .st-ctl .pr, .st-lay, .st-sel) { display: none; } .st.bare .st-ctl { padding-bottom: calc(10px + var(--sb)); }
 
 /* a phone on its side: the picture is the whole height of the screen, everything else under the right thumb */
-.st.flat { grid-template: "stage ctl" auto "stage nums" minmax(0, 1fr) "stage tools" auto / minmax(0, 1fr) 312px; } .st.flat .st-stage { border-radius: 26px; margin: 8px 0 max(8px, var(--sb)); }
+.st.flat { grid-template: "stage ctl" auto "stage nums" minmax(0, 1fr) "stage tools" auto / minmax(0, 1fr) 312px; } .st.flat .st-stage { --round: 26px; margin: 8px 0 max(8px, var(--sb)); }
 .st.flat .st-ctl { padding: 10px 12px 0; gap: 7px; } .st.flat .st-grip { display: none; } .st.flat .st-box { display: grid; align-content: stretch; min-height: 0; padding: 4px 8px 0; }
 .st.flat .st-nums { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; max-height: none; min-height: 0; padding-bottom: 14px; overflow: hidden auto; overscroll-behavior: contain; animation: none; -webkit-mask: linear-gradient(#000 calc(100% - 20px), transparent); mask: linear-gradient(#000 calc(100% - 20px), transparent); }
 .st.flat .st-tools { padding: 0 8px max(6px, var(--sb)); } .st.flat .st-t { height: 48px; }
@@ -83,7 +83,7 @@
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .st.flat:not(.bare) { grid-template-columns: minmax(0, 1fr) 272px; } .st.flat .st-num b { font-size: 21px; } .st.flat .st-num .n { font-size: 11px; letter-spacing: -0.025em; } .st.flat .st-t { font-size: 11.5px; } }
 
 /* a tablet or a computer: the numbers and the tools down the right, the way through the swing under the picture */
-.st.wide { grid-template: "stage nums" minmax(0, 1fr) "stage tools" auto "ctl tools" auto / minmax(0, 1fr) 340px; } .st.wide .st-stage { margin: 0 0 0 16px; border-radius: 26px; }
+.st.wide { grid-template: "stage nums" minmax(0, 1fr) "stage tools" auto "ctl tools" auto / minmax(0, 1fr) 340px; } .st.wide .st-stage { margin: 0 0 0 16px; --round: 26px; }
 .st.wide .st-ctl { grid-template-columns: minmax(320px, 1fr) minmax(300px, 420px); align-items: center; gap: 10px 28px; padding: 10px 16px max(16px, var(--sb)); } .st.wide .st-ctl .pr { grid-column: 1 / -1; } .st.wide .st-ctl .pr-c { height: 40px; } .st.wide .sf-film { height: 44px; } .st.wide .sf-end { height: 48px; }
 .st.wide .st-box { padding: 0 14px; } .st.wide .st-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); } .st.wide .st-num { height: clamp(88px, 12.5dvh, 124px); } .st.wide .st-num b { font-size: 36px; } .st.wide .st-num .n { font-size: 13px; }
 .st.wide .st-tools { align-self: end; padding: 0 14px 18px; } .st.wide .st-t { height: 62px; }

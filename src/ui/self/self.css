@@ -8,7 +8,9 @@
 .selfdraw svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* the stage */
-.sf-stage { grid-area: 1 / 1; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; background: var(--night-2); border-radius: 0 0 26px 26px; }
+.sf-stage { grid-area: 1 / 1; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; background: var(--night-2); --round: 0 0 26px 26px; }
+/* its round corners are painted over the picture, not cut out of it: a cut is worked out anew for every frame of a video */
+.sf-stage::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: var(--round); box-shadow: 0 0 0 28px var(--night-1); pointer-events: none; }
 .sf-stage.two[data-how="beside"] { grid-template-columns: 1fr 1fr; gap: 3px; }
 .sf-stage[data-how="wipe"] > .sf-pane, .sf-stage[data-how="blend"] > .sf-pane { grid-area: 1 / 1; }
 .sf-stage.two[data-how="wipe"] > .sf-pane ~ .sf-pane { clip-path: inset(0 0 0 calc(var(--wipe) * 100%)); }
@@ -186,7 +188,7 @@
 @media (max-width: 360px) { .sf-b { width: 40px; height: 40px; } .sf-top { gap: 4px; padding-inline: 8px; } .sf-ink { width: 27px; } .sf-ib { width: 32px; } .sf-inkbar { padding: 5px 4px; } .sf-drive { grid-template-columns: 52px minmax(0, 1fr) 46px; gap: 8px; } .sf-play { width: 52px; height: 52px; } .sf-speed { width: 46px; height: 46px; } .sf-name { font-size: 10.5px; } }
 @media (max-height: 620px) and (orientation: portrait) { .sf-film { height: 34px; } .sf-end { height: 38px; } .sf-flagb { height: 38px; } .sf-wheel { height: 44px; } .sf-art { height: 46px; } .sf-deck { gap: 6px; } .sf-play { width: 48px; height: 48px; } .sf-tray { padding-bottom: 2px; } }
 @media (orientation: landscape) and (max-height: 520px) {
-  .selfdraw { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 336px; } .sf-stage { border-radius: 0 26px 26px 0; }
+  .selfdraw { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 336px; } .sf-stage { --round: 0 26px 26px 0; }
   .sf-deck { grid-area: 1 / 2; align-content: center; gap: 12px; padding: 8px calc(12px + env(safe-area-inset-right, 0px)) 0 12px; } .sf-tray { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 0; } .sf-art { height: 46px; }
   .sf-panel { max-height: calc(100% - 20px); overflow-y: auto; } .sf-opts { grid-template-columns: repeat(4, minmax(0, 1fr)); } .sf-pick { grid-area: 1 / 1 / 2 / 3; padding-top: 14px; padding-inline: calc(72px + env(safe-area-inset-left, 0px)) calc(20px + env(safe-area-inset-right, 0px)); } .selfdraw .sf-pick h1 { font-size: 34px !important; line-height: 1.1; } .sf-pick > p { margin: 2px auto 14px; font-size: 14.5px; }
 }
