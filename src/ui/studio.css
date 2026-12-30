@@ -69,7 +69,7 @@
 .st .st-t:active { transform: scale(0.92); } .st .st-t[aria-expanded="true"] { background: var(--lime-3); } .st .st-t[aria-expanded="true"] svg { transform: translateY(-1px) scale(1.08); }
 .st .st-spark svg { color: var(--accent); } .st .st-spark.lit { background: var(--accent); } .st .st-spark.lit :is(svg, span) { color: #1A1917; }
 @media (hover: hover) and (pointer: fine) { .st .st-t:not(.lit):hover { background: rgba(242, 237, 227, 0.08); } }
-.st .sf-panel { user-select: none; } .st .sf-panel .st-lab { margin: 4px 6px -2px; font-size: 13px; font-weight: 600; color: var(--lime-2); } .st .sf-opt small { max-width: 100%; padding: 0 3px; font-size: 11px; line-height: 1.15; color: var(--lime-2); } .st .sf-opt:disabled { cursor: default; } .st .sf-opt:disabled :is(svg, b) { opacity: 0.4; }
+.st .sf-panel { user-select: none; -webkit-user-select: none; } .st .sf-panel .st-lab { margin: 4px 6px -2px; font-size: 13px; font-weight: 600; color: var(--lime-2); } .st .sf-opt small { max-width: 100%; padding: 0 3px; font-size: 11px; line-height: 1.15; color: var(--lime-2); } .st .sf-opt:disabled { cursor: default; } .st .sf-opt:disabled :is(svg, b) { opacity: 0.4; }
 
 /* only the swing: a tap on the picture leaves the picture and the way through it */
 .st.bare :is(.st-box, .st-tools, .st-ctl .pr, .st-lay, .st-sel) { display: none; } .st.bare .st-ctl { padding-bottom: calc(10px + var(--sb)); }

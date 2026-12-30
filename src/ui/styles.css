@@ -96,7 +96,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   backdrop-filter: saturate(1.6) blur(22px); -webkit-backdrop-filter: saturate(1.6) blur(22px);
   border-bottom: 1px solid var(--hair);
 }
-@media (prefers-reduced-transparency: reduce) { .bar { background: var(--bg); backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .bar { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; } }
 .brand { display: flex; align-items: center; gap: 9px; font: 600 20px/1 var(--font-display); letter-spacing: -0.04em; background: none; border: 0; padding: 6px 4px; cursor: pointer; color: var(--ink); }
 .brand svg { width: 24px; height: 24px; }
 .bar .ctx { color: var(--ink-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -200,7 +200,7 @@ details.disclose[open] summary::before { transform: rotate(45deg); }
    width before fit() ran, so the frame opened wider than a phone until it was turned */
 .prep > * { min-width: 0; }
 @media (max-width: 960px) { .prep { grid-template-columns: minmax(0, 1fr); } }
-.stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; background: #0d0d0f; border-radius: var(--radius); overflow: hidden; touch-action: none; user-select: none; }
+.stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; background: #0d0d0f; border-radius: var(--radius); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 .stage canvas { display: block; }
 .handle { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; cursor: grab; touch-action: none; display: grid; place-items: center; }
 .handle::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.5); background: var(--hc, #fff); }
@@ -254,7 +254,7 @@ details.disclose[open] summary::before { transform: rotate(45deg); }
 .v3d { position: relative; border-radius: 20px; overflow: hidden; background: var(--stage); border: 1px solid var(--hair); aspect-ratio: 3 / 4; color: var(--stage-ink); }
 .v3d canvas { display: block; width: 100%; height: 100%; }
 .v3d .cams { position: absolute; top: 10px; right: 10px; }
-.v3d .legend { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--stage-ink-2); pointer-events: none; background: rgba(11, 11, 12, 0.6); backdrop-filter: blur(10px); padding: 8px 11px; border-radius: 14px; }
+.v3d .legend { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--stage-ink-2); pointer-events: none; background: rgba(11, 11, 12, 0.6); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 8px 11px; border-radius: 14px; }
 .v3d .seg { background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .v3d .seg button { color: var(--stage-ink-2); }
 .v3d .seg button[aria-pressed="true"] { color: #0B0B0C; background: #EDEDEF; }
@@ -802,7 +802,7 @@ mark.hl::before { content: none; }
 /* the tab bar: a glass pill floating over a fade at the bottom edge. Pages end above it, never under it */
 .tabbar { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 14px 16px calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))); background: linear-gradient(to top, var(--bg) 30%, color-mix(in srgb, var(--bg) 0%, transparent)); pointer-events: none; }
 .tabbar-in { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); max-width: 340px; margin: 0 auto; padding: 5px; border-radius: var(--r-pill); background: var(--glass); backdrop-filter: saturate(1.8) blur(22px); -webkit-backdrop-filter: saturate(1.8) blur(22px); box-shadow: 0 0 0 1px var(--hair), 0 16px 36px -18px rgba(0, 0, 0, 0.35); pointer-events: auto; }
-@media (prefers-reduced-transparency: reduce) { .tabbar-in { background: var(--surface); backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .tabbar-in { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; } }
 .tab { position: relative; z-index: 1; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 0 8px; border: 0; background: transparent; color: var(--ink-2); font: 560 14px/1 var(--font); letter-spacing: -0.01em; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 0.25s var(--ease); }
 .tab-ic { display: grid; place-items: center; transition: transform 0.35s var(--spring); }
 .tab svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: fill 0.2s var(--ease); }
@@ -867,7 +867,7 @@ body:has(.tabbar) .toasts { bottom: calc(86px + var(--sab, env(safe-area-inset-b
 
 /* the unlock moment: nothing but the score */
 #app[data-screen="reveal"] { background: #0B0B0C; min-height: 100vh; }
-.unlock { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; color: #FAFAFA; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
+.unlock { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; color: #FAFAFA; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 .unlock-bg { position: absolute; inset: 0; background: #0B0B0C; }
 .unlock-bg::before, .unlock-bg::after { content: ""; position: absolute; left: 50%; top: 50%; width: 130vmax; height: 130vmax; margin: -65vmax 0 0 -65vmax; border-radius: 50%; opacity: 0; transition: opacity 1.4s var(--ease); }
 .unlock-bg::before { background: radial-gradient(closest-side, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 62%); }
