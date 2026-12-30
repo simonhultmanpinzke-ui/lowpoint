@@ -40,7 +40,7 @@ export function scoreline({ go, pics, clips }) {
   const rule = h('i', { class: 'hx-rule', 'aria-hidden': 'true' }), mark = h('i', { class: 'hx-mark', 'aria-hidden': 'true' }, h('i')), pic = h('span', { class: 'hx-pic-in' }), bub = h('button', { type: 'button', class: 'hx-pic', tabindex: '-1', 'aria-hidden': 'true', onclick: () => { play('tap'); go('lesson', pts[cur].id); } }, pic);
   const scrub = h('div', { class: 'hx-scrub', role: 'slider', tabindex: '0', 'aria-label': 'Your last swings', 'aria-valuemin': 1, 'aria-valuemax': n });
   el.append(read); if (line) el.append(rule, mark, scrub, bub);
-  if (!pro) el.append(h('button', { type: 'button', class: 'hx-pro', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('home'); }) }, 'See your line with Pro'));
+  if (!pro) el.append(h('button', { type: 'button', class: 'hx-pro', onclick: () => openPlans().then((k) => { if (k) go('home'); }) }, 'See your line with Pro'));
 
   // what the number says: this lesson, and how far it is from the one before
   const say = (i, quick) => {

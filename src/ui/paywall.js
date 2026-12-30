@@ -21,9 +21,9 @@ function confirmTest(p) {
       h('span', { class: 'eyebrow' }, 'Test mode'),
       h('div', { class: 'testcard-row' }, h('b', {}, p.title), h('span', { class: 'num' }, what))),
     h('p', { class: 'note' }, 'Nothing is charged. This page runs purchases in test mode. In the Lowpoint iPhone app this step is the App Store’s own purchase sheet, and Apple handles the payment.'),
-    h('div', { class: 'sheet-actions' },
-      h('button', { class: 'btn', onclick: () => sh.close(false) }, 'Cancel'),
-      h('button', { class: 'btn primary', onclick: () => sh.close(true) }, 'Confirm test purchase')));
+    h('div', { class: 'me-wipe' },
+      h('button', { class: 'btn primary large', onclick: () => sh.close(true) }, 'Confirm test purchase'),
+      h('button', { class: 'btn large', onclick: () => sh.close(false) }, 'Cancel')));
   return sh.done.then((v) => !!v);
 }
 
@@ -44,15 +44,15 @@ function alertLine(text) {
 const DASH = () => h('i', { class: 'pw-no', 'aria-label': 'not included' });
 // what a free check shows and what Pro shows (catalog.js LESSON_TIERS): [what, free, pro]
 const COMPARE = [
-  ['Swing score, every swing', true, true],
-  ['Self analysis with every tool', true, true],
+  ['Swing score', true, true],
+  ['Self analysis', true, true],
   ['What to work on', '1 fix', 'Up to 3'],
-  ['Ten positions against the tour', false, true],
-  ['Every measurement and chart', false, true],
-  ['Practice plan for 2 weeks', false, true],
-  ['Your progress over time', false, true],
-  ['Putting lab from above', false, true],
-  ['Launch monitor numbers', false, true],
+  ['Ten tour positions', false, true],
+  ['All measurements', false, true],
+  ['Two-week practice plan', false, true],
+  ['Progress over time', false, true],
+  ['Putting lab', false, true],
+  ['Launch monitor data', false, true],
 ];
 
 /** Open the plans sheet. `reason`: why it opened, under the title. Resolves the purchased product key or null. */

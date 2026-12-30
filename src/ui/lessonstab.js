@@ -83,7 +83,7 @@ export function lessonsScreen({ topBar, go, pick }) {
   else {
     // the line to come, dashed because it is not drawn from their swings; only its end is theirs: the last score
     const last = swings[swings.length - 1]?.score, ghost = svgFrom(`<svg class="lk-line" viewBox="0 0 320 104" aria-hidden="true"><path class="l" d="M0 88C34 84 48 60 82 66s50 14 84-10 44-6 70-14 34-16 52-18"/><circle cx="288" cy="24" r="6"/>${last ? `<text x="288" y="50" text-anchor="middle">${last}</text>` : ''}</svg>`);
-    chart.append(h('div', { class: 'locked lk-chart' }, ghost, h('p', {}, lock(), 'Your score from swing to swing, and your fixes side by side, come with Pro.'), h('button', { class: 'btn primary', onclick: () => openPlans({ focus: 'pro' }).then((k) => { if (k) go('progress'); }) }, 'See Pro')));
+    chart.append(h('div', { class: 'locked lk-chart' }, ghost, h('p', {}, lock(), 'Your score from swing to swing, and your fixes side by side, come with Pro.'), h('button', { class: 'btn primary', onclick: () => openPlans().then((k) => { if (k) go('progress'); }) }, 'See Pro')));
   }
   const list = Object.entries(BADGES), n = list.filter(([id]) => W().badges[id]).length;
   const badges = h('section', { class: 'lz-sec' }, h('h2', {}, 'Badges', h('span', { class: 'num' }, `${n} of ${list.length}`)), h('div', { class: 'lz-badges' }, list.map(([id, b]) => coin(id, b, W().badges[id]))));

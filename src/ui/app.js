@@ -1,10 +1,9 @@
 // App shell and the flow: home → import → analyse → workspace. A putt is marked before the analysis; in a full swing the club is
 // found by itself, and the marks are only there to put it right by hand afterwards.
-import { units, setUnits } from './units.js';
 import { barsOver } from '../native/bars.js';
 import { followTextSize } from '../util/textsize.js';
 import { h, clear, svgFrom, icon } from './dom.js';
-import { openView, looksLikeSwing, suggestSeed, processSession, VIEW_NAMES } from '../engine/analysis.js';
+import { openView, looksLikeSwing, suggestSeed, VIEW_NAMES } from '../engine/analysis.js';
 import { renderWorkspace, disposeWorkspace } from './workspace.js';
 import { analysisSize } from '../engine/video.js';
 import { toFrame } from '../engine/steady.js';
@@ -18,22 +17,16 @@ import { startGliding } from './glide.js';
 import { recordScreen } from './recorder.js';
 import { importScreen } from './importer.js';
 import { openSample } from './sample.js';
-import { clipBlob, asFile, clearAnalyses } from '../store/library.js';
+import { clipBlob, asFile } from '../store/library.js';
 import { openPast } from './past.js';
 import { splash, intro, introSeen, wordmark } from './intro.js';
-import { renderReveal, remeasureLesson, saveLesson, CLUB_LIST } from './reveal.js';
+import { renderReveal, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
-import { progressPutt } from './puttscene.js';
-import { flame, check, reduced, openSheet } from './sheet.js';
-import { soundOn, setSound, play, haptic } from './sound.js';
-import { focusStills } from './overlay.js';
-import { sides } from '../engine/geometry.js';
-import { diagnose } from '../engine/diagnose.js';
-import { levelFor } from '../store/rewards.js';
-import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessons, lessonById, clearHistory } from '../store/wallet.js';
-import { startStore, isTestMode } from '../store/purchases.js';
-import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
-import { liveTrack } from './livetrack.js';
+import { openMe as meSheet } from './me.js';
+import { flame } from './sheet.js';
+import { play, haptic } from './sound.js';
+import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessonById } from '../store/wallet.js';
+import { startStore } from '../store/purchases.js';
 import { troublePage } from './trouble.js';
 import { waitingScreen } from './waiting.js';
 
@@ -69,8 +62,8 @@ function barMe() {
   const st = liveStreak(), sub = activeSub(), initial = state.name.trim().charAt(0).toUpperCase();
   return h('div', { class: 'bar-me' },
     st ? h('button', { class: 'pill streak', onclick: () => go('progress'), 'aria-label': `${st}-day streak. Open your lessons.` }, flame(), h('span', { class: 'num' }, String(st))) : null,
-    sub ? h('button', { class: 'pill tier ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans({ focus: isPro() ? 'pro' : 'member' }) }, isPro() ? 'Pro' : 'Member')
-      : h('button', { class: 'pill plans', onclick: () => openPlans({ focus: 'lessons' }) }, 'Plans'),
+    sub ? h('button', { class: 'pill tier ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans() }, isPro() ? 'Pro' : 'Member')
+      : h('button', { class: 'pill plans', onclick: () => openPlans() }, 'Plans'),
     h('button', { class: 'avatar', onclick: openMe, 'aria-label': 'You: name, settings and plans' }, initial || personIcon()));
 }
 
@@ -96,99 +89,8 @@ function topBar(ctx, right, { dark = false, back = null, bare = false } = {}) {
     window.Capacitor?.isNativePlatform?.() ? null : h('claude-share', { class: 'cl-share' }));
 }
 
-/** You: name, hand, height, sound, plans, the legal pages, the intro again, and deleting history. */
-function openMe() {
-  play('tap');
-  const sh = openSheet({ title: 'You', label: 'You: settings and plans' });
-  const L = levelFor();
-  const nameIn = h('input', { class: 'input me-name', type: 'text', value: state.name, maxlength: 24, placeholder: 'Your first name', autocomplete: 'given-name', 'aria-label': 'Your first name' });
-  nameIn.addEventListener('change', () => { state.name = nameIn.value.trim().slice(0, 24); savePrefs(); });
-  const seg2 = (opts, get, set, label) => {
-    const el = h('div', { class: 'seg', role: 'group', 'aria-label': label });
-    const draw = () => el.replaceChildren(...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(get() === v), onclick: () => { set(v); savePrefs(); play('tap'); draw(); } }, t)));
-    draw();
-    return el;
-  };
-  const height = h('input', { class: 'input me-h num', type: 'number', min: 120, max: 220, inputmode: 'numeric', value: state.heightCm, 'aria-label': 'Height in centimetres' });
-  height.addEventListener('change', () => { const v = +height.value; if (v >= 120 && v <= 220) { state.heightCm = v; savePrefs(); } else height.value = state.heightCm; });
-  const sound = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(soundOn()), 'aria-label': 'Sound effects' }, h('i'));
-  sound.addEventListener('click', () => { setSound(!soundOn()); sound.setAttribute('aria-checked', String(soundOn())); if (soundOn()) play('tap'); });
-  const row = (label, ctl, note) => h('div', { class: 'me-row' }, h('div', { class: 'me-l' }, h('span', {}, label), note ? h('span', { class: 'note' }, note) : null), ctl);
-  const link = (label, onclick, cls = '') => h('button', { class: 'me-link ' + cls, onclick }, h('span', {}, label), h('span', { class: 'me-chev', 'aria-hidden': 'true' }, '›'));
-  // LiDAR test recorder: only in the iPhone app on a phone with LiDAR, so it stays hidden everywhere else.
-  const lidarRow = h('div', { class: 'me-group', hidden: true }, link('LiDAR test recorder', () => { sh.close(); openLidar(); }));
-  lidarAvailable().then((ok) => { lidarRow.hidden = !ok; });
-  sh.body.append(
-    h('div', { class: 'me-hero' },
-      h('b', { class: 'me-lvlname' }, L.name), h('span', { class: 'me-lvl num' }, `Level ${L.i + 1} · ${L.xp} XP`)),
-    h('div', { class: 'me-group' },
-      row('Name', nameIn),
-      row('Swing', seg2([['right', 'Right'], ['left', 'Left']], () => state.hand, (v) => { state.hand = v; }, 'Which way you swing')),
-      row('Height', h('span', { class: 'me-unit' }, height, 'cm'), 'Scales the 3D model'),
-      row('Distances', seg2([['cm', 'cm'], ['in', 'Inches']], units, setUnits, 'Distances in centimetres or inches'), 'In your lessons and numbers'),
-      row('Sound', sound)),
-    h('div', { class: 'me-group' },
-      link('Plans and restore purchases', () => { sh.close(); openPlans({}); }),
-      link('Replay the intro', () => { sh.close(); runIntro(); }),
-      link('Terms of Use', () => { sh.close(); go('terms'); }),
-      link('Privacy Policy', () => { sh.close(); go('privacy'); }),
-      link('Credits', () => { sh.close(); openCredits(); })),
-    lidarRow,
-    lessons().length ? h('div', { class: 'me-group' }, link('Delete lesson history', async () => {
-      sh.close();
-      const c = openSheet({ title: 'Delete lesson history?' });
-      c.body.append(h('p', {}, 'This removes every saved lesson summary, score and practice tick on this device and in your account storage. Purchases, credits and your plan are kept. This cannot be undone.'),
-        h('div', { class: 'sheet-actions' }, h('button', { class: 'btn', onclick: () => c.close(false) }, 'Cancel'), h('button', { class: 'btn danger', onclick: () => c.close(true) }, 'Delete history')));
-      if (await c.done) { clearHistory(); clearAnalyses(); go(root().dataset.screen === 'progress' ? 'progress' : 'home'); }
-    }, 'danger')) : '',
-    isTestMode() ? h('p', { class: 'note me-foot' }, 'Purchases on this page are in test mode.') : '');
-  const was = state.name;
-  sh.done.then(() => { if (root().dataset.screen === 'home' && state.name !== was) go('home'); });
-}
-
-const lidarNotice = (msg) => { const n = openSheet({ title: 'LiDAR test' }); n.body.append(h('p', {}, msg)); };
-
-/** LiDAR test: film a swing with depth, then share the files or analyse the video as usual. */
-async function openLidar() {
-  let take;
-  try { take = await recordLidar(); } catch (e) { lidarNotice(e.message || 'The LiDAR recorder could not open.'); return; }
-  if (!take || take.cancelled || !take.video) return;
-  const c = openSheet({ title: 'LiDAR take saved', label: 'LiDAR take saved' });
-  const secs = Number(take.seconds || 0).toFixed(1);
-  const analyse = (v) => async () => {
-    c.close();
-    try {
-      const f = await lidarVideoFile(take);
-      pick('swing');
-      state.capture = 'real';
-      state.files[v] = f;
-      go('import');
-    } catch (e) { lidarNotice(e.message || 'Could not open the LiDAR video.'); }
-  };
-  const share = h('button', { class: 'btn primary', onclick: async () => {
-    share.disabled = true;
-    try { await shareLidar(take); } catch (e) { lidarNotice(e.message || 'Could not share the files.'); }
-    share.disabled = false;
-  } }, 'Share test files');
-  c.body.append(
-    h('p', {}, `${secs} s at ${take.fps || 60} fps, with depth on ${take.depthFrames} of ${take.frames} frames. Send the test files, or analyse this swing as usual.`),
-    h('div', { class: 'sheet-actions' }, share),
-    h('div', { class: 'sheet-actions' },
-      h('button', { class: 'btn', onclick: analyse('fo') }, 'Analyse face on'),
-      h('button', { class: 'btn', onclick: analyse('dtl') }, 'Analyse down the line')));
-}
-
-/** where the demo swing and the open-source parts come from */
-function openCredits() {
-  const c = openSheet({ title: 'Credits', label: 'Credits and acknowledgements' });
-  c.body.append(
-    h('p', {}, h('b', {}, 'The demo swing. '), 'The golfer on the opening screen, in the intro and in the sample swing moves with real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
-    h('p', {}, h('b', {}, 'The figures. '), 'The golfer in 3D and the one filmed in the sample swing are MakeHuman bodies (CC0).'),
-    h('p', {}, h('b', {}, 'Pose tracking. '), 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'),
-    h('p', {}, h('b', {}, '3D. '), 'three.js (MIT License).'),
-    h('p', {}, h('b', {}, 'Animation. '), 'GSAP, by GreenSock (Standard No Charge License).'),
-    h('p', {}, h('b', {}, 'Type. '), 'Bricolage Grotesque, Fraunces, Instrument Sans and Martian Mono (SIL Open Font License).'));
-}
+/** You: name, swing side, height, sound, plans, the legal pages, the intro again and deleting the history (me.js). */
+const openMe = () => meSheet({ state, save: savePrefs, go, intro: runIntro, back: () => go(...lastTab), measure: (f, v) => { pick('swing'); state.capture = 'real'; state.files[v] = f; go('import'); } });
 
 function runIntro() {
   intro(document.body, {
@@ -725,8 +627,10 @@ export function boot() {
   const first = () => { if (!legal && (/[?&]intro\b/.test(q) || !introSeen())) runIntro(); else route(); };
   if (legal || /[?&]nosplash\b/.test(q)) first();
   else splash(document.body, { onDone: first });
-  // keep the bar's level, streak and plan current after purchases and rewards
+  // keep the bar's level, streak and plan current after purchases and rewards; a plan that begins or ends changes what Home and the lessons show
+  let plan = isPro();
   onWallet(() => {
+    if (isPro() !== plan) { plan = isPro(); if (/^(home|progress)$/.test(root().dataset.screen)) { const y = window.scrollY; go(root().dataset.screen); window.scrollTo(0, y); return; } }
     const el = document.querySelector('.bar-me'); if (el) el.replaceWith(barMe());
     const hd = root().dataset.screen === 'home' && document.querySelector('.home-hd');
     if (hd) hd.replaceWith(homeHeader({ name: state.name, openMe, go }));

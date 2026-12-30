@@ -4,6 +4,7 @@ import { badgeCoin } from './badges.js';
 import { h, s, clear } from './dom.js';
 import { play, haptic } from './sound.js';
 import { levelFor, LEVELS } from '../store/rewards.js';
+import { spring, rubber } from './feel.js';
 
 export const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -20,16 +21,19 @@ export function openSheet({ title, label, wide = false, onClose } = {}) {
     h('div', { class: 'sheet-bar' }, barTitle, closeBtn),
     h('div', { class: 'grabber', 'aria-hidden': 'true' }), title ? h('h2', { class: 'sheet-title' }, title) : null, body);
   panel.addEventListener('scroll', () => {
-    const big = panel.querySelector('.sheet-title'), y = panel.scrollTop;
-    if (big && barTitle.textContent !== big.textContent) barTitle.textContent = big.textContent;
+    const big = panel.querySelector('.sheet-title, .me-title'), y = panel.scrollTop, words = big && (big.value ?? big.textContent);
+    if (big && barTitle.textContent !== words) barTitle.textContent = words;
     panel.classList.toggle('scrolled', y > 6);
     panel.classList.toggle('titled', !!big && y > big.offsetTop + big.offsetHeight - 40);
   }, { passive: true });
   const scrim = h('div', { class: 'scrim' }, panel);
-  let closed = false;
+  let closed = false, fling = null;
   const close = (value) => {
     if (closed) return;
     closed = true;
+    // let go of by hand it goes on from where the finger left it, at the finger's speed
+    const left = fling && !reduced() ? Math.max(120, Math.min(260, ((panel.offsetHeight - fling.y) / Math.max(900, fling.v)) * 1000)) : 0;
+    if (left) { scrim.classList.add('flung'); panel.animate([{ transform: `translateY(${fling.y}px)` }, { transform: 'translateY(105%)' }], { duration: left, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'forwards' }); scrim.animate([{}, { background: 'rgba(0, 0, 0, 0)' }], { duration: left, fill: 'forwards' }); }
     scrim.classList.add('out');
     document.removeEventListener('keydown', onKey, true);
     // a sheet opened from this one (a confirm) keeps the page locked and keeps the focus
@@ -39,7 +43,7 @@ export function openSheet({ title, label, wide = false, onClose } = {}) {
       document.body.classList.remove('sheet-open');
       if (prev && prev.focus && prev.isConnected) prev.focus();
     };
-    if (reduced()) finish(); else setTimeout(finish, 260);
+    if (reduced()) finish(); else setTimeout(finish, left || 260);
     onClose?.(value);
     resolve(value);
   };
@@ -57,17 +61,20 @@ export function openSheet({ title, label, wide = false, onClose } = {}) {
   };
   closeBtn.addEventListener('click', () => close(null));
   scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) close(null); });
-  // drag the grabber down to dismiss on touch
-  let y0 = null;
-  panel.addEventListener('touchstart', (e) => { if (panel.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
-  panel.addEventListener('touchmove', (e) => { if (y0 == null) return; const dy = e.touches[0].clientY - y0; if (dy > 0) panel.style.transform = `translateY(${dy}px)`; }, { passive: true });
-  panel.addEventListener('touchend', (e) => {
-    if (y0 == null) return;
-    const dy = (e.changedTouches[0]?.clientY ?? y0) - y0;
-    y0 = null;
-    panel.style.transform = '';
-    if (dy > 110) close(null);
-  });
+  // pulled down by a finger: the sheet comes along, the page behind it clears; a flick, or most of the way, lets it go
+  const put = (y) => { panel.style.transform = y ? `translateY(${y}px)` : ''; scrim.style.setProperty('--gone', String(Math.max(0, Math.min(1, y / (panel.offsetHeight || 1))))); };
+  const rest = spring(0, { k: 380, c: 32, onStep: put }); let g = null;
+  panel.addEventListener('animationend', (e) => { if (e.target === panel && !closed) panel.classList.add('here'); });
+  const own = (e) => e.target.closest('input[type="range"], [role="slider"], textarea, .seg, video'); // (what a finger moves by itself)
+  panel.addEventListener('touchstart', (e) => { g = null; if (closed || e.touches.length > 1 || panel.scrollTop > 0 || own(e)) return; const t = e.touches[0]; g = { x: t.clientX, y: t.clientY, from: rest.x, on: false, v: 0, ly: t.clientY, lt: e.timeStamp }; }, { passive: true });
+  panel.addEventListener('touchmove', (e) => {
+    if (!g) return; const t = e.touches[0], dy = t.clientY - g.y;
+    if (!g.on) { if (Math.abs(dy) < 5 && Math.abs(t.clientX - g.x) < 5) return; if (dy < 0 && !g.from || Math.abs(t.clientX - g.x) > Math.abs(dy)) { g = null; return; } g.on = true; rest.stop(); panel.classList.add('here'); document.activeElement?.matches?.('input') && document.activeElement.blur(); }
+    if (e.cancelable) e.preventDefault(); const dt = Math.max(1, e.timeStamp - g.lt); g.v = 0.6 * g.v + 0.4 * ((t.clientY - g.ly) / dt) * 1000; g.ly = t.clientY; g.lt = e.timeStamp;
+    const y = g.from + dy; rest.jump(y < 0 ? rubber(y, 90) : y);
+  }, { passive: false });
+  const let1 = (e) => { if (!g) return; const was = g; g = null; if (!was.on) return; const v = e.timeStamp - was.lt > 90 ? 0 : was.v, y = rest.x; if (y > 24 && y + v * 0.18 > panel.offsetHeight * 0.45) { haptic('light'); fling = { y, v }; close(null); } else rest.set(0, v); };
+  panel.addEventListener('touchend', let1); panel.addEventListener('touchcancel', let1);
   document.addEventListener('keydown', onKey, true);
   document.body.append(scrim);
   document.body.classList.add('sheet-open');

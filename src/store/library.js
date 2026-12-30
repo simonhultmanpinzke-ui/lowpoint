@@ -77,7 +77,7 @@ export async function clipBlob(id) {
 
 /** Deletes a video, and with it the analysis it was part of: that opens with all of its videos or not at all. */
 export async function deleteClip(id) {
-  try { await tx('readwrite', (st) => st.delete(id)); await dropAnalysis(id.slice(0, id.lastIndexOf(':'))); await tx('readwrite', (st) => st.delete(id), PAD).catch(() => {}); await dropAnalysis(`self:${id}`); return true; } catch { return false; }
+  try { await tx('readwrite', (st) => st.delete(id)); await dropAnalysis(id.slice(0, id.lastIndexOf(':'))); await tx('readwrite', (st) => st.delete(id), PAD).catch(() => {}); await dropAnalysis(`self:${id}`); await dropAnalysis(`still:${id}`); return true; } catch { return false; }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -89,6 +89,10 @@ export async function openSketch(clipId) { try { return (await tx('readonly', (s
 /** The body found in a clip that has no analysis: { frames, joints: Float32Array (33 x 3 a frame), flags: [{ id, t }] }, so it is looked for only once */
 export async function keepBody(clipId, d) { try { await tx('readwrite', (st) => st.put({ ...d, id: `self:${clipId}` }), SHELF); return true; } catch { return false; } }
 export async function openBody(clipId) { try { return (await tx('readonly', (st) => req(st.get(`self:${clipId}`)), SHELF)) || null; } catch { return null; } }
+/** A small picture of a clip (data URL), so a list of them is there at once and no video is opened for it */
+export async function keepStill(clipId, url) { try { await tx('readwrite', (st) => st.put({ id: `still:${clipId}`, url }), SHELF); } catch { /* it is made again next time */ } }
+/** All of them: [[clip id, picture]] */
+export async function openStills() { try { return (await tx('readonly', (st) => req(st.getAll(window.IDBKeyRange.bound('still:', 'still;'))), SHELF)).map((r) => [r.id.slice(6), r.url]); } catch { return []; } }
 /** Every sketch, newest first */
 export async function listSketches() { try { return (await tx('readonly', (st) => req(st.getAll()), PAD)).sort((a, b) => (a.at < b.at ? 1 : -1)); } catch { return []; } }
 
@@ -127,6 +131,6 @@ async function prune() {
   const drop = new Set([...ids.slice(KEEP), ...recs.slice(REC_KEEP)]);
   if (!drop.size) return;
   await tx('readwrite', (st) => { for (const c of all) if (drop.has(c.lessonId)) st.delete(c.id); });
-  await tx('readwrite', (st) => { for (const id of drop) st.delete(id); for (const c of all) if (drop.has(c.lessonId)) st.delete(`self:${c.id}`); }, SHELF).catch(() => {});
+  await tx('readwrite', (st) => { for (const id of drop) st.delete(id); for (const c of all) if (drop.has(c.lessonId)) { st.delete(`self:${c.id}`); st.delete(`still:${c.id}`); } }, SHELF).catch(() => {});
   await tx('readwrite', (st) => { for (const c of all) if (drop.has(c.lessonId)) st.delete(c.id); }, PAD).catch(() => {});
 }

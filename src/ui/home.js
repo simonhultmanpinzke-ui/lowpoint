@@ -42,8 +42,8 @@ export function homeHeader({ name, openMe, go }) {
     h('span', { class: 'home-wm' }, wordmark()),
     h('div', { class: 'spacer' }),
     st ? h('button', { class: 'pill streak', onclick: () => go('progress'), 'aria-label': `${st}-day streak` }, flame(), h('span', { class: 'num' }, String(st))) : null,
-    sub ? h('button', { class: 'pill tier ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans({ focus: isPro() ? 'pro' : 'member' }) }, isPro() ? 'Pro' : 'Member')
-      : h('button', { class: 'pill plans', onclick: () => openPlans({ focus: 'lessons' }) }, 'Plans'),
+    sub ? h('button', { class: 'pill tier ' + (isPro() ? 'pro' : 'member'), onclick: () => openPlans() }, isPro() ? 'Pro' : 'Member')
+      : h('button', { class: 'pill plans', onclick: () => openPlans() }, 'Plans'),
     h('button', { class: 'avatar', onclick: openMe, 'aria-label': 'You: name, settings and plans' }, initial || s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('circle', { cx: 12, cy: 8.5, r: 3.8 }), s('path', { d: 'M4.5 20c1.2-4 4-5.6 7.5-5.6s6.3 1.6 7.5 5.6' }))),
     window.Capacitor?.isNativePlatform?.() ? null : h('claude-share', { class: 'cl-share' }));
 }

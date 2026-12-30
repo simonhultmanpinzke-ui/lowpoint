@@ -79,7 +79,7 @@
   .hx .hx-greet { grid-area: hi; font-size: min(clamp(28px, 10dvh, 44px), calc((50vw - 80px) / (var(--n) * 0.455))); } .hx-score { grid-area: score; min-height: 0; margin: 8px 0 0 -20px; } .hx-num { font-size: clamp(64px, 24dvh, 104px); } .hx-do { grid-area: do; margin: 0; grid-template-rows: 1fr 1.05fr; gap: 8px; } .hx-swing, .hx-putt, .hx-self { height: auto; min-height: 0; }
   .hx-more { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
 }
-@media (max-width: 350px) { .hx-go { padding: 13px 14px; } .hx-t b { font-size: 23px; } .hx-t span { font-size: 13px; } .hx-arrow { width: 40px; height: 40px; right: 10px; bottom: 10px; } .hx-swing .hg-ic-swing { right: 44px; height: 134%; } }
+@media (max-width: 350px) { .hx-go { padding: 13px 14px; } .hx-t b { font-size: 23px; } .hx-t span { font-size: 13px; } .hx-arrow { width: 40px; height: 40px; right: 10px; bottom: 10px; } .hx-swing .hg-ic-swing { right: 44px; height: 134%; } .hx-self .hx-arrow { display: none; } }
 @media (max-height: 640px) and (orientation: portrait) { .hx-lab, .hx-delta { font-size: 13px; } .hx-score { min-height: 128px; } }
 
 /* the switches (glide.js): the pill glides to what was picked and follows a finger */
