@@ -3,6 +3,7 @@
 // and the hole keep their true sizes against each other (42.7 and 108 mm), and the balls move by cupsim.js: they skid,
 // roll, slow down, drop over the lip, knock off the far wall, bounce on the floor and settle in the middle. Putt after
 // putt goes in until the cup is full, then a clean green and again.
+import { attr } from './drawings.js';
 import { s } from './dom.js';
 import { reduced } from './sheet.js';
 import { PUTTER, putterMarkup } from './putter.js';
@@ -55,7 +56,7 @@ function table(n) {
     a.g.style.opacity = op;
     if (!op) { a.cast.style.opacity = 0; return; }
     const k = near(b.z), x = b.x * k, y = b.y * k + drop(b.z), r = BALL * k, rho = Math.hypot(b.x, b.y);
-    for (const el of [a.skin, a.shade]) { el.setAttribute('cx', x.toFixed(2)); el.setAttribute('cy', y.toFixed(2)); el.setAttribute('r', r.toFixed(2)); }
+    for (const el of [a.skin, a.shade]) { attr(el, 'cx', x.toFixed(2)); attr(el, 'cy', y.toFixed(2)); attr(el, 'r', r.toFixed(2)); }
     a.shade.style.opacity = (0.22 * Math.min(1, Math.max(0, (BALL * 0.5 - b.z) / DEPTH))).toFixed(3);
     // the line is painted on the ball: a third of the way round it, over the top at address; only the side facing up shows
     let d = '', pen = false;
@@ -64,12 +65,12 @@ function table(n) {
       if (m[6] * sx + m[8] * cz < 0.05) { pen = false; continue; }
       d += `${pen ? 'L' : 'M'}${(x + r * 0.9 * (m[0] * sx + m[2] * cz)).toFixed(2)} ${(y + r * 0.9 * (m[3] * sx + m[5] * cz)).toFixed(2)}`; pen = true;
     }
-    a.line.setAttribute('d', d || 'M0 0');
+    attr(a.line, 'd', d || 'M0 0');
     // its shadow lies on what is under it, and draws away from it as it leaves the ground: that is what shows a bounce
     const deep = rho < HOLE && b.z < BALL * 0.9, up = deep ? Math.max(0, b.z - BALL + DEPTH) : Math.max(0, b.z - BALL), kf = deep ? near(-DEPTH) : 1;
     const host = deep ? under : over;
     if (a.cast.parentNode !== host) host.append(a.cast);
-    a.cast.setAttribute('cx', (b.x * kf + 3 + up * 0.34).toFixed(2)); a.cast.setAttribute('cy', (b.y * kf + (deep ? drop(-DEPTH) : 0) + 5 + up * 0.42).toFixed(2)); a.cast.setAttribute('r', (BALL * kf * 1.04).toFixed(2));
+    attr(a.cast, 'cx', (b.x * kf + 3 + up * 0.34).toFixed(2)); attr(a.cast, 'cy', (b.y * kf + (deep ? drop(-DEPTH) : 0) + 5 + up * 0.42).toFixed(2)); attr(a.cast, 'r', (BALL * kf * 1.04).toFixed(2));
     a.cast.style.opacity = (op * (deep ? 0.62 - 0.45 * Math.min(1, up / 70) : 0.36)).toFixed(3);
   };
   return { world, stack, art, put };
@@ -86,8 +87,8 @@ export function progressPutt() {
   const layout = () => {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
     const R = H * 0.29; q = R / HOLE; const hx = W - R - H * 0.24; x0 = (H * 0.32 - hx) / q;
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); world.setAttribute('transform', `translate(${hx} ${H / 2}) scale(${q})`);
-    aim.setAttribute('x1', H * 0.32); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', H / 2); aim.setAttribute('y2', H / 2);
+    attr(svg, 'viewBox', `0 0 ${W} ${H}`); attr(world, 'transform', `translate(${hx} ${H / 2}) scale(${q})`);
+    attr(aim, 'x1', H * 0.32); attr(aim, 'x2', hx - R - 4); attr(aim, 'y1', H / 2); attr(aim, 'y2', H / 2);
     art[0].skin.style.strokeWidth = 1 / q; art[0].line.style.strokeWidth = 1.8 / q; draw();
   };
   const draw = () => {
@@ -128,18 +129,18 @@ export function puttScene() {
   const layout = () => {
     const W = svg.clientWidth, H = svg.clientHeight;
     if (!W || !H) return;
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    attr(svg, 'viewBox', `0 0 ${W} ${H}`);
     const R = Math.max(19, Math.min(25, H * 0.29)), q = R / HOLE, r = BALL * q, cy = H / 2, hx = W - R;
     // the head at its true size beside the ball (a little under three balls long), as long as the button lets it
     // room behind it for the backswing, clear of the words; a narrow button gives that room to the green
     const bx = Math.max(-7, Math.min(14, (W - 78) * 0.117)), L = Math.min(H - 8, r * 5.8), kp = L / (PUTTER.bottom - PUTTER.top), F = bx + (PUTTER.right - PUTTER.left) * kp;
     const x0 = F + 0.5 + r;
     G = { W, q, r, start: (x0 - hx) / q };
-    aim.setAttribute('x1', x0 + r + 4); aim.setAttribute('x2', hx - R - 4); aim.setAttribute('y1', cy); aim.setAttribute('y2', cy);
-    world.setAttribute('transform', `translate(${hx} ${cy}) scale(${q})`);
+    attr(aim, 'x1', x0 + r + 4); attr(aim, 'x2', hx - R - 4); attr(aim, 'y1', cy); attr(aim, 'y2', cy);
+    attr(world, 'transform', `translate(${hx} ${cy}) scale(${q})`);
     for (const a of art) { a.skin.style.strokeWidth = 1.2 / q; a.line.style.strokeWidth = 2.1 / q; }
     // half a turn: the photo's face is on its left and the golfer below it, here the hole is on the right
-    club.setAttribute('transform', `translate(${F + PUTTER.left * kp} ${cy + PUTTER.sightY * kp}) scale(${-kp})`);
+    attr(club, 'transform', `translate(${F + PUTTER.left * kp} ${cy + PUTTER.sightY * kp}) scale(${-kp})`);
   };
 
   // the higher ball is drawn over the lower one
@@ -174,7 +175,7 @@ export function puttScene() {
     return 0.6 * A * (1 - io((t - BACK - THRU - HOLD) / HOME));
   };
   const draw = (fade = 1) => {
-    putter.setAttribute('transform', `translate(${(headAt(S.tp) * G.q).toFixed(2)} 0)`);
+    attr(putter, 'transform', `translate(${(headAt(S.tp) * G.q).toFixed(2)} 0)`);
     sort(S.balls.concat(Array(NB - S.balls.length).fill(null)));
     art.forEach((a, i) => { const b = S.balls[i]; put(a, b || makeBall(0), !b ? 0 : (b === S.putt?.b && !S.struck ? Math.min(1, S.tp / 0.3) : 1) * fade); });
   };

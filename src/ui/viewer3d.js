@@ -383,9 +383,11 @@ export class Viewer3D {
     this.render();
   }
 
-  render() { if (this.failed || !this.renderer) return; this.dirty = false; this.renderer.render(this.scene, this.camera); }
+  render() { if (this.failed || !this.renderer) return; if (!this.warm) { this.dirty = false; if (this.warm === undefined) this.warmUp(); return; } this.dirty = false; this.renderer.render(this.scene, this.camera); }
+  /** the first picture waits until the graphics chip has made its programs, so the screen it stands on opens at once; then it comes in */
+  warmUp() { if (!this.renderer.extensions?.has('KHR_parallel_shader_compile')) { this.warm = true; this.render(); return; } this.warm = false; const el = this.renderer.domElement, on = () => { if (this.warm || !this.renderer) return; this.warm = true; this.render(); el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' }); }; Promise.resolve().then(() => this.renderer.compileAsync(this.scene, this.camera)).then(on, on); setTimeout(on, 1500); }
   /** the picture as it stands, on a canvas of its own */
-  snapshot() { this.render(); const s = this.renderer.domElement, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); return c; }
+  snapshot() { this.warm = true; this.render(); const s = this.renderer.domElement, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); return c; }
 
   dispose() {
     if (this.failed) return;

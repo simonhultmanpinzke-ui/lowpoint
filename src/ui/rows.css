@@ -8,3 +8,6 @@
 .rw:active .rw-sw::after { width: 31px; } .rw[aria-checked="true"] .rw-sw { background: var(--accent); } .rw[aria-checked="true"] .rw-sw::after { transform: translateX(22px); } .rw[aria-checked="true"]:active .rw-sw::after { transform: translateX(17px); }
 .rw.danger { color: var(--bad-ink); } .rw .input { min-height: 42px; margin: 0; border-radius: 14px; background: var(--bg); text-align: right; } .rw .seg { flex: none; }
 @media (prefers-reduced-motion: reduce) { .rw, .rw-sw, .rw-sw::after { transition: none; } }
+/* everything that can be pressed gives a little under the finger */
+.brand, .sheet-x, .linkish, .me-lvl, .lz-lvl-b, .lz-badge, .im-both, .strip-head, .seg button, summary { transition: scale 0.35s var(--spring), opacity 0.2s, background 0.2s, color 0.2s, box-shadow 0.2s; }
+.brand:active, .linkish:active, .me-lvl:active, summary:active { opacity: 0.55; transition-duration: 0.06s; } .sheet-x:active { scale: 0.86; transition-duration: 0.08s; } .lz-badge:active, .seg button:active:active { scale: 0.94; transition-duration: 0.08s; } .lz-lvl-b:active, .im-both:active, .strip-head:active { scale: 0.985; transition-duration: 0.08s; }

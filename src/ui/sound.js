@@ -148,6 +148,7 @@ const SOUNDS = {
 
 /** Play a named effect. Returns nothing; failures are silent by design. */
 export function play(name, delay = 0) {
+  given.sound = performance.now();
   if (!enabled) return;
   try {
     const a = audio();
@@ -159,6 +160,7 @@ export function play(name, delay = 0) {
 
 /** Haptic feedback: 'select' (a tab or a choice changed) | 'light' | 'medium' | 'success' | 'warning'. */
 export function haptic(kind = 'light') {
+  given.touch = performance.now();
   try {
     const H = window.Capacitor?.Plugins?.Haptics;
     if (H) {
@@ -170,6 +172,18 @@ export function haptic(kind = 'light') {
     // browsers refuse (and log) a vibration before the first tap
     if (navigator.vibrate && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(kind === 'success' ? [12, 40, 18] : kind === 'medium' ? 14 : kind === 'select' ? 4 : 8);
   } catch { /* ignore */ }
+}
+
+// Every button answers the finger: one whose own code gave no touch gets a light one, and one that gave neither gets the small click as well.
+const given = { sound: -1, touch: -1 };
+const ANSWERS = 'button, a[href], summary, label[for], [role="button"], [role="tab"], [role="switch"], [role="option"]';
+export function answerEveryTap(doc = document) {
+  let down = 0; doc.addEventListener('pointerdown', () => { down = performance.now(); }, { passive: true, capture: true });
+  doc.addEventListener('click', (e) => {
+    const b = e.isTrusted && e.target.closest?.(ANSWERS); if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+    const since = e.detail ? down : performance.now(); // a click from the keyboard has no press before it
+    setTimeout(() => { const s = given.sound >= since, t = given.touch >= since; if (!t) haptic('light'); if (!s && !t) play('tap'); }, 0);
+  }, true);
 }
 
 /** Sound and touch together, for the moments that matter. */

@@ -3,6 +3,10 @@ import { gsap } from 'gsap';
 import { h, s } from './dom.js';
 import { reduced } from './sheet.js';
 
+// an attribute is written only when it changes: a drawing that stands still costs nothing
+const had = new WeakMap();
+export function attr(el, k, v) { let q = had.get(el); if (!q) had.set(el, (q = {})); v = String(v); if (q[k] !== v) { q[k] = v; el.setAttribute(k, v); } }
+
 /** Before the first swing: what the app is named after, as a drawing only (the app does not measure it). The clubhead
  *  comes down, takes the ball, and bottoms out a little ahead of it. The ball and the gap (4 in, inside the tour's 2 to 5) are drawn to one scale; the arc is
  *  steeper than a real one, which would lie nearly flat across a phone. Returns its entrance, or null. */
@@ -43,7 +47,7 @@ export function lowPointFoot() {
   new ResizeObserver(() => {
     const W = box.clientWidth, H = box.clientHeight;
     if (!W || W === was) return;
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); if (tl) tl.kill();
+    attr(svg, 'viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); if (tl) tl.kill();
     tl = lowPointArt(svg, W, H, null, !was && !reduced()); was = W;
   }).observe(box);
   return box;
@@ -70,9 +74,9 @@ export function drawIcon() {
   const corners = s('path', { class: 'hgi-frame', d: 'M6 13V6h7M51 6h7v7M58 43v7h-7M13 50H6v-7' });
   const svg = s('svg', { class: 'hg-ic hg-ic-lib hg-ic-draw', viewBox: '10 4 40 48', 'aria-hidden': 'true' }, corners, still, line, h0, h1, pen);
   const at = (u, op = 1) => {
-    line.setAttribute('stroke-dashoffset', (LEN * (1 - u)).toFixed(2));
+    attr(line, 'stroke-dashoffset', (LEN * (1 - u)).toFixed(2));
     const px = x0 + (x1 - x0) * u, py = y0 + (y1 - y0) * u;
-    pen.setAttribute('transform', `translate(${px.toFixed(2)} ${(py - 0.4).toFixed(2)})`);
+    attr(pen, 'transform', `translate(${px.toFixed(2)} ${(py - 0.4).toFixed(2)})`);
     h0.style.opacity = op; line.style.opacity = op;
     h1.style.opacity = u >= 1 ? op : 0;
   };
@@ -117,12 +121,12 @@ function pictogram() {
     const p = (j) => [bv(j, 0), bv(j, 1)], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const S = (q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1);
     const hd = p(0), sh = mid(p(1), p(2)), hp = mid(p(3), p(4));
-    farArm.setAttribute('d', `M${S(p(1))}L${S(H)}`);
-    nearArm.setAttribute('d', `M${S(p(2))}L${S(H)}`);
-    legs.setAttribute('d', `M${S(p(3))}L${S(p(5))}L${S(p(7))}M${S(p(4))}L${S(p(6))}L${S(p(8))}`);
-    torso.setAttribute('d', `M${S(hp)}L${S(sh)}`);
-    neck.setAttribute('d', `M${S(sh)}L${S([sh[0] + (hd[0] - sh[0]) * 0.55, sh[1] + (hd[1] - sh[1]) * 0.55])}`);
-    bodyHead.setAttribute('cx', hd[0]); bodyHead.setAttribute('cy', hd[1]);
+    attr(farArm, 'd', `M${S(p(1))}L${S(H)}`);
+    attr(nearArm, 'd', `M${S(p(2))}L${S(H)}`);
+    attr(legs, 'd', `M${S(p(3))}L${S(p(5))}L${S(p(7))}M${S(p(4))}L${S(p(6))}L${S(p(8))}`);
+    attr(torso, 'd', `M${S(hp)}L${S(sh)}`);
+    attr(neck, 'd', `M${S(sh)}L${S([sh[0] + (hd[0] - sh[0]) * 0.55, sh[1] + (hd[1] - sh[1]) * 0.55])}`);
+    attr(bodyHead, 'cx', hd[0]); attr(bodyHead, 'cy', hd[1]);
   };
   return { el, set };
 }
@@ -143,14 +147,14 @@ export function swingIcon() {
   const pose = (x) => {
     const k = Math.max(0, Math.min(n - 1, Math.floor(x))), k1 = Math.min(n - 1, k + 1), u = x - k;
     const v = (i) => at(k, i) + (at(k1, i) - at(k, i)) * u;
-    hands.setAttribute('cx', v(0)); hands.setAttribute('cy', v(1));
-    shaft.setAttribute('x1', v(0)); shaft.setAttribute('y1', v(1)); shaft.setAttribute('x2', v(2)); shaft.setAttribute('y2', v(3));
-    head.setAttribute('x1', v(2)); head.setAttribute('y1', v(3)); head.setAttribute('x2', v(4)); head.setAttribute('y2', v(5));
+    attr(hands, 'cx', v(0)); attr(hands, 'cy', v(1));
+    attr(shaft, 'x1', v(0)); attr(shaft, 'y1', v(1)); attr(shaft, 'x2', v(2)); attr(shaft, 'y2', v(3));
+    attr(head, 'x1', v(2)); attr(head, 'y1', v(3)); attr(head, 'x2', v(4)); attr(head, 'y2', v(5));
     golfer.set(k, k1, u, [v(0), v(1)]);
     const pts = [];
     for (let j = Math.max(0, k - 4); j <= k; j++) pts.push(at(j, 2) + ',' + at(j, 3));
     pts.push(v(2) + ',' + v(3));
-    trail.setAttribute('points', pts.join(' '));
+    attr(trail, 'points', pts.join(' '));
   };
   pose(0);
   if (reduced()) return svg;
@@ -170,14 +174,14 @@ export function swingIcon() {
     club.style.opacity = r < 0 ? 1 : String(Math.abs(1 - (2 * r) / RESET));
     // the ball leaves along the target line, smaller as it goes, and is teed up again with the club
     const fly = (t - tImpact) / FLY;
-    if (t < tImpact) { ball.setAttribute('cx', bx); ball.setAttribute('cy', by); ball.setAttribute('r', 2.2); ball.style.opacity = r > RESET / 2 ? String((2 * r) / RESET - 1) : 1; }
+    if (t < tImpact) { attr(ball, 'cx', bx); attr(ball, 'cy', by); attr(ball, 'r', 2.2); ball.style.opacity = r > RESET / 2 ? String((2 * r) / RESET - 1) : 1; }
     else if (fly <= 1) {
       const e = 1 - (1 - fly) ** 2;
       // away down the line and climbing: towards the target's vanishing point across, and well up the frame
-      ball.setAttribute('cx', bx + (DTL.vp[0] - bx) * 0.3 * e); ball.setAttribute('cy', by + (4 - by) * e);
-      ball.setAttribute('r', 2.2 - 1.6 * e); ball.style.opacity = String(1 - e * 0.6);
+      attr(ball, 'cx', bx + (DTL.vp[0] - bx) * 0.3 * e); attr(ball, 'cy', by + (4 - by) * e);
+      attr(ball, 'r', 2.2 - 1.6 * e); ball.style.opacity = String(1 - e * 0.6);
     } else if (r < RESET / 2) ball.style.opacity = 0;
-    else { ball.setAttribute('cx', bx); ball.setAttribute('cy', by); ball.setAttribute('r', 2.2); ball.style.opacity = String((2 * r) / RESET - 1); }
+    else { attr(ball, 'cx', bx); attr(ball, 'cy', by); attr(ball, 'r', 2.2); ball.style.opacity = String((2 * r) / RESET - 1); }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

@@ -201,3 +201,5 @@
 /* the handles take a whole finger, away from the strip */
 .sf-end::before { content: ''; position: absolute; inset: -4px 0 -4px -16px; } .sf-end.b::before { inset: -4px -16px -4px 0; }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) { .sf-ink { width: 26px; } .sf-ib { width: 32px; } .sf-inkbar { padding: 4px; } }
+/* pressed */
+.sf-flag:active::after { transform: scale(1.7); } .sf-end:active i, .sf-strip.trim .sf-end:active i { background: #FFFFFF; } .sf-fit:active { scale: 0.92; }

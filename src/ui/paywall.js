@@ -81,7 +81,7 @@ export function openPlans({ reason = '' } = {}) {
   function draw() {
     const p = PRODUCTS[KEY[period]], price = priceOf(KEY[period]), mine = sub?.productId === p.id, trial = !sub && p.trialDays;
     pickBox.dataset.on = period; for (const [v, el] of Object.entries(opts)) { el.setAttribute('aria-checked', String(v === period)); el.tabIndex = v === period ? 0 : -1; }
-    cta.disabled = mine; cta.textContent = mine ? 'Your plan' : sub ? (period === 'year' ? 'Switch to yearly' : 'Switch to monthly') : trial ? `Try it free for ${p.trialDays} days` : 'Join Pro';
+    cta.disabled = mine; cta.textContent = mine ? 'This is your plan' : sub ? (period === 'year' ? 'Switch to yearly' : 'Switch to monthly') : trial ? `Try it free for ${p.trialDays} days` : 'Join Pro';
     under.textContent = mine ? `${price} a ${p.period}, renews by itself.` : trial ? `Then ${price} a ${p.period}. Stop before ${day(p.trialDays)} and you pay nothing.` : `${price} a ${p.period}. Stop any time.`;
     when.hidden = !trial; if (trial) when.replaceChildren(h('li', {}, h('b', {}, 'Today'), h('span', {}, 'Everything opens. You pay nothing.')), h('li', {}, h('b', {}, day(p.trialDays)), h('span', {}, `Your first year starts, ${price}.`)));
   }

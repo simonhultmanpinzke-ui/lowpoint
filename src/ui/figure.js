@@ -220,7 +220,7 @@ export class Figure {
     set('Neck', at('Spine2', R.Neck), qc.clone().slerp(qh, 0.4)); set('Head', at('Neck', R.Head), qh);
     // ---- arms and legs: each bone from joint to joint
     const bone = (name, a, b, r0, r1, n0, n1) => { const d0 = r1.clone().sub(r0), l0 = d0.length(), d1 = b.clone().sub(a), q = turn(frame(d0, n0), frame(d1, n1)); set(name, a, q, along(d0.divideScalar(l0), d1.length() / (k * l0))); return q; };
-    for (const [side, sh, el, wr, hp, kn, an] of [['Left', 11, 13, 15, 23, 25, 27], ['Right', 12, 14, 16, 24, 26, 28]]) {
+    for (const [side, sh, , , hp, kn, an] of [['Left', 11, 13, 15, 23, 25, 27], ['Right', 12, 14, 16, 24, 26, 28]]) {
       const dd = this.dir[side], ar = this.arms[side], A = T(sh), E = u ? ar[k0][0].clone().lerp(ar[k1][0], u) : ar[k0][0].clone(), W = u ? ar[k0][1].clone().lerp(ar[k1][1], u) : ar[k0][1].clone(), rA = R[side + 'Arm'], rF = R[side + 'ForeArm'], rH = R[side + 'Hand'];
       // the collar bone reaches from the chest to the shoulder
       const c0 = R[side + 'Shoulder'], c1 = at('Spine2', c0), base = rA.clone().sub(c0), want = A.clone().sub(c1), b1 = base.clone().applyQuaternion(qc);

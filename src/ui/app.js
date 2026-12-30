@@ -24,7 +24,7 @@ import { renderReveal, CLUB_LIST } from './reveal.js';
 import { openPlans } from './paywall.js';
 import { openMe as meSheet } from './me.js';
 import { flame } from './sheet.js';
-import { play, haptic } from './sound.js';
+import { play, haptic, answerEveryTap } from './sound.js';
 import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessonById } from '../store/wallet.js';
 import { startStore } from '../store/purchases.js';
 import { troublePage } from './trouble.js';
@@ -160,10 +160,11 @@ function arrive(r) {
   el.addEventListener('animationend', () => el.classList.remove('screen-in'), { once: true });
 }
 
-// a light tap under the finger on the actions that move you forward
+// the actions that move you forward answer as the finger lands, every other button when it lifts
 document.addEventListener('pointerdown', (e) => {
-  if (e.target.closest?.('.btn.primary, .btn.gold, .home-go, .price-btn, .fr-head, .fr-watch')) haptic('light');
+  if (e.target.closest?.('.btn.primary:not(:disabled), .btn.gold:not(:disabled), .home-go, .price-btn, .fr-head, .fr-watch')) haptic('light');
 }, { passive: true });
+answerEveryTap();
 
 /** The plus in the bar: film swings with the camera (src/ui/recorder.js). */
 function openNew() {

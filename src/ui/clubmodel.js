@@ -7,7 +7,6 @@
 // Heads are modelled in a "face frame" (u, w, z): u along the leading edge from the heel to the toe,
 // w straight up at address, z toward the target. The hosel axis meets the ground at u = w = z = 0.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const rad = Math.PI / 180;
 
@@ -18,7 +17,6 @@ function loftMesh(sections, hard) {
   const pos = [], idx = [];
   // duplicate each section point once per strip it belongs to, so hard corners keep their own normals
   const strips = [];
-  let start = 0;
   const cuts = hard.slice().sort((a, b) => a - b);
   for (let i = 0; i < cuts.length; i++) {
     const a = cuts[i], b = cuts[(i + 1) % cuts.length];
@@ -37,7 +35,6 @@ function loftMesh(sections, hard) {
         idx.push(a, c, b, b, c, d);
       }
     }
-    start += w;
   }
   // end caps: fan from the centroid
   const cap = (sec, flip) => {
