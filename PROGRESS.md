@@ -1754,3 +1754,26 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   `solved-metrics.test.mjs` expects the ball 3.7 cm in front of the middle of the clubhead, at 69.3 % of the stance (was 60, the clubhead itself).
   With the start of the backswing: two checks in `clubeye.test.mjs` asked for the old answer and were changed. Address had to be 0 to 3 frames after the club set off, now 0 to 3
   before; and a club that was only ever seen dimly had to leave address where the hands put it, now it counts when the dim sightings stay in one place, and not when they jump about.
+
+## Round 100: the club stays with the hands, and swings can be opened again and compared
+
+- Simon, 30 December 2026: in a film of his the club disappears when it lines up with the hands and the tracking goes wrong. Fix that, finish the last round, and give the screens a round too.
+- Coming back and coming down, filmed from behind, the club points at the phone for a tenth of a second and its head is a blur in front of the hands. The finder does not see it there and
+  gives the edge of the picture an eighth of its certainty; the path took that for a club that runs out of the picture. Now only as much of that counts as the finder finds likely out there,
+  and between two clear looks the club goes by the places it can get to in that time (rows 92 to 95 of `bench/track/LOOP.md`). That swing: 0.64 -> 0.08 of the club's length off at the worst.
+- Near the top the same thing happens the other way round: the head passes beside the hands on the picture, and the finder takes it for the dark end of the grip as well. The hands were put
+  there, so the drawn club shrank to nothing. A grip end on the clubhead no longer counts while both wrists are read on the one grip, unless the finder is twice as sure of it; behind the golfer's
+  back, where the wrists lie apart, it does. In 80 such frames the hands were put on the clubhead in 56, now in 10 (row 96).
+- "Over the top" asked where the shaft points at P5, which reads the same for tour players as for amateurs. It goes by the clubhead now: how far outside its own way up it comes down, at the
+  height it has at P6 (`headPathP6`). Set on 51 real swings from behind and tried on 71 others: there the advice goes to 5 of 30 amateurs (2 before) and 1 of 41 tour
+  players (1 before), and "maybe" to 8 (18) and 4 (26) (row 97).
+- Screens. A swing measured on this phone opens again in full, from the lessons or the library: the analysis is kept next to its videos (`store/shelf.js`). Two of the golfer's own swings, or the
+  sample, stand side by side and run in step, position by position (`engine/instep.js`, `ui/compare.js`). In 3D a button, or two quick taps, goes back after turning or zooming, and the
+  clubhead's path has no corners at 30 frames a second (`engine/between.js`).
+- Judged frames: on the clubhead in 95.4 % of 1,021 frames in 88 real clips, 95.0 in the version of 26 December. The two faults last a tenth of a second, so an average over whole swings hardly shows them.
+  The same films cropped as tightly as his: from behind 95.8 -> 96.2 % of 530 frames, face on 94.6 -> 94.6 of 203.
+- Not done. The finish rule and the depth correction of 26 December have not passed the loop's rule and stay out (branch `wip/depth-and-finish`). A finder taught on blurred heads in front of the
+  body and on tight framing (n4) was not trained. Near the top, filmed from behind, the 3D club's path still turns back more than once in 20 % of the tour players' films and 26 % of the
+  amateurs': the hands' depth jumps there in 17 of 27 films, the club's direction in 10. 13 of 64 tour players filmed from behind are still told to change something, 10 of them the club at the top; not checked by
+  eye. Never run on an iPhone.
+- Tests. New files: `shelf`, `between`, `overtop`. New checks in `clubeye`, `clubhead`, `clubpath`. No old check was changed. One judged frame of the test set was put right before scoring (row 95).
