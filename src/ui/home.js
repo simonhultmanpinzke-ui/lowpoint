@@ -2,7 +2,7 @@
 import { clipPics } from './clippics.js';
 import { openViewer, swingsOf } from './gallery.js';
 import { dateLang } from './units.js';
-import { h, s, fmtVal, fmtRange } from './dom.js';
+import { h, s, fmtVal } from './dom.js';
 import { reduced, flame, check, celebrate, scoreDial } from './sheet.js';
 import { wordmark } from './intro.js';
 import { openPlans } from './paywall.js';
@@ -12,7 +12,8 @@ import { coachNote, clubName } from './reveal.js';
 import { lessons, liveStreak, W, activeSub, isPro, toggleDrill, todayKey } from '../store/wallet.js';
 import { practicePlan, rewardDrill } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
-import { tourBand, moveBand } from './charts.js';
+import { moveBand } from './charts.js';
+import { goalGauge, firstSentence } from './lesson/fix.js';
 
 // a day on its own ("2026-12-19") is read as that day here, not as midnight in London the evening before
 export const fmtDate = (iso) => new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? iso + 'T12:00' : iso).toLocaleDateString(dateLang(), { day: 'numeric', month: 'short' });
@@ -141,7 +142,7 @@ export function planView(lesson, { drillsAbove = false } = {}) {
     h('b', { class: 'num' }, String(d.day)), h('i', { 'aria-hidden': 'true' })));
   const marks = () => plan.forEach((d, i) => { const b = btns[i], st = state(d); b.classList.toggle('done', st === 'done'); b.classList.toggle('part', st === 'part'); b.classList.toggle('today', d.day === today); b.setAttribute('aria-pressed', String(d.day === sel));
     b.setAttribute('aria-label', `Day ${d.day}, ${about[d.kind]}${d.day === today ? ', today' : ''}${st === 'done' ? ', done' : ''}`); });
-  const draw = () => { marks(); card.replaceChildren(planDay(lesson, plan[sel - 1], { brief: drillsAbove, today: sel === today, onTick: marks })); };
+  const draw = () => { marks(); card.replaceChildren(planDay(lesson, plan[sel - 1], { brief: drillsAbove, today: sel === today, onTick: () => { const was = state(plan[sel - 1]), b = btns[sel - 1]; marks(); if (was === 'done') { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } } })); };
   grid.append(...btns); draw();
   const key = h('p', { class: 'pl-key note' }, h('span', {}, h('i', { class: 'practice' }), 'Practice'), h('span', {}, h('i', { class: 'rest' }), 'Rest'), h('span', {}, h('i', { class: 'film' }), 'Film'));
   const cal = h('section', { class: 'pl-cal' }, grid, key, card);
@@ -201,9 +202,9 @@ export function lessonScreen(id, { topBar, go, measure = null }) {
   dial.set(l.score);
   dial.el.setAttribute('aria-label', `Score ${l.score} out of 100`);
   const watch = h('div', { class: 'lesson-watch', hidden: true });
-  const main = h('main', { class: 'page narrow lesson-page' },
+  const main = h('main', { class: 'page narrow lesson-page lw' },
     h('div', { class: 'lesson-hd' }, dial.el, h('div', {},
-      h('span', { class: 'eyebrow' }, `${T.name} · ${fmtDate(l.at)}`),
+      h('p', { class: 'ws-what' }, `${T.name}, ${fmtDate(l.at)}`),
       h('h1', {}, l.kind === 'swing' ? (clubName(l.club) ? `${clubName(l.club)} swing` : 'Swing') : 'Putting'),
       h('p', { class: 'muted' }, `${l.inRange} of ${l.measured} measurements in the tour range.`),
       watch)));
@@ -212,23 +213,18 @@ export function lessonScreen(id, { topBar, go, measure = null }) {
   // the plan letters its drills in this order (the fixes that have one, up to three)
   const withDrill = (l.fixes || []).filter((x) => x && x.drill).slice(0, 3);
   // the same cards as the lesson, without the video still (the video stays on the device it was filmed on)
-  if (fixes.length) main.append(h('div', { class: 'sec saved-sec' }, h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'Your focus')));
-  if (fixes.length) main.append(h('div', { class: 'fix-cards saved' }, fixes.map((f) => {
-    const ev = f.ev?.[0];
-    const quick = f.effort === 'quick';
-    return h('article', { class: 'fix-card no-still' }, h('div', { class: 'fix-body' },
-      h('div', { class: 'fix-meta' },
-        f.effort ? h('span', { class: 'effort ' + (quick ? 'quick' : 'change') }, h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i', { class: 'on' }), h('i', { class: quick ? '' : 'on' }), h('i')), quick ? 'Quick fix' : l.kind === 'swing' ? 'Swing change' : 'Stroke change') : null,
-        h('span', { class: 'fix-area' }, f.area)),
-      h('h3', { class: 'fix-title' }, f.title),
-      ev?.ref ? h('div', { class: 'fix-gauge' }, h('div', { class: 'fg-hd' }, h('span', {}, ev.label), h('span', { class: 'num' }, h('b', {}, fmtVal(ev.v, ev.unit)), h('span', { class: 'muted' }, ` · tour ${fmtRange(ev.ref.lo, ev.ref.hi, ev.unit)}`))), tourBand({ v: ev.v, ref: ev.ref, unit: ev.unit, words: true })) : h('p', { class: 'small' }, f.what),
-      T.drills && f.fix ? h('p', { class: 'fix-do' }, h('b', {}, 'Fix '), f.fix) : null,
-      T.drills && f.drill ? h('div', { class: 'fix-drill' }, h('span', { class: 'eyebrow' }, T.plan && DRILL_L[withDrill.indexOf(f)] ? `Drill ${DRILL_L[withDrill.indexOf(f)]}` : 'Drill'), h('p', {}, f.drill), f.retest ? h('p', { class: 'note' }, f.retest) : null) : null));
-  })));
+  if (fixes.length) main.append(h('section', { class: 'focus sec' }, h('h2', { class: 'focus-title' }, `${['', 'One thing', 'Two things', 'Three things'][fixes.length] || 'Your fixes'} to work on`), h('div', { class: 'fix-rows' }, fixes.map((f) => {
+    const ev = f.ev?.[0], letter = T.plan && withDrill.length > 1 && DRILL_L[withDrill.indexOf(f)], feel = f.feel ? String(f.feel).replace(/^[“"]|[”"]$/g, '') : '';
+    return h('article', { class: 'fix-row saved' }, h('div', { class: 'fr-body' },
+      h('div', {}, h('h3', { class: 'fr-title' }, f.title), h('p', { class: 'fx-kind' }, f.effort === 'quick' ? 'Quick fix' : l.kind === 'swing' ? 'Swing change' : 'Stroke change', h('span', {}, f.area))),
+      ev?.ref ? h('div', { class: 'fx-num' }, h('span', { class: 'fx-lab' }, ev.label), goalGauge({ v: ev.v, lo: ev.ref.lo, hi: ev.ref.hi, unit: ev.unit }).el) : h('p', {}, f.what),
+      T.drills && f.fix ? h('p', { class: 'fix-do' }, firstSentence(f.fix)) : null,
+      T.drills && f.drill ? h('div', { class: 'fix-drill' }, h('span', { class: 'fx-lab' }, letter ? `Drill ${letter}` : 'Drill'), h('p', {}, f.drill), feel ? h('p', { class: 'feel' }, `“${feel}”`) : null) : null));
+  }))));
   // the same order as the lesson: the fixes and the coach's word on them, the plan, then what waits
-  if (T.coach) main.append(h('section', { class: 'coachnote' }, h('span', { class: 'eyebrow' }, 'Coach’s note'), h('p', {}, coachNote(l))));
+  if (T.coach) main.append(h('blockquote', { class: 'coach-quote' }, h('span', { class: 'eyebrow' }, 'Coach’s note'), h('p', {}, coachNote(l))));
   if (T.plan) {
-    main.append(h('div', { class: 'sec saved-sec' }, h('span', { class: 'sec-tab' }, h('b', {}, fixes.length ? '02' : '01'), 'Your 2-week plan')), h('div', { class: 'plan-view' }, ...planView(l, { drillsAbove: true })));
+    main.append(h('section', { class: 'nx-sec' }, h('h2', {}, 'Your two weeks'), h('div', { class: 'plan-view' }, ...planView(l, { drillsAbove: true }))));
   }
   if (l.later) main.append(h('p', { class: 'note', style: { marginTop: '20px' } }, `${l.later} more ${l.later === 1 ? 'pattern was' : 'patterns were'} saved for the next lesson.`));
   // the video is in the Library on the phone that analysed it; elsewhere the lesson shows its summary

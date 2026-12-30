@@ -273,7 +273,7 @@ export function posTime(R, P) {
  * Draw finding f's still: the frame at its position from the camera that shows it best, with the
  * tracking and a circle on what to look at. Resolves { url, key, P } (a JPEG data URL) or null.
  */
-export async function renderStill(R, f, { S, maxSide = 600 } = {}) {
+export async function renderStill(R, f, { S, maxSide = 960 } = {}) {
   const [want, mark] = (f.id === 'setup' ? SETUP_STILL[f.evidence?.[0]?.id] : STILL[f.id]) || [];
   const key = (want && R.views[want] && want) || (R.kind === 'swing' && R.views.dtl ? 'dtl' : R.master);
   const v = R.views[key];

@@ -13,13 +13,16 @@ import { PHASE_NAMES, PUTT_METRICS } from '../engine/putting.js';
 import { VIEW_NAMES, keyFrames } from '../engine/analysis.js';
 import { sides } from '../engine/geometry.js';
 import { getSample, visualReview, writeBriefing, localBriefing, confirmHint, renderMarkdown, SAMPLE_ERRORS } from '../coach/briefing.js';
-import { isNum, M_TO_IN, clamp } from '../util/math.js';
+import { isNum, M_TO_IN } from '../util/math.js';
 import { lessonById } from '../store/wallet.js';
 import { LESSON_TIERS, PRODUCTS } from '../store/catalog.js';
 import { scoreWord } from '../store/rewards.js';
 import { priceOf } from '../store/purchases.js';
-import { openPlans } from './paywall.js';
 import { scoreDial, lock, check, reduced } from './sheet.js';
+import { lessonHero } from './lesson/hero.js';
+import { swingFrames } from './lesson/frames.js';
+import { fixRow } from './lesson/fix.js';
+import { nextTiles } from './lesson/next.js';
 import { bestUnlock, applyUnlock, purchaseUnlock, coachNote, rescoreLesson, CLUB_LIST, sameScoring } from './reveal.js';
 import { scoreDiagnosis, SCORE_MIN_CONF } from '../engine/score.js';
 import { planView, sinceCard } from './home.js';
@@ -30,7 +33,6 @@ import { barsOver } from '../native/bars.js';
 let cleanup = null;
 export function disposeWorkspace() { if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; } }
 
-const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const SWING_GROUPS = ['Setup', 'Rotation', 'Body motion', 'Posture', 'Head', 'Lower body', 'Arms & wrists', 'Club', 'Plane', 'Sequence & tempo'];
 const PUTT_GROUPS = ['Shoulders: tilt vs turn', 'Face & path', 'Strike', 'Rhythm', 'Arms & wrists', 'Stability', 'Set-up'];
 const STATUS = [
@@ -130,7 +132,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     backB.setAttribute('aria-label', `Back to ${sub || came === 'lesson' ? 'the lesson' : came ? 'the numbers' : back.name}`); drawTabs();
     if (!panels[id]) { panels[id] = lockedTab(id) ? lockedPanel(id) : build[id](); body.append(panels[id]); }
     for (const [k, el] of Object.entries(panels)) el.classList.toggle('hidden', k !== id);
-    if (id !== 'swing') { stop(); studio?.clean(false); } else studio?.place();
+    if (id !== 'swing') { stop(); studio?.clean(false); (id === 'lesson' ? hero : numLook)?.more(); } else studio?.place();
     if (!first && id !== 'swing') { const el = panels[id]; el.classList.remove('screen-in'); void el.offsetWidth; el.classList.add('screen-in'); el.addEventListener('animationend', () => el.classList.remove('screen-in'), { once: true }); }
     window.scrollTo(0, sub ? 0 : at[id] || 0); // a section is where you left it
   }
@@ -158,31 +160,29 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   const show3D = (a) => { showTab('swing', ws.tab); studio.showFix(a); land(); };
 
   build.lesson = () => {
-    const main = h('div', { class: 'ws lesson-main', role: 'tabpanel' });
-    const angle = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
+    const rest = h('div', { class: 'lw-rest' }), main = h('div', { class: 'lesson-main lw', role: 'tabpanel' });
+    const angle = { fo: 'face on', dtl: 'down the line', oh: 'from above' };
     const past = lesson?.at && !state.sample && dayOf(lesson.at) !== dayOf(Date.now()) ? dayOf(lesson.at) : null;
-    main.append(h('p', { class: 'ws-what' }, [state.sample ? 'Sample swing' : past || (kind === 'swing' ? 'Full swing' : 'Putting'), ...(kind === 'swing' ? [clubLabel(R.club)] : []), views.length > 1 ? 'both angles' : angle[views[0]]].filter(Boolean).join(' · ')));
+    main.append(h('p', { class: 'ws-what' }, [state.sample ? 'Sample swing' : past || (kind === 'swing' ? 'Full swing' : 'Putting'), ...(kind === 'swing' ? [clubLabel(R.club)] : []), views.length > 1 ? 'both angles' : angle[views[0]]].filter(Boolean).join(', ')));
     if (lesson) main.append(scoreStrip());
-    const sn = sinceCard(lesson); if (sn) { main.append(sn); beside(sn, lesson.since); }
-    main.append(focusSection());
-    if (state.sample) main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
+    main.append(rest);
+    const sn = sinceCard(lesson); if (sn) { rest.append(sn); beside(sn, lesson.since); }
+    rest.append(focusSection());
+    const more = nextTiles({ lesson, later: [...new Set(D.later.map((f) => f.area))].slice(0, 4), nLater: D.later?.length || 0, plan: T.plan && T.drills && (lesson?.fixes || []).some((f) => f.drill) ? () => showTab('plan') : null, brief: () => showTab('briefing'), briefLocked: lockedTab('briefing'), go });
+    if (more) rest.append(more);
+    if (state.sample) rest.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'A sample swing. '), 'The golfer is computer-made and moves with real motion capture. Try everything on it, then ', h('button', { type: 'button', class: 'linkish', onclick: () => { play('tap'); go('record'); } }, 'film your own'), '.')));
     if (R.fused?.mode !== 'two-view' && kind === 'swing') {
-      main.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'One camera sees most of it. '), `Film ${R.views.fo ? 'down the line' : 'face on'} at the same time and every turn and tilt is measured from both sides.`)));
+      rest.append(h('p', { class: 'need3d' }, icon('cube'), h('span', {}, h('b', {}, 'One camera sees most of it. '), `Film ${R.views.fo ? 'down the line' : 'face on'} at the same time and every turn and tilt is measured from both sides.`)));
     }
 
-    // the golfer's build, and which tour ranges it moved
+    // the golfer's build, and which tour ranges it moved; then how this analysis was made
     const bd = kind === 'swing' ? describeBuild(R.build) : null;
-    if (bd) {
-      main.append(h('details', { class: 'disclose build-note' },
-        h('summary', {}, 'Your build', h('span', { class: 'note' }, bd.sure)),
-        h('ul', { class: 'build-lines' }, bd.lines.map((l) => h('li', {}, l))),
-        h('p', { class: 'note' }, bd.moved.length
-          ? `Golfers are built differently, so the tour ranges were adjusted for you: ${bd.moved.join('; ')}. Your score and fixes use the adjusted ranges.`
-          : 'Nothing about your build moved the tour ranges in this lesson.')));
-    }
-
-    // what to do next, the written briefing, then how this analysis was made
-    main.append(...[nextCard(), briefRow(), aboutCard()].filter(Boolean));
+    rest.append(h('div', { class: 'lw-small' }, bd ? h('details', { class: 'disclose build-note' },
+      h('summary', {}, 'Your build', h('span', { class: 'note' }, bd.sure)),
+      h('ul', { class: 'build-lines' }, bd.lines.map((l) => h('li', {}, l))),
+      h('p', { class: 'note' }, bd.moved.length
+        ? `Golfers are built differently, so the tour ranges were adjusted for you: ${bd.moved.join('; ')}. Your score and fixes use the adjusted ranges.`
+        : 'Nothing about your build moved the tour ranges in this lesson.')) : null, aboutCard()));
     return main;
   };
 
@@ -193,13 +193,6 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     card.append(h('p', { class: 'since-see' }, b));
   }
 
-  /** the way to the written briefing, a page of the lesson */
-  function briefRow() {
-    return h('button', { type: 'button', class: 'brief-row', onclick: () => { play('tap'); showTab('briefing'); } },
-      h('span', {}, h('b', {}, 'The full briefing'), h('small', {}, 'Your lesson written out, with the numbers behind it')), lockedTab('briefing') ? lock() : null,
-      s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M9 5l7 7-7 7' })));
-  }
-
   /** what the studio keeps for Pro: a credit is the golfer's to spend, so it only points at the button for it */
   async function unlock() {
     if (!lesson) return;
@@ -208,10 +201,12 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     if (l) setTimeout(() => go('workspace'), reduced() ? 0 : 700);
   }
 
-  // ---------- the score strip ----------
-  // One line under the video: the dial, a word for it and how the measurements sit against the tour. A tap
-  // opens the rest (the counts, where the points went, the club it was judged as, the lesson's tier). What
-  // unlocks more stays in view under it, never folded.
+  // ---------- the score, on the golfer's own swing ----------
+  // The picture runs through the swing with the score on it (lesson/hero.js); under it one line says how the measurements sit against
+  // the tour, and opens the rest: the counts, where the points went, the club it was judged as. What unlocks more is never folded.
+  let hero = null, numLook = null; disposers.push(() => hero?.dispose());
+  const counts = (P) => { const n = [0, 0, 0]; for (const r of D.table) if (r.P === P && r.level >= 0 && r.conf >= LOW_CONF && r.ref?.tour) n[Math.min(2, r.level)]++; return n; };
+  const stopsOf = () => posList.map((p) => ({ ...p, name: posName(p.id).replace(' · ', ' '), n: counts(p.id) }));
   function scoreStrip() {
     const label = kind === 'swing' ? 'Swing score' : 'Putting score';
     const dial = scoreDial({ label });
@@ -253,18 +248,15 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     const from = { free: 'Your first lesson, on us', recheck: 'Your free re-check', pro: 'Included with Pro', member: 'Member lesson', 'credit-indepth': 'Lesson credit', 'credit-lesson': 'Lesson credit' }[lesson.unlockedBy];
     const more = h('div', { class: 'strip-more', id: 'strip-more', hidden: true }, key, lostBox, clubBox,
       h('div', { class: 'side-tier' }, h('span', { class: 'tier-badge ' + tier }, tier === 'snapshot' ? 'Free quick check' : T.name), from && tier !== 'snapshot' ? h('span', { class: 'note' }, from) : null));
-    const head = h('button', { class: 'strip-head', 'aria-expanded': 'false', 'aria-controls': 'strip-more' },
-      dial.el,
-      h('span', { class: 'strip-txt' }, h('span', { class: 'side-word' }, scoreWord(lesson.score)), line, bar, delta),
+    const head = h('button', { class: 'strip-head', 'aria-expanded': 'false', 'aria-controls': 'strip-more' }, h('span', { class: 'strip-txt' }, line, bar),
       s('svg', { class: 'strip-chev', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M6 9l6 6 6-6' })));
     head.addEventListener('click', () => {
-      const open = more.hidden;
-      more.hidden = !open;
-      head.setAttribute('aria-expanded', String(open));
-      play('tap'); haptic('select');
+      const open = more.hidden; more.hidden = !open; head.setAttribute('aria-expanded', String(open)); play('tap'); haptic('select');
+      if (open && !reduced()) more.animate([{ height: '0px', opacity: 0, overflow: 'hidden' }, { height: `${more.offsetHeight}px`, opacity: 1, overflow: 'hidden' }], { duration: 480, easing: 'cubic-bezier(.16,1,.3,1)' });
     });
-    const actions = sideActions();
-    return h('section', { class: 'score-strip', 'aria-label': 'Your score' }, head, more, actions ? h('div', { class: 'strip-actions' }, actions) : null);
+    const actions = sideActions(), fix1 = D.focus?.[0]?.evidence?.[0]?.P, stops = stopsOf().filter((p) => isNum(p.t));
+    hero = lessonHero({ R, stops, start: stops.some((q) => q.id === fix1) ? fix1 : kind === 'swing' ? 'P7' : 'impact', dial: dial.el, word: h('span', { class: 'side-word' }, scoreWord(lesson.score)), sub: delta, open: jumpTo, may: () => ws.tab !== 'swing' });
+    return h('section', { class: 'score-strip', 'aria-label': 'Your score' }, hero.el, head, more, actions ? h('div', { class: 'strip-actions' }, actions) : null);
   }
 
   function clubPicker() {
@@ -325,22 +317,17 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   // ---------- the focus: one to three fixes ----------
   function focusSection() {
     const F = D.focus || [];
-    const nQuick = F.filter((f) => f.effort === 'quick').length, nChange = F.length - nQuick;
-    const count = ['', 'one', 'two', 'three'];
-    const mix = [nChange ? `${count[nChange]} ${kind === 'swing' ? 'swing' : 'stroke'} change` : '', nQuick ? `${count[nQuick]} quick fix${nQuick > 1 ? 'es' : ''}` : '']
-      .filter(Boolean).join(' and ');
     const wrap = h('section', { class: 'focus sec', 'aria-labelledby': 'focus-h' },
       h('div', { class: 'focus-hd' },
-        h('span', { class: 'sec-tab' }, h('b', {}, '01'), 'Your focus'),
         h('h2', { id: 'focus-h', class: 'focus-title' }, F.length ? `${['', 'One thing', 'Two things', 'Three things'][F.length]} to work on` : 'Nothing major to fix'),
-        h('p', { class: 'focus-sub' }, F.length ? mix.charAt(0).toUpperCase() + mix.slice(1) + '.' : 'Every pattern we measure sits close to the tour range.')));
+        F.length ? null : h('p', { class: 'focus-sub' }, 'Every pattern we measure sits close to the tour range.')));
     const imgs = {};
     // the fixes are rows; one is open at a time, the first to begin with
     let rows = [];
     const toggle = (i) => { play('tap'); haptic('select'); rows.forEach((r, j) => r.setOpen?.(j === i ? !r.isOpen() : false)); };
-    rows = F.map((f, i) => fixRow(f, i, tier === 'snapshot' && i > 0, imgs, toggle));
-    rows[0]?.setOpen?.(true);
-    wrap.append(h('div', { class: 'fix-rows' }, rows));
+    rows = F.map((f, i) => { const in3d = fixed3D(f.id), r = fixRow(f, { i, locked: tier === 'snapshot' && i > 0, swing: kind === 'swing', drills: T.drills, watch: jumpTo, see3d: in3d ? () => show3D(in3d) : null, posName: (P) => posName(P).replace(' · ', ' '), toggle }); imgs[f.id] = r.img; return r; });
+    rows[0]?.setOpen?.(true, true);
+    if (F.length) wrap.append(h('div', { class: 'fix-rows' }, rows));
     if (T.coach && lesson && F.length) wrap.append(h('blockquote', { class: 'coach-quote' }, h('span', { class: 'eyebrow' }, 'Coach’s note'), h('p', {}, coachNote(lesson))));
     if (D.flight?.lines?.length) {
       wrap.append(h('div', { class: 'flight card pad' }, h('span', { class: 'eyebrow' }, 'Ball flight from your launch data'), D.flight.lines.map((l) => h('p', { class: 'small' }, l.text))));
@@ -352,85 +339,6 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
       }
     });
     return wrap;
-  }
-
-  function fixRow(f, i, locked, imgs, onToggle) {
-    const ev = f.evidence?.[0];
-    const P = ev?.P;
-    const img = h('img', { alt: '', decoding: 'async' });
-    imgs[f.id] = img;
-    const still = h('span', { class: 'fr-still' }, img);
-    const quick = f.effort === 'quick';
-    const meta = h('div', { class: 'fix-meta' },
-      h('span', { class: 'effort ' + (quick ? 'quick' : 'change') },
-        h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i', { class: 'on' }), h('i', { class: quick ? '' : 'on' }), h('i')),
-        quick ? 'Quick fix' : kind === 'swing' ? 'Swing change' : 'Stroke change'),
-      h('span', { class: 'fix-area' }, f.area));
-    const chev = () => s('svg', { class: 'fr-chev', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M6 9l6 6 6-6' }));
-    if (locked) {
-      return h('article', { class: 'fix-row is-locked' },
-        h('div', { class: 'fr-head' }, still, h('span', { class: 'fr-t' }, meta, h('span', { class: 'fix-lock' }, lock(), `Fix ${i + 1} is in your lesson`))));
-    }
-    const tour = ev?.ref?.tour;
-    const meas = ev && tour ? h('span', { class: 'fr-meas' }, h('span', {}, `${ev.label} `, h('b', { class: 'num' }, fmtVal(ev.v, ev.unit))), ' ', h('span', { class: 'nw fr-tour' }, `tour ${fmtRange(tour.lo, tour.hi, ev.unit)}`)) : null;
-    const head = h('button', { class: 'fr-head', 'aria-expanded': 'false', 'aria-controls': `fr-${f.id}` },
-      still, h('span', { class: 'fr-t' }, h('b', { class: 'fr-title' }, f.title), meas), chev());
-    const gauge = ev && tour ? h('div', { class: 'fix-gauge' }, tourBand({ v: ev.v, ref: tour, unit: ev.unit, others: refOthers(ev.ref), words: true })) : null;
-    const feel = f.feel ? String(f.feel).replace(/^[“"]|[”"]$/g, '') : '';
-    const body = h('div', { class: 'fr-body', id: `fr-${f.id}`, hidden: true }, meta);
-    if (T.drills) {
-      body.append(h('p', { class: 'fix-do' }, h('b', {}, 'Fix '), firstSentence(f.fix)), gauge);
-      if (f.drill) {
-        // the drill's first sentence is the drill; the set-up and reps fold away
-        const one = firstSentence(f.drill), rest = String(f.drill).slice(one.length).trim();
-        body.append(h('div', { class: 'fix-drill' }, h('span', { class: 'eyebrow' }, 'Drill'), h('p', {}, one),
-          rest ? h('details', { class: 'drill-more' }, h('summary', {}, 'More on this drill'), h('p', {}, rest)) : null,
-          feel ? h('p', { class: 'feel' }, `Feel: “${feel}”`) : null));
-      }
-    } else {
-      body.append(gauge, h('p', { class: 'fix-lock' }, lock(), 'The fix and a drill come with your lesson'));
-    }
-    const why = h('div', { class: 'fr-why-text', hidden: true },
-      h('p', {}, f.what), f.why ? h('p', {}, f.why) : null, f.effect ? h('p', { class: 'muted' }, `What it does to the ball: ${f.effect}`) : null);
-    const whyBtn = h('button', { class: 'btn fr-why', 'aria-expanded': 'false', onclick: () => {
-      why.hidden = !why.hidden;
-      whyBtn.setAttribute('aria-expanded', String(!why.hidden));
-    } }, 'Why it matters');
-    const watch = P ? h('button', { class: 'btn primary fr-watch', 'aria-label': `Watch ${posName(P)} in the player`, onclick: () => jumpTo(P) }, icon('play'), 'Watch') : null;
-    const in3d = fixed3D(f.id);
-    const see3d = in3d ? h('button', { class: 'btn fr-3d', 'aria-label': `See the fix on your own swing in 3D, at ${posName(in3d.at)}`, onclick: () => { play('tap'); haptic('select'); show3D(in3d); } }, icon('cube'), 'See it in 3D') : null;
-    body.append(h('div', { class: 'fr-acts' }, watch, see3d, whyBtn), why);
-    const el = h('article', { class: 'fix-row' }, head, body);
-    el.setOpen = (o) => { body.hidden = !o; head.setAttribute('aria-expanded', String(o)); el.classList.toggle('open', o); };
-    el.isOpen = () => !body.hidden;
-    head.addEventListener('click', () => onToggle(i));
-    return el;
-  }
-
-  // ---------- what to do next: practise, film again, and what the next lesson picks up ----------
-  function nextCard() {
-    if (!lesson) return null;
-    const nLater = D.later?.length || 0;
-    const hasDrills = T.drills && (lesson.fixes || []).some((f) => f.drill);
-    const steps = [];
-    if (T.plan && hasDrills) steps.push(['Practise', 'Two weeks of short daily sessions on your drills. Ticking one off keeps your streak going.', h('button', { class: 'btn primary', onclick: () => { play('tap'); showTab('plan'); } }, 'Open your plan')]);
-    else if (hasDrills) steps.push(['Practise', `Work the drill on ${D.focus.length > 1 ? 'each fix' : 'your fix'} above on your next range sessions.`, null]);
-    const rcOpen = lesson.recheckUntil && !lesson.recheckUsed && Date.parse(lesson.recheckUntil) > Date.now();
-    const when = D.focus.length ? 'once the fixes feel natural' : 'whenever you want a fresh read';
-    steps.push(['Film again', rcOpen
-      ? `From the same camera spots ${when}. Your free re-check is open until ${new Date(lesson.recheckUntil).toLocaleDateString(dateLang(), { day: 'numeric', month: 'long' })}.`
-      : `From the same camera spots ${when}, to see what changed.`, null]);
-    if (nLater) {
-      const areas = [...new Set(D.later.map((f) => f.area))].slice(0, 4);
-      steps.push(['Your next lesson', `${nLater === 1 ? 'One more pattern was' : `${nLater} more patterns were`} spotted and saved. Your next lesson picks up from here.`,
-        h('div', { class: 'later-areas' }, areas.map((a) => h('span', { class: 'chip' }, a)))]);
-    }
-    return h('section', { class: 'next-card sec', 'aria-labelledby': 'next-h' },
-      h('span', { class: 'sec-tab' }, h('b', {}, '02'), 'Then'),
-      h('h2', { id: 'next-h' }, 'What’s ', h('em', {}, 'next')),
-      h('ol', { class: 'next-steps' }, steps.map(([t, p, x], i) => h('li', {},
-        h('span', { class: 'ns-n num', 'aria-hidden': 'true' }, String(i + 1)),
-        h('div', {}, h('h3', {}, t), h('p', {}, p), x)))));
   }
 
   function aboutCard() {
@@ -458,8 +366,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   // Practice plan (in-depth)
   build.plan = () => {
     const panel = h('div', { class: 'reading', role: 'tabpanel' });
-    panel.append(h('span', { class: 'eyebrow' }, 'Your 2-week plan'), h('h1', {}, 'Two weeks, ', h('em', {}, 'then film again')),
-      h('p', { class: 'lede' }, 'Short daily sessions on the fixes from this lesson. Ticking off a drill keeps your streak going.'),
+    panel.append(h('h1', {}, 'Two weeks, then film again'),
       h('div', { class: 'plan-view' }, ...planView(lesson || { fixes: [] })));
     return panel;
   };
@@ -544,8 +451,8 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
       if (g !== grp) { grp = g; panel.append(h('h3', { class: 'mx-grp' }, g)); }
       const name = m.label || id, u = unitName(unit), one = n.length === 1;
       const row = h('div', { class: 'mx-row' + (one ? ' one' : ''), role: 'group', 'aria-label': name });
-      const mk = (r, text) => { const b = h('button', { class: 'mx-c num ' + lvl(r), 'aria-expanded': 'false', 'aria-label': `${posName(r.P)}, ${fmtVal(r.v, unit)}${said(r) ? ', ' + said(r) : ''}` }, text); b.addEventListener('click', () => pick(b, row, m, r, unit)); return b; };
-      row.append(h('div', { class: 'mx-name' }, name, u && !one ? h('span', { class: 'mx-u' }, ` ${u}`) : null, one && swing ? h('span', { class: 'mx-u' }, ` ${n[0].P}`) : null));
+      const mk = (r, text) => { const b = h('button', { class: 'mx-c num ' + lvl(r) + (text.length > 3 ? ' long' : ''), 'aria-expanded': 'false', 'aria-label': `${posName(r.P)}, ${fmtVal(r.v, unit)}${said(r) ? ', ' + said(r) : ''}` }, text); b.addEventListener('click', () => pick(b, row, m, r, unit)); return b; };
+      row.append(h('div', { class: 'mx-name' }, name, u && !one ? h('span', { class: 'mx-u' }, ` ${u}`) : null, one && swing && !name.endsWith(n[0].P) ? h('span', { class: 'mx-u' }, ` ${n[0].P}`) : null));
       // measured at one position only: the number stands beside its name, not alone in a row of ten
       if (one) row.append(mk(n[0], fmtVal(n[0].v, unit)));
       else row.append(h('div', { class: 'mx-cells' }, got.map((r) => (r ? mk(r, short(r.v, unit)) : h('span', {})))));
@@ -554,59 +461,43 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     return panel;
   }
 
-  // one position at a time: every measurement against the tour range, the model swings
+  // one position at a time, with its picture: a finger along the row goes through the swing and the numbers follow
   function positionDetail() {
-    const card = h('section', { class: 'card pad' });
-    const seg = h('div', { class: 'seg pseg', role: 'group', 'aria-label': kind === 'swing' ? 'Position' : 'Phase' });
-    const rowsBox = h('div', {});
-    const rank = (r) => (r.level < 0 || r.conf < LOW_CONF ? -1 : r.level);
-    let sel = posList.some((p) => p.id === ws.sel) ? ws.sel : posList[0].id;
+    const rank = (r) => (r.level < 0 || r.conf < LOW_CONF ? -1 : r.level), host = h('div', { class: 'card pad nm-rows' }), made = new Map(); let sel = posList.some((p) => p.id === ws.sel) ? ws.sel : posList[0].id;
     // a stroke measures little at some phases: open on the first one with something to look at
     if (kind !== 'swing' && !D.table.some((r) => r.P === sel && rank(r) > 0)) sel = posList.find((p) => D.table.some((r) => r.P === p.id && rank(r) > 0))?.id || sel;
-    const draw = () => {
-      clear(seg);
-      // a dot on every position with a number outside the tour range: where to look first
-      for (const p of posList) {
-        const n = D.table.filter((r) => r.P === p.id && rank(r) === 2).length;
-        seg.append(h('button', { 'aria-pressed': String(sel === p.id), 'aria-label': `${posName(p.id)}${n ? `, ${n} outside the tour range` : ''}`, onclick: () => { if (sel === p.id) return; sel = p.id; play('tap'); draw(); } }, p.short, n ? h('i', { class: 'pdot' }) : null));
-      }
-      clear(rowsBox);
-      const rows = D.table.filter((r) => r.P === sel);
-      const by = [0, 1, 2, -1].map((k) => rows.filter((r) => rank(r) === k)), [ok, near, out, rest] = by;
-      rowsBox.append(h('div', { class: 'pd-hd' },
-        h('h2', {}, posName(sel)),
-        h('button', { class: 'btn pd-watch', onclick: () => jumpTo(sel) }, icon('play'), 'Watch')));
-      if (ok.length + near.length + out.length) rowsBox.append(h('p', { class: 'pd-sum' }, [out.length ? h('span', { class: 'bad' }, h('b', { class: 'num' }, out.length), ' outside') : null, near.length ? h('span', { class: 'warn' }, h('b', { class: 'num' }, near.length), ' just outside') : null, h('span', { class: 'good' }, h('b', { class: 'num' }, ok.length), out.length + near.length ? ' in the tour range' : ' in the tour range, none outside')]));
-      if (!rows.length) {
-        rowsBox.append(h('p', { class: 'empty' }, kind === 'swing' ? 'Nothing is measured at this position with the views you gave.' : 'Nothing is measured in this phase with the views you gave. Try “Whole stroke”, “Top” or “Impact”.'));
-        return;
-      }
-      const groups = kind === 'swing' ? SWING_GROUPS : PUTT_GROUPS;
-      const order = (g) => { const i = groups.indexOf(g); return i < 0 ? 99 : i; };
-      const grouped = (list) => {
-        const byG = new Map();
-        for (const r of [...list].sort((a, b) => order(a.group) - order(b.group))) { if (!byG.has(r.group)) byG.set(r.group, []); byG.get(r.group).push(r); }
-        return [...byG].map(([g, l]) => h('div', { class: 'mgroup' }, h('h4', {}, g || 'Other'), l.map((r) => metricRow(r, kind))));
-      };
-      const fold = (title, list, open) => (list.length ? h('details', { class: 'disclose pd-fold', open: open || null }, h('summary', {}, title, h('span', { class: 'muted num' }, list.length)), grouped(list)) : null);
-      const marked = rows.some((r) => refOthers(r.ref).length);
-      // what is off the range first, in full; what is fine and what is only an estimate wait behind a tap
-      // the key stands above the bars it explains, not at the end of a long page
-      rowsBox.append(...[rows.length ? h('p', { class: 'pd-key small muted' }, h('span', {}, h('i', { class: 'k-you', 'aria-hidden': 'true' }), 'You'), h('span', {}, h('i', { class: 'k-band', 'aria-hidden': 'true' }), 'Tour range'), marked ? h('span', { class: 'k-two' }, h('i', { class: 'k-mark', 'aria-hidden': 'true' }), h('span', {}, kind === 'swing' ? 'Model swings: ' : 'Model strokes: ', h('b', {}, 'P'), ' power, ', h('b', {}, kind === 'swing' ? 'C' : 'A'), kind === 'swing' ? ' classic' : ' arc')) : null) : null,
-        out.length + near.length ? h('div', { class: 'mgroup pd-off' }, [...out, ...near].map((r) => metricRow(r, kind))) : null,
-        fold('In the tour range', ok, !(out.length + near.length)), fold('Not scored', rest, !(ok.length + near.length + out.length)),
-      ].filter(Boolean));
+    const groups = kind === 'swing' ? SWING_GROUPS : PUTT_GROUPS, order = (g) => { const i = groups.indexOf(g); return i < 0 ? 99 : i; };
+    const grouped = (list) => {
+      const byG = new Map(); for (const r of [...list].sort((a, b) => order(a.group) - order(b.group))) { if (!byG.has(r.group)) byG.set(r.group, []); byG.get(r.group).push(r); }
+      return [...byG].map(([g, l]) => h('div', { class: 'mgroup' }, h('h4', {}, g || 'Other'), l.map((r) => metricRow(r, kind))));
     };
-    draw();
-    card.append(seg, rowsBox);
-    return card;
+    const fold = (title, list, open) => (list.length ? h('details', { class: 'disclose pd-fold', open: open || null }, h('summary', {}, title, h('span', { class: 'muted num' }, list.length)), grouped(list)) : null);
+    // what is off the range first, in full; what is fine and what is only an estimate wait behind a tap
+    const page = (P) => {
+      const rows = D.table.filter((r) => r.P === P), [ok, near, out, rest] = [0, 1, 2, -1].map((k) => rows.filter((r) => rank(r) === k));
+      if (!rows.length) return [h('p', { class: 'empty' }, kind === 'swing' ? 'Nothing is measured at this position with the views you gave.' : 'Nothing is measured in this phase with the views you gave. Try “Whole stroke”, “Top” or “Impact”.')];
+      const marked = [...out, ...near].some((r) => refOthers(r.ref).length);
+      return [out.length + near.length ? h('div', { class: 'mgroup pd-off' }, [...out, ...near].map((r) => metricRow(r, kind))) : null,
+        marked ? h('p', { class: 'pd-key small muted' }, h('span', { class: 'k-two' }, h('i', { class: 'k-mark', 'aria-hidden': 'true' }), h('span', {}, kind === 'swing' ? 'Model swings: ' : 'Model strokes: ', h('b', {}, 'P'), ' power, ', h('b', {}, kind === 'swing' ? 'C' : 'A'), kind === 'swing' ? ' classic' : ' arc'))) : null,
+        fold('In the tour range', ok, !(out.length + near.length)), fold('Not scored', rest, !(ok.length + near.length + out.length))].filter(Boolean);
+    };
+    const show = (P) => { if (!made.has(P)) made.set(P, page(P)); host.replaceChildren(...made.get(P)); ws.sel = P; };
+    const look = lessonHero({ R, stops: stopsOf(), start: sel, open: (P) => jumpTo(P), may: () => ws.tab !== 'swing', onAt: show, quiet: true, small: true }); disposers.push(() => look.dispose()); numLook = look;
+    return h('div', { class: 'nm-pos' }, h('section', { class: 'nm-at', 'aria-label': kind === 'swing' ? 'Position' : 'Phase' }, look.el), host);
   }
 
   // =============================================================================================
   // Motion charts
   function motionPanel() {
     const panel = h('div', { class: 'motion' });
-    const card = (title, note, chart, caption) => h('section', { class: 'card pad' }, h('h3', {}, title), note ? h('p', { class: 'note', style: { margin: '0 0 12px' } }, note) : null, chart, caption ? h('p', { class: 'small muted', style: { marginBottom: 0 } }, caption) : null);
+    // beside every chart over time stands the golfer at that moment: a finger along the lines moves the swing with it
+    const F = swingFrames(R, stopsOf().filter((p) => isNum(p.t))); F.run(() => ws.tab !== 'swing');
+    const watched = (make, per = 1, at0 = 0) => {
+      const im = h('img', { alt: '', class: 'mo-pic', draggable: 'false' }); let at = at0; const put = () => { const p = F.atTime(at); if (p && im.src !== p.url) im.src = p.url; if (p) im.classList.add('on'); };
+      const chart = make((x) => { at = x == null ? at0 : x / per; put(); }); disposers.push(F.on(put)); put(); return [chart, im];
+    };
+    const card = (title, note, chart, caption) => { const [c, im] = Array.isArray(chart) ? chart : [chart]; return h('section', { class: 'card pad mo' }, h('div', { class: 'mo-hd' }, h('div', {}, h('h3', {}, title), note ? h('p', { class: 'note' }, note) : null), im || null), c, caption ? h('p', { class: 'small muted', style: { marginBottom: 0 } }, caption) : null); };
+    const timed = (o) => { const per = o.xUnit === 'ms' ? 1000 : 1, x0 = o.read?.x ?? (o.xUnit === 'ms' ? 0 : 0); return watched((onAt) => lineChart({ ...o, onAt }), per, x0 / per); };
     const ms = (t) => t * 1000;
     if (kind === 'swing') {
       const seq = R.sequence;
@@ -620,22 +511,22 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
           .sort((a, b) => (a.peak?.x ?? 1e9) - (b.peak?.x ?? 1e9));
         const good = ['pelvis', 'thorax', 'arm', 'club'].filter((k) => seq.peaks[k]).join() === seq.order.join();
         panel.append(card('Kinematic sequence', good ? 'How fast each part turns on the way down. Yours peak in the same order as tour players: pelvis, chest, lead arm, club.' : 'How fast each part turns on the way down, in the order yours peak. Tour players peak pelvis, chest, lead arm, then club.',
-          lineChart({ series: ser, xLabel: 'ms from impact', xUnit: 'ms', unit: '°/s', marks: mk, xMin, xMax, yZero: true, read: { peak: true, label: 'Top speed in °/s, first to last' }, aria: 'Kinematic sequence: rotation speed of pelvis, chest, lead arm and club in the downswing' }),
+          timed({ series: ser, xLabel: 'ms from impact', xUnit: 'ms', unit: '°/s', marks: mk, xMin, xMax, yZero: true, read: { peak: true, label: 'Top speed in °/s, first to last' }, aria: 'Kinematic sequence: rotation speed of pelvis, chest, lead arm and club in the downswing' }),
           null));
       }
       const xr = { xMin: R.P.P1.t - 0.25, xMax: R.P.P10.t + 0.25 };
       if (R.series?.pelvis) {
         const T = R.fused.t;
         panel.append(card('Turn through the swing', 'Pelvis and chest rotation from the target line. Positive is closed (turned away from the target).',
-          lineChart({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: T, y: R.series.pelvis }, { name: 'Chest', color: 'var(--s2)', x: T, y: R.series.thorax }], xLabel: 's from impact', xUnit: 's', unit: '°', marks: ['P1', 'P4', 'P7', 'P10'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P4.t, label: 'At the top, P4' }, aria: 'Pelvis and chest rotation over time' })));
+          timed({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: T, y: R.series.pelvis }, { name: 'Chest', color: 'var(--s2)', x: T, y: R.series.thorax }], xLabel: 's from impact', xUnit: 's', unit: '°', marks: ['P1', 'P4', 'P7', 'P10'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P4.t, label: 'At the top, P4' }, aria: 'Pelvis and chest rotation over time' })));
       }
       if (R.fused) {
         const F = R.fused, kA = R.P.P1.k;
         const fm = F.t.map((_, k) => frameMetrics(F, k, kA, R.hand));
         if (R.views.fo) panel.append(card('Side to side', 'Movement toward (+) and away from the target since address, face on.',
-          lineChart({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisSway) }, { name: 'Chest', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.thoraxSway) }, { name: 'Head', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headSway) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P4.t, label: 'At the top, P4' }, aria: 'Pelvis, chest and head sway over time' })));
+          timed({ series: [{ name: 'Pelvis', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisSway) }, { name: 'Chest', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.thoraxSway) }, { name: 'Head', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headSway) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P4.t, label: 'At the top, P4' }, aria: 'Pelvis, chest and head sway over time' })));
         if (R.views.dtl) panel.append(card('Toward the ball and up', 'Pelvis movement toward the ball (+) and height change since address. Pelvis moving toward the ball before impact is early extension.',
-          lineChart({ series: [{ name: 'Pelvis thrust', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisThrust) }, { name: 'Pelvis lift', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.pelvisLift) }, { name: 'Head height', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headLift) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P7.t, label: 'At impact, P7' }, aria: 'Pelvis thrust, pelvis lift and head height over time' })));
+          timed({ series: [{ name: 'Pelvis thrust', color: 'var(--s1)', x: F.t, y: fm.map((m) => m.pelvisThrust) }, { name: 'Pelvis lift', color: 'var(--s2)', x: F.t, y: fm.map((m) => m.pelvisLift) }, { name: 'Head height', color: 'var(--s3)', x: F.t, y: fm.map((m) => m.headLift) }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: ['P4', 'P7'].map((P) => ({ x: R.P[P].t, label: P })), ...xr, read: { x: R.P.P7.t, label: 'At impact, P7' }, aria: 'Pelvis thrust, pelvis lift and head height over time' })));
       }
       const V = R.views.dtl;
       if (V) {
@@ -672,9 +563,9 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
           [say(mb, 'Backstroke'), say(mf, 'Forward stroke')].filter(Boolean).join('. ') + '.'));
       }
       if (se.tiltFO) panel.append(card('Shoulder tilt, face on', 'Change in the angle of your shoulder line since address. Positive: lead shoulder lower.',
-        lineChart({ series: [{ name: 'Shoulder tilt', color: 'var(--s1)', x: se.tiltFO.t, y: se.tiltFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.tiltFO.phases), read: se.tiltFO.phases.impact ? { x: se.tiltFO.phases.impact.t, label: 'At impact' } : null, aria: 'Shoulder tilt over time' })));
+        timed({ series: [{ name: 'Shoulder tilt', color: 'var(--s1)', x: se.tiltFO.t, y: se.tiltFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.tiltFO.phases), read: se.tiltFO.phases.impact ? { x: se.tiltFO.phases.impact.t, label: 'At impact' } : null, aria: 'Shoulder tilt over time' })));
       if (se.putterX) panel.append(card('Stroke profile', 'Putter head position along the target line, from address. Backstroke is negative.',
-        lineChart({ series: [{ name: 'Putter head', color: 'var(--s1)', x: se.putterX.t, y: se.putterX.x }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.putterX.phases), read: se.putterX.phases.top ? { x: se.putterX.phases.top.t, label: 'At the top of the backstroke' } : null, aria: 'Putter head position over time' })));
+        timed({ series: [{ name: 'Putter head', color: 'var(--s1)', x: se.putterX.t, y: se.putterX.x }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.putterX.phases), read: se.putterX.phases.top ? { x: se.putterX.phases.top.t, label: 'At the top of the backstroke' } : null, aria: 'Putter head position over time' })));
       if (se.overhead) {
         const o = se.overhead, kA = o.phases.address.k, kF = o.phases.finish?.k ?? o.cx.length - 1;
         const pts = []; for (let k = kA; k <= kF; k++) pts.push([o.cx[k], o.cy[k]]);
@@ -682,12 +573,12 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
         panel.append(card('Putter path from above', 'Centre of the putter face seen from overhead. The dashed line is the target line through the ball; positive is away from you.',
           pathChart({ paths: [{ name: 'Putter path', color: 'var(--s1)', pts }], refLines: [{ name: 'Target line', p0: [Math.min(...xs), 0], p1: [Math.max(...xs), 0], color: 'var(--ink-3)' }], xLabel: 'along the target line (in)', yLabel: 'across (in)', unit: 'in', height: 260 })));
         panel.append(card('Face angle', 'Putter face relative to the target line, from overhead. Positive is open.',
-          lineChart({ series: [{ name: 'Face angle', color: 'var(--s2)', x: o.t, y: o.face }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(o.phases), read: o.phases.impact ? { x: o.phases.impact.t, label: 'At impact' } : null, aria: 'Face angle over time' })));
+          timed({ series: [{ name: 'Face angle', color: 'var(--s2)', x: o.t, y: o.face }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(o.phases), read: o.phases.impact ? { x: o.phases.impact.t, label: 'At impact' } : null, aria: 'Face angle over time' })));
       }
       if (se.headFO) panel.append(card('Head movement, face on', 'Head position since address. Tour putters keep it within about 0.3 in until well after impact.',
-        lineChart({ series: [{ name: 'Side to side', color: 'var(--s1)', x: se.headFO.t, y: se.headFO.lat }, { name: 'Up and down', color: 'var(--s2)', x: se.headFO.t, y: se.headFO.ver }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.headFO.phases), read: se.headFO.phases.impact ? { x: se.headFO.phases.impact.t, label: 'At impact' } : null, aria: 'Head movement over time' })));
+        timed({ series: [{ name: 'Side to side', color: 'var(--s1)', x: se.headFO.t, y: se.headFO.lat }, { name: 'Up and down', color: 'var(--s2)', x: se.headFO.t, y: se.headFO.ver }], xLabel: 's from impact', xUnit: 's', unit: 'in', yZero: true, marks: marks(se.headFO.phases), read: se.headFO.phases.impact ? { x: se.headFO.phases.impact.t, label: 'At impact' } : null, aria: 'Head movement over time' })));
       if (se.wristFO) panel.append(card('Lead wrist, face on', 'Change in the angle between the lead forearm and the shaft. Flat means arms and putter moved as one.',
-        lineChart({ series: [{ name: 'Wrist angle', color: 'var(--s1)', x: se.wristFO.t, y: se.wristFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.wristFO.phases), read: se.wristFO.phases.impact ? { x: se.wristFO.phases.impact.t, label: 'At impact' } : null, aria: 'Lead wrist angle over time' })));
+        timed({ series: [{ name: 'Wrist angle', color: 'var(--s1)', x: se.wristFO.t, y: se.wristFO.v }], xLabel: 's from impact', xUnit: 's', unit: '°', yZero: true, marks: marks(se.wristFO.phases), read: se.wristFO.phases.impact ? { x: se.wristFO.phases.impact.t, label: 'At impact' } : null, aria: 'Lead wrist angle over time' })));
     }
     if (!panel.children.length) panel.append(h('div', { class: 'card empty' }, 'No motion charts are available for the views you gave.'));
     return panel;
@@ -844,10 +735,6 @@ function clubLabel(c) {
   return ({ driver: 'Driver', '3w': '3 wood', '5w': '5 wood', hybrid: 'Hybrid', pw: 'Pitching wedge', gw: 'Gap wedge', sw: 'Sand wedge', lw: 'Lob wedge' })[c] || (/^\di$/.test(c || '') ? `${c[0]} iron` : c || '');
 }
 
-function confWord(c) {
-  return c >= 0.7 ? 'High confidence' : c >= LOW_CONF ? 'Medium confidence' : 'Low confidence: estimate';
-}
-
 function statusTag(level, text) {
   const s = STATUS[level];
   return h('span', { class: 'status ' + s.cls }, icon(s.ic), text || s.text);
@@ -862,7 +749,6 @@ function refOthers(ref) {
   return others;
 }
 
-const firstSentence = (t) => { const m = String(t || '').match(/^.*?[.!?](\s|$)/); return m ? m[0].trim() : String(t || ''); };
 
 function metricRow(r, kind) {
   const unit = r.unit || '';

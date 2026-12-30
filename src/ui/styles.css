@@ -2,6 +2,7 @@
 @import "./home.css";
 @import "./gallery.css";
 @import "./lessons.css";
+@import "./lesson/lesson.css";
 /* Lowpoint, Round 13: the studio. A white gallery by day and a floodlit night after dark (the app follows the
    phone). Ink-black pills for what you press, rounded media cards, Inter set tight with one Instrument Serif
    italic word as the voice, and the red shot tracer as the only accent. Data colours (lead blue, trail pink,

@@ -2,6 +2,7 @@
 import { units } from './units.js';
 import { h, s } from './dom.js';
 import { fmtVal } from './dom.js';
+import { notch } from './feel.js';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -142,7 +143,7 @@ export function lineChart(o) {
     const vals = o.series.map(() => h('b', { class: 'num' }));
     const when = h('p', { class: 'read-when' });
     const rest = () => {
-      cross.setAttribute('visibility', 'hidden');
+      cross.setAttribute('visibility', 'hidden'); last = null; o.onAt?.(null);
       o.series.forEach((q, i) => {
         const j = o.read.peak ? -1 : near(q, o.read.x);
         vals[i].textContent = say(o.read.peak ? q.peak?.y : q.y[j]);
@@ -151,10 +152,13 @@ export function lineChart(o) {
       });
       when.textContent = o.read.label;
     };
+    // a finger that passes a named moment (the top, impact) feels it
+    const stops = (o.marks || []).filter((k) => isNum(k.x)); let last = null;
     const at = (e) => {
       const r = svg.getBoundingClientRect(), px = Math.min(W - m.r, Math.max(m.l, (e.clientX - r.left) / r.width * W)), xv = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
       cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
       o.series.forEach((q, i) => { const j = near(q, xv); if (j < 0) return; vals[i].textContent = say(q.y[j]); dots[i].setAttribute('cx', X(q.x[j])); dots[i].setAttribute('cy', Y(q.y[j])); dots[i].setAttribute('visibility', 'visible'); });
+      o.onAt?.(xv); if (last != null && stops.some((k) => (k.x - last) * (k.x - xv) <= 0 && last !== xv)) notch(); last = xv;
       const n = Math.abs(xv), t = o.xUnit === 'ms' ? `${n.toFixed(0)} ms` : `${n.toFixed(2)} s`;
       when.textContent = (n < (o.xUnit === 'ms' ? 4 : 0.004) ? 'At impact' : `${t} ${xv < 0 ? 'before' : 'after'} impact`) + (o.unit === '°/s' ? ', °/s' : '');
     };

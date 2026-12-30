@@ -86,6 +86,6 @@ export function fmtVal(v, unit) {
 export function fmtRange(lo, hi, unit) {
   const b = fmtVal(hi, unit), m = b.match(/^(−?[\d.]+)(.*)$/), a = fmtVal(lo, unit).match(/^(−?[\d.]+)(.*)$/);
   if (!m || !a) return `${fmtVal(lo, unit)} to ${b}`;
-  const whole = /\.0$/.test(m[1]) && /\.0$/.test(a[1]), n = (x) => (whole ? x.slice(0, -2) : x);
+  const round = (x) => !/\.[1-9]/.test(x), whole = round(m[1]) && round(a[1]), n = (x) => (whole ? x.replace(/\.0$/, '') : x);
   return `${n(a[1])} to ${n(m[1])}${m[2]}`;
 }
