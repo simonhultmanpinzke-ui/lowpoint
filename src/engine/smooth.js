@@ -213,8 +213,10 @@ export function smoothClub2D(club, fs, { anchors = [], fcGrip = 10, fcAngle = 14
 // face on: straight 22 cm, the tracker's own guess 9, the arc 6; from behind, where the swing is seen edge on:
 // straight 5, own guess 6, arc 10. Nearly all of it is the club out of the picture past the ball: on the frames
 // where the head is in the picture the two are alike.)
+// Lost for no more than a quarter of a second between two clear looks, the clubhead finder knows the way the club can only have gone (`way`: clubhead.js `through`). There the club is drawn on it:
+// 30 December, 329 such stretches hidden in 81 real films: 0.07 clubs off at the most in nine of ten, the straight line 0.13; with a wrong place named in between 0.09 and 0.52. Anything longer is still joined straight.
 // Before the first seen frame and after the last there is no clubhead at all: no guessed follow-through.
-// Returns per frame null or { head, seen, arc } (head from `disp`, the smoothed club, where it has the frame; arc: joined by one).
+// Returns per frame null or { head, seen, arc, way } (head from `disp`, the smoothed club, where it has the frame; arc: joined by one; way: on the way the finder has).
 // Face on, a fainter shaft counts too (CLUB_SEEN_FO): seen side on, its whole length gives the direction even when
 // the blur of the downswing thins it, and frames down to 0.3 put the clubhead as near as the clear ones (2026-12-17:
 // a median 12 px off on the scoreboard, under 3% of the club on the intro figure's clip). Down the line the shaft
@@ -258,8 +260,9 @@ export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' 
     const h = ball && k === ki ? impact.head : headOf(k);
     out[k] = { head: [h[0], h[1]], seen: true };
     if (a >= 0 && k - a > 1) {
-      const A = out[a].head, arc = arcOf(a, k, A, h);
+      const A = out[a].head, arc = arcOf(a, k, A, h); let way = true; for (let j = a + 1; j < k; j++) way = way && !!club[j]?.way && fin2(headOf(j));
       for (let j = a + 1; j < k; j++) {
+        if (way) { const [x, y] = headOf(j); out[j] = { head: [x, y], seen: false, way: true }; continue; }
         const s = (j - a) / (k - a);
         out[j] = arc ? { head: arc(j), seen: false, arc: true } : { head: [A[0] + (h[0] - A[0]) * s, A[1] + (h[1] - A[1]) * s], seen: false };
       }

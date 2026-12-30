@@ -71,6 +71,8 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
   // seven frames at the top where the finder took a sleeve for the club
   const top = Math.round(0.75 * 240), bad = (k) => (Math.abs(k - top) <= 3 ? [S.head(top)[0] + 45, S.head(top)[1] + 30] : null), w = smoothHeads(read(S, bad), 240, { anchors: [0], hit: S.hit });
   let m = 0; for (let k = top - 12; k <= top + 12; k++) m = Math.max(m, off(w[k].head, S.head(k))); check(m < 6, `a wrong find for a few frames is left out (${m.toFixed(1)} pixels off, the find was 54)`);
+  // on the way back it points at the phone for a twentieth of a second and is not seen: the tracker has the way it went there, and the line keeps to it as it does to what was seen
+  for (const fs of [60, 240]) { const Q = swing(fs), a = Math.round(0.3 * fs), b = Math.round(0.36 * fs), lost = read(Q).map((c, k) => (k >= a && k <= b ? { ...c, head: Q.head(k), seen: false, conf: 0, way: true } : c)), l = smoothHeads(lost, fs, { anchors: [0], hit: Q.hit }); let far = 0; for (let k = a; k <= b; k++) far = Math.max(far, off(l[k].head, Q.head(k))); check(far < 4, `where the club was lost for a moment the line keeps to the way it went, ${fs} a second (${far.toFixed(1)} pixels off at the most)`); }
   const F = swing(60), c60 = read(F), d60 = smoothHeads(c60, 60, { anchors: [0], hit: F.hit }); let same = 0; for (let k = F.hit - 4; k <= F.hit + 4; k++) same = Math.max(same, off(d60[k].head, c60[k].head));
   check(same < 1e-6, 'in an ordinary film the club stands where it was found while it is fast');
 }

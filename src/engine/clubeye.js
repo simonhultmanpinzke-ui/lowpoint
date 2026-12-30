@@ -68,7 +68,7 @@ export class ClubEye {
    * Looks at the club in every frame.
    * @param net clubnet.js, lm: the body's points per frame (or null) in the body's picture, fs: frames a real second
    * @returns per frame null, or { hands, skip } where it was not looked at, or { hands, eye: true, cand: the likeliest places of the head, butt, hosel: of the top
-   *   of the grip and the end of the shaft, { x, y, p } each, seen, toward }, in pixels of the body's picture
+   *   of the grip and the end of the shaft, { x, y, p } each, out: how sure it is of a head off the picture, by direction, seen, toward }, in pixels of the body's picture
    */
   async look(net, lm, fs, { onProgress = null, signal = null, pause = null } = {}) {
     const n = this.G.length, S = bodyPx(lm) || this.S, H = steadyHands(lm, fs, { S }).map((s) => s && s.p), E = new Array(n).fill(null); this.hands = H; this.S = S; this.grip = null; if (!n) return E;
@@ -128,14 +128,24 @@ export class ClubEye {
   see(net, k, c, fs) {
     const { G, w, h, q } = this, d = Math.max(1, Math.round(fs / 45));
     this.ground(); this.cut ||= cutter(w, h, net.n);
-    const P = [G[k], this.beside(k, -d), this.beside(k, d), this.scene], one = (o) => lookFor(net, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c);
+    const P = [G[k], this.beside(k, -d), this.beside(k, d), this.scene], one = (o) => lookFor(net, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c, k);
     // not sure: a second look in the mirror, one from a little nearer and one from a little further off, and what they agree on
-    if (e.cand[0]?.p >= SURE) return e; return this.evidence(together([L, one({ flip: true }), one({ zoom: 0.87 }), one({ flip: true, zoom: 1.15 })]), c);
+    if (e.cand[0]?.p >= SURE) return e; return this.evidence(together([L, one({ flip: true }), one({ zoom: 0.87 }), one({ flip: true, zoom: 1.15 })]), c, k);
   }
 
-  evidence(L, hands) {
-    const { q, x0, y0 } = this, up = (p) => ({ x: (p.x + x0) * q, y: (p.y + y0) * q, p: p.p });
-    return { hands, eye: true, cand: peaks(L, L.head, 4, 0.01).map(up), butt: peaks(L, L.butt, 2).map(up), hosel: peaks(L, L.hosel, 2).map(up), seen: L.seen, toward: L.toward, off: L.head.off };
+  evidence(L, hands, k) {
+    const { q, x0, y0 } = this, up = (p) => ({ x: (p.x + x0) * q, y: (p.y + y0) * q, p: p.p }), rest = L.head.p.slice();
+    return { hands, eye: true, cand: peaks(L, L.head, 4, 0.01, rest).map(up), out: this.outside(L, rest, hands, k), butt: peaks(L, L.butt, 2).map(up), hosel: peaks(L, L.hosel, 2).map(up), seen: L.seen, toward: L.toward, off: L.head.off };
+  }
+
+  /** how much of what is left of the likelihood (p) lies off picture k, by which way that is from the hands: 36 directions, or null when it is next to nothing */
+  outside(L, p, hands, k) {
+    const { G, w, h, q, x0, y0 } = this, g = G[k], { m } = L, z = L.s / m, hx = hands[0] / q - x0, hy = hands[1] / q - y0, o = new Float32Array(36); let all = 0;
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const v = p[j * m + i]; if (v < 1e-6) continue; const x = L.x0 + (i + 0.5) * z, y = L.y0 + (j + 0.5) * z; if (x >= 0 && y >= 0 && x < w && y < h && g[Math.floor(y) * w + Math.floor(x)]) continue;
+      o[Math.floor(((Math.atan2(y - hy, x - hx) / Math.PI + 2) * 18) % 36)] += v; all += v;
+    }
+    return all > 0.01 ? o : null;
   }
 
   /** a patch of n x n greys round a place (in the body's picture), r to each side, in every frame: where the ball lies (events.js) */

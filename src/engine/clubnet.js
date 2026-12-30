@@ -111,9 +111,9 @@ export function together(L) {
   const mean = (c) => L.reduce((a, l) => a + l[c], 0) * u; return { ...B, head: one('head'), hosel: one('hosel'), butt: one('butt'), seen: mean('seen'), toward: mean('toward') };
 }
 
-/** The likeliest places of one of the maps, most likely first: { x, y, p: how much of the likelihood lies there }, in the pixels of the picture looked at. */
-export function peaks(L, map, count = 4, least = 0.01) {
-  const { m, x0, y0, s } = L, p = map.p.slice(), out = [], q = s / m;
+/** The likeliest places of one of the maps, most likely first: { x, y, p: how much of the likelihood lies there }, in the pixels of the picture looked at. p: a copy of the map, left with what is not in any of them */
+export function peaks(L, map, count = 4, least = 0.01, p = map.p.slice()) {
+  const { m, x0, y0, s } = L, out = [], q = s / m;
   while (out.length < count) {
     let b = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[b]) b = i;
     const y = Math.floor(b / m), x = b % m; let t = 0, sx = 0, sy = 0;

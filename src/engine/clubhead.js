@@ -476,12 +476,17 @@ export function meetsBall(R, o, from, to, extra = null) {
 /**
  * A shaft that runs out of the picture, or null: the network then has the head about where it leaves, half sure of it and the rest spread over
  * places further out. (Of 233 such frames judged by eye, a head that is there at the edge has 0.83 and up, one that is not 0.7 at the most.)
- * e: what it named, h: the hands, edge(x, y): how far inside the picture @returns { x, y: where the line leaves, u: which way it goes, p: how sure, of: the places meant }
+ * How sure of that: as much as it finds likely out there, that way. What it finds likely nowhere in particular says no such thing: that is a club it does not see, as when
+ * it points at the phone and is lost in front of the hands (30 December: with an eighth at the edge and the rest anywhere, the club was drawn swinging out of the picture).
+ * And little of it says nothing: of 51 heads that were off the picture 50 had 0.31 and up, half of them 0.88.
+ * e: what it named, h: the hands, edge(x, y): how far inside the picture @returns { x, y: where the line leaves, u: which way it goes, p: how sure, of: the places meant, head: how sure that
+ *   it is no such thing, but the head itself that is seen there, at the edge }
  */
 function cutOff(e, h, L, edge) {
   const c = e.cand[0]; if (!c) return null; const near = NEAR * L, l = Math.hypot(c.x - h[0], c.y - h[1]), in0 = edge(c.x, c.y); if (in0 > near || l < 0.2 * L) return null;
   const sure = in0 < -0.4 * near ? 1 : Math.max(0, Math.min(1, (0.84 - c.p) / 0.1)), u = [(c.x - h[0]) / l, (c.y - h[1]) / l]; if (!(sure > 0) || edge(c.x + 2.5 * near * u[0], c.y + 2.5 * near * u[1]) > 0) return null;
-  const of = e.cand.filter((p) => edge(p.x, p.y) <= near), all = of.reduce((a, p) => a + p.p, 0) + Math.max(0, 1 - e.cand.reduce((a, p) => a + p.p, 0)); return { x: c.x, y: c.y, u, p: Math.min(0.99, sure * all), of };
+  const of = e.cand.filter((p) => edge(p.x, p.y) <= near), s = Math.round(Math.atan2(u[1], u[0]) / D2R / 10) + 36; let all = of.reduce((a, p) => a + p.p, 0); if (e.out) for (let i = -3; i < 3; i++) all += e.out[(s + i) % 36]; // (30 degrees to each side)
+  const p = Math.min(0.99, sure * all); return { x: c.x, y: c.y, u, p: p * ramp(p, 0.28, 0.35), of, head: 1 - sure };
 }
 
 // how long at the least a swing takes from each position to the next, in seconds
@@ -497,13 +502,42 @@ function apart(P, fs) {
 const calm = (P, w) => P.map((_, k) => { const a = P.slice(Math.max(0, k - w), k + w + 1), m = (i) => a.map((p) => p[i]).sort((x, y) => x - y)[a.length >> 1]; return [m(0), m(1)]; });
 
 /**
+ * Between two looks that saw the head well: which of the places named in the looks between them it went by. A club has weight: it does not turn round in a hundredth of a second. So a place counts
+ * for what speaks for it, less what it takes to get there and away again: how hard the head is pushed, against how hard it is by going round at the speed it has. (Its way in the picture, not about
+ * the hands, whose reading jitters: 0.024 clubs off in the middle over a tenth of a second instead of 0.040, in 197 stretches of real swings in which it was plain to see.)
+ * @param a, b { t, o: [x, y] in the picture, v: its speed there or null }, N: per look between them { t, k, c: [{ o, w: what speaks for it, at, was: the path so far goes by it }] }, least: how fast
+ *   it goes there at the least; in clubs and seconds. The places the path so far goes by stay unless others are worth 10 more than they are
+ * @returns { by: the places gone by [{ t, k, o, at }], at(t): where it is }
+ */
+function through(a, b, N, least = 0) {
+  const T = b.t - a.t, chord = [(b.o[0] - a.o[0]) / T, (b.o[1] - a.o[1]) / T], va = a.v || chord, vb = b.v || chord, D = 0.035, len = (v) => Math.hypot(v[0], v[1]);
+  const P = [{ t: a.t - D, o: [a.o[0] - D * va[0], a.o[1] - D * va[1]], w: 0 }, { t: a.t, o: a.o, w: 0 }]; for (const n of N) for (const c of n.c) P.push({ t: n.t, k: n.k, o: c.o, w: c.w, at: c.at, was: c.was });
+  P.push({ t: b.t, o: b.o, w: 0 }, { t: b.t + D, o: [b.o[0] + D * vb[0], b.o[1] + D * vb[1]], w: 0 }); const m = P.length, end = m - 2;
+  const fast = Math.max(len(va), len(vb), len(chord), least), hard = 60 + 1.5 * fast * fast, noise = 0.015 + 0.001 * fast;
+  const push = (p, q, r) => { const s = q.t - p.t, u = r.t - q.t, h = (s + u) / 2, x = ((r.o[0] - q.o[0]) / u - (q.o[0] - p.o[0]) / s) / h, y = ((r.o[1] - q.o[1]) / u - (q.o[1] - p.o[1]) / s) / h, n = (noise * Math.hypot(1 / s, 1 / u, 1 / s + 1 / u)) / h; return Math.min(12, (0.5 * (x * x + y * y)) / (hard * hard + n * n)); };
+  const worth = (W) => { let v = 0; for (let i = 1; i < W.length - 1; i++) v += (W[i].w || 0) - push(W[i - 1], W[i], W[i + 1]); return v; }, whole = (by) => [P[0], P[1], ...by, P[end], P[end + 1]];
+  // the best way to each place by each place before it
+  const S = Array.from({ length: m }, () => new Map()), from = Array.from({ length: m }, () => new Map()); S[1].set(0, 0);
+  const near = (i, j) => i === 1 || j === end || P[j].t - P[i].t <= 0.1; // (a longer stretch of nothing in between: straight from the one end or to the other)
+  for (let r = 2; r <= end; r++) for (let q = 1; q < r; q++) {
+    if (!(P[r].t > P[q].t) || !near(q, r)) continue; let v = -Infinity, by = -1; for (const [p, s] of S[q]) { const c = s - push(P[p], P[q], P[r]); if (c > v) { v = c; by = p; } } if (by >= 0) { S[r].set(q, v + P[r].w); from[r].set(q, by); }
+  }
+  let v = -Infinity, q = -1; for (const [p, s] of S[end]) { const c = s - push(P[p], P[end], P[end + 1]); if (c > v) { v = c; q = p; } } if (q < 0) return null;
+  let by = []; for (let r = end; r > 1; ) { const p = from[r].get(q); if (r < end) by.unshift(P[r]); r = q; q = p; }
+  const was = P.filter((n) => n.was); if (!(worth(whole(by)) > worth(whole(was)) + 10)) by = was;
+  const W = whole(by), tan = W.map((n, i) => { if (i === 1) return va; if (i === W.length - 2) return vb; const l = W[i - 1], r = W[i + 1]; if (!l || !r) return va; const s = n.t - l.t, u = r.t - n.t; return [0, 1].map((c) => ((n.o[c] - l.o[c]) / s) * (u / (s + u)) + ((r.o[c] - n.o[c]) / u) * (s / (s + u))); });
+  return { by, at: (t) => { let i = 1; while (i < W.length - 3 && W[i + 1].t <= t) i++; const p = W[i], r = W[i + 1], h = r.t - p.t, u = (t - p.t) / h, u2 = u * u, u3 = u2 * u; return [0, 1].map((c) => (2 * u3 - 3 * u2 + 1) * p.o[c] + (u3 - 2 * u2 + u) * h * tan[i][c] + (3 * u2 - 2 * u3) * r.o[c] + (u3 - u2) * h * tan[i + 1][c]); } };
+}
+
+/**
  * The likeliest path for one length of club.
  * @param E per frame { hands, lp, none, cand } or null (HeadFinder)
  * @param o { own: whether the golfer put the mark there, view, dir: +1 when the target (face on) or the ball (down the line) is to the right on screen, W, H, L,
  *   s: pixels a metre at the golfer, fs, seedK, mark: [x, y] of the head in the marked frame, kImp, P: position -> frame, club, pin,
  *   handDepth: per frame, how much nearer the lens than the feet the hands are, fore: per frame, which way the lead forearm points,
  *   edge(k, x, y): how far inside the picture as filmed a place lies in frame k, less than 0 when it is off it }
- * @returns { path: per frame { x, y, d: direction hands -> head (golf frame), seen, conf, a, b, cut: only the line it lies on was seen, the head is off the picture }, kHit: the frame it goes by the ball }
+ * @returns { path: per frame { x, y, d: direction hands -> head (golf frame), seen, conf, a, b, cut: only the line it lies on was seen, the head is off the picture, way: between two clear looks, on
+ *   the way it can only have gone }, kHit: the frame it goes by the ball }
  */
 function pathFor(E, o, longer) {
   const n = E.length, { P: S, nb, near } = sphere(), { W, H, L, fs, view } = o, fo = view === 'fo', eye = E.some((e) => e?.eye);
@@ -542,10 +576,23 @@ function pathFor(E, o, longer) {
     still[k] = Math.min(1, Math.max(0, early ? (far - 0.06) / 0.05 : (far - 0.012) / 0.03)); if (still[k] >= 1) break; if (early) lay[k] = 2 * agreed * Math.max(0, Math.min(1, (0.93 - (E[k]?.eye ? E[k].cand[0]?.p ?? 0 : 0)) / 0.15));
   }
   const inside = agreed && o.edge && o.edge(o.seedK, mk[0], mk[1]) > 0; // and a club that lies in the picture does not run out of it
+  // From the hit to where the club is level again behind the golfer the head does not rest in the picture, and is not far from where the arms and the calendar have it. What is named well away from
+  // there and still lies in the same place a hundredth of a second on is the ball on its way, turf in the air or the club's shadow, unless the network is sure of it: slower than 6 clubs a second it
+  // is that, and from 10 on it may be the head. Just after the hit the head too is slow in the picture and the calendar is rough, so more is let pass there; and right by the hands the club points
+  // at the lens or away from it. (30 December, 247 such places in 36 films judged by eye: of 136 that were not the head 94 were taken for it before and 46 now, of 111 that were 108 were kept before and 106 now)
+  const hasHit = isNum(o.kImp) && o.kImp > o.seedK, looks = eye ? E.map((e, k) => (e?.eye && !e.skip && !e.again ? k : -1)).filter((k) => k >= 0) : [], nth = new Map(looks.map((k, i) => [k, i]));
+  const rests = (k, c) => {
+    if (!hasHit || !nth.has(k) || k > PT.P9 || k <= o.kImp || c.p < 0.25) return 0; let slow = 0;
+    for (const st of [-1, 1]) for (let i = nth.get(k) + st, dt; (dt = Math.abs(looks[i] - k) / fs) <= 0.045; i += st) {
+      if (dt < 0.012) continue; for (const q of E[looks[i]].cand) if (q.p > Math.min(0.2, 0.3 * c.p)) slow = Math.max(slow, 1 - ramp((Math.hypot(q.x - c.x, q.y - c.y) / L - 0.015) / dt, 6, 9.6)); break;
+    }
+    if (!slow) return 0; const t = proj(hands[k], guide(k), Lm, depth(k)), away = Math.hypot(t[0] - c.x, t[1] - c.y) / L, late = ramp((k - o.kImp) / (PT.P8 - o.kImp || 1), 0.5, 0.8);
+    return slow * ramp(away, 0.3 - 0.15 * late, 0.5 - 0.2 * late) * ramp(Math.hypot(c.x - hands[k][0], c.y - hands[k][1]) / L, 0.1, 0.15) * ramp(c.p, 0.25, 0.32) * (1 - ramp(c.p, 0.93, 0.99));
+  };
   const cuts = E.map((e, k) => (e?.eye && o.edge && !(inside && k <= o.seedK && still[k] < 1) ? cutOff(e, hands[k], L, (x, y) => o.edge(k, x, y)) : null));
   E.forEach((e, k) => { // the places the network named, each against its being nowhere. Of a shaft that runs out of the picture: anywhere on from there
     if (!e?.eye) return; const no = Math.max(0.01, 1 - e.cand.reduce((a, c) => a + c.p, 0)), z = cuts[k], odds = (q, n) => Math.log(Math.max(1, q / 0.0044 / n));
-    e.pk = e.cand.filter((c) => !z?.of.includes(c)).map((c) => [c.x, c.y, odds(c.p, no), 0, 0]); if (z) e.pk.push([z.x, z.y, odds(z.p, Math.max(0.05, 1 - z.p)), z.u[0], z.u[1]]);
+    e.pk = e.cand.map((c) => [c.x, c.y, odds(c.p * (z?.of.includes(c) ? z.head : 1) * (1 - rests(k, c)), no), 0, 0]).filter((c) => c[2] > 0); if (z) e.pk.push([z.x, z.y, odds(z.p, Math.max(0.05, 1 - z.p)), z.u[0], z.u[1]]);
   });
   const at = (e, x, y) => { // the evidence at a point of the picture
     if (e.eye) {
@@ -581,11 +628,14 @@ function pathFor(E, o, longer) {
   };
   // the ball is met once, at about kImp: when exactly is settled with the rest, as the step where the path goes by the mark.
   // Before it the path is on one track, after it on the other, and near that time it may cross, the cheaper the nearer it is to both
-  const HT = 0.03, hasHit = isNum(o.kImp) && o.kImp > o.seedK, near01 = (k) => hasHit && Math.abs(k - o.kImp) <= Math.max(m, 3 * HT * fs), DM = new Float32Array(NS);
+  const HT = 0.03, near01 = (k) => hasHit && Math.abs(k - o.kImp) <= Math.max(m, 3 * HT * fs), DM = new Float32Array(NS);
+  // A look weighs by the time it stands for, up to a sixtieth of a second, unless it is sure: in slow motion a dozen pictures on end show the same moment, and what the network
+  // takes for the head in one of them for want of anything better it takes for it in the next. One witness, not a dozen
+  const spans = (K) => new Map(K.map((k, q) => [k, Math.min(1, (60 * ((K[q + 1] ?? k) - (K[q - 1] ?? k))) / (2 * fs))])), span = spans(ks), say = (e, k, by = span) => (e.eye ? by.get(k) + (1 - by.get(k)) * ramp(e.cand[0]?.p ?? 0, 0.3, 0.75) : 1);
   const un = (k) => {
     const U = new Float32Array(NS), e = E[k]?.lp || E[k]?.eye ? E[k] : null, g = guide(k), h = hands[k], zk = depth(k), lost = e?.eye ? behind(k, e) : 0;
     for (let i = 0; i < NS; i++) {
-      const p = proj(h, S[i], Lm, zk); let u = e ? -sees(e, h, p)[0] : 0; if (u < 0) u *= 1 - hidden(k, p, S[i], 0.08); if (lost > 0) u += lost * open(k, h, p);
+      const p = proj(h, S[i], Lm, zk); let u = e ? -say(e, k) * sees(e, h, p)[0] : 0; if (u < 0) u *= 1 - hidden(k, p, S[i], 0.08); if (lost > 0) u += lost * open(k, h, p);
       const off = Math.acos(Math.max(-1, Math.min(1, dot3(S[i], g)))) / D2R; u += Math.min(4, 0.5 * (off / 50) ** 2);
       const dm = Math.hypot(p[0] - mk[0], p[1] - mk[1]) / L;
       if (eye && !o.own) { if (agreed && still[k] < 1) u += (1 - still[k]) * (k < o.seedK ? lay[k] * Math.min(4, 0.5 * (dm / 0.04) ** 2) : agreed * Math.min(4, 0.5 * (dm / 0.06) ** 2)); } else if (k === o.seedK) u += sure * Math.min(60, 0.5 * (dm / 0.03) ** 2); else if (still[k] < 1) u += sure * (1 - still[k]) * Math.min(12, 0.5 * (dm / 0.06) ** 2);
@@ -598,7 +648,7 @@ function pathFor(E, o, longer) {
   const TURN = 0.45, [DRIFT, CAP] = eye ? [450, 6] : [260, 12.5]; // how far a step strays from the guide's own turn: part of that turn, and so many degrees a second; what it costs at the most (the network is sure of itself: two pictures that agree outweigh any step)
   const SPIN = !eye ? () => 1e9 : (k) => (k > PT.P5 && k <= PT.P9 + 1 ? 2800 : 1400); // no club turns faster, degrees a second: in a clip that stops at the ball the last positions stand on top of each other, and the guide with them
   const PULL = 5; // how much it can cost to meet the ball away from the mark
-  const CUT = 10; // a clip that was cut, or sped up after the hit: the club is somewhere else altogether from one step to the next
+  const CUT = eye ? 20 : 10; // a clip that was cut, or sped up after the hit: the club is somewhere else altogether from one step to the next
   const go = (C, q) => { // one step of one track, without what is seen at its end: each place turns the way the guide does, give or take
     const k = ks[q], kp = ks[q - 1], gp = guide(kp), gk = guide(k), turn = Math.min((SPIN(k) * (k - kp)) / fs, Math.acos(Math.max(-1, Math.min(1, dot3(gp, gk)))) / D2R), nn = nrm(crs(gp, gk)), sg = TURN * turn + (DRIFT * (k - kp)) / fs, reach = Math.min(75, 5 * sg), ig = 0.5 / sg ** 2, flat = turn < 0.5, D = new Float32Array(NS).fill(1e9), bp = new Int16Array(NS);
     let cm = Infinity; for (let i = 0; i < NS; i++) if (C[i] < cm) cm = C[i];
@@ -635,11 +685,11 @@ function pathFor(E, o, longer) {
     if (ev && k !== o.seedK) p = reachOut(hands[k], p, sees(ev, hands[k], p)[1]);
     const move = q < last ? (Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))) * m) / (ks[q + 1] - ks[q]) : 0, gate = Math.min(0.3, 0.12 + 0.2 * move);
     let best = null, bs = -Infinity; const z = cuts[k];
-    if (z) { // only the line it lies on shows: as far out on it as the path has it
+    if (z?.p > 0) { // only the line it lies on shows: as far out on it as the path has it
       const h = hands[k], far = Math.max(Math.hypot(p[0] - h[0], p[1] - h[1]), Math.hypot(z.x - h[0], z.y - h[1])), x = h[0] + z.u[0] * far, y = h[1] + z.u[1] * far;
       if (Math.hypot(x - p[0], y - p[1]) / L < gate + 0.06) { const conf = Math.max(0, Math.min(1, (z.p - 0.02) / 0.4)); out[k] = { x: conf > 0.2 ? x : p[0], y: conf > 0.2 ? y : p[1], px: p, d, seen: conf > 0.2, conf, cut: true, a: null, b: 0, lq: 0, line: 0 }; continue; }
     }
-    if (ev) for (const c of ev.cand) { if (z?.of.includes(c)) continue; const dd = Math.hypot(c.x - p[0], c.y - p[1]) / L; if (dd > gate) continue; const sc = (ev.eye ? Math.log(c.p) : c.lp) - 3 * (dd / gate) ** 2; if (sc > bs) { bs = sc; best = c; } }
+    if (ev) for (const c of ev.cand) { const is = z?.of.includes(c) ? z.head : 1; if (!is) continue; const dd = Math.hypot(c.x - p[0], c.y - p[1]) / L; if (dd > gate) continue; const sc = (ev.eye ? Math.log(is * c.p) : c.lp) - 3 * (dd / gate) ** 2; if (sc > bs) { bs = sc; best = c; } }
     const conf = !best ? 0 : ev.eye ? Math.max(0, Math.min(1, (best.p - 0.02) / 0.4)) : Math.max(0, Math.min(1, (best.lp - ev.none + 3) / 5)) * Math.max(0, Math.min(1, best.fill / 0.15)) * (1 - hidden(k, [best.x, best.y], d, 0.03));
     out[k] = { x: best && conf > 0.2 ? best.x : p[0], y: best && conf > 0.2 ? best.y : p[1], px: p, d, seen: conf > 0.2, conf, a: best ? best.a : null, b: best ? best.b : 0, lq: best && conf > 0.2 ? best.lq || 0 : 0, line: best ? best.line : 0, sure: !!ev?.eye && best?.p >= 0.9 };
   }
@@ -668,6 +718,39 @@ function pathFor(E, o, longer) {
       }
     }
   }
+  // A moment in which the head was not seen, or something was named without being sure of it, between two looks that saw it well: it goes by the places a club can get to and away from again in
+  // that time (`through`), and evenly from one to the next. By the turning alone it may wander after anything where it points at the phone: a few degrees are half a club on the picture there
+  // (30 December, a film of Simon's: 0.64 clubs off half way back)
+  if (eye) {
+    const off = (x, y) => [x / L, y / L], place = (k) => off(out[k].x, out[k].y), seen = (k) => k !== undefined && out[k].seen && !out[k].cut;
+    const step = new Set(ks), every = E.map((_, k) => k).filter((k) => !E[k]?.skip && (E[k]?.eye || step.has(k))); // (in slow motion there are looks between the steps too)
+    const at0 = new Map(every.map((k) => [k, seen(k) && E[k]?.eye ? Math.max(0, ...E[k].cand.filter((c) => c.x === out[k].x && c.y === out[k].y).map((c) => c.p)) : 0])), plain = (k) => at0.get(k) >= 0.42;
+    const K = every.filter((k) => !(E[k]?.again && !plain(k))), part = spans(K);
+    const dirAt = (k, x, y, by) => { // the direction that puts the head there, of the two (nearer the lens, further off) the one like `by`
+      const h = hands[k], z = depth(k), q0 = Dc / (Dc - z), w = fo ? by[1] : -by[0]; let dep = w, a = 0, b = 0;
+      for (let i = 0; i < 5; i++) { const q1 = Dc / (Dc - z - Lm * dep); a = (((x - cx) / q1 - (h[0] - cx) / q0) * o.dir) / (Lm * o.s); b = -((y - cy) / q1 - (h[1] - cy) / q0) / (Lm * o.s); const m = a * a + b * b; dep = Math.sqrt(Math.max(0, 1 - m)) * (w < 0 ? -1 : 1); if (m > 1) { a /= Math.sqrt(m); b /= Math.sqrt(m); } }
+      return fo ? [a, dep, b] : [-dep, a, b];
+    };
+    // how fast it goes on the way down at the least: three quarters of a circle in that time, evenly faster from the top to the ball
+    const done = new Set(), down = (A, B) => (B > PT.P4 && A < PT.P8 && PT.P7 > PT.P4 ? ((9.4 * fs) / (PT.P7 - PT.P4)) * Math.min(1, (B - PT.P4) / (PT.P7 - PT.P4)) : 0);
+    // how fast it goes at a look, by those that saw it on the one side of it: the ones it was plain in, or else the next one
+    const speed = (i, st) => { let e = i; while (Math.abs(K[e + st] - K[i]) <= Math.max(1, 0.035 * fs) + 0.01 && plain(K[e + st])) e += st; if (e === i && seen(K[i + st]) && Math.abs(K[i + st] - K[i]) <= Math.max(1, 0.05 * fs) + 0.01) e = i + st; if (e === i) return null; const p = place(K[i]), q = place(K[e]), t = (K[i] - K[e]) / fs; return [(p[0] - q[0]) / t, (p[1] - q[1]) / t]; };
+    for (const least of [0.9, 0.42]) for (let i = 0; i < K.length - 1; i++) {
+      const well = (k) => at0.get(k) >= least; if (!well(K[i])) continue; let j = i + 1; while (j < K.length && !well(K[j])) j++; const from = i; i = j - 1; if (j >= K.length || K[j] - K[from] < 2 || done.has(K[from] + 1)) continue;
+      const A = K[from], B = K[j], T = (B - A) / fs, mid = K.slice(from + 1, j); if (!mid.length || T > 0.25 + 0.5 / fs || (hasHit && o.kImp >= A && o.kImp <= B) || mid.some((k) => cuts[k]?.p > 0)) continue;
+      const way = through({ t: A / fs, o: place(A), v: speed(from, -1) }, { t: B / fs, o: place(B), v: speed(j, 1) }, mid.map((k) => ({ t: k / fs, k, c: (E[k]?.eye ? E[k].pk : []).filter((c) => c[2] > 0 && !c[3] && !c[4]).map((c) => ({ o: off(c[0], c[1]), w: say(E[k], k, part) * c[2], at: c, was: seen(k) && c[0] === out[k].x && c[1] === out[k].y })) })), down(A, B));
+      if (!way) continue; let was = place(A); for (let k = A + 1; k < B; k++) {
+        let w = way.at(k / fs), c = null; const on = way.by.find((n) => n.k === k);
+        if (on) c = E[k].cand.find((c) => c.x === on.at[0] && c.y === on.at[1]);
+        else if (E[k]?.again && E[k].eye) { // the picture before over again: the head is where that one had it, or on its way from there
+          const u = [w[0] - was[0], w[1] - was[1]], l = u[0] * u[0] + u[1] * u[1]; for (const q of E[k].cand) { const v = off(q.x, q.y), z = l ? Math.max(0, Math.min(1, ((v[0] - was[0]) * u[0] + (v[1] - was[1]) * u[1]) / l)) : 0; if (Math.hypot(v[0] - was[0] - z * u[0], v[1] - was[1] - z * u[1]) < 0.1 && !(c?.p >= q.p)) c = q; } w = c ? off(c.x, c.y) : was;
+        }
+        const x = w[0] * L, y = w[1] * L, conf = c ? Math.max(0, Math.min(1, (c.p - 0.02) / 0.4)) : 0, see = conf > 0.2;
+        done.add(k); was = w; out[k] = { ...out[k], x, y, px: [x, y], d: dirAt(k, x, y, slerp3(out[A].d, out[B].d, (k - A) / (B - A))), seen: see, conf: see ? conf : Math.min(0.2, conf), cut: false, lq: 0, sure: see && c.p >= 0.9, way: true };
+      }
+      for (let k = A + 1, a = A; k <= B; k++) if (!E[k]?.skip) { if (out[a].seen && out[k].seen) for (let j = a + 1; j < k; j++) Object.assign(out[j], { seen: true, conf: Math.min(out[a].conf, out[k].conf) }); a = k; } // (a picture that was not looked at, between two that saw it)
+    }
+  }
   // gone behind the golfer at the top: it goes on the way it went in and comes back the way it comes out, one curve through both, as long as nobody would have seen it there
   if (eye && !fo && E.some((e) => e?.body)) {
     const plain = (k) => out[k].seen && !out[k].cut && out[k].conf > 0.5, w = Math.max(1, Math.round(0.035 * fs)), lo = PT.P3 + TOP[0] * (PT.P4 - PT.P3), hi = PT.P4 + TOP[1] * (PT.P5 - PT.P4);
@@ -679,7 +762,7 @@ function pathFor(E, o, longer) {
       for (const m of [1, 0.5, 0.25, 0]) {
         const F = []; for (let k = a + 1; k < b; k++) { const u = (k - a) / T, u2 = u * u, u3 = u2 * u, g = [0, 1].map((c) => (2 * u3 - 3 * u2 + 1) * A[c] + (u3 - 2 * u2 + u) * T * m * va[c] + (3 * u2 - 2 * u3) * B[c] + (u3 - u2) * T * m * vb[c]), r = Math.max(1, Math.hypot(...g) / 0.98), d = [0, g[0] / r, g[1] / r]; d[0] = Math.sqrt(1 - d[1] ** 2 - d[2] ** 2); F.push({ k, d, p: proj(hands[k], d, Lm, depth(k)) }); }
         if (F.some(({ k, p }) => E[k]?.body && open(k, hands[k], p) > 0.5)) continue;
-        for (const { k, d, p } of F) out[k] = { ...out[k], x: p[0], y: p[1], px: p, d, seen: false, conf: Math.min(out[k].conf, 0.2) }; break;
+        for (const { k, d, p } of F) out[k] = { ...out[k], x: p[0], y: p[1], px: p, d, seen: false, conf: Math.min(out[k].conf, 0.2), way: false }; break;
       }
       a = b - 1;
     }
@@ -744,7 +827,7 @@ export function clubFromPath(tr, R, E, S, L0, over = []) {
     if (!p || !H[k]) return null; const e = E[k]?.eye ? E[k] : null, head = [p.x, p.y], o1 = over[k], q = o1 && unit(H[k], head), aside = o1 ? Math.max(-0.035 * S, Math.min(0.035 * S, o1.w * ((o1.p[1] - H[k][1]) * q[0] - (o1.p[0] - H[k][0]) * q[1]))) : 0;
     const by = (a) => (a && aside ? [a[0] - aside * q[1], a[1] + aside * q[0]] : a), b = by(ends[k]), h = by(H[k]), [, , m] = unit(b || h, head), g = sH * Math.min(1, m / (0.6 * L0)), [vx, vy, l] = unit(h, head); // (across the club only)
     let th = (Math.atan2(vy, vx) * 180) / Math.PI; if (th0 !== null) th += 360 * Math.round((th0 - th) / 360); th0 = th;
-    const c = { grip: [h[0] - vx * g, h[1] - vy * g], head, hands: h, theta: th, len: l / L0, flip: false, seen: p.seen, conf: p.seen ? Math.max(0.5, p.conf) : Math.min(0.2, p.conf), d: p.d, line: null, ...(p.cut ? { cut: true } : null), ...(p.sure && !p.cut ? { sure: true } : null), ...(E[k]?.again ? { again: true } : null) }, o = e?.hosel[0];
+    const c = { grip: [h[0] - vx * g, h[1] - vy * g], head, hands: h, theta: th, len: l / L0, flip: false, seen: p.seen, conf: p.seen ? Math.max(0.5, p.conf) : Math.min(0.2, p.conf), d: p.d, line: null, ...(p.cut ? { cut: true } : null), ...(p.sure && !p.cut ? { sure: true } : null), ...(p.way && !p.seen ? { way: true } : null), ...(E[k]?.again ? { again: true } : null) }, o = e?.hosel[0];
     c.hosel = o && o.p > 0.3 && Math.hypot(o.x - head[0], o.y - head[1]) < 0.14 * S ? [o.x, o.y] : [head[0] - vx * 0.05 * L0, head[1] - vy * 0.05 * L0]; c.shaftConf = c.conf;
     if (b && o?.p > 0.3 && p.seen) { const [ax, ay, al] = unit(b, [o.x, o.y]), t = (head[0] - b[0]) * ax + (head[1] - b[1]) * ay; if (al > 0.25 * L0) c.line = { grip: b, neck: [b[0] + ax * t, b[1] + ay * t], q: Math.min(e.butt[0].p, o.p) }; }
     return c;

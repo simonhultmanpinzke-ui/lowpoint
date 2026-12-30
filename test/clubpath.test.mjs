@@ -30,6 +30,16 @@ const faint = [0.9, 0.9, 0.35, 0.32, 0.9].map((c, k) => ({ grip: [0, 0], head: [
 check(clubSeenPath(faint, null, { view: 'fo' })[2]?.seen && clubSeenPath(faint, null, { view: 'fo' })[3]?.seen, 'face on, a faint shaft (0.3 and up) next to others counts as seen');
 check(!clubSeenPath(faint, null, { view: 'dtl' })[2]?.seen, 'down the line it does not');
 
+// lost for a moment between two clear looks, as when it points at the phone in front of the hands: the tracker knows the way it can only have gone (`way`: clubhead.js), and the club is
+// drawn on it, a shade paler. A stretch it could not bridge is still joined straight (30 December, 329 such stretches hidden in 81 real films: 0.07 clubs off at the most in nine of ten, straight 0.13)
+{
+  const arc = (k) => [100 * Math.cos(k / 4), 100 * Math.sin(k / 4)], on = (gap) => Array.from({ length: 12 }, (_, k) => ({ grip: [0, 0], head: arc(k), conf: k >= 4 && k <= 7 ? 0 : 0.9, seen: !(k >= 4 && k <= 7), ...(gap.includes(k) ? { way: true } : {}) }));
+  const w = clubSeenPath(on([4, 5, 6, 7]), null, { view: 'dtl' });
+  check([4, 5, 6, 7].every((k) => near(w[k].head, arc(k)) && !w[k].seen && w[k].way), 'lost for a moment between two clear looks, the club is drawn on the way it went, not straight across');
+  const h = clubSeenPath(on([4, 5]), null, { view: 'dtl' }), A = arc(3), B = arc(8);
+  check([4, 5, 6, 7].every((k) => { const s = (k - 3) / 5; return near(h[k].head, [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s]) && !h[k].way; }), 'a stretch that is known only in part is joined straight');
+}
+
 // at impact the head is at the ball: through an untracked impact the path runs down to it and up again
 {
   const cf = [0.9, 0.9, 0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9], hd = (k) => [10 * k, 0];

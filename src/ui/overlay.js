@@ -165,9 +165,10 @@ function draw(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
   }
   if (L.clubPath && club) {
     // through the frames it was seen in, one curved piece per frame, each as solid as the shaft was clear in its
-    // two frames; across a stretch it was not seen, paler, the arc or the straight line that joins the frames either side
+    // two frames; lost for a moment, a shade paler, the way it can only have gone; across any other stretch it was not
+    // seen, paler still, the straight line that joins the frames either side
     const pts = [], cf = [], fl = [], js = [], cv = [];
-    for (let j = k0; j <= k; j++) { const q = sp?.[j]; if (q) { pts.push(q.head); cf.push(seen(club[j])); fl.push(q.seen); cv.push(q.seen || !!q.arc); js.push(j); } }
+    for (let j = k0; j <= k; j++) { const q = sp?.[j]; if (q) { pts.push(q.head); cf.push(q.way ? 0.8 : seen(club[j])); fl.push(q.seen || !!q.way); cv.push(q.seen || !!q.arc || !!q.way); js.push(j); } }
     const inRun = (i, h) => h >= 0 && h < pts.length && cv[h] && Math.abs(js[h] - js[i]) === 1;
     const step = (i) => {
       if (cv[i - 1] && cv[i] && js[i] - js[i - 1] === 1) { const [c1, c2] = ctrl(pts[inRun(i - 1, i - 2) ? i - 2 : i - 1], pts[i - 1], pts[i], pts[inRun(i, i + 1) ? i + 1 : i]); ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], pts[i][0], pts[i][1]); } else ctx.lineTo(pts[i][0], pts[i][1]);
@@ -212,7 +213,7 @@ function draw(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
   if (L.club && club && club[k] && sp?.[k]) {
     const c = { grip: cd?.[k]?.grip || gripAt(k), head: sp[k].head };
     // seen, the club is drawn plainly; where it was not, from the hands to the joined-up head, fainter
-    ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : 0.55;
+    ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : sp[k].way ? 0.75 : 0.55;
     // along the shaft itself where it was seen, then across the head to its middle
     const neck = sp[k].seen && cd?.[k]?.neck, legs = neck ? [[c.grip, neck], [neck, c.head]] : [[c.grip, c.head]];
     for (const [w, ink] of [[2.4, 'rgba(0,0,0,0.45)'], [1.2, col.white]]) for (const [a, b] of legs) line(a, b, ink, lw * w);
