@@ -7,7 +7,7 @@
 const W = 393, H = 852, B = 13, PW = W + 2 * B, PH = H + 2 * B;
 
 const css = `
-html.lp-shell, html.lp-shell body { margin: 0; height: 100%; overflow: hidden; background: #E3E1DA; }
+html.lp-shell, html.lp-shell body { margin: 0; height: 100%; overflow: hidden; background: #0E0D10; } /* never seen but where a browser leaves a sliver at the round corners: there it is the phone's own black */
 .lp-stage { position: fixed; inset: 0; overflow: hidden;
   background: radial-gradient(110% 85% at 50% 38%, #EFEDE7 0%, #E3E1DA 58%, #D5D2CA 100%); }
 .lp-phone { position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: ${PW}px; height: ${PH}px; padding: ${B}px; border-radius: 68px;

@@ -199,6 +199,8 @@ export function makePane(file, o) {
       const [a, b] = [...pts.values()], m = mid(a, b), r = rest(), c = [r.x + r.w / 2, r.y + r.h / 2], lo = least(); let z = g.z * (dist(a, b) / g.d); z = z > 8 ? 8 + (z - 8) * 0.15 : z < lo ? lo - (lo - z) * 0.3 : z; const f = z / g.z; P.z = z; P.ox = m[0] - c[0] - (g.m[0] - c[0] - g.ox) * f; P.oy = m[1] - c[1] - (g.m[1] - c[1] - g.oy) * f; return;
     }
     if (!g || pts.size > 1) return; const q = local(e); if (!g.moved && dist(q, g.q) > (mode === 'look' ? 7 : 5)) { g.moved = true; clearTimeout(g.timer); if (mode === 'look') { mode = 'scrub'; g.q = q; o.onScrub(P, 0, 'start'); } }
+    // a finger that rested first and then slides wanted to go through the swing, not to watch it slowly
+    if (mode === 'slow' && Math.abs(q[0] - g.q[0]) > 18) { o.onHold(false); mode = 'scrub'; g.q = q; o.onScrub(P, 0, 'start'); }
     if (mode === 'draw' && P.cur) {
       if (FREE.has(P.cur.tool)) {
         // a stroke that comes to rest turns into the shape it was meant to be
