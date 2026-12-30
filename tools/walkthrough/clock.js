@@ -27,5 +27,6 @@
   };
   const run = () => { if (free) { const n = real(); step(Math.min(100, n - last)); last = n; rRaf(run); } }; rRaf(run);
   window.__vc = { step, now: () => now, hold() { free = false; for (const a of document.getAnimations()) { a.__held = true; try { a.pause(); } catch { /* done */ } } }, go() { if (!free) { free = true; last = real(); for (const a of document.getAnimations()) { delete a.__held; try { a.play(); } catch { /* done */ } } rRaf(run); } },
+    drawn: () => new Promise((res) => rRaf(() => rRaf(() => rTimer(res, 0)))), // two real pictures later everything asked for is on the screen
     idle: () => seeks <= 0, settle: () => new Promise((res) => { const t = real(); let calm = 0; const look = () => { calm = seeks <= 0 ? calm + 1 : 0; if (calm > 2 || real() - t > 5000) res(); else rTimer(look, 0); }; look(); }) };
 })();

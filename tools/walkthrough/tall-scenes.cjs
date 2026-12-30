@@ -10,7 +10,7 @@ const btn = (X, name) => X.fr.getByRole('button', { name }).first(), go = (X, t)
 module.exports = [
   { name: 'home', before: async (X) => { await X.go('library'); await X.p.waitForTimeout(500); await X.go('home'); await X.p.waitForTimeout(1500); }, async run(X) {
     await X.say('Every screen, redone', 'Same colours, same fonts. Slide a finger through your scores.'); await X.wait(500);
-    const l = await X.box('.hx-line, .hx-chart, .hx svg'); if (l && process.env.CHART !== '0') await X.drag([[l.x + l.width - 12, l.y + l.height * 0.5], [l.x + l.width * 0.42, l.y + l.height * 0.5], [l.x + l.width - 14, l.y + l.height * 0.5]], 2100); await X.wait(300);
+    const l = await X.box('.hx-scrub'), y = l.y + l.height * 0.62; await X.drag([[l.x + l.width - 12, y], [l.x + 20, y], [l.x + l.width - 12, y]], 2400); await X.rest(); await X.wait(300);
     await X.say('Self analysis', 'Opens on the full toolbox.'); await X.tap(btn(X, /^Self analysis/)); await X.rest(); await X.wait(1300);
     await X.tap(btn(X, 'Sample swing')); await X.live(() => ready(X)); await X.rest(); await X.wait(700);
   } },

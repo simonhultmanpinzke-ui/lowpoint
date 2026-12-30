@@ -11,7 +11,7 @@ const scenes = require(process.env.SCENES ? path.resolve(process.env.SCENES) : '
   const p = await (process.env.PROFILE ? b.newPage() : b.newPage(opt));
   p.on('console', (m) => { const t = m.text(); if (/error/.test(m.type()) && !/GL Driver|gl_context/.test(t)) console.log(m.type(), t.slice(0, 300)); }); p.on('pageerror', (e) => console.log('ERR', (e.stack || e.message).slice(0, 700)));
   await p.addInitScript({ path: path.join(__dirname, 'clock.js') });
-  await p.addInitScript(() => { try { if (!localStorage.getItem('walk')) { localStorage.setItem('walk', '1'); localStorage.setItem('tourline:intro', '1'); localStorage.setItem('tourline:wallet:v1', JSON.stringify({ v: 1, updatedAt: 1, freeLessonUsed: true, sub: { tier: 'pro', period: 'year', productId: 'proYearly', expires: Date.now() + 3e10, trial: false, test: true } })); } } catch { /* no storage */ } });
+  await p.addInitScript(() => { try { if (!localStorage.getItem('walk') && !localStorage.getItem('tourline:wallet:v1')) { localStorage.setItem('walk', '1'); localStorage.setItem('tourline:intro', '1'); localStorage.setItem('tourline:wallet:v1', JSON.stringify({ v: 1, updatedAt: 1, freeLessonUsed: true, sub: { tier: 'pro', period: 'year', productId: 'proYearly', expires: Date.now() + 3e10, trial: false, test: true } })); } } catch { /* no storage */ } });
   await p.goto(`http://127.0.0.1:${process.env.PORT || 8779}/index.html?debug&nosplash`); await p.waitForFunction(() => document.querySelector('.lp-phone')); const f = () => p.frames().find((x) => x.name() === 'lp-phone');
   for (let i = 0; i < 100 && !(f() && (await f().evaluate(() => !!window.__tlgo).catch(() => false))); i++) await p.waitForTimeout(100); await p.waitForTimeout(1500);
   // the words beside the phone and the finger
@@ -45,7 +45,7 @@ const scenes = require(process.env.SCENES ? path.resolve(process.env.SCENES) : '
   /** one picture of the film: the clocks step on, the page settles, and it is kept */
   const frame = async () => {
     await p.evaluate(([dt, s]) => { window.__w.tip(s.x, s.y, s.a, s.k); window.__w.capA(s.capA, s.capY || 0); window.__w.shift(s.shift, s.shiftY); window.__vc.step(dt); const e = document.querySelector('.lp-status .lp-time'); if (e.textContent !== '9:41') e.textContent = '9:41'; }, [DT, st]);
-    await fr.evaluate(async (dt) => { window.__vc.step(dt); await window.__vc.settle(); }, DT);
+    await fr.evaluate(async (dt) => { window.__vc.step(dt); await window.__vc.settle(); await window.__vc.drawn(); }, DT);
     if (!STILL || n % FPS === 0) { const buf = await p.screenshot({ type: 'jpeg', quality: 95, animations: 'allow', caret: 'initial' }); if (STILL) fs.writeFileSync(path.join(dir, String(n).padStart(5, '0') + '.jpg'), buf); else if (!enc.stdin.write(buf)) await new Promise((r) => enc.stdin.once('drain', r)); }
     if (++n % 150 === 0) console.log(`${(n / FPS).toFixed(0)} s of film, ${((Date.now() - t0) / 1000).toFixed(0)} s spent`);
   };
