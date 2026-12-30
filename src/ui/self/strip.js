@@ -10,13 +10,14 @@ const MAIN = new Set(['P1', 'P4', 'P7', 'P10']);
 
 /**
  * @param o { duration(), time(), seek(t, phase): phase 'start' | 'move' | 'end', onPart(a, b): the part to play, onFlag(id): go there, onFlagMove(id, t, done) }
- * @returns { el, load(file), paint(), part, setPart(a, b), flags(list), scan(u), dispose }
+ * quiet: the flags are only dots on its edge (their names stand somewhere else)
+ * @returns { el, load(file, frame(u): the frame of the file at 0..1 of the strip), paint(), part, setPart(a, b), flags(list), scan(u), dispose }
  */
-export function createStrip({ duration, time, seek, onPart = () => {}, onFlag = () => {}, onFlagMove = () => {} }) {
+export function createStrip({ duration, time, seek, onPart = () => {}, onFlag = () => {}, onFlagMove = () => {}, quiet = false }) {
   const cv = h('canvas', { 'aria-hidden': 'true' }), shadeA = h('i', { class: 'sf-shade a' }), shadeB = h('i', { class: 'sf-shade b' }), frame = h('i', { class: 'sf-part', 'aria-hidden': 'true' });
   const head = h('i', { class: 'sf-head', 'aria-hidden': 'true' }), clock = h('b', { class: 'sf-headt num', 'aria-hidden': 'true' }), beam = h('i', { class: 'sf-beam', 'aria-hidden': 'true' }), flagsEl = h('div', { class: 'sf-flags' });
   const endA = h('button', { type: 'button', class: 'sf-end a', 'aria-label': 'Where playing starts' }, h('i')), endB = h('button', { type: 'button', class: 'sf-end b', 'aria-label': 'Where playing stops' }, h('i'));
-  const film = h('div', { class: 'sf-film', role: 'slider', tabindex: '0', 'aria-label': 'Position in the video' }, cv, shadeA, shadeB, beam, frame, head), el = h('div', { class: 'sf-strip' }, flagsEl, film, endA, endB, clock);
+  const film = h('div', { class: 'sf-film', role: 'slider', tabindex: '0', 'aria-label': 'Position in the video' }, cv, shadeA, shadeB, beam, frame, head), el = h('div', { class: 'sf-strip' + (quiet ? ' quiet' : '') }, flagsEl, film, endA, endB, clock);
   let part = [0, 1], src = null, job = 0, pics = [], list = [], g = null;
   const u = () => { const d = duration(); return d ? Math.max(0, Math.min(1, time() / d)) : 0; };
   const at = (e) => { const r = film.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))); };
@@ -49,6 +50,7 @@ export function createStrip({ duration, time, seek, onPart = () => {}, onFlag = 
   // ---------- the flags
   function flags(next) {
     list = next.slice().sort((a, b) => a.t - b.t); const d = duration() || 1, W = film.clientWidth || 340;
+    if (quiet) { flagsEl.replaceChildren(...list.map((q) => h('i', { class: 'sf-dot', style: { left: `${(q.t / d) * 100}%`, '--c': q.color || null } }))); return; }
     // names that would lie on each other: address, top, impact and finish always stand there, pushed apart; the golfer's own marks and the others where there is room, else only their dot
     const wide = (q) => q.name.length * 6.6 + 9, edge = (x, w) => Math.max(w / 2 - 9, Math.min(W - w / 2 + 9, x)), spot = list.map((q) => edge((q.t / d) * W, wide(q))), main = list.map((_, i) => i).filter((i) => MAIN.has(list[i].id)), told = [...main], gap = (i, k) => (wide(list[i]) + wide(list[k])) / 2;
     for (let n = 0; n < 12; n++) for (let m = 1; m < main.length; m++) { const i = main[m - 1], k = main[m], lack = gap(i, k) - (spot[k] - spot[i]); if (lack > 0) { spot[i] = edge(spot[i] - lack / 2, wide(list[i])); spot[k] = edge(spot[k] + lack / 2, wide(list[k])); } }
@@ -69,13 +71,13 @@ export function createStrip({ duration, time, seek, onPart = () => {}, onFlag = 
     // a picture not read yet borrows the nearest one before it, darker
     let lastPic = null; pics.forEach((p, i) => { const im = p || lastPic; if (p) lastPic = p; if (!im) return; c.globalAlpha = p ? 1 : 0.25; const k = Math.max(w / im.width, H / im.height), sw = w / k, sh = H / k; c.drawImage(im, (im.width - sw) / 2, Math.max(0, (im.height - sh) * 0.4), sw, sh, i * w, 0, w + 0.6, H); }); c.globalAlpha = 1;
   }
-  async function load(file) {
-    const my = ++job; src?.dispose(); src = null; pics = []; part = [0, 1]; list = []; flagsEl.replaceChildren(); lay(); draw(); if (!file) return;
+  async function load(file, frame = null) {
+    const my = ++job; src?.dispose(); src = null; pics = []; if (!frame) { part = [0, 1]; list = []; flagsEl.replaceChildren(); lay(); } draw(); if (!file) return;
     const S = new VideoSource(file); src = S; try { await S.open(); } catch { return; } if (my !== job) return S.dispose();
     const H = cv.clientHeight || 40, W = cv.clientWidth || 340, asp = S.width / S.height, n = Math.max(6, Math.min(16, Math.round(W / Math.max(24, H * Math.min(asp, 0.8))))), hh = Math.round(H * 2), ww = Math.round(hh * asp); pics = new Array(n).fill(null);
     // the ends and the middle first, then what lies between: the strip looks whole almost at once
     const order = [...Array(n).keys()].sort((a, b) => (a % 4 ? 1 : 0) - (b % 4 ? 1 : 0) || a - b);
-    for (const i of order) { const c = document.createElement('canvas'); c.width = ww; c.height = hh; try { await S.drawFrame(Math.round(((i + 0.5) / n) * (S.frameCount - 1)), c.getContext('2d'), ww, hh); } catch { break; } if (my !== job) break; pics[i] = c; draw(); await new Promise((r) => setTimeout(r, 0)); }
+    for (const i of order) { const c = document.createElement('canvas'); c.width = ww; c.height = hh; try { await S.drawFrame(frame ? Math.min(S.frameCount - 1, frame((i + 0.5) / n)) : Math.round(((i + 0.5) / n) * (S.frameCount - 1)), c.getContext('2d'), ww, hh); } catch { break; } if (my !== job) break; pics[i] = c; draw(); await new Promise((r) => setTimeout(r, 0)); }
     if (src === S) { src = null; } S.dispose();
   }
   function paint() { const x = u(); el.style.setProperty('--u', x.toFixed(5)); if (el.classList.contains('on') || el.classList.contains('trim')) { const t = time(); clock.textContent = t.toFixed(2); } film.setAttribute('aria-valuenow', String(Math.round(x * 100))); }

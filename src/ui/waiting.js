@@ -103,7 +103,7 @@ export function waitingScreen({ state, views, who, read, from = null, leave, don
 
   /** The lesson being put together: every step is real work, and shows what it found. One that takes no time stays long enough to be read. */
   async function build(R) {
-    clearInterval(tipT); const v = R.views[R.master] || Object.values(R.views)[0], all = Object.values(R.views), stops = swingStops(R), F = swingFrames(R, stops), row = foundRow(stops.filter((q) => F.ids.includes(q.id)));
+    clearInterval(tipT); const v = R.views[R.master] || Object.values(R.views)[0], stops = swingStops(R), F = swingFrames(R, stops), row = foundRow(stops.filter((q) => F.ids.includes(q.id)));
     const count = h('span', { class: 'wt-found num' }), found = (t) => { count.textContent = t; if (!still()) count.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.16,1,.3,1)' }); };
     const tall = dock.offsetHeight; dock.classList.add('build'); num.replaceWith(count); low.replaceWith(row.el); tip.remove(); camera(null);
     if (!still()) dock.animate([{ height: `${tall}px` }, { height: `${dock.offsetHeight}px` }], { duration: 560, easing: 'cubic-bezier(.16,1,.3,1)' });

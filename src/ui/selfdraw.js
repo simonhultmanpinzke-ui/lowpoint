@@ -18,6 +18,7 @@ import { createBody, between, placeName } from './self/body.js';
 import { fromAnalysis } from './self/known.js';
 import { clipTiles } from './self/clips.js';
 import { createPanels, svg, tile, row, choice } from './self/panel.js';
+import { fig, P_, man, dots } from './self/man.js';
 import { compose, cropOf, sizeFor, sheetOf, filmStage, handOver, videoType } from './self/take.js';
 
 const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.125, '⅛×']], SHORT = { P1: 'Address', P4: 'Top', P7: 'Impact', P10: 'Finish' }, BUTTER = '#F3EBB2', EMBER = '#FF6A35';
@@ -86,8 +87,8 @@ function studio(main, first, { leave, back, go }) {
   }
   const markAt = (i) => { const P = active; if (!P) return null; if (!P.marksAt) P.marksAt = new Map(P.flags.map((f) => [P.frameAt(f.t), f.color])); return P.marksAt.get(i) || null; };
   async function ready(P) {
-    const c = P.clip; if (P.twin) { P.body = P.twin.body; if (P.twin.flags.length) setFlags(P, P.twin.flags.map((f) => ({ ...f }))); } else if (c.id) { const k = await openSketch(c.id); if (gone) return; if (k) { P.shapes = (k.shapes || []).map(plain); if (k.flags) { P.own = true; setFlags(P, k.flags); } if (k.part) P.strip.setPart(...k.part); if (k.t) P.seek(k.t); P.dirty = true; sync(); if (P.shapes.length) say(P.shapes.length === 1 ? 'Your drawing is still here' : `Your ${P.shapes.length} drawings are still here`); } }
-    wheel.paint(true); if (panes.length === 1) tip(); if (P.twin) { P.twin.kids = [...(P.twin.kids || []), P]; relink(); return; }
+    const c = P.clip; if (P.twin) { P.body = P.twin.body; if (P.twin.flags.length) setFlags(P, P.twin.flags.map((f) => ({ ...f }))); } else if (c.id) { const k = await openSketch(c.id); if (gone) return; if (k) { P.shapes = (k.shapes || []).map(plain); if (k.flags) { P.own = true; setFlags(P, k.flags); } if (k.part) P.strip.setPart(...k.part); if (k.t && c.at == null) P.seek(k.t); P.dirty = true; sync(); if (P.shapes.length) say(P.shapes.length === 1 ? 'Your drawing is still here' : `Your ${P.shapes.length} drawings are still here`); } }
+    if (c.at != null && !P.twin) P.seek(c.at); wheel.paint(true); if (panes.length === 1) tip(); if (P.twin) { P.twin.kids = [...(P.twin.kids || []), P]; relink(); return; }
     // analysed already: the body, the club and the positions are known. Else the phone looks for them, out of the golfer's way
     try {
       const got = c.sample ? await sampleSwing() : c.kept && c.lessonId ? await openPast(c.lessonId) : null;
@@ -194,14 +195,12 @@ function studio(main, first, { leave, back, go }) {
   // ---------- the panels
   const panels = createPanels(main, { on: (n) => main.classList.toggle('paneled', !!n) });
   const layer = (k) => (v) => { L[k] = v; for (const P of panes) { P.dirty = true; if (P.body && k === 'body' && v) P.body.shown = performance.now(); } if (v && k !== 'grid' && k !== 'marks' && k !== 'club' && active.body && !active.body.known.size) say(active.lookSay || 'Finding you in the video…', 0); };
-  const fig = (...k) => s('svg', { viewBox: '0 0 44 44', 'aria-hidden': 'true' }, ...k), P_ = (d, more = {}) => s('path', { d, ...more });
-  const man = (o = 0.4) => s('g', { opacity: o }, s('circle', { cx: 23.500, cy: 9.500, r: 3.600 }), P_('M22 14.500l-4.500 11M21 16l5.500 8M17.500 25.500l5 6.500-1 8M17.500 25.500l-2.500 7.500-1.500 7'));
   const tempo = () => { const f = Object.fromEntries(active.flags.map((q) => [q.id, q.t])); if (f.P1 == null || f.P4 == null || f.P7 == null || !(f.P7 > f.P4 && f.P4 > f.P1)) return null; const up = f.P4 - f.P1, dn = f.P7 - f.P4; return { up, dn, x: up / dn }; };
   function seePanel(close) {
     const club = panes.some((P) => P.body?.club?.size), t = tempo(), look = active.look != null, roll = t && rolling('0.0', { cls: 'num' }); if (t) setTimeout(() => roll.set(t.x.toFixed(1)), 160);
     return [
       h('div', { class: 'sf-opts' },
-        tile('Body', fig(man(1), s('g', { class: 'dots' }, [[22, 14.500], [17.500, 25.500], [22.500, 32], [21.500, 40], [15, 33], [26.500, 24]].map(([cx, cy]) => s('circle', { cx, cy, r: 2.200 })))), L.body, layer('body')),
+        tile('Body', fig(man(1), dots()), L.body, layer('body')),
         tile('Head', fig(man(), s('circle', { class: 'hot', cx: 23.500, cy: 9.500, r: 7 })), L.head, layer('head')),
         tile('Spine', fig(man(), P_('M17.500 25.500L27 5', { class: 'hot v' })), L.spine, layer('spine')),
         tile('Hands', fig(man(), P_('M26.500 24C38 22 39 10 31 5', { class: 'hot b' })), L.hands, layer('hands')),
