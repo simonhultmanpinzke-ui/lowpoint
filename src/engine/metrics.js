@@ -55,6 +55,7 @@ export const SWING_METRICS = {
   shaftPointsP3: { label: 'Shaft line at P3', group: 'Plane', unit: 'in', pos: 'outside ball (steep)', neg: 'inside ball (flat)', needs: 'club-dtl', def: 'Down the line: where the butt-end line of the shaft meets the ground, relative to the ball.' },
   shaftPointsP5: { label: 'Shaft line at P5', group: 'Plane', unit: 'in', pos: 'outside ball (steep)', neg: 'inside ball (shallow)', needs: 'club-dtl', def: 'Down the line: where the butt-end line meets the ground in the downswing, relative to the ball.' },
   p6HeadVsHands: { label: 'Clubhead vs hands at P6', group: 'Plane', unit: 'in', pos: 'outside hands (steep)', neg: 'behind hands (shallow)', needs: 'club-dtl', def: 'Down the line: clubhead position relative to the hands with the shaft parallel in the downswing.' },
+  headPathP6: { label: 'Downswing clubhead path', group: 'Plane', unit: 'in', pos: 'outside backswing', neg: 'inside backswing', needs: 'club-dtl', def: 'Down the line: the clubhead coming down compared with the clubhead going back at the same height, about where the shaft is parallel. Well outside is over the top.' },
   handPathP5: { label: 'Downswing hand path', group: 'Plane', unit: 'in', pos: 'outside backswing', neg: 'inside backswing', needs: 'dtl', def: 'Down the line: hands in the downswing compared with the backswing at the same height. Positive is over the top.' },
   trailElbowP6: { label: 'Trail elbow at P6', group: 'Plane', unit: 'in', pos: 'in front of hip', neg: 'behind hip', needs: 'dtl', def: 'Down the line: trail elbow relative to the trail hip.' },
   handleRise: { label: 'Handle height at impact', group: 'Plane', unit: 'in', pos: 'higher than address', neg: 'lower', needs: 'dtl', def: 'Hands height at impact compared with address.' },
@@ -424,6 +425,12 @@ export function computeSwingMetrics(ctx) {
       put('shaftPointsP5', 'P5', (groundHit(c5) - ballY) * M_TO_IN, c5.conf * 0.7);
       const c6 = vclub('dtl', xOf('P6'));
       put('p6HeadVsHands', 'P6', (c6.head[0] - handsDTL(xOf('P6'))[0]) * M_TO_IN, c6.conf * 0.75);
+      // the clubhead coming down against its own way up: how far apart the two are at the height it has at P6, and 4 and 8 in over and under it, the middle one of the five.
+      // Of all the signs of "over the top" the one that tells: 23 tour players filmed from behind come down 14 in inside to 3 in outside, half of 28 amateurs more than that
+      const way = (a, b) => { const o = []; for (let k = Math.round(a); k <= b; k++) { const c = vclub('dtl', k); if (c) o.push(c.head); } return o; }, up = way(ctx.takeaway.k, kTop), down = way(kTop, kImp).reverse();
+      const outAt = (W, z) => { for (let i = 1; i < W.length; i++) { const [a, b] = [W[i - 1], W[i]]; if (a[1] < z && b[1] >= z) return a[0] + ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]); } return NaN; }; // both from the ball upward
+      const gap = [-0.2, -0.1, 0, 0.1, 0.2].map((d) => outAt(down, c6.head[1] + d) - outAt(up, c6.head[1] + d)).filter(isNum).sort((a, b) => a - b);
+      if (gap.length > 2) put('headPathP6', 'P6', gap[gap.length >> 1] * M_TO_IN, c6.conf * 0.75);
     }
     // downswing hand path vs backswing at the P5 hand height
     {

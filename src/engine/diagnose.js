@@ -60,6 +60,8 @@ function outside(g, R, id, P) {
   const flag = level >= 1 && Math.abs(dev) >= 0.6;
   return { v: x.v, conf: x.conf, ref, level, dev, flag, sev: Math.min(2, (level >= 2 ? 0.8 : 0.45) + 0.5 * Math.min(Math.abs(dev), 2)), P };
 }
+// How far outside its own way up the clubhead has to come down to be over the top, inches: past every one of 23 tour players filmed from behind (3 at the most), and past 12 of 28 amateurs
+const OUTSIDE = 4.5;
 const worstOf = (...qs) => qs.filter((q) => q && q.flag).reduce((m, q) => (!m || q.sev > m.sev ? q : m), null);
 
 const SWING_RULES = [
@@ -94,21 +96,27 @@ const SWING_RULES = [
     area: 'Plane',
     test: (g) => {
       let score = 0; const ev = [];
-      const hp = g('handPathP5', 'P5'), sp = g('shaftPointsP5', 'P5'), hh = g('p6HeadVsHands', 'P6'), cp = g('clubPath', 'P7');
-      // wrist landmarks blur by an inch or more at downswing speed, so only a clear loop counts
-      if (hp && hp.v > 1.5) { score += Math.min(2, (hp.v - 1.5) / 1.5 + 0.6); ev.push(['handPathP5', 'P5']); }
-      if (sp && sp.v > 3) { score += Math.min(2, (sp.v - 3) / 4 + 0.6); ev.push(['shaftPointsP5', 'P5']); }
-      if (hh && hh.v > 2.5) { score += 0.8; ev.push(['p6HeadVsHands', 'P6']); }
-      if (cp && cp.v < -3) { score += Math.min(1.5, (-cp.v - 3) / 2 + 0.5); ev.push(['clubPath', 'P7']); }
+      const hd = g('headPathP6', 'P6'), hp = g('handPathP5', 'P5'), hh = g('p6HeadVsHands', 'P6'), cp = g('clubPath', 'P7'), told = hd && hd.conf >= CONFIRM_CONF;
+      // What tells is the clubhead: coming down well outside its own way up. Where the shaft points at P5, asked here before, reads the same for tour players as
+      // for amateurs. Outside its way up and yet behind the hands, the club was taken away far inside and comes down from there: that is not over the top
+      if (told) {
+        if (hd.v < OUTSIDE || (hh && hh.v < -3)) return null;
+        score += Math.min(2, (hd.v - OUTSIDE) / 4 + 1); ev.push(['headPathP6', 'P6']);
+      }
+      // next to it only what is sure enough itself; without it (the way up is not in the clip) all there is. Wrists blur by an inch or more at downswing speed, so only a clear loop counts
+      const says = (x) => x && (!told || x.conf >= CONFIRM_CONF);
+      if (says(hp) && hp.v > 1.5) { score += Math.min(2, (hp.v - 1.5) / 1.5 + 0.6); ev.push(['handPathP5', 'P5']); }
+      if (says(hh) && hh.v > 2.5) { score += 0.8; ev.push(['p6HeadVsHands', 'P6']); }
+      if (says(cp) && cp.v < -3) { score += Math.min(1.5, (-cp.v - 3) / 2 + 0.5); ev.push(['clubPath', 'P7']); }
       return score > 0.9 ? { score, ev } : null;
     },
     what: (g) => {
-      const parts = [];
-      const hp = g('handPathP5', 'P5'); if (hp) parts.push(`at P5 your hands are ${fmt(Math.abs(hp.v))} in ${hp.v > 0 ? 'outside' : 'inside'} where they were at the same height going back`);
-      const sp = g('shaftPointsP5', 'P5'); if (sp) parts.push(`the shaft line points ${fmt(Math.abs(sp.v))} in ${sp.v > 0 ? 'outside' : 'inside'} the ball`);
-      const hh = g('p6HeadVsHands', 'P6'); if (hh) parts.push(`at P6 the clubhead is ${fmt(Math.abs(hh.v))} in ${hh.v > 0 ? 'outside' : 'behind'} the hands`);
-      const cp = g('clubPath', 'P7'); if (cp) parts.push(`the estimated path at impact is ${fmt(Math.abs(cp.v))}° out-to-in`);
-      return `Down the line, ${parts.join(', ')}. Tour downswings shallow: the hands drop slightly inside the backswing and the shaft points at or just inside the ball.`;
+      const parts = [], hd = g('headPathP6', 'P6'), hp = g('handPathP5', 'P5'), hh = g('p6HeadVsHands', 'P6'), cp = g('clubPath', 'P7'), says = (x) => x && (!hd || x.conf >= CONFIRM_CONF);
+      if (hd) parts.push(`coming down, the clubhead is ${fmt(Math.abs(hd.v), 0)} in ${hd.v > 0 ? 'outside' : 'inside'} where it was at the same height going back`);
+      if (says(hp)) parts.push(`at P5 your hands are ${fmt(Math.abs(hp.v))} in ${hp.v > 0 ? 'outside' : 'inside'} where they were at the same height going back`);
+      if (says(hh)) parts.push(`at P6 the clubhead is ${fmt(Math.abs(hh.v))} in ${hh.v > 0 ? 'outside' : 'behind'} the hands`);
+      if (says(cp)) parts.push(`the estimated path at impact is ${fmt(Math.abs(cp.v))}° ${cp.v > 0 ? 'in-to-out' : 'out-to-in'}`);
+      return `Down the line, ${parts.join(', ')}. Tour players bring the clubhead down on its way up or a few inches inside it, with the hands dropping slightly inside the backswing.`;
     },
     why: 'The downswing is being started by the shoulders and arms instead of the lower body. The club is thrown outward and steepens, so it has to travel across the ball from outside to in.',
     effect: 'Pulls and slices with the longer clubs, pull-draws or divots that point left with irons, glancing contact and lost distance.',
@@ -929,7 +937,7 @@ const fmtNum = (v, unit) => `${Math.abs(v) >= 10 ? Math.round(v) : Math.round(v 
 /**
  * Weigh each swing finding on its evidence before ranking: a pattern needs its own key number (early
  * extension the pelvis moving toward the ball, sway the pelvis moving back), out-to-in and in-to-out
- * cannot both be called when the club path does not pick one, and a launch-monitor path that says the
+ * cannot both be called when the club path does not pick one, and need two signs or the clubhead's own way up and down, and a launch-monitor path that says the
  * opposite holds it back. Findings backed by two numbers rank a little above single ones. Each gets a
  * retest: the number to beat, three shots, same club and camera, kept only if the strike improves.
  */
@@ -940,8 +948,9 @@ export function weighEvidence(findings, g) {
     const ids = new Set(f.evidence.map((e) => e.id));
     if (!ids.size || (f.id === 'sequence' && ids.size < 3)) f.confidence = 0;
     if (f === outside || f === inside) {
-      const against = path && (f === outside ? path.v > 2 : path.v < -2);
-      if (against || (outside && inside && (!path || Math.abs(path.v) <= 2)) || ids.size < 2) f.confidence = Math.min(0.35, f.confidence);
+      // the clubhead's own way up and down says it by itself, and a path the video can hardly tell does not outweigh it
+      const key = ids.has('headPathP6'), against = path && (!key || path.conf >= CONFIRM_CONF) && (f === outside ? path.v > 2 : path.v < -2);
+      if (against || (outside && inside && (!path || Math.abs(path.v) <= 2)) || (!key && ids.size < 2)) f.confidence = Math.min(0.35, f.confidence);
     }
     if (f.id === 'early-extension' && !ids.has('pelvisThrust')) f.confidence = Math.min(0.35, f.confidence);
     if (f.id === 'sway' && !ids.has('pelvisSway')) f.confidence = Math.min(0.35, f.confidence);

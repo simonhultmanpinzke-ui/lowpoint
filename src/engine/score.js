@@ -19,7 +19,7 @@ const TOL = {
   leadKnee: 7, trailKnee: 7, leadHeelTop: 0.4, trailHeelImpact: 0.5, trailHeelTiming: 40, leadFootSpin: 8, com: 8,
   leadElbow: 7, trailElbow: 9, armShaft: 8, armHang: 1.2,
   ballPos: 6, stanceRatio: 0.1, shaftLean: 4, handsAhead: 1.5, attackAngle: 2.5, clubPath: 3, clubSpeed: 9,
-  p2HeadVsHands: 2, shaftPointsP3: 3, shaftPointsP5: 3, p6HeadVsHands: 2, handPathP5: 1.5, trailElbowP6: 1.5, handleRise: 1.2,
+  p2HeadVsHands: 2, shaftPointsP3: 3, shaftPointsP5: 3, p6HeadVsHands: 2, headPathP6: 2, handPathP5: 1.5, trailElbowP6: 1.5, handleRise: 1.2,
   topShaftAim: 8, topShaftElev: 8, handDepthTop: 2, handHeightTop: 2, bsPlane: 5, dsPlane: 5, planeShift: 5,
   tempoRatio: 0.3, backswingTime: 0.08, downswingTime: 0.03, transitionLead: 40,
   // the key checks' own measurements (see checks.js)

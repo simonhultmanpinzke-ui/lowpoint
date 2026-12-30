@@ -116,6 +116,8 @@ export const SWING_REF = {
   shaftPointsP3: { src: 'coaching', byP: { P3: r(-2, -6, 2) }, power: { P3: r(-1, -4, 2) }, classic: { P3: r(-1, -4, 2) }, unit: 'in' },
   shaftPointsP5: { src: 'coaching', byP: { P5: r(-4, -9, 0) }, power: { P5: r(-5, -9, -1) }, classic: { P5: r(-4, -8, 0) }, unit: 'in' },
   p6HeadVsHands: { src: 'coaching', byP: { P6: r(-1, -4, 2) }, power: { P6: r(-1, -3, 1) }, classic: { P6: r(-0.5, -2.5, 1.5) }, unit: 'in' },
+  // from 23 tour swings filmed from behind and read by this app (December 2026): eight in ten of them lie in this range
+  headPathP6: { src: 'video', byP: { P6: r(-3, -10.5, 1.5) }, unit: 'in' },
   handPathP5: { src: 'coaching', byP: { P5: r(-2, -4.5, 0) }, unit: 'in' },
   trailElbowP6: { src: 'coaching', byP: { P6: r(3, 1, 5) }, unit: 'in' },
   handleRise: { src: 'coaching', byP: { P7: r(2, 0.5, 3.5) }, unit: 'in' },
