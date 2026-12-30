@@ -237,8 +237,12 @@ export function clubAtAddress(E, H, k0, fs, S) {
  * @returns { H: the hands per frame, M: per frame what the club says of them, [x, y, how likely] each, or null }
  */
 export function handsOnClub(lm, E, H, fs, S) {
-  const n = E.length, P = (p) => [p.x, p.y], ends = (e) => { const c = e.cand[0], ok = c && c.p > 0.2; return e.butt.filter((b) => b.p > 0.15).map((b) => { const l = ok ? dist(P(b), P(c)) : 0; return { b: P(b), p: b.p * (ok ? 1 : 0.7), l, u: l > 0.03 * S ? [(c.x - b.x) / l, (c.y - b.y) / l] : null }; }); };
-  const seen = E.map((e) => (e?.eye ? ends(e) : null)), long = [], down = [];
+  // A clubhead beside the hands, as the club points down the lens, is taken for the dark end of the grip as well: near the top, in 18 of 57 films from behind. Both wrists
+  // read on the one grip say better then where the hands are. (Lost behind the golfer's back they lie apart, and there the end of the grip is right: it stays. So does one the
+  // finder is twice as sure of as of the head: of 150 such marks judged by eye that spares 30 of the 63 that were right and 4 of the 73 that were not)
+  const held = (k) => { const f = lm[k]; return !!f?.[15] && !!f[16] && dist(f[15], f[16]) < 0.1 * S; };
+  const n = E.length, P = (p) => [p.x, p.y], ends = (e, k) => { const c = e.cand[0], ok = c && c.p > 0.2; return e.butt.filter((b) => b.p > 0.15 && !(ok && c.p > 0.5 * b.p && dist(P(b), P(c)) < 0.06 * S && held(k))).map((b) => { const l = ok ? dist(P(b), P(c)) : 0; return { b: P(b), p: b.p * (ok ? 1 : 0.7), l, u: l > 0.03 * S ? [(c.x - b.x) / l, (c.y - b.y) / l] : null }; }); };
+  const seen = E.map((e, k) => (e?.eye ? ends(e, k) : null)), long = [], down = [];
   seen.forEach((s, k) => { const z = s?.[0]; if (!z?.u || z.p < 0.6 || z.l < 0.35 * S || !H[k]) return; long.push(z.l); const v = [H[k][0] - z.b[0], H[k][1] - z.b[1]]; if (Math.hypot(...v) < 0.08 * S) down.push((v[0] * z.u[0] + v[1] * z.u[1]) / S); });
   const mid = (v, d) => (v.length > 4 ? v.sort((a, b) => a - b)[v.length >> 1] : d), L = mid(long, 0.5 * S), sH = Math.max(0.01, Math.min(0.06, mid(down, 0.025))) * S;
   const M = seen.map((s) => (s?.length ? s.map((z) => { const g = z.u ? sH * Math.min(1, z.l / (0.6 * L)) : 0; return [z.b[0] + (z.u ? z.u[0] * g : 0), z.b[1] + (z.u ? z.u[1] * g : 0), Math.min(0.99, z.p)]; }) : null));
@@ -249,6 +253,8 @@ export function handsOnClub(lm, E, H, fs, S) {
   for (let k = 0, b = 0; k < n; k++) {
     if (on[k]) { a = k; continue; } if (!R[k]) continue; if (b <= k) { b = k + 1; while (b < n && !on[b]) b++; }
     const A = a >= 0 ? k - a : Infinity, B = b < n ? b - k : Infinity; if (A === Infinity && B === Infinity) break;
+    // beside wrists that are read, all the way across, if it was the same before as after (sure ends hidden on 88 films: near the top the hands then come out a sixth to a half nearer)
+    if (H[k] && held(k) && off[a] && off[b] && A + B <= 0.5 * fs && dist(off[a], off[b]) < 0.06 * S && Math.max(Math.hypot(...off[a]), Math.hypot(...off[b])) < 0.12 * S) { const u = A / (A + B); out[k] = [0, 1].map((c) => H[k][c] + off[a][c] * (1 - u) + off[b][c] * u); continue; }
     if (A + B <= far) { const u = A / (A + B); out[k] = [0, 1].map((c) => R[a].p[c] * (1 - u) + R[b].p[c] * u); continue; }
     const near = (i, d) => (off[i] && Math.hypot(...off[i]) < 0.12 * S ? Math.max(0, 1 - d / far) : 0), wa = near(a, A), wb = near(b, B), w = Math.max(1, wa + wb);
     if (H[k] && dist(H[k], out[k]) < 0.02 * S) out[k] = [0, 1].map((c) => out[k][c] + (wa * (off[a]?.[c] || 0) + wb * (off[b]?.[c] || 0)) / w);

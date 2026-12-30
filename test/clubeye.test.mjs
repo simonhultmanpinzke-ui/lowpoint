@@ -1,7 +1,7 @@
 // The club found in the pictures (src/engine/clubnet.js, clubeye.js), the hands on it (hands.js) and a phone that moves (steady.js).
 import { readFileSync } from 'node:fs';
 import { cutter, lookFor, makeNet, peaks } from '../src/engine/clubnet.js';
-import { ClubEye, clubAtAddress, dropScenery, lastAtRest, shownAgain } from '../src/engine/clubeye.js';
+import { ClubEye, clubAtAddress, dropScenery, handsOnClub, lastAtRest, shownAgain } from '../src/engine/clubeye.js';
 import { headPath, outline } from '../src/engine/clubhead.js';
 import { bodyPx, steadyHands } from '../src/engine/hands.js';
 import { cameraPath, toFrame } from '../src/engine/steady.js';
@@ -148,6 +148,20 @@ function draw(hands, th, { club = true } = {}) {
   const n = 60, fs = 60, way = (k) => [300 + 90 * Math.sin(k / 12), 300 - 70 * Math.cos(k / 12)], lost = (k) => k >= 20 && k < 26;
   const lm = Array.from({ length: n }, (_, k) => { const f = Array.from({ length: 33 }, () => [0, 0, 0, 1]), h = way(k), leg = (hip, knee, ankle, x) => { f[hip] = [x, 300, 0, 1]; f[knee] = [x, 354, 0, 1]; f[ankle] = [x, 408, 0, 1]; }; leg(23, 25, 27, 320); leg(24, 26, 28, 300); f[15] = [h[0] - 4, h[1], 0, 0.9]; f[16] = lost(k) ? [300, 300, 0, 0.6] : [h[0] + 4, h[1], 0, 0.9]; return f; });
   const R = steadyHands(lm, fs), off = R.map((r, k) => Math.hypot(r.p[0] - way(k)[0], r.p[1] - way(k)[1]) / bodyPx(lm)); check(Math.max(...off) < 0.03, `one wrist dropped onto the hip for a tenth of a second does not pull the hands along (${(100 * Math.max(...off)).toFixed(1)} % of the height)`);
+}
+
+// ---------- the club pointing down the lens: its head beside the hands on the picture, and the end of its grip marked on the head ----------
+{
+  // near the top, filmed from behind: the wrists go up and over, the head comes down past the glove. The end of the grip lies 25 px from the wrists
+  const fs = 60, n = 40, S = 520, wrists = (k) => [100 + 0.6 * k, 300 - 40 * Math.sin((Math.PI * k) / n)], end = (k) => { const w = wrists(k); return [w[0] - 12, w[1] - 22]; }, head = (k) => { const g = end(k); return [g[0] - 60 + 3.6 * k, g[1] - 190 + 7.6 * Math.min(k, 40 - k) * 1.15]; };
+  const lm = (lost) => Array.from({ length: n }, (_, k) => { const f = Array.from({ length: 33 }, () => [250, 500, 0, 1]), w = wrists(k), put = (j, x, y, v = 1) => { f[j] = [x, y, 0, v]; }; put(23, 230, 520); put(24, 250, 520); put(25, 230, 640); put(26, 250, 640); put(27, 230, 754); put(28, 250, 754); put(15, w[0] + 9, w[1] - 6, 0.7); put(16, w[0] - 9, w[1] + 6, 0.95); if (lost?.(k)) { put(15, 300, 380, 0.5); put(16, 210, 400, 0.6); } return f; });
+  const film = (mixed) => Array.from({ length: n }, (_, k) => { const g = end(k), h = head(k), b = mixed(k) ? [h[0] + 4, h[1] + 3] : g; return { eye: true, hands: wrists(k), cand: [{ x: h[0], y: h[1], p: 0.97 }], butt: [{ x: b[0], y: b[1], p: 0.9 }, { x: g[0] + 14, y: g[1] + 20, p: 0.05 }], hosel: [] }; });
+  const at = (lm, E) => handsOnClub(lm, E, steadyHands(lm, fs, { S }).map((r) => r && r.p), fs, S).H, was = at(lm(), film(() => false)), off = (H, from = 0, to = n) => Math.max(...H.slice(from, to).map((h, i) => Math.hypot(h[0] - was[from + i][0], h[1] - was[from + i][1]))) / S;
+  const near = Math.min(...Array.from({ length: n }, (_, k) => Math.hypot(head(k)[0] - end(k)[0], head(k)[1] - end(k)[1]))) / S; check(near < 0.06 && near > 0.01, `(the head goes by the hands at ${(100 * near).toFixed(1)} % of the height)`);
+  const H = at(lm(), film((k) => k >= 14 && k < 24)); check(off(H) < 0.02, `a grip end marked on the clubhead does not take the hands there (off by ${(100 * off(H)).toFixed(1)} % of the height at the most)`);
+  const G = at(lm(), film((k) => k >= 10 && k < 32)); check(off(G) < 0.02, `nor when it stays there for a third of a second (${(100 * off(G)).toFixed(1)} %)`);
+  // behind the golfer's back both wrists are lost, here and there on the body: then the club's own end is all there is, beside its head or not
+  const gone = (k) => k >= 14 && k < 24, L = at(lm(gone), film(() => false)); check(off(L) < 0.02, `with both wrists lost the grip end still says where the hands are, beside the clubhead too (off by ${(100 * off(L)).toFixed(1)} %)`);
 }
 
 // ---------- a phone held in the hand ----------
