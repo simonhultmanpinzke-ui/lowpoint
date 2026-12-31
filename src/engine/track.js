@@ -67,7 +67,7 @@ export function handSeen(scan, view, W = 1, H = 1) {
  * slow: how many times slower than life the file plays, when that is known.
  * @returns { samples:[{i, lm}], address:int, start:int, end:int, stride:int, slow: how many times slower it seems to play }
  */
-export async function scanView(src, { view, kind = 'swing', slow = null, onProgress = () => {}, onFrame = null, signal } = {}) {
+export async function scanView(src, { view, kind = 'swing', slow = null, onProgress = () => {}, onFrame = null, signal, detect = detectPose } = {}) {
   const N = src.frameCount, usual = Math.max(1, Math.round(src.fileFps / 30));
   let stride = Math.max(usual, Math.ceil(N / 260));
   const { w, h } = analysisSize(src.width, src.height, 640);
@@ -81,7 +81,7 @@ export async function scanView(src, { view, kind = 'swing', slow = null, onProgr
       await src.drawFrame(i, ctx, w, h);
       let pose = null;
       if (view !== 'oh') {
-        pose = detectPose(c, prevHip, 1000 * stride / src.fileFps, box);
+        pose = detect(c, prevHip, 1000 * stride / src.fileFps, box);
         if (pose) prevHip = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
       }
       // motion energy (used for the overhead view and as a backup)
@@ -102,11 +102,18 @@ export async function scanView(src, { view, kind = 'swing', slow = null, onProgr
   const bad = clipProblem(samples, view, kind);
   if (bad) throw clipError(bad, bad === 'no-golfer' ? 'No golfer was found in this clip.' : 'Nothing in this clip moves like a swing.');
   let r = find(samples, stride);
-  // a long clip is looked through in big steps, in which a downswing at normal speed is one or two: look again, closely, where the swing is
-  const fine = Math.max(1, Math.round((src.fileFps * r.slow) / 30));
-  if (long && stride > 1.5 * fine) {
-    const sec = src.fileFps * r.slow, a = Math.max(0, Math.round(r.takeaway - 1.5 * sec)), b = Math.min(N, Math.round(r.end + 0.5 * sec) + 1);
-    samples = await pass(a, b, Math.max(fine, Math.ceil((b - a) / 260)), 0.7, 1); stride = Math.max(fine, Math.ceil((b - a) / 260)); r = find(samples, stride);
+  // A long clip is looked through in big steps, and a downswing at normal speed falls between two looks, or gets one or two, too few to tell how fast the film
+  // plays: look again, closely, where the swing is, and wherever else the hands went up (of a practice swing and the shot, one alone may have shown its
+  // fall). sec: a second of life in frames, no more of them than a fall this long can mean
+  for (let t = 0; t < 2 && long; t++) {
+    const d = r.drop, sec = d ? Math.min(src.fileFps * r.slow, Math.max(src.fileFps, 5 * (d.D + stride))) : 0, own = d && [Math.max(r.takeaway - 1.5 * sec, d.top - 4 * sec), Math.min(r.end + 0.5 * sec, d.low + 3 * sec)], seen = [];
+    const up = t || (d && r.slow > 1 && d.D >= 6 * stride) ? [] : handsHigh(samples, ratio, src.fileFps).slice(-3).filter(([a, b]) => !(own && a + 2.5 * src.fileFps < own[1] && b - src.fileFps > own[0]));
+    const parts = [...(own ? [own] : []), ...up].sort((x, y) => x[0] - y[0]).map(([a, b]) => [Math.max(0, Math.round(a)), Math.min(N, Math.round(b) + 1)]).map(([a, b]) => [a, b, Math.max(usual, Math.ceil((b - a) / 260))]).filter((x) => stride > 1.4 * x[2]);
+    for (const [k, [a, b, s]] of parts.entries()) {
+      const l = await pass(a, b, s, 0.7 + (0.3 * k) / parts.length, 0.7 + (0.3 * (k + 1)) / parts.length); if (l.length > 7) seen.push({ samples: l, stride: s, r: find(l, s) });
+    }
+    if (!seen.length) break;
+    const w = (x) => x.r.drop?.w || 0, most = Math.max(...seen.map(w)); ({ samples, stride, r } = seen.filter((x) => w(x) >= 0.85 * most).at(-1)); // (of two alike, the last is the shot)
   }
   const short = kind === 'swing' && view !== 'oh' ? cutShort(samples, r.drop, ratio) : null;
   if (short) throw clipError(short, short === 'ends-early' ? 'The clip ends before the ball is hit.' : 'The clip starts when the swing is already under way.');
@@ -135,6 +142,13 @@ function handsUp(samples, ratio = 1, rate = 30) {
   // (a reading in which the body shrinks to nothing is no reading; where the two wrists are apart, the one that goes as hands go)
   const H = steadyHands(F.map((f, k) => (tall[k] >= 0.5 * torso ? f : null)), rate);
   return medianFilter(fillGaps(H.map((h, k) => (h ? (mid(F[k], 23, 24, 1) - h.p[1]) / torso : NaN))), 3);
+}
+
+/** Where in a scan the hands are up by the shoulders, with what comes before and after: [[from, to]...] in frames, for a film at normal speed */
+function handsHigh(samples, ratio, fileFps) {
+  const up = handsUp(samples, ratio), l = up.filter(isNum).sort((a, b) => a - b), low = l[Math.floor(l.length / 10)], high = l[l.length - 1], out = []; if (!(high - low > 0.7)) return out;
+  samples.forEach(({ i }, k) => { if (!(up[k] > low + 0.55 * (high - low))) return; const p = out[out.length - 1]; if (p && i - p[1] < 2.5 * fileFps) p[1] = i; else out.push([i, i]); });
+  return out.map(([a, b]) => [a - 2.5 * fileFps, Math.min(b, a + 5 * fileFps) + fileFps]);
 }
 
 /** Which shot of the film each look belongs to: where nearly all of the picture changes at once, another one begins (a title, an edited clip) */

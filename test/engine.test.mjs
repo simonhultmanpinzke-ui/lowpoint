@@ -8,7 +8,7 @@ import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../
 import { leavesRest as _leavesRest } from '../src/engine/atrest.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { sinceLast } from '../src/engine/since.js';
-import { smoothTrack, clipProblem, findSwing, findWindow, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
+import { smoothTrack, clipProblem, findSwing, findWindow, scanView, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale, looksLikeSwing } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -1162,6 +1162,17 @@ console.log('\nWhich swing of a clip is the shot');
     ok(cut.from / 30 > 1.3 && cut.from <= cut.address && !whole.from, `a cut before address: read from ${((cut.from ?? NaN) / 30).toFixed(2)} s on (cut at 1.30), a film in one piece from its start`);
   }
   look('up to the top, back down to the ball to try it, then the shot', [[0, -0.15], [0.4, -0.15], [1.1, 1.45], [1.2, 1.45], [1.45, -0.1], [2.3, -0.15], ...swing(2.4)], hit(2.4));
+  { // a phone on a stand that films the whole wait: the quick look goes through it in big steps, and the fall lies between two of them
+    const had = globalThis.document, black = (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }); globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({ getImageData: (x, y, w, h) => black(w, h) }) }) };
+    const scan = async (knots, times = 1) => { const l = clip(knots, times); let at = 0, looks = 0; const src = { width: 90, height: 160, fileFps: 30, frameCount: l.length, async drawFrame(i) { at = i; looks++; } }; try { return { ...(await scanView(src, { view: 'dtl', detect: () => ({ lm: l[at].lm }) })), looks }; } catch (e) { return { code: e.code, looks }; } };
+    const long = async (name, knots, tHit, times = 1) => { const r = await scan(knots, times), t = r.drop ? r.drop.low / 30 / times : NaN; ok(Math.abs(t - tHit) < 0.12 && r.slow === times && r.end / 30 / times > tHit, `${name}: impact at ${t.toFixed(2)} s (${tHit.toFixed(2)}), played ${r.slow} times slower, ${r.looks} looks`); };
+    const wait = (s) => [[0, -0.15], [s - 2, -0.15], ...swing(s), [s + 8, 1.5]];
+    for (const s of [12.05, 20.1, 40.13, 58.02]) await long(`${s} s of waiting`, wait(s), hit(s));
+    await long('a practice swing a while before it', [[0, -0.15], [9, -0.15], ...swing(10), [13.5, -0.15], [24, -0.15], ...swing(25), [30, 1.5]], hit(25));
+    await long('a long film that plays eight times slower than life', [[0, -0.15], [0.5, -0.15], ...swing(1), [3.8, 1.5]], hit(1), 8);
+    const top = await scan([[0, -0.15], [20, -0.15], [20.8, 1.45], [21.4, 1.45]]); ok(top.code === 'ends-early', `one that does stop at the top is still told apart (${top.code})`);
+    if (had) globalThis.document = had; else delete globalThis.document;
+  }
 }
 
 // ---------- a golfer who stops on the way ----------
