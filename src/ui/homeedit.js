@@ -5,6 +5,7 @@ import { play, haptic } from './sound.js';
 import { still, spring } from './feel.js';
 import { openSheet } from './sheet.js';
 import { widget } from './widgets.js';
+import { numberList, numberName, aboutNumber } from './measure.js';
 import { paper, photoUrl, takePhoto } from './wallpaper.js';
 import { look, setLook } from './theme.js';
 import { KINDS, dims, WALLS } from '../store/homelayout.js';
@@ -18,6 +19,7 @@ const IC = {
   wall: () => line(s('rect', { x: 5, y: 3.5, width: 14, height: 17, rx: 3 }), 'M5.500 16l4-4 3.500 3.500 2-2 3.500 3.500', s('circle', { cx: 14.6, cy: 8.4, r: 1.5 })),
   reset: () => line('M5 12a7 7 0 1 1 2.200 5.100', 'M4.500 6.500V11H9'),
   home: () => line(s('rect', { x: 4, y: 4, width: 7, height: 7, rx: 2 }), s('rect', { x: 13, y: 4, width: 7, height: 7, rx: 2 }), s('rect', { x: 4, y: 13, width: 16, height: 7, rx: 2 })),
+  num: () => line('M5 19V13M10 19V8M15 19v-8M20 19V5'),
   minus: () => line(s('circle', { cx: 12, cy: 12, r: 8.5 }), 'M8.500 12h7'),
   x: () => line('M6 6l12 12M18 6L6 18'),
   back: () => line('M15 5l-7 7 7 7'),
@@ -61,11 +63,11 @@ const shape = (z) => { const [w, r] = dims(z); return h('i', { class: 'hg-sz', s
 const SAY = { '1x1': 'Icon', '2x2': 'Small', '4x1': 'One line', '4x2': 'Wide', '4x3': 'Large', '4x4': 'Large', '4x5': 'Large' };
 
 /** The menu of one thing on Home: it stands out from a page gone soft, its menu under it (or over it) */
-export function cellMenu({ cell, kind, now, size, edit = null, remove }) {
-  const r = cell.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, sizes = kind.sizes.length > 1 ? kind.sizes : null, tall = (sizes ? 84 : 0) + (edit ? 48 : 0) + 48 + 14, room = H - tall - 90, k = Math.min(1, room / r.height), hh = r.height * k;
+export function cellMenu({ cell, kind, name = kind.name, other = null, now, size, edit = null, remove }) {
+  const r = cell.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, sizes = kind.sizes.length > 1 ? kind.sizes : null, tall = (sizes ? 84 : 0) + (edit ? 48 : 0) + (other ? 48 : 0) + 48 + 14, room = H - tall - 90, k = Math.min(1, room / r.height), hh = r.height * k;
   const x = Math.max(12, Math.min(W - r.width * k - 12, r.left + (r.width * (1 - k)) / 2)), y = Math.max(50, Math.min(H - tall - hh - 34, r.top)), twin = cell.cloneNode(true); twin.classList.remove('pressing', 'lift'); twin.querySelectorAll('.hw-x, .hw-grip').forEach((e) => e.remove()); Object.assign(twin.style, { translate: '0px 0px', width: `${r.width}px`, height: `${r.height}px` });
   const seg = sizes && h('div', { class: 'hg-sizes', role: 'group', 'aria-label': 'Size' }, sizes.map((z) => h('button', { type: 'button', 'aria-pressed': String(z === now), onclick: () => { L.close(); if (z !== now) { play('snap'); haptic('light'); size(z); } } }, shape(z), h('span', {}, SAY[z]))));
-  const pane = h('div', { class: 'hg-menu cell glass', role: 'menu', 'aria-label': kind.name, style: { left: `${Math.max(12, Math.min(W - 262, x))}px`, top: `${y + hh + 12}px`, '--ox': `${Math.max(20, Math.min(230, x + (r.width * k) / 2 - Math.max(12, Math.min(W - 262, x))))}px` } }, seg, edit ? item(IC.home, 'Edit Home', () => { L.close(); edit(); }) : null, item(IC.minus, 'Remove', () => { L.close(true); remove(); }, 'bad'));
+  const pane = h('div', { class: 'hg-menu cell glass', role: 'menu', 'aria-label': name, style: { left: `${Math.max(12, Math.min(W - 262, x))}px`, top: `${y + hh + 12}px`, '--ox': `${Math.max(20, Math.min(230, x + (r.width * k) / 2 - Math.max(12, Math.min(W - 262, x))))}px` } }, seg, other ? item(IC.num, 'Change number', () => { L.close(true); other(); }) : null, edit ? item(IC.home, 'Edit Home', () => { L.close(); edit(); }) : null, item(IC.minus, 'Remove', () => { L.close(true); remove(); }, 'bad'));
   const lens = h('div', { class: 'hx back hg-lens', 'aria-hidden': 'true', 'data-tiles': cell.closest('.hx')?.dataset.tiles, style: { left: `${x}px`, top: `${y}px`, '--hue': getComputedStyle(cell).getPropertyValue('--hue'), width: `${r.width}px`, height: `${r.height}px`, scale: k } }, twin); twin.inert = true;
   const L = layer('cell', pane, { held: !!edit, onClose: () => { cell.style.visibility = ''; } }); L.el.prepend(lens); cell.style.visibility = 'hidden';
   if (!still()) lens.animate([{ translate: `${r.left - x}px ${r.top - y}px`, scale: 0.97 }, { translate: '0px 0px', scale: k }], { duration: 420, easing: 'cubic-bezier(.3,1.4,.4,1)' }); return L;
@@ -75,27 +77,29 @@ export function cellMenu({ cell, kind, now, size, edit = null, remove }) {
 // the gallery
 
 /** a thing as it will look, in the size it will have, made smaller to fit `w` */
-function preview(kind, z, m, w, most = 1e3) {
-  const { cw, u, gap } = m.metrics(), [a, b] = dims(z), W = a * cw + (a - 1) * gap, H = b * u + (b - 1) * gap, k = Math.min(1, w / W, most / H), t = widget(kind, z, { ...m.c, name: m.c.name }), cell = h('div', { class: `hw hw-${kind}`, 'data-s': z, style: { width: `${W}px`, height: `${H}px`, scale: k } }, h('div', { class: 'hw-in' }, t.el)); cell.inert = true;
+function preview(kind, z, m, w, most = 1e3, which = null) {
+  const { cw, u, gap } = m.metrics(), [a, b] = dims(z), W = a * cw + (a - 1) * gap, H = b * u + (b - 1) * gap, k = Math.min(1, w / W, most / H), t = widget(kind, z, m.c, which), cell = h('div', { class: `hw hw-${kind}`, 'data-s': z, style: { width: `${W}px`, height: `${H}px`, scale: k } }, h('div', { class: 'hw-in' }, t.el)); cell.inert = true;
   const el = h('span', { class: 'hx back hg-pre', 'aria-hidden': 'true', 'data-tiles': m.style().tiles, style: { '--hue': m.style().hue, width: `${W * k}px`, height: `${H * k}px` } }, cell); requestAnimationFrame(() => t.start(false)); return { el, dispose: t.dispose };
 }
 function gallery(m) {
   let live = []; const drop = () => { live.forEach((d) => d()); live = []; }, sh = openSheet({ label: 'Add a widget', onClose: drop }); sh.el.classList.add('hg-sheet'); play('open'); const show = (p) => { live.push(p.dispose); return p.el; };
   const find = h('input', { type: 'search', placeholder: 'Search widgets', 'aria-label': 'Search widgets', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search' }), list = h('div', { class: 'hg-list' }), bar = h('label', { class: 'hg-find' }, IC.search(), find);
-  const put = (t, z) => { sh.close(); haptic('light'); setTimeout(() => m.add(t, z), still() ? 0 : 180); };
+  const put = (t, z, w = null) => { sh.close(); haptic('light'); setTimeout(() => m.add(t, z, w), still() ? 0 : 180); };
   const all = () => {
     drop(); const q = find.value.trim().toLowerCase(), has = (k) => !q || `${k.name} ${k.about || ''}`.toLowerCase().includes(q), W = Math.min(520, sh.el.clientWidth) - 48, big = Object.entries(KINDS).filter(([, k]) => !k.group && has(k)), small = Object.entries(KINDS).filter(([, k]) => k.group && has(k));
-    const card = ([t, k]) => { const z = k.sizes.includes('2x2') ? '2x2' : k.sizes[0], wide = dims(z)[0] === 4; return h('button', { type: 'button', class: 'hg-card' + (wide ? ' wide' : ''), 'aria-label': `${k.name}. ${k.about}`, onclick: () => { play('tap'); haptic('select'); one(t); } }, show(preview(t, z, m, wide ? W : (W - 14) / 2, 190)), h('b', {}, k.name)); };
+    const card = ([t, k]) => { const z = k.sizes.includes('2x2') ? '2x2' : k.sizes[0], wide = dims(z)[0] === 4; return h('button', { type: 'button', class: 'hg-card' + (wide ? ' wide' : ''), 'aria-label': `${k.name}. ${k.about}`, onclick: () => { play('tap'); haptic('select'); if (t === 'number') which(); else one(t); } }, show(preview(t, z, m, wide ? W : (W - 14) / 2, 190)), h('b', {}, k.name)); };
     list.replaceChildren(...[big.length ? h('div', { class: 'hg-cards' }, big.sort((a, b) => a[1].sizes.includes('2x2') - b[1].sizes.includes('2x2') ? (a[1].sizes.includes('2x2') ? -1 : 1) : 0).map(card)) : null, small.length ? h('h3', {}, 'Icons') : null, small.length ? h('div', { class: 'hg-icons' }, small.map(([t, k]) => h('button', { type: 'button', 'aria-label': `Add the ${k.name} icon`, onclick: () => put(t, '1x1') }, show(preview(t, '1x1', m, 90))))) : null, !big.length && !small.length ? h('p', { class: 'hg-none' }, `Nothing called “${find.value.trim()}”.`) : null].filter(Boolean));
   };
   find.addEventListener('input', all);
   /** one thing: its sizes side by side, to slide through */
-  const one = (t) => {
+  const which = (now = null) => { drop(); sh.body.replaceChildren(back(front, 'Back to all widgets'), h('h2', { class: 'hm-h' }, 'Which number?')); numberList(sh.body, { now, done: (w) => one('number', w) }); sh.el.scrollTop = 0; };
+  const back = (to, label) => h('button', { type: 'button', class: 'hg-back', 'aria-label': label, onclick: () => { play('tap'); to(); } }, IC.back());
+  const one = (t, w = null) => {
     drop(); const k = KINDS[t], W = Math.min(520, sh.el.clientWidth) - 48, H = Math.min(330, window.innerHeight * 0.42); let i = 0;
-    const dots = h('div', { class: 'hg-dots', 'aria-hidden': 'true' }, k.sizes.length > 1 ? k.sizes.map(() => h('i')) : null), name = h('span', { class: 'hg-zn', 'aria-live': 'polite' }), rail = h('div', { class: 'hg-rail' }, k.sizes.map((z) => h('div', { class: 'hg-slide', style: { height: `${H}px` } }, show(preview(t, z, m, W, H)))));
+    const dots = h('div', { class: 'hg-dots', 'aria-hidden': 'true' }, k.sizes.length > 1 ? k.sizes.map(() => h('i')) : null), name = h('span', { class: 'hg-zn', 'aria-live': 'polite' }), rail = h('div', { class: 'hg-rail' }, k.sizes.map((z) => h('div', { class: 'hg-slide', style: { height: `${H}px` } }, show(preview(t, z, m, W, H, w)))));
     const mark = () => { [...dots.children].forEach((d, n) => d.classList.toggle('on', n === i)); name.textContent = SAY[k.sizes[i]]; }; rail.addEventListener('scroll', () => { const n = Math.max(0, Math.min(k.sizes.length - 1, Math.round(rail.scrollLeft / rail.clientWidth))); if (n !== i) { i = n; mark(); haptic('select'); } }, { passive: true }); mark();
     const turn = (d) => rail.scrollTo({ left: (i + d) * rail.clientWidth, behavior: still() ? 'auto' : 'smooth' }); rail.tabIndex = 0; rail.setAttribute('role', 'group'); rail.setAttribute('aria-label', 'Sizes'); rail.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); turn(1); } if (e.key === 'ArrowLeft') { e.preventDefault(); turn(-1); } });
-    sh.body.replaceChildren(h('div', { class: 'hg-one' }, h('button', { type: 'button', class: 'hg-back', 'aria-label': 'Back to all widgets', onclick: () => { play('tap'); front(); } }, IC.back()), h('h2', {}, k.name), h('p', {}, k.about), rail, h('div', { class: 'hg-zs' }, name, dots), h('button', { type: 'button', class: 'btn primary large hg-add', onclick: () => put(t, k.sizes[i]) }, 'Add Widget'))); sh.el.scrollTop = 0; dots.querySelectorAll('i').forEach((d, n) => d.addEventListener('click', () => turn(n - i)));
+    sh.body.replaceChildren(h('div', { class: 'hg-one' }, w ? back(() => which(w), 'Back to the numbers') : back(front, 'Back to all widgets'), h('h2', {}, w ? numberName(w) : k.name), h('p', {}, (w && aboutNumber(w)) || k.about), rail, h('div', { class: 'hg-zs' }, name, dots), h('button', { type: 'button', class: 'btn primary large hg-add', onclick: () => put(t, k.sizes[i], w) }, 'Add Widget'))); sh.el.scrollTop = 0; dots.querySelectorAll('i').forEach((d, n) => d.addEventListener('click', () => turn(n - i)));
   };
   const front = () => { sh.body.replaceChildren(bar, list); all(); sh.el.scrollTop = 0; }; front();
 }

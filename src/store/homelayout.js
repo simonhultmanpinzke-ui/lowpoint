@@ -17,6 +17,7 @@ export const KINDS = {
   film: { name: 'Film', about: 'Straight to the camera.', sizes: ['2x2', '4x2'] },
   streak: { name: 'Streak', about: 'How many days in a row you have practised.', sizes: ['2x2'] },
   level: { name: 'Level', about: 'Your level and how far it is to the next.', sizes: ['2x2', '4x2'] },
+  number: { name: 'Your numbers', about: 'Any number from your analyses, and how it changes from swing to swing.', sizes: ['2x2', '4x2'] },
   'i-swing': { name: 'Swing', group: 'icon', sizes: ['1x1'] },
   'i-putt': { name: 'Putt', group: 'icon', sizes: ['1x1'] },
   'i-film': { name: 'Film', group: 'icon', sizes: ['1x1'] },
@@ -81,9 +82,12 @@ export function resize(items, id, size) {
 /** Off Home. The rows it had to itself close. */
 export const remove = (items, id) => { const was = items.find((o) => o.id === id); return was ? closed(items.filter((o) => o.id !== id), was) : items; };
 
+/** Another number in the same place. m: which one (store/measures.js) */
+export const swap = (items, id, m) => items.map((o) => (o.id === id ? { ...o, m } : o));
+
 /** One more: in the first open place among the rows on the screen (from `row`, `seen` of them), else the rows open up for it there. */
-export function add(items, t, size, row = 0, seen = 8) {
-  const [w, h] = dims(size); let n = 1; while (items.some((o) => o.id === `${t}-${n}`)) n++; const me = { id: `${t}-${n}`, t, s: size, w, h, x: 0, y: 0 };
+export function add(items, t, size, row = 0, seen = 8, m = null) {
+  const [w, h] = dims(size); let n = 1; while (items.some((o) => o.id === `${t}-${n}`)) n++; const me = { id: `${t}-${n}`, t, s: size, w, h, x: 0, y: 0, ...(m ? { m } : {}) };
   for (let y = row; y + h <= row + seen; y++) for (let x = 0; x + w <= COLS; x += w === 1 ? 1 : 2) { const m = { ...me, x, y }; if (free(items, m) && y < bottom(items)) return { items: [...items, m].sort(byPlace), id: me.id }; }
   return { items: push(items, { ...me, y: nearest(seams(items), row) }), id: me.id };
 }
@@ -113,8 +117,8 @@ export function spread(items, half = 5) {
 export function sound(list) {
   if (!Array.isArray(list)) return null; let out = []; const ids = new Set();
   for (const o of list) {
-    const k = KINDS[o?.t]; if (!k || typeof o.id !== 'string' || ids.has(o.id)) continue; ids.add(o.id);
-    const s = k.sizes.includes(o.s) ? o.s : k.sizes[0], [w, h] = dims(s), x = Math.max(0, Math.min(COLS - w, Math.round(o.x) || 0)), y = Math.max(0, Math.min(400, Math.round(o.y) || 0)), me = { id: o.id, t: o.t, s, x, y, w, h };
+    const k = KINDS[o?.t]; if (!k || typeof o.id !== 'string' || ids.has(o.id) || (o.t === 'number' && !/^(swing|putt)\|\w+\|\w+$/.test(o.m))) continue; ids.add(o.id);
+    const s = k.sizes.includes(o.s) ? o.s : k.sizes[0], [w, h] = dims(s), x = Math.max(0, Math.min(COLS - w, Math.round(o.x) || 0)), y = Math.max(0, Math.min(400, Math.round(o.y) || 0)), me = { id: o.id, t: o.t, s, x, y, w, h, ...(o.t === 'number' ? { m: o.m } : {}) };
     out = out.some((p) => hit(p, me)) ? push(out, me) : [...out, me];
   }
   return out.sort(byPlace);
@@ -126,4 +130,4 @@ export function openHome() {
   const st = { ...plainStyle(), ...(got?.style || {}) }; if (!TILES.includes(st.tiles)) st.tiles = 'colour'; if (!WALLS.includes(st.wall)) st.wall = 'plain'; st.hue = Math.max(0, Math.min(360, Number(st.hue) || 0)); st.blur = !!st.blur;
   return { items: (got?.v === V && sound(got.items)) || standard(), style: st };
 }
-export function keepHome({ items, style }) { try { localStorage.setItem(KEY, JSON.stringify({ v: V, items: items.map(({ id, t, s, x, y }) => ({ id, t, s, x, y })), style })); } catch { /* ignore */ } }
+export function keepHome({ items, style }) { try { localStorage.setItem(KEY, JSON.stringify({ v: V, items: items.map(({ id, t, s, x, y, m }) => ({ id, t, s, x, y, m })), style })); } catch { /* ignore */ } }

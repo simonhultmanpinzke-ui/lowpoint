@@ -15,7 +15,7 @@ const day = (iso) => new Date(iso).toLocaleDateString(dateLang(), { day: 'numeri
 const num = (v) => v.toFixed(1);
 
 /** A curve through the points that never swings past them (monotone cubic) */
-function curve(P) {
+export function curve(P) {
   const n = P.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]));
   for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
   for (let i = 0; i < n - 1; i++) { if (!d[i]) { m[i] = m[i + 1] = 0; continue; } const a = m[i] / d[i], b = m[i + 1] / d[i], q = Math.hypot(a, b); if (q > 3) { m[i] = (3 / q) * a * d[i]; m[i + 1] = (3 / q) * b * d[i]; } }

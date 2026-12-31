@@ -28,6 +28,7 @@ import { bestUnlock, applyUnlock, purchaseUnlock, coachNote, rescoreLesson, CLUB
 import { scoreDiagnosis, SCORE_MIN_CONF } from '../engine/score.js';
 import { planView, sinceCard } from './home.js';
 import { pickBeside, openBeside, besides, dayOf } from './compare.js';
+import { putOnHome, onHome, pickNumber } from './measure.js';
 import { play, haptic } from './sound.js';
 import { barsOver } from '../native/bars.js';
 
@@ -382,6 +383,8 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
   // Positions table
   // Every number in one place, one way of looking at it at a time: a position, the whole table, or the
   // motion charts
+  /** a number of this lesson, to follow on Home */
+  const homeBtn = (m) => { const on = onHome(m), b = h('button', { type: 'button', class: 'linkish mx-home', disabled: on || null, onclick: () => { putOnHome(m); b.disabled = true; b.textContent = 'On Home'; } }, on ? 'On Home' : 'Follow it on Home'); return b; };
   build.numbers = () => {
     const wrap = h('div', { class: 'stack numbers', role: 'tabpanel' });
     const ways = [['pos', kind === 'swing' ? 'By position' : 'By phase'], ['table', 'Full table'], ['charts', 'Charts']];
@@ -397,6 +400,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     };
     draw();
     wrap.append(h('div', { class: 'num-hd' }, seg), host);
+    if (lesson && lesson.id !== 'sample') wrap.append(h('button', { type: 'button', class: 'btn large num-home', onclick: (e) => { const b = e.currentTarget; play('tap'); pickNumber({ title: 'Which number on Home?', done: (m) => { if (!onHome(m)) putOnHome(m); b.textContent = 'On Home. Add another'; } }); } }, 'Follow a number on Home'));
     return wrap;
   };
 
@@ -431,7 +435,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
         h('div', {}, h('b', {}, `${posName(r.P)}: ${fmtVal(r.v, unit)}`), st ? h('span', { class: 'status ' + st.cls }, icon(st.ic), st.text) : null),
         h('p', {}, `${range(r, unit)}. ${Math.round(r.conf * 100)}% sure${r.conf < LOW_CONF ? ', so it is not scored' : ''}.`),
         m.def ? h('p', { class: 'mx-def' }, m.def) : null,
-        h('button', { class: 'linkish', onclick: () => jumpTo(r.P) }, 'See it in the swing'));
+        h('button', { class: 'linkish', onclick: () => jumpTo(r.P) }, 'See it in the swing'), lesson && lesson.id !== 'sample' ? homeBtn(`${kind}|${r.id}|${r.P}`) : null);
       row.append(note);
       btn.setAttribute('aria-expanded', 'true');
       open = { btn, note };

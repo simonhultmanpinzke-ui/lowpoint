@@ -13,6 +13,7 @@ import { lessons, lessonById, liveStreak, W, toggleDrill, todayKey } from '../st
 import { levelFor, LEVELS, practicePlan, rewardDrill } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
 import { clubName } from './reveal.js';
+import { measure } from './measure.js';
 import { tourBand } from './charts.js';
 
 const arrow = () => h('span', { class: 'hx-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
@@ -109,9 +110,10 @@ const MAKE = {
   swing: (size, c) => ({ el: slab('hx-swing', 'Analyse a swing', () => c.pick('swing'), words('Swing', size === '4x2' ? 'Every position, measured' : null), swing(), arrow()) }),
   putt: (size, c) => ({ el: slab('hx-putt', 'Analyse a putt', () => c.pick('putt'), words('Putt', size === '4x2' ? 'Stroke, face and path' : null), puttScene(), size === '4x2' ? arrow() : null) }),
   self: (size, c) => ({ el: slab('hx-self', 'Self analysis: draw on a video, measure it, compare two', () => c.go('draw'), words('Self analysis', size === '4x2' ? 'Draw, measure, compare' : null), drawIcon(), arrow()) }),
-  next: (size, c) => next(size, c), swings: (size, c) => swings(size, c), practice: (size, c) => practice(size, c), streak: (_, c) => streak(c), level: (size, c) => level(size, c),
+  next: (size, c) => next(size, c), swings: (size, c) => swings(size, c), practice: (size, c) => practice(size, c), streak: (_, c) => streak(c), level: (size, c) => level(size, c), number: (size, c, m) => measure(size, c, m),
   film: (size, c) => ({ el: slab('hx-film', 'Film a swing', () => c.film(), words('Film', size === '4x2' ? 'Hit balls. Each swing is kept.' : null), lens()) }),
   'i-swing': (_, c) => icon('swing', 'Swing', () => c.pick('swing')), 'i-putt': (_, c) => icon('putt', 'Putt', () => c.pick('putt')), 'i-film': (_, c) => icon('film', 'Film', () => c.film()),
   'i-draw': (_, c) => icon('draw', 'Draw', () => c.go('draw')), 'i-library': (_, c) => icon('library', 'Library', () => c.go('library')), 'i-lessons': (_, c) => icon('lessons', 'Lessons', () => c.go('progress')),
 };
-export function widget(kind, size, c) { const w = MAKE[kind](size, c); return { el: w.el, start: w.start || (() => {}), dispose: w.dispose || (() => {}) }; }
+/** m: which number, for the kind that shows one */
+export function widget(kind, size, c, m) { const w = MAKE[kind](size, c, m); return { el: w.el, start: w.start || (() => {}), dispose: w.dispose || (() => {}) }; }

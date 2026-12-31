@@ -11,6 +11,7 @@ import { soundOn, setSound, play, haptic } from './sound.js';
 import { levelFor } from '../store/rewards.js';
 import { activeSub, lessons, clearHistory } from '../store/wallet.js';
 import { clearAnalyses } from '../store/library.js';
+import { clearNumbers } from '../store/measures.js';
 import { isTestMode } from '../store/purchases.js';
 import { look, setLook } from './theme.js';
 import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
@@ -41,7 +42,7 @@ export function openMe({ state, save, go, back, intro, measure, change }) {
   const wipe = () => {
     const c = openSheet({ title: 'Delete lesson history?' });
     c.body.append(h('p', {}, 'Every saved lesson, score and practice tick goes, on this device and in your account storage. Your plan and your purchases stay. This cannot be undone.'),
-      h('div', { class: 'me-wipe' }, holdButton('Hold to delete', () => setTimeout(() => { clearHistory(); clearAnalyses(); c.close(true); sh.close(); back(); }, 260), { cls: 'btn danger large' }), h('button', { type: 'button', class: 'btn large', onclick: () => c.close(false) }, 'Keep it')));
+      h('div', { class: 'me-wipe' }, holdButton('Hold to delete', () => setTimeout(() => { clearHistory(); clearAnalyses(); clearNumbers(); c.close(true); sh.close(); back(); }, 260), { cls: 'btn danger large' }), h('button', { type: 'button', class: 'btn large', onclick: () => c.close(false) }, 'Keep it')));
   };
   sh.body.append(...[
     h('div', { class: 'me-top' }, name, level),

@@ -4,6 +4,7 @@ import { scoreDial, celebrate, reduced, flame } from './sheet.js';
 import { badgeCoin } from './badges.js';
 import { openPlans } from './paywall.js';
 import { saveClips, keepAnalysis } from '../store/library.js';
+import { keepNumbers } from '../store/measures.js';
 import { play, haptic } from './sound.js';
 import { swingScore, rewardLesson, scoreWord } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
@@ -28,7 +29,7 @@ export function saveLesson(state) {
   const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag), since: since(R, state.diag) });
   state.lessonId = rec.id;
   // the videos go in the library, on this device only, and the analysis with them: the lesson opens again as it is now
-  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score }); keepAnalysis(rec.id, R, state.diag);
+  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score }); keepAnalysis(rec.id, R, state.diag); keepNumbers(rec, R, state.diag);
   return rec;
 }
 
@@ -96,7 +97,7 @@ export function remeasureLesson(state) {
 }
 /** The saved lesson with what its analysis says now, and that analysis kept in place of the one before. Null when the lesson is gone. */
 function rewrite({ lessonId: id, result: R, diag: D }) {
-  const l = updateLesson(id, { ...lessonFields(R, D), since: since(R, D, id) }); if (l) keepAnalysis(id, R, D);
+  const l = updateLesson(id, { ...lessonFields(R, D), since: since(R, D, id) }); if (l) { keepAnalysis(id, R, D); keepNumbers(l, R, D); }
   return l;
 }
 

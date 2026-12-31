@@ -187,3 +187,6 @@ unlock shimmer. Never the only carrier of meaning.
 Free: unlimited quick checks (score, the biggest fault and one drill). Pro is the only paid tier: 79 kr a
 month or 499 kr a year (7-day free trial on yearly). First lesson free. Plans live in a sheet, never on the
 home screen.
+
+### Numbers on Home
+Any number of an analysis can stand on Home (`src/ui/measure.js`, kept by `src/store/measures.js`). The line only joins swings that can be compared: the same club where the club decides the number, the same cameras where they work it out from the body's shape. A value the video is unsure of says "An estimate" and gets no verdict. Lessons that are not opened keep their numbers to themselves.

@@ -4,11 +4,12 @@ import { h, s } from './dom.js';
 import { play, haptic } from './sound.js';
 import { still, notch } from './feel.js';
 import { widget } from './widgets.js';
-import { COLS, KINDS, dims, place, resize, remove, add, spread, bottom, standard, openHome, keepHome } from '../store/homelayout.js';
+import { numberName, pickNumber } from './measure.js';
+import { COLS, KINDS, dims, place, resize, remove, add, swap, spread, bottom, standard, openHome, keepHome } from '../store/homelayout.js';
 import { askRemove, cellMenu, editBar, closeGlass } from './homeedit.js';
 import { wallpaper } from './wallpaper.js';
 
-const GAP = 10, HOLD = 460;
+const GAP = 10, HOLD = 460, nameOf = (o) => (o.t === 'number' ? numberName(o.m) : KINDS[o.t].name);
 
 /** c: what the widgets need (widgets.js). again: Home was only left for a moment. header: the bar over it, which makes way while Home is changed. */
 export function homeGrid({ c, again, header }) {
@@ -42,12 +43,12 @@ export function homeGrid({ c, again, header }) {
     if (editing) dress(k, o); if (pop) { el.classList.add('fresh'); el.addEventListener('animationend', () => el.classList.remove('fresh'), { once: true }); } return k;
   }
   function fill(k, o) {
-    const old = k.in, w = widget(o.t, o.s, c); k.w?.dispose(); k.w = w; k.el.dataset.s = o.s; k.in = h('div', { class: 'hw-in' }, w.el); k.in.inert = editing; if (old) old.replaceWith(k.in); else k.el.prepend(k.in);
+    const old = k.in, w = widget(o.t, o.s, c, o.m); k.w?.dispose(); k.w = w; k.el.dataset.s = o.s; k.in = h('div', { class: 'hw-in' }, w.el); k.in.inert = editing; if (old) old.replaceWith(k.in); else k.el.prepend(k.in);
     if (started) requestAnimationFrame(() => { if (!gone && k.w === w) w.start(false); });
   }
   /** what a thing wears while Home is changed */
   function dress(k, o) {
-    const name = KINDS[o.t].name; k.in.inert = true; k.el.tabIndex = 0; k.el.setAttribute('role', 'button'); k.el.setAttribute('aria-roledescription', 'movable'); k.el.setAttribute('aria-label', `${name}. Arrow keys move it, plus and minus change its size, Delete takes it off.`);
+    const name = nameOf(o); k.in.inert = true; k.el.tabIndex = 0; k.el.setAttribute('role', 'button'); k.el.setAttribute('aria-roledescription', 'movable'); k.el.setAttribute('aria-label', `${name}. Arrow keys move it, plus and minus change its size, Delete takes it off.`);
     k.el.append(h('button', { type: 'button', class: 'hw-x', 'aria-label': `Remove ${name}`, onclick: (e) => { e.stopPropagation(); ask(o.id); } }, h('i')));
     if (KINDS[o.t].sizes.length > 1) k.el.append(h('span', { class: 'hw-grip', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 30 30' }, s('path', { d: 'M4 25.500h4.500A17 17 0 0 0 25.500 8.500V4' }))));
   }
@@ -64,11 +65,13 @@ export function homeGrid({ c, again, header }) {
     if (on) { page.classList.add('back'); haptic('medium'); for (const o of items) dress(cells.get(o.id), o); bar = editBar({ menu, done: () => { play('snap'); edit(false); } }); header().after(bar); say.textContent = 'You can change Home now.'; } else { drop(); for (const k of cells.values()) undress(k); bar?.remove(); bar = null; order(); save(); haptic('light'); clearTimeout(edit.t); edit.t = setTimeout(() => { if (!editing) page.classList.remove('live'); }, 500); }
     lay();
   }
-  function take(id) { const k = cells.get(id), name = KINDS[items.find((o) => o.id === id).t].name; cells.delete(id); k.w.dispose(); k.el.classList.add('leaving'); setTimeout(() => k.el.remove(), still() ? 0 : 260); page.classList.add('live'); to(remove(items, id), { tell: `${name} is off Home.` }); save(); play('erase'); haptic('medium'); }
-  function ask(id) { const o = items.find((q) => q.id === id); if (o) askRemove(KINDS[o.t].name, () => take(id)); }
-  function size(id, sz) { page.classList.add('live'); const l = resize(items, id, sz), o = l.find((q) => q.id === id); fill(cells.get(id), o); to(l, { tell: `${KINDS[o.t].name}, ${sz.replace('x', ' by ')}.` }); save(); }
-  function more1(t, sz) {
-    const row = Math.max(0, Math.round((page.scrollTop - 6) / (M.u + GAP))), r = add(items, t, sz, row, Math.floor((page.clientHeight - probe.offsetHeight) / (M.u + GAP))), o = r.items.find((q) => q.id === r.id); items = r.items; const k = make(o, true); lay(); save(); play('drop'); haptic('light'); say.textContent = `${KINDS[t].name} is on Home.`;
+  function take(id) { const k = cells.get(id), name = nameOf(items.find((o) => o.id === id)); cells.delete(id); k.w.dispose(); k.el.classList.add('leaving'); setTimeout(() => k.el.remove(), still() ? 0 : 260); page.classList.add('live'); to(remove(items, id), { tell: `${name} is off Home.` }); save(); play('erase'); haptic('medium'); }
+  function ask(id) { const o = items.find((q) => q.id === id); if (o) askRemove(nameOf(o), () => take(id)); }
+  function size(id, sz) { page.classList.add('live'); const l = resize(items, id, sz), o = l.find((q) => q.id === id); fill(cells.get(id), o); to(l, { tell: `${nameOf(o)}, ${sz.replace('x', ' by ')}.` }); save(); }
+  /** another number in the same place */
+  const other = (o) => (o.t !== 'number' ? null : () => pickNumber({ now: o.m, done: (m) => { page.classList.add('live'); const l = swap(items, o.id, m), q = l.find((z) => z.id === o.id), k = cells.get(o.id); fill(k, q); if (editing) k.el.setAttribute('aria-label', `${nameOf(q)}. Arrow keys move it, plus and minus change its size, Delete takes it off.`); to(l, { tell: `${nameOf(q)} is on Home.` }); save(); play('drop'); } }));
+  function more1(t, sz, m) {
+    const row = Math.max(0, Math.round((page.scrollTop - 6) / (M.u + GAP))), r = add(items, t, sz, row, Math.floor((page.clientHeight - probe.offsetHeight) / (M.u + GAP)), m), o = r.items.find((q) => q.id === r.id); items = r.items; const k = make(o, true); lay(); save(); play('drop'); haptic('light'); say.textContent = `${nameOf(o)} is on Home.`;
     const b = k.at; if (b.y < page.scrollTop || b.y + b.h > page.scrollTop + page.clientHeight - probe.offsetHeight) page.scrollTo({ top: Math.max(0, b.y - 20), behavior: still() ? 'auto' : 'smooth' });
   }
   const again1 = () => { for (const k of cells.values()) { k.w.dispose(); k.el.remove(); } cells.clear(); items = standard(); for (const o of items) make(o, true); lay(); save(); page.scrollTo({ top: 0 }); play('open'); };
@@ -114,7 +117,7 @@ export function homeGrid({ c, again, header }) {
     if (k) k.el.classList.add('pressing');
     p.t = setTimeout(() => {
       if (!p) return; swallow = Infinity; k?.el.classList.remove('pressing'); if (!k) { edit(true); p = { ...p, spent: true }; return; }
-      const o = items.find((q) => q.id === k.id); p.menu = cellMenu({ cell: k.el, kind: KINDS[o.t], now: o.s, size: (z) => size(o.id, z), edit: () => edit(true), remove: () => ask(o.id) }); haptic('medium'); play('open');
+      const o = items.find((q) => q.id === k.id); p.menu = cellMenu({ cell: k.el, kind: KINDS[o.t], name: nameOf(o), other: other(o), now: o.s, size: (z) => size(o.id, z), edit: () => edit(true), remove: () => ask(o.id) }); haptic('medium'); play('open');
     }, HOLD);
   });
   page.addEventListener('pointermove', (e) => {
@@ -126,7 +129,7 @@ export function homeGrid({ c, again, header }) {
   });
   const up = (e) => {
     if (!p || e.pointerId !== p.id) return; const was = p, tap = editing && e.type === 'pointerup' && !was.minus && !was.lifted && !was.sizing && !was.moved && !was.spent && !was.menu && performance.now() - was.at < 400;
-    swallow = was.lifted || was.sizing || was.menu || was.spent ? performance.now() + 350 : 0; drop(); if (tap && !was.k) edit(false); else if (tap) { const o = items.find((q) => q.id === was.k.id); swallow = performance.now() + 350; cellMenu({ cell: was.k.el, kind: KINDS[o.t], now: o.s, size: (z) => size(o.id, z), remove: () => ask(o.id) }); play('open'); }
+    swallow = was.lifted || was.sizing || was.menu || was.spent ? performance.now() + 350 : 0; drop(); if (tap && !was.k) edit(false); else if (tap) { const o = items.find((q) => q.id === was.k.id); swallow = performance.now() + 350; cellMenu({ cell: was.k.el, kind: KINDS[o.t], name: nameOf(o), other: other(o), now: o.s, size: (z) => size(o.id, z), remove: () => ask(o.id) }); play('open'); }
   };
   for (const ev of ['pointerup', 'pointercancel']) page.addEventListener(ev, up);
   // while something is held or carried the page itself stays where it is

@@ -119,6 +119,8 @@ export async function openAnalysis(lessonId) {
     return { ...got, files };
   } catch (e) { console.warn('analysis not opened', e); return null; }
 }
+/** The analysis alone, without its videos: { R, D } or null */
+export async function shelved(lessonId) { const row = await tx('readonly', (st) => req(st.get(lessonId)), SHELF); return row?.text ? fromShelf(JSON.parse(row.text)) : null; }
 /** a kept video as the file it was picked as (a browser may hand back a plain blob) */
 export const asFile = (b, view) => (b instanceof File ? b : new File([b], `${view}.${/webm/.test(b.type || '') ? 'webm' : 'mp4'}`, { type: b.type || 'video/mp4' }));
 
