@@ -33,11 +33,13 @@ export async function makeNet(file) {
   return { n: spec.n, side: spec.side || 1.6, channels: inp.c, input: f32(inp.p, inp.h * inp.w * inp.c), run() { for (const f of run) f(); return spec.out.map((o) => ({ ...B[o], v: f32(B[o].p, B[o].h * B[o].w * B[o].c) })); } };
 }
 
-let ready = null; // the loaded net, or the promise of it
+const ready = {}; // the loaded nets, or the promises of them
+const fromApp = (name) => async () => { const r = await fetch(new URL(`models/${name}.wasm`, document.baseURI)); if (!r.ok) throw new Error(`${name} net ${r.status}`); return r.arrayBuffer(); };
+const load = (name, get = fromApp(name)) => (ready[name] ||= (async () => { try { return await makeNet(await get()); } catch (e) { console.warn(`${name} net`, e); ready[name] = null; return null; } })());
 /** Loads it once. get: () => its bytes (tests read them from disk). Null when it cannot be had: the club is then followed by its shaft alone. */
-export function loadClubNet(get = async () => { const r = await fetch(new URL('models/club.wasm', document.baseURI)); if (!r.ok) throw new Error(`club net ${r.status}`); return r.arrayBuffer(); }) {
-  return (ready ||= (async () => { try { return await makeNet(await get()); } catch (e) { console.warn('club net', e); ready = null; return null; } })());
-}
+export const loadClubNet = (get) => load('club', get);
+/** The arm reader (armeye.js), the same way. Without it the arms are where the body model puts them. */
+export const loadArmNet = (get) => load('arms', get);
 
 /** how each of n places along a line is made of the s pixels it covers (more pixels than places), or lies between (fewer) */
 function shares(s, n) {
@@ -81,18 +83,24 @@ function asLight(A, B, next) {
  * @returns { x0, y0, s: the square looked at, m: places along its side, head, hosel, butt: { p: likelihood of each place (m x m), off: of being outside the square }, seen, toward }
  */
 export function lookFor(net, cut, pics, cx, cy, S, { flip = false, zoom = 1 } = {}) {
+  const A = lookAt(net, cut, pics, cx, cy, S, { flip, zoom }), vis = A.more[0].v, [head, hosel, butt] = A.maps;
+  return { x0: A.x0, y0: A.y0, s: A.s, m: A.m, head, hosel, butt, seen: 1 / (1 + Math.exp(-vis[0])), toward: Math.max(-1, Math.min(1, vis[1])) };
+}
+
+/** One look at one frame by a network of this make: { x0, y0, s, m, maps: one { p, off } for each kind of place it knows, more: what else it says } */
+export function lookAt(net, cut, pics, cx, cy, S, { flip = false, zoom = 1 } = {}) {
   const n = net.n, side = net.side * S * zoom, s = Math.max(8, Math.round(side)), x0 = Math.round(cx - side / 2), y0 = Math.round(cy - side / 2), nn = n * n, T = (net.pic ||= [0, 1, 2, 3].map(() => new Uint8Array(nn))), I = net.input, C = net.channels;
   pics.forEach((G, i) => { cut(G, x0, y0, s, T[i]); if (i) asLight(T[0], T[i], i < 3); }); if (flip) for (const t of T) for (let y = 0; y < n; y++) t.subarray(y * n, y * n + n).reverse();
   let k = 1, m = 0, v = 0; const A = T[0]; for (let i = 0; i < nn; i++) if (A[i]) { k++; m += A[i]; } m /= k; for (let i = 0; i < nn; i++) if (A[i]) v += (A[i] - m) ** 2; const z = 1 / (Math.sqrt(v / k) + 10);
   for (let i = 0, o = 0; i < nn; i++, o += C) { const a = A[i]; if (!a) { I[o] = I[o + 1] = I[o + 2] = I[o + 3] = I[o + 4] = 0; continue; } I[o] = (a - m) * z; I[o + 1] = (a - (T[1][i] || a)) * 2 * z; I[o + 2] = (a - (T[2][i] || a)) * 2 * z; I[o + 3] = (a - (T[3][i] || a)) * 2 * z; I[o + 4] = 1; }
-  // the maps come out at a quarter of the size with four places in each pixel, all three kinds side by side
-  const [heat, none, vis] = net.run(), M = 2 * heat.h, mm = M * M, one = (c) => {
+  // the maps come out at a quarter of the size with four places in each pixel, all the kinds side by side
+  const [heat, none, ...more] = net.run(), M = 2 * heat.h, mm = M * M, K = heat.c0 >> 2, one = (c) => {
     const p = new Float32Array(mm), v = heat.v; let hi = none.v[c];
-    for (let y = 0, o = c; y < heat.h; y++) for (let x = 0; x < heat.w; x++, o += heat.c) for (let b = 0; b < 4; b++) { const a = v[o + 3 * b], X = 2 * x + (b & 1); p[(2 * y + (b >> 1)) * M + (flip ? M - 1 - X : X)] = a; if (a > hi) hi = a; }
+    for (let y = 0, o = c; y < heat.h; y++) for (let x = 0; x < heat.w; x++, o += heat.c) for (let b = 0; b < 4; b++) { const a = v[o + K * b], X = 2 * x + (b & 1); p[(2 * y + (b >> 1)) * M + (flip ? M - 1 - X : X)] = a; if (a > hi) hi = a; }
     const off = Math.exp(none.v[c] - hi); let sum = off; for (let i = 0; i < mm; i++) sum += p[i] = Math.exp(p[i] - hi);
     for (let i = 0; i < mm; i++) p[i] /= sum; return { p, off: off / sum };
   };
-  return { x0, y0, s, m: M, head: one(0), hosel: one(1), butt: one(2), seen: 1 / (1 + Math.exp(-vis.v[0])), toward: Math.max(-1, Math.min(1, vis.v[1])) };
+  return { x0, y0, s, m: M, maps: Array.from({ length: K }, (_, c) => one(c)), more };
 }
 
 /** Several looks at one frame made into one, on the first one's square: a place counts by how likely all of them find it */

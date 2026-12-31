@@ -830,6 +830,9 @@ export function clubFromPath(tr, R, E, S, L0, over = []) {
     const c = { grip: [h[0] - vx * g, h[1] - vy * g], head, hands: h, theta: th, len: l / L0, flip: false, seen: p.seen, conf: p.seen ? Math.max(0.5, p.conf) : Math.min(0.2, p.conf), d: p.d, line: null, ...(p.cut ? { cut: true } : null), ...(p.sure && !p.cut ? { sure: true } : null), ...(p.way && !p.seen ? { way: true } : null), ...(E[k]?.again ? { again: true } : null) }, o = e?.hosel[0];
     c.hosel = o && o.p > 0.3 && Math.hypot(o.x - head[0], o.y - head[1]) < 0.14 * S ? [o.x, o.y] : [head[0] - vx * 0.05 * L0, head[1] - vy * 0.05 * L0]; c.shaftConf = c.conf;
     if (b && o?.p > 0.3 && p.seen) { const [ax, ay, al] = unit(b, [o.x, o.y]), t = (head[0] - b[0]) * ax + (head[1] - b[1]) * ay; if (al > 0.25 * L0) c.line = { grip: b, neck: [b[0] + ax * t, b[1] + ay * t], q: Math.min(e.butt[0].p, o.p) }; }
+    // better: the thin line it makes in the picture (shaftline.js), as long as the head is where the path has it
+    const sh = p.seen ? e?.shaft?.find((s) => (s.out ? p.cut && (([x, y]) => x * vx + y * vy > 0.98)(unit(s.grip, s.neck)) : !p.cut && Math.hypot(s.head[0] - head[0], s.head[1] - head[1]) < 0.05 * S)) : null;
+    if (sh) { const [ax, ay] = unit(sh.grip, sh.neck), on = (z) => { const t = (z[0] - sh.grip[0]) * ax + (z[1] - sh.grip[1]) * ay; return [sh.grip[0] + ax * t, sh.grip[1] + ay * t]; }; c.line = { grip: on(b || c.grip), neck: on(head), q: Math.min(1, 0.5 + sh.q) }; }
     return c;
   });
   tr.headCentred = true; return tr;

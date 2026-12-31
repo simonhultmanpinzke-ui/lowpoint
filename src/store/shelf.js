@@ -15,7 +15,7 @@ const clockOf = (P) => (t) => {
 export function slim(R) {
   const T = R.views[R.master].t, views = {};
   for (const [k, w] of Object.entries(R.views)) {
-    const { vs, tmap, tr, lift, world, ...rest } = w, { raw, heads, lmRaw, world: _w, spot, ...track } = tr, { src, file, ...how } = vs || {};
+    const { vs, tmap, tr, lift, world, ...rest } = w, { raw, heads, lmRaw, world: _w, spot, arms, ...track } = tr, { src, file, ...how } = vs || {};
     views[k] = { ...rest, tr: track, tmapPts: tmap ? T.map((t) => [t, tmap(t)]) : null, how }; // how: how the clip was read (its window, its speed, where address is)
   }
   if (!R.fused) return { ...R, views }; const { read, ...fused } = R.fused; return { ...R, fused, views };

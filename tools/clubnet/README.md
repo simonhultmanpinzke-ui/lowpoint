@@ -19,3 +19,19 @@ The code is in `train/`; the golfer it films is not in this repository (project 
 The one in the app is `n1` after 4,500 steps: 20,160 pictures from 560 films. On films it had not seen: a slow head within 5 cm in 92 of 100, a fast one in 85.
 
 What counts is the real clips: `bench/track/LOOP.md`, rows 70 and on.
+
+## The arm reader
+
+`models/arms.wasm` is a second network of the same make (`train/train_arm.py`), for `src/engine/armeye.js`. The body model reads the whole golfer off one small picture and
+puts elbows and wrists up to a hand's width off. This one looks at the square from the hips to the hands, 0.95 of the golfer's height wide, and says where shoulders, elbows,
+wrists, hips and the end of the grip are, the lead ones and the trail ones. Every golfer it learnt from plays right-handed: a left-hander is shown to it in a mirror.
+
+    PER=30 python compose_arm.py lay,lay2,lay3 arm1 4 1     # 691 films -> 20,730 close-ups, some in other clothes and skin
+    TEST=1000 python train_arm.py a1 5000 arm1              # half an hour on four cores
+    ./build.sh a1 ../../models/arms.wasm
+
+On films it had not seen: 2.5 cm off in the middle, over 6 cm in 15 of 100. On real golfers it is about as far off as the body model's dots, but elsewhere: the two together
+are what is drawn (row 98 of `bench/track/LOOP.md`).
+
+Face on, both miss in a way that goes with the pose: `src/engine/armlean.js` takes that out, fitted by `train/fit_lean.py` to the swings marked by hand
+(`bench/track/marks/arms.json`: clip, frame, `cmWide` the picture's width in centimetres of the golfer, each joint as a share of the picture's width and height).

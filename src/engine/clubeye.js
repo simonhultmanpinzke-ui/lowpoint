@@ -4,14 +4,16 @@
 // swing and the scene without the golfer known from the clip itself, the network looks at the square round the hands in each frame and
 // says where the clubhead, the end of the shaft and the top of the grip are. What it says of one frame can be wrong, or nothing when the
 // club is out of sight: clubhead.js turns it into one swing of one club.
-import { cutter, lookFor, peaks, together } from './clubnet.js';
+import { cutter, lookAt, lookFor, peaks, together } from './clubnet.js';
 import { bodyPx, steadyHands } from './hands.js';
 import { outline } from './clubhead.js';
 import { leavesRest } from './atrest.js';
+import { SHAFT, shaftLine } from './shaftline.js';
 import { cameraPath, relay, toSteady } from './steady.js';
 
 const KEEP = 240; // how tall the golfer is in the pictures kept
 const SURE = 0.9; // how sure of the clubhead one look has to be to be enough
+const AWAY = { ...SHAFT, side: [SHAFT.side[0], 0.12], sd: [SHAFT.sd[0], 0.06] }; // where the head is only known to be off the picture that way
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** the middle value of each pixel over some pictures: the scene without the golfer. 0 where none of them shows it */
@@ -88,6 +90,7 @@ export class ClubEye {
     const twice = shownAgain(this.G); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
     // (where the golfer is, and whether there is anything at the places it was not sure of: clubhead.js credible)
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].body = lm[k] ? outline(lm[k], S) : null; for (const c of E[k].cand) if (c.p < SURE) c.bare = this.differs(k, c); }
+    for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].shaft = this.shaft(k, E[k]); if (k % 16 === 15 && pause) await pause(); }
     this.hands = g.H; this.grip = g.M; return E;
   }
 
@@ -131,6 +134,30 @@ export class ClubEye {
     const P = [G[k], this.beside(k, -d), this.beside(k, d), this.scene], one = (o) => lookFor(net, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c, k);
     // not sure: a second look in the mirror, one from a little nearer and one from a little further off, and what they agree on
     if (e.cand[0]?.p >= SURE) return e; return this.evidence(together([L, one({ flip: true }), one({ zoom: 0.87 }), one({ flip: true, zoom: 1.15 })]), c, k);
+  }
+
+  /** the line of the shaft in frame k for each of the likeliest places of the head (shaftline.js): { head, grip, neck, q } each, in the body's picture */
+  shaft(k, e) {
+    const { G, w, h, q, x0, y0 } = this, to = (p) => [p[0] / q - x0 - 0.5, p[1] / q - y0 - 0.5], up = (p) => [(p[0] + 0.5 + x0) * q, (p[1] + 0.5 + y0) * q], S = this.S, b = e.butt[0], o = e.hosel[0], out = [];
+    for (const c of e.cand.slice(0, 2)) {
+      if (!(c.p > 0.15)) continue; const head = [c.x, c.y], l = dist(head, e.hands) || 1, end = b?.p > 0.25 && dist([b.x, b.y], e.hands) < 0.2 * S ? [b.x, b.y] : [0, 1].map((i) => e.hands[i] - ((head[i] - e.hands[i]) / l) * 0.04 * S), neck = o?.p > 0.3 && dist([o.x, o.y], head) < 0.14 * S ? [o.x, o.y] : head;
+      const s = shaftLine(G[k], this.ground(), w, h, to(end), to(neck), S / q); if (s) out.push({ head, grip: up(s.from), neck: up(s.to), q: s.q });
+    }
+    // a head off the picture: the shaft still shows which way it is, better than ten degrees at a time
+    if (e.out) {
+      let i = 0; for (let j = 1; j < 36; j++) if (e.out[j] > e.out[i]) i = j; const n = e.out, l = n[(i + 35) % 36], r = n[(i + 1) % 36], all = l + n[i] + r; if (all > 0.15) {
+        const a = ((i + 0.5 + (r - l) / all) * Math.PI) / 18, u = [Math.cos(a), Math.sin(a)], end = b?.p > 0.25 && dist([b.x, b.y], e.hands) < 0.2 * S ? [b.x, b.y] : [0, 1].map((c) => e.hands[c] - u[c] * 0.04 * S), s = shaftLine(G[k], this.ground(), w, h, to(end), to([0, 1].map((c) => e.hands[c] + u[c] * 0.5 * S)), S / q, AWAY);
+        if (s) out.push({ out: true, grip: up(s.from), neck: up(s.to), q: s.q });
+      }
+    }
+    return out;
+  }
+
+  /** the arms in frame k, the square round c (armeye.js): the likeliest places of each of the kinds its network knows. flip: a left-handed golfer, looked at in a mirror */
+  seeArms(net, k, c, fs, S, flip = false) {
+    const { G, w, h, q, x0, y0 } = this, d = Math.max(1, Math.round(fs / 45)); this.ground(); this.cutA ||= cutter(w, h, net.n);
+    const L = lookAt(net, this.cutA, [G[k], this.beside(k, -d), this.beside(k, d), this.scene], c[0] / q - x0, c[1] / q - y0, S / q, { flip });
+    return L.maps.map((M) => peaks(L, M, 3, 0.04).map((p) => ({ x: (p.x + x0) * q, y: (p.y + y0) * q, p: p.p })));
   }
 
   evidence(L, hands, k) {

@@ -4,6 +4,7 @@
 // elbows, knees and feet are then drawn toward the dots, as far as the body model is sure of them and the two are close.
 import { solveBody } from './body3d.js';
 import { palm } from './clubdirs.js';
+import { armsTogether } from './armeye.js';
 import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
 import { lambdaFor, whittaker } from './smooth.js';
@@ -18,6 +19,7 @@ export const NEAR = [0.09, 0.2, 0.2, 0.09, 0.25, 0.25, 0.25, 0.25];
 // The shoulders on the video go with the dots much further than in the 3D golfer: a dot sits on top of the shoulder, where one looks for it, and the joint a few
 // centimetres under it. Against shoulders marked by eye on 29 real golfers they went from 9 cm off to 6 from behind, and from 7.3 to 6.5 face on
 export const ON_VIDEO = { fo: [0.7, 0.15, 4], dtl: [0.9, 0.15, 4] }; // how much of the dot, how far off it counts half as much, and how sharply it is let go of further out
+export const UPCLOSE = [0.2, 0.4]; // from how sure a sighting of an arm up close (armeye.js) counts, and over how much more it comes to count in full
 export const SURE = { d: 0.08 }; // metres: how much better one way round has to fit than the other before it is certain which dot is which
 
 // how a phone usually stands: where, and how far from it most do (0: anything goes); and how many dots count as one, as they err together
@@ -83,13 +85,15 @@ export const seenPhone = (v, heightM = v.heightM) => { const s = heightM && v.li
  * @returns [k][DRAWN.length][x, y] in the picture's pixels, or null when the body could not be solved
  */
 export function bodyOnPicture(v, { hand = 'right', heightM = 1.78, F = null } = {}) {
-  F = F || solveBody({ [v.view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); return F && drawnJoints(v, F, heightM, ON_VIDEO[v.view]).out;
+  F = F || solveBody({ [v.view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); return F && drawnJoints(v, F, heightM, ON_VIDEO[v.view], hand).out;
 }
 
-function drawnJoints(v, F, heightM, shoulders = null) {
+function drawnJoints(v, F, heightM, shoulders = null, hand = 'right') {
   const tr = v.tr, lm = tr.lm, view = v.view, n = lm.length;
   const { p, put } = fitCamera(F, lm, { view, W: tr.W, H: tr.H, cal: v.cal, seen: seenPhone(v, heightM) }), s = p[0], g0 = (PULL[view] || PULL.fo).slice(), far = NEAR.slice(), e2 = NEAR.map(() => 2), fs = v.fs || 60; if (shoulders) [g0[0], far[0], e2[0]] = shoulders;
   const even = (a, fc) => (n > 8 ? whittaker(Float64Array.from(a), new Float64Array(n).fill(1), lambdaFor(fs, fc)) : a);
+  // on the video an arm that was seen up close is drawn where it was seen, as far as that is sure (told: 0 to 1)
+  const arms = shoulders && tr.arms ? armsTogether(lm, tr.arms.E, { fs, S: tr.arms.S, view, hand }) : null, told = (j) => arms && even(arms.map((f) => Math.max(0, Math.min(1, ((f[j]?.[2] || 0) - UPCLOSE[0]) / UPCLOSE[1]))), 6);
   const out = Array.from({ length: n }, () => new Array(DRAWN.length)), near = (k, l) => Math.hypot(k[0] - l[0], k[1] - l[1]);
   for (let i = 0; i < DRAWN.length; i += 2) {
     const g = i >> 1, js = [DRAWN[i], DRAWN[i + 1]], leg = i >= 8, at = js.map((j) => F.map((f) => put(p, f[j])));
@@ -104,6 +108,7 @@ function drawnJoints(v, F, heightM, shoulders = null) {
       // (evened out, so that a limb that comes and goes does not make the drawing jump; but a dot that jumps away is let go of at once)
       const close = dot.map((a, k) => (a ? g0[g] / (1 + (near(a, at[e][k]) / (s * far[g])) ** e2[g]) : 0)), pull = even(dot.map((a, k) => (a ? close[k] * Math.max(0, Math.min(1, leg ? (a[3] + 0.3) / 0.4 : (a[3] - 0.05) / 0.45)) : 0)), 6);
       for (let k = 0; k < n; k++) { const q = at[e][k], a = dot[k], w = Math.max(0, Math.min(close[k], pull[k])); out[k][i + e] = [q[0] + w * ((a ? a[0] : 0) - q[0]), q[1] + w * ((a ? a[1] : 0) - q[1])]; }
+      const sure = leg || g > 2 ? null : told(js[e]); if (sure) for (let k = 0; k < n; k++) { const a = arms[k][js[e]], u = Math.max(0, Math.min(1, sure[k])), o = out[k][i + e]; if (a) out[k][i + e] = [o[0] + u * (a[0] - o[0]), o[1] + u * (a[1] - o[1])]; }
     }
   }
   return { out, p, put };

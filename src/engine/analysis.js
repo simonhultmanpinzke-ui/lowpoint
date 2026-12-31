@@ -15,7 +15,7 @@ import { clubSpec, displayClub3D } from './club3d.js';
 import { clubIn3D, HELD, onGround } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { clubFromPath, finderSize, headPath, meetsBall, outOfPicture, overTheGrip, smoothHeads, takeHeads } from './clubhead.js';
-import { loadClubNet } from './clubnet.js';
+import { loadArmNet, loadClubNet } from './clubnet.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
 import { bodyOnPicture, offFilm, phoneOf, seenPhone } from './onpicture.js';
 import { handsOfPair, offPicture, pairPhones } from './pair.js';
@@ -272,7 +272,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   const profile = { hand, heightM: session.heightM || 1.78 };
   onStage('Loading the body model');
   await loadPose('heavy', () => {});
-  const Q = session.quick || null, clubNet = kind === 'swing' && (!Q || Q.club) ? await loadClubNet() : null;
+  const Q = session.quick || null, clubNet = kind === 'swing' && (!Q || Q.club) ? await loadClubNet() : null, armNet = clubNet && !Q ? await loadArmNet() : null;
   // without the network the club is followed from where it lies at address
   if (kind === 'swing' && !clubNet && !Q) for (const key of keys) { const vs = session.views[key]; if (!vs.seed) await suggestSeed(vs, kind, { hand, club: session.club, heightM: profile.heightM }); }
   const V = {};
@@ -283,7 +283,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     const tr = await trackView(vs.src, {
       view: key, window: vs.window, seed: vs.seed, signal, headFs: kind === 'swing' ? vs.src.fileFps / vs.timeScale / (Q?.every || 1) : 0, every: Q?.every || 1, look: Q?.look || null,
       onProgress: (f) => onProgress((done + f) / keys.length),
-      onFrame, onClub: () => onStage('Following the club', key), net: key === 'oh' ? null : clubNet, scan: vs.scan, address: vs.addressFrame,
+      onFrame, onClub: () => onStage('Following the club', key), net: key === 'oh' ? null : clubNet, armNet: key === 'oh' ? null : armNet, hand, scan: vs.scan, address: vs.addressFrame,
     });
     done++;
     // real time, sample rate
