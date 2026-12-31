@@ -14,16 +14,16 @@
 @keyframes hx-wipe { from { transform: scaleX(0); } }
 
 /* the score: the number on the left, the line running off to the right edge */
-.hx-score { position: relative; z-index: 3; flex: none; height: clamp(58px, 8.4dvh, 74px); margin: clamp(8px, 1.5dvh, 16px) -20px 0; user-select: none; -webkit-user-select: none; }
+.hx-score { position: relative; z-index: 3; flex: none; height: clamp(72px, 12.2dvh, 108px); margin: clamp(6px, 1.2dvh, 12px) -20px 0; user-select: none; -webkit-user-select: none; }
 .hx-score.none { z-index: auto; flex: 1 1 0; height: auto; min-height: 150px; margin-top: clamp(10px, 2.2dvh, 24px); }
 .hx-plot { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .hx-line { fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.25s; } .going .hx-line { stroke: var(--accent); } .hx-dot { fill: var(--bg); stroke: var(--ink); stroke-width: 1.6; opacity: 0; transition: opacity 0.2s; } .going .hx-dot { opacity: 1; }
-.hx-read { position: absolute; z-index: 2; left: 20px; top: 0; bottom: 0; display: grid; grid-template: "num lab" 1fr "num delta" 1fr / auto auto; align-content: center; gap: 3px 12px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; transition: transform 0.4s var(--spring); transform-origin: 0 50%; }
+.hx-read { position: absolute; z-index: 2; left: 20px; top: 0; bottom: 0; display: grid; grid-template: "num lab" 1fr "num delta" 1fr / auto auto; align-content: center; gap: 4px 14px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; transition: transform 0.4s var(--spring); transform-origin: 0 50%; }
 .hx-read:active { transform: scale(0.965); transition-duration: 0.08s; }
-.hx-lab { grid-area: lab; align-self: end; font: 600 14px/1.2 var(--font-ui); color: var(--ink); white-space: nowrap; }
-.hx-num { grid-area: num; align-self: center; font: 720 clamp(44px, 6.4dvh, 56px)/0.9 var(--font-display); font-stretch: 80%; letter-spacing: 0; color: var(--data); font-variant-numeric: tabular-nums; }
-.hx-delta { grid-area: delta; align-self: start; display: flex; align-items: center; gap: 5px; font: 500 13px/1.2 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-.hx-delta b { display: inline-flex; align-items: center; gap: 4px; font: 650 13px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; }
+.hx-lab { grid-area: lab; align-self: end; font: 650 16px/1.2 var(--font-ui); color: var(--ink); white-space: nowrap; }
+.hx-num { grid-area: num; align-self: center; font: 760 clamp(76px, 13.4dvh, 118px)/0.86 var(--font-display); font-stretch: 78%; letter-spacing: 0; color: var(--data); font-variant-numeric: tabular-nums; }
+.hx-delta { grid-area: delta; align-self: start; display: flex; align-items: center; gap: 5px; font: 500 14px/1.2 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+.hx-delta b { display: inline-flex; align-items: center; gap: 4px; font: 650 14px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; }
 .hx-delta b i { width: 8px; height: 7px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .hx-delta.down b i { transform: rotate(180deg); }
 .hx-delta.up b { color: #1E6B3C; } .hx-delta.down b { color: #A23A12; }
 .hx-scrub { position: absolute; z-index: 1; right: 0; top: 0; bottom: 0; left: 130px; cursor: ew-resize; touch-action: pan-y; outline-offset: -6px; }
@@ -86,13 +86,13 @@
   .hx { -webkit-mask-image: none; mask-image: none; }
   #app[data-screen="home"] { --peek: 44px; --bar: calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))); }
   .hx-one { display: grid; grid-template: "hi do" auto "score do" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.05fr); gap: 0 26px; max-width: none; min-height: 250px; padding-top: 4px; }
-  .hx .hx-greet { grid-area: hi; font-size: min(clamp(28px, 10dvh, 44px), calc((50vw - 80px) / (var(--n) * 0.455))); } .hx .hx-score { grid-area: score; min-height: 0; margin: 8px 0 0 -20px; } .hx-score:not(.none) { height: 74px; } .hx-self .hx-arrow { display: none; } .hx-self .hg-ic-draw { height: calc(100% - 26px); } .hx .hx-do { grid-area: do; margin: 0; grid-template-rows: 1fr 1.05fr; gap: 8px; } .hx-swing, .hx-putt, .hx-self { height: auto; min-height: 0; }
+  .hx .hx-greet { grid-area: hi; font-size: min(clamp(28px, 10dvh, 44px), calc((50vw - 80px) / (var(--n) * 0.455))); } .hx .hx-score { grid-area: score; min-height: 0; margin: 8px 0 0 -20px; } .hx-score:not(.none) { height: 96px; } .hx-num { font-size: 104px; } .hx-self .hx-arrow { display: none; } .hx-self .hg-ic-draw { height: calc(100% - 26px); } .hx .hx-do { grid-area: do; margin: 0; grid-template-rows: 1fr 1.05fr; gap: 8px; } .hx-swing, .hx-putt, .hx-self { height: auto; min-height: 0; }
   .hx-more { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
 }
 @media (max-width: 350px) { .hx-go { padding: 13px 14px; } .hx-t b { font-size: 23px; } .hx-t span { font-size: 13px; } .hx-arrow { width: 40px; height: 40px; right: 10px; bottom: 10px; } .hx-swing .golfer { right: 52px; } .hx-self .hx-arrow { display: none; } }
 @media (max-height: 740px) and (orientation: portrait) { .hx-self .hx-arrow { display: none; } .hx-self .hg-ic-draw { right: 10px; height: calc(100% - 52px); } }
 @media (max-width: 350px) { .hx-self .hg-ic-draw { right: 12px; height: calc(100% - 48px); } }
-@media (max-height: 640px) and (orientation: portrait) { .hx-lab, .hx-delta { font-size: 13px; } .hx-score.none { min-height: 128px; } }
+@media (max-height: 640px) and (orientation: portrait) { .hx-lab { font-size: 14px; } .hx-delta, .hx-delta b { font-size: 13px; } .hx-score.none { min-height: 128px; } }
 
 /* the switches (glide.js): the pill glides to what was picked and follows a finger */
 .seg > .pill.glide { top: 0; left: 0; bottom: auto; right: auto; margin: 0; padding: 0; min-height: 0; pointer-events: none; transition: transform 0.45s var(--spring), width 0.45s var(--spring), scale 0.3s var(--spring), opacity 0.15s; } .seg.grab > .pill { scale: 0.94; } .seg.has-pill > button { background: none !important; transition: color 0.22s var(--ease); touch-action: pan-y; }

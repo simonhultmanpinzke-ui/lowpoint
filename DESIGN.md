@@ -61,7 +61,7 @@ colour from edge to edge. The black-and-white round arrows on the home buttons s
 - Pencil notes from the yardage book: hand-drawn circle strokes and an ember Anton note.
 - Stick-figure golfer (lead blue, trail pink) from `ui/poses.js`: the intro only.
 - Drawn golfer (`ui/golfer.js`) on the Swing button, Self analysis and the empty Library: flat shapes of a swing written by hand, key by key (`tools/golfer/swing.js`; `make.mjs` writes `ui/golfershapes.js`), played in slow motion, slowest through the strike; no real player.
-- Home's swing score is one quiet row: a small number, two words, a thin grey line. The golfer has the room.
+- Home's swing score is one row: the number big (about 100 px on a phone; 50 was "way too small"), two words, a small thin grey line beside it.
 
 ## Motion
 - GSAP timelines. Entrances 0.5–0.9 s, `expo.out`; pops `back.out(2)`; tracer draws `power2.inOut`.

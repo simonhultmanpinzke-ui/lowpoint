@@ -1,4 +1,4 @@
-// The swing score on Home, one quiet row: the number, what changed, and a thin line of the last lessons. A finger on the line wakes it: the marker
+// The swing score on Home, one row: the number, big, what changed, and a small thin line of the last lessons. A finger on the line wakes it: the marker
 // jumps from lesson to lesson with a tick, the digits roll to that day's score and the swing itself stands over the line. The number opens the
 // lesson it shows. Without Pro there is no line yet, before the first lesson the drawing the app is named after.
 import { h, s } from './dom.js';
@@ -72,7 +72,7 @@ export function scoreline({ go, pics, clips }) {
 
   const draw = (anim) => {
     const W = (W0 = el.clientWidth), H = (H0 = el.clientHeight); if (!W || !H) return; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); P = [];
-    if (!line) return; const left = read.offsetLeft + read.offsetWidth + 26, x1 = W - 28, gap = Math.min(W > 500 ? 34 : 24, (x1 - left) / (n - 1)), x0 = x1 - gap * (n - 1), top = 15, foot = H - 15;
+    if (!line) return; const left = read.offsetLeft + read.offsetWidth + 26, x1 = W - 28, gap = Math.min(W > 500 ? 34 : 24, (x1 - left) / (n - 1)), x0 = x1 - gap * (n - 1), top = H / 2 - Math.max(11, Math.min(24, H / 2 - 15, (x1 - x0) * 0.24)), foot = H - top; // low and quiet however big the number is, flatter where it is short
     const v = pts.map((l) => l.score); let lo = Math.min(...v), hi = Math.max(...v); const pad = Math.max(0, (12 - (hi - lo)) / 2); lo -= pad; hi += pad;
     P = pts.map((l, i) => [x0 + gap * i, foot - ((l.score - lo) / (hi - lo)) * (foot - top)]);
     const ln = s('path', { class: 'hx-line', d: `M${num(P[0][0])} ${num(P[0][1])}${curve(P)}`, pathLength: 1 }), dots = P.slice(0, -1).map((p) => s('circle', { class: 'hx-dot', cx: num(p[0]), cy: num(p[1]), r: 3 }));
