@@ -9,9 +9,9 @@ const whole = (l, n, why) => {
   for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) assert.ok(!hit(l[i], l[j]), `${why}: ${l[i].id} is on ${l[j].id}`);
 };
 let n = 0; const t = (name, f) => { f(); n++; console.log('ok  ', name); };
-const S = standard();
+const S = remove(standard(), 'train'); // (Practice came later: practice.test.mjs)
 
-t('Home as it comes', () => { whole(S, 7, 'standard'); assert.equal(bottom(S), 18); });
+t('Home as it comes', () => { whole(standard(), 8, 'standard'); assert.equal(bottom(standard()), 20); whole(S, 7, 'without Practice'); assert.equal(bottom(S), 18); });
 t('held where it was, nothing moves', () => { for (const o of S) assert.deepEqual(place(S, o.id, o.x + 0.2, o.y - 0.3), S); });
 t('two of a size change places', () => { const l = place(S, 'putt', 1.8, 7.2); assert.equal(at(l, 'putt'), '2 7 2x2'); assert.equal(at(l, 'self'), '0 7 2x2'); assert.equal(at(l, 'next'), at(S, 'next')); whole(l, 7, 'swap'); });
 t('a whole row goes in between two others, and its own row closes', () => { const l = place(S, 'score', 0, 4.2); assert.deepEqual(['greet', 'swing', 'score', 'putt', 'self', 'next'].map((i) => at(l, i)), ['0 0 4x2', '0 2 4x2', '0 4 4x3', '0 7 2x2', '2 7 2x2', '0 9 4x5']); whole(l, 7, 'row down');

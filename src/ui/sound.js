@@ -146,6 +146,16 @@ const SOUNDS = {
   soft: (a, t) => tone(a, t, 220, { type: 'triangle', peak: 0.08, attack: 0.01, decay: 0.3 }),
 };
 
+/** A tone that goes on until it is stopped: set(null) silent, set(0) low and soft, up to set(1) high and clear (the slow rehearsal of practice mode). Not under the switch for sounds: whoever starts it asked to hear it. */
+export function hum() {
+  let o = null, o2 = null, g = null, a = null;
+  try { a = audio(); if (a) { if (a.state === 'suspended') a.resume(); g = a.createGain(); g.gain.value = 0; g.connect(master); o = a.createOscillator(); o2 = a.createOscillator(); o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = 174; o2.frequency.value = 261; const g2 = a.createGain(); g2.gain.value = 0.3; o.connect(g); o2.connect(g2).connect(g); o.start(); o2.start(); } } catch { a = null; }
+  return {
+    set(d) { if (!a) return; const t = a.currentTime, f = d == null ? 174 : 174 * 2 ** (d * 1.9); o.frequency.setTargetAtTime(f, t, 0.05); o2.frequency.setTargetAtTime(f * (d > 0.02 ? 1.414 : 1.5), t, 0.05); g.gain.setTargetAtTime(d == null ? 0 : 0.07 + d * 0.16, t, 0.06); },
+    stop() { if (!a) return; const t = a.currentTime; try { g.gain.setTargetAtTime(0, t, 0.05); o.stop(t + 0.4); o2.stop(t + 0.4); } catch { /* it has stopped */ } a = null; },
+  };
+}
+
 /** Play a named effect. Returns nothing; failures are silent by design. */
 export function play(name, delay = 0) {
   given.sound = performance.now();

@@ -31,7 +31,7 @@ export function levelFor(xp = W().xp || 0) {
   return { i, name, from, next: next ? { name: next[0], at: next[1] } : null, progress, xp };
 }
 
-export const XP = { snapshot: 40, lesson: 100, indepth: 150, drill: 15, streakDay: 10, better: 50 };
+export const XP = { snapshot: 40, lesson: 100, indepth: 150, drill: 15, practice: 30, streakDay: 10, better: 50 };
 
 // ---------------------------------------------------------------------------------------------
 // badges
@@ -73,6 +73,14 @@ export function rewardLesson(lesson, { tier, views = [], better = false } = {}) 
   const after = levelFor();
   if (after.i > before) ev.push({ type: 'level', name: after.name });
   return ev;
+}
+
+/** Award a session of practice mode, five balls or more. */
+export function rewardPractice(balls) {
+  if (!(balls >= 5)) return []; const ev = [], before = levelFor().i; addXp(XP.practice); ev.push({ type: 'xp', n: XP.practice });
+  const st = touchStreak(); if (st) { addXp(XP.streakDay); ev.push({ type: 'xp', n: XP.streakDay, why: 'streak' }, { type: 'streak', n: st }); }
+  if (st >= 3 && awardBadge('streak-3')) ev.push({ type: 'badge', id: 'streak-3', name: BADGES['streak-3'].name }); if (st >= 7 && awardBadge('streak-7')) ev.push({ type: 'badge', id: 'streak-7', name: BADGES['streak-7'].name });
+  const after = levelFor(); if (after.i > before) ev.push({ type: 'level', name: after.name }); return ev;
 }
 
 /** Award a ticked drill. */

@@ -65,7 +65,8 @@ export async function openNativeCamera({ facing, fps, quality, stage, onFrame })
   };
   return {
     info: { fps: +info.fps || fps, width: +info.width || 0, height: +info.height || 0, quality: String(info.quality || quality) },
-    layout: () => (closed ? null : p.layout(rectOf(stage)).catch(() => null)),
+    /** the picture fills the stage; with at (the whole picture, from the stage's corner) it lies there, and the page hides what sticks out */
+    layout: (at = null) => { if (closed) return null; const r = rectOf(stage); return p.layout(at ? { x: r.x + at.x, y: r.y + at.y, w: at.w, h: at.h } : r).catch(() => null); },
     setBox: (b) => (closed ? null : p.setBox(b).catch(() => null)),
     mark: async () => +(await p.mark()).t,
     /** the clip as a Blob, with where it starts on the camera's clock */

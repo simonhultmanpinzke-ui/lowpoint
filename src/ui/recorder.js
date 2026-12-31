@@ -39,7 +39,7 @@ const loadPrefs = () => {
     return { ...DEFAULTS, ...saved, v: PREFS_V };
   } catch { return { ...DEFAULTS, v: PREFS_V }; }
 };
-const savePrefs = (p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ } };
+const keepPrefs = (p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ } };
 
 const LIFE = 11, STAGGER = 5, LEAD = 1.5; // seconds: a rolling recorder's life, the gap between two, the least kept before a takeaway
 const NLEAD = 2, MANUAL_MAX = 60; // native camera: kept before a takeaway; the longest clip filmed with the button
@@ -57,8 +57,13 @@ function pickMime() {
   return all.find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) ?? '';
 }
 
-export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
-  const P = loadPrefs();
+/**
+ * coach: practice mode (practice.js) on top of the same camera. { view, el: stands under the picture in place of the button, over: lies on the picture,
+ * corner: the button top right, close(), line(): what the status says, eyes(moving): seconds between two looks at the body or 0, body(t, points, w, h),
+ * wants(): is a swing to be kept now, heard(): a swing was found, clip(c): it is saved ({ blob, start, hit, exact, shot }), camera(state, more): 'live' or 'none' }
+ */
+export function recordScreen({ go, onAnalyse, onImport, left = () => false, coach = null }) {
+  const P = loadPrefs(), own = { mode: P.mode, view: P.view, replay: P.replay }, savePrefs = (p) => keepPrefs(coach ? { ...p, ...own } : p); if (coach) Object.assign(P, { mode: 'auto', view: coach.view, replay: false });
   let stream = null, gone = false, armed = P.mode === 'auto', single = false, paused = 0;
   let det = new SwingDetector({ sensitivity: P.sens });
   const recs = [];          // { mr, t0, chunks, keep, swing, cutAt, cutMax, manual }
@@ -82,16 +87,16 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   let prevGray = null, lastT = 0;
 
   const btn = (cls, label, kid, onclick) => h('button', { class: cls, type: 'button', 'aria-label': label, onclick }, kid);
-  const close = btn('rec-b', 'Close', svgIcon('M6 6l12 12M18 6L6 18'), () => go('home'));
+  const close = btn('rec-b', 'Close', svgIcon('M6 6l12 12M18 6L6 18'), () => (coach ? coach.close() : go('home')));
   const settingsBtn = btn('rec-b', 'Recording settings', svgIcon('M4 7h10M18 7h2M4 17h4M12 17h8M14 4.500v5M8 14.500v5'), () => openSettings());
-  const top = h('header', { class: 'rec-top' }, close, status, settingsBtn);
+  const top = h('header', { class: 'rec-top' }, close, status, coach ? coach.corner : settingsBtn);
   // how to stand: a golfer in thin lines swings inside the box until a real one stands there
   const ghostBox = h('div', { class: 'rec-ghost', 'aria-hidden': 'true' }), ghosts = {}; let ghost = null;
   const viewSeg = h('div', { class: 'seg rec-views', role: 'group', 'aria-label': 'Where the phone stands' });
   const flash = h('i', { class: 'rec-flash', 'aria-hidden': 'true' });
   // the launch monitor, when there is one: how it is doing, then the last ball in figures that can be read from where the golfer stands
   const mon = monitor(), monNow = h('span', { class: 'rec-mon-now' }), monBox = h('button', { class: 'rec-mon', type: 'button', hidden: true, onclick: () => { paused++; openMonitor().done.then(() => { paused = Math.max(0, paused - 1); }); } });
-  const stage = h('div', { class: 'rec-stage' }, video, ghostBox, boxSvg, flash, info, monBox, viewSeg, top, replay);
+  const stage = h('div', { class: 'rec-stage' }, video, ghostBox, boxSvg, flash, info, coach ? coach.over : [monBox, viewSeg], top, replay);
 
   const modeSeg = h('div', { class: 'seg rec-modes', role: 'group', 'aria-label': 'Recording mode' });
   const recBtn = h('button', { class: 'rec-btn', type: 'button', onclick: () => onRecBtn() }, h('i', { class: 'rec-ring', 'aria-hidden': 'true' }), h('span', { class: 'rec-btn-in' }));
@@ -99,8 +104,8 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   const flip = btn('rec-side', 'Switch camera', svgIcon('M4 8h3l1.600-2.200h6.800L17 8h3v11H4zM9 13.500a3 3 0 0 1 5.200-2M15 12.500a3 3 0 0 1-5.200 2M14.200 9.600v1.900h-1.900M9.800 16.400v-1.900h1.900'), () => {
     P.facing = P.facing === 'user' ? 'environment' : 'user'; savePrefs(P); play('tap'); haptic('select'); if (!still()) flip.firstChild.animate([{ transform: 'none' }, { transform: 'rotate(180deg)' }], { duration: 420, easing: 'cubic-bezier(.3,1.3,.4,1)' }); startCamera();
   });
-  const bar = h('footer', { class: 'rec-bar' }, h('div', { class: 'rec-row' }, tray, recBtn, flip), modeSeg);
-  const root = h('div', { class: 'recorder' }, h('div', { class: 'rec-view' }, stage), bar);
+  const bar = coach ? h('footer', { class: 'rec-bar rec-coach' }, coach.el) : h('footer', { class: 'rec-bar' }, h('div', { class: 'rec-row' }, tray, recBtn, flip), modeSeg);
+  const root = h('div', { class: 'recorder' + (coach ? ' coached' : '') }, h('div', { class: 'rec-view' }, stage), bar);
 
   const seg = (el, opts, get, set) => {
     const draw = () => { el.replaceChildren(...opts.map(([v, label]) => h('button', { type: 'button', 'aria-pressed': String(get() === v), onclick: () => { if (get() !== v) { play('tap'); haptic('select'); set(v); draw(); } } }, label))); };
@@ -124,7 +129,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const W = stage.clientWidth, H = stage.clientHeight;
     if (!W || !H) return;
     // upright, the box keeps clear of the status line above it and of its own words and the frame rate below
-    const up = innerHeight >= innerWidth, head = up ? top.offsetHeight + 8 : 16, foot = up ? (monBox.hidden ? 98 : Math.max(98, Math.min(74 + monBox.offsetHeight, H * 0.36))) : 40;
+    const up = innerHeight >= innerWidth, head = up ? top.offsetHeight + 8 : 16, foot = coach ? 40 : up ? (monBox.hidden ? 98 : Math.max(98, Math.min(74 + monBox.offsetHeight, H * 0.36))) : 40;
     const bw = Math.min(W * 0.74, H * 0.62), bh = Math.min(H - head - foot, H * 0.78, bw * 1.62);
     const x = (W - bw) / 2, y = head + (H - head - foot - bh) / 2, r = 22, c = Math.min(38, bw * 0.17);
     Object.assign(ghostBox.style, { left: `${x}px`, top: `${y + bh * 0.05}px`, width: `${bw}px`, height: `${bh * 0.92}px` });
@@ -142,6 +147,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
       ncam.layout();
       sendBox();
     }
+    if (aim) slide();
   }
   // the native camera reads the box itself, as parts of its upright picture
   function sendBox() {
@@ -149,15 +155,32 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const b = boxInVideo(), W = ncam.info.width, H = ncam.info.height;
     if (b && W && H) ncam.setBox({ x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H });
   }
+  const videoSize = () => (ncam ? [ncam.info.width, ncam.info.height] : [video.videoWidth, video.videoHeight]);
+  // Practice mode knows where the golfer stands: the finder then watches the room a swing takes round them, near or far, and the
+  // picture, which is cut to fill the screen, is moved so that all of them can be seen. { x, nose, feet, tall } as parts of the picture.
+  let aim = null;
+  function aimAt(f) {
+    if (f === null) { aim = null; if (ncam) ncam.layout(); slide(); sendBox(); return; } if (!f || (f[27][3] ?? 1) < 0.2) return; const nose = f[0][1], feet = Math.max(f[27][1], f[28][1], f[31][1], f[32][1]), tall = feet - nose, x = (f[23][0] + f[24][0]) / 2; if (!(tall > 0.12) || nose < -0.05) return;
+    if (aim && Math.abs(aim.x - x) < 0.06 * tall && Math.abs(aim.nose - nose) < 0.05 * tall && Math.abs(aim.tall - tall) < 0.08 * tall) return;
+    aim = { x, nose, feet: Math.min(1, feet), tall }; prevGray = null; slide(); sendBox();
+  }
+  function slide() {
+    const [vw, vh] = videoSize(), W = stage.clientWidth, H = stage.clientHeight; if (!vw || !vh || !W || !H) return; if (!aim) { video.style.objectPosition = ''; return; }
+    const k = Math.max(W / vw, H / vh), clamp = (o, room) => Math.min(0, Math.max(room, o)), { nose, feet, tall } = aim, lo = nose - 0.36 * tall, hi = feet + 0.07 * tall, x = ncam && P.facing === 'user' ? 1 - aim.x : aim.x;
+    // room for the club above the head when there is some, but the feet first
+    const oy = clamp((hi - lo) * vh * k > H ? H - hi * vh * k : H / 2 - ((lo + hi) / 2) * vh * k, H - vh * k), ox = clamp(W / 2 - x * vw * k, W - vw * k);
+    if (ncam) ncam.layout({ x: ox, y: oy, w: vw * k, h: vh * k }); else video.style.objectPosition = `${ox.toFixed(1)}px ${oy.toFixed(1)}px`;
+  }
   const ro = new ResizeObserver(drawGuide);
   ro.observe(stage);
 
   // the box in the video's own pixels (the picture fills the screen, cropped), with a margin so a golfer a
   // little outside it still counts
   function boxInVideo() {
-    const [vw, vh] = ncam ? [ncam.info.width, ncam.info.height] : [video.videoWidth, video.videoHeight];
+    const [vw, vh] = videoSize();
     const W = stage.clientWidth, H = stage.clientHeight;
     if (!vw || !vh || !boxPx) return null;
+    if (aim) { const { x, nose, feet, tall } = aim, a = Math.max(0, x * vw - 0.65 * tall * vh), b = Math.min(vw, x * vw + 0.65 * tall * vh), c = Math.max(0, nose - 0.42 * tall) * vh; return { x: a, y: c, w: b - a, h: Math.min(1, feet + 0.05 * tall) * vh - c }; }
     const k = Math.max(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2, m = 0.12;
     let x0 = (boxPx.x - boxPx.w * m - ox) / k, x1 = (boxPx.x + boxPx.w * (1 + m) - ox) / k;
     let y0 = (boxPx.y - boxPx.h * m - oy) / k, y1 = (boxPx.y + boxPx.h * (1 + m) - oy) / k;
@@ -175,7 +198,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   /** every ball to the swing it was hit with: the numbers come after the clip, or the clip after the numbers */
   function matchShots() {
     const P = pairUp(clips.map((c) => c.wall).filter(Boolean), mon.state.shots);
-    for (const c of clips) { const q = c.wall && P.get(c.wall); if (!q || c.shot === q) continue; c.shot = q; if (c.id) keepShot(c.id, q); if (replayOf === c) replayShot(c); }
+    for (const c of clips) { const q = c.wall && P.get(c.wall); if (!q || c.shot === q) continue; c.shot = q; if (c.id) keepShot(c.id, q); if (replayOf === c) replayShot(c); coach?.shot(c, q); }
   }
   /** from the clock of the camera to the clock on the wall, in ms */
   const wall = (from, to) => { const k = Date.now() - clock() * 1000; return { from: k + from * 1000, to: k + to * 1000 }; }, born = Date.now();
@@ -215,7 +238,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     drawGuide();
     try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
     if (mime === null) return noCamera('This browser can show the camera but cannot record it. Update iOS, or film with the Camera app and import the video.');
-    setMode();
+    coach?.camera('live'); setMode();
     loop();
     loadBody();
   }
@@ -243,7 +266,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     drawGuide();
     try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
     log('native camera', fpsNow, cam.info.width, cam.info.height);
-    setMode();
+    coach?.camera('live'); setMode();
     keepAlive();
     loadBody();
     return true;
@@ -274,13 +297,14 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
       e.target.value = '';
       if (!f) return;
       mon.swing(); const c = await addClip(f, 0, true, fpsNow, { from: filmed || Date.now(), to: Date.now() });
-      if (c) openClip(c);
+      if (c && !coach) openClip(c);
     } });
     const title = preview ? (touch ? 'Film with your phone\u2019s camera' : 'The live camera is off in this preview') : why;
     // the phone's standard camera sheet is all a page here can open: one button, about 30 fps, no setting
     const where = preview
       ? (touch ? 'This preview can only open the phone\u2019s standard camera, which films one swing at a time at 30 fps. For 240 fps, film in Slo-mo in your Camera app, then choose the video.' : 'Auto filming at 240 fps works in the Lowpoint app on your iPhone. Here you can pick a video you have.')
       : denied ? 'Allow the camera in Settings, Lowpoint, then come back.' : 'Close other apps that use the camera and try again.';
+    if (coach) { coach.camera('none', { title, where, denied, preview, film: touch ? () => film.click() : null, add: (f, swing = null) => addClip(f, swing?.start || 0, true, 0, null, swing), again: () => startCamera() }); showGhost(true); status.textContent = ''; stage.append(film); return; }
     const panel = h('div', { class: 'rec-nocam' },
       h('b', {}, title), h('p', {}, where),
       h('div', { class: 'rec-nocam-do' },
@@ -344,7 +368,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const type = (r.mr.mimeType || mime || 'video/mp4').split(';')[0];
     const blob = new Blob(r.chunks, { type });
     const swingAt = r.swing ? Math.max(0, r.swing.start - r.t0) : 0;
-    addClip(blob, swingAt, r.manual, fpsNow, r.swing ? r.wall : wall(r.t0, now()));
+    addClip(blob, swingAt, r.manual, fpsNow, r.swing ? r.wall : wall(r.t0, now()), r.swing ? { start: swingAt, hit: Math.max(0, r.swing.peak - r.t0), exact: false } : null);
   }
 
   // Auto: keep two rolling recorders; when a swing is found, keep the one that began before it
@@ -366,11 +390,11 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   /** the edge of the picture lights up: seen from where the golfer stands */
   const caught = () => { play('strike'); haptic('medium'); flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); };
   function onSwing(ev, t) {
-    mon.swing(); const when = wall(ev.start, ev.end);
+    mon.swing(); coach?.heard(); const when = wall(ev.start, ev.end);
     if (ncam) {
       // the phone keeps every frame: cut from a little before the takeaway once the finish is over
       const cutAt = Math.max(ev.end + +P.post, t + 0.3);
-      pend.push({ from: ev.start - NLEAD, at: ev.start, cutAt, cutMax: cutAt + 3, manual: false, wall: when });
+      pend.push({ from: ev.start - NLEAD, at: ev.start, hit: ev.peak, cutAt, cutMax: cutAt + 3, manual: false, wall: when });
       say('Swing found, saving…', 1.2);
       return;
     }
@@ -394,7 +418,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const cam = ncam;
     if (!cam) return;
     cam.clip(c.from, Math.max(to, c.from + 0.5))
-      .then((r) => addClip(r.blob, Math.max(0, c.at - r.start), c.manual, r.fps, c.wall))
+      .then((r) => addClip(r.blob, Math.max(0, c.at - r.start), c.manual, r.fps, c.wall, c.hit ? { start: c.at - r.start, hit: c.hit - r.start, exact: true } : null))
       .catch((e) => { log('clip failed', String(e?.message || e)); if (!gone) say('That clip could not be saved', 2.5); });
   }
   function startManualNative() {
@@ -446,25 +470,25 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   // watching: on a phone whose model is slow (no graphics chip for it), stop using it and go on motion alone.
   // The first look sets the model up and is always slow, so it does not count.
   function bodyCheck(t, moving) {
-    if (!pose || poseSlow || poseBusy || paused) return;
-    const every = moving ? (poseCost < 0.07 ? 0.2 : 0) : 0.8;
+    if (!pose || (poseSlow && !coach) || poseBusy || paused) return;
+    const every = coach ? coach.eyes(moving, poseCost) : moving ? (poseCost < 0.07 ? 0.2 : 0) : 0.8;
     if (!every || t - poseAt < every) return;
     poseBusy = true; poseAt = t;
     if (ncam) {
       // the native camera's picture is not in the page: look at a small still of it
-      ncam.snapshot().then((img) => { if (img && !gone && pose) bodyLook(t, img); }).catch(() => {}).finally(() => { poseBusy = false; });
+      ncam.snapshot().then((img) => { if (img && !gone && pose) bodyLook(t, img, img.naturalWidth, img.naturalHeight); }).catch(() => {}).finally(() => { poseBusy = false; });
       return;
     }
-    bodyLook(t, video);
+    bodyLook(t, video, video.videoWidth, video.videoHeight);
     poseBusy = false;
   }
-  function bodyLook(t, src) {
+  function bodyLook(t, src, w, h2) {
     const t0 = performance.now();
     try {
       const res = detectPose(src, null, Math.max(1, (t - (bodyCheck.last || t)) * 1000));
       bodyCheck.last = t;
       const sum = poseSummary(res?.lm);
-      if (sum) { seenAt = t; det.feedPose(t, sum); }
+      if (sum) { seenAt = t; det.feedPose(t, sum); } if (coach) coach.body(t, res?.lm || null, w, h2);
     } catch { pose = null; }
     poseCost = (performance.now() - t0) / 1000;
     if (poseLooks++ === 0) return;
@@ -486,11 +510,11 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
       const ev = det.feed(t, m.e, m.cx, m.cy);
       globalThis.__lpRecE?.push([+t.toFixed(3), +m.e.toFixed(4), +m.raw.toFixed(4)]);
       if (det.lastReject) { log('not a swing', det.lastReject.why, +(det.lastReject.end - det.lastReject.start).toFixed(2)); det.lastReject = null; }
-      if (ev?.type === 'swing') { log('swing', +ev.start.toFixed(2), +ev.end.toFixed(2), +ev.energy.toFixed(3)); caught(); onSwing(ev, t); }
+      if (ev?.type === 'swing') { log('swing', +ev.start.toFixed(2), +ev.end.toFixed(2), +ev.energy.toFixed(3)); if (!coach || coach.wants()) { caught(); onSwing(ev, t); } }
       else if (ev?.type === 'settle') onSettle(t);
       bodyCheck(t, m.e >= det.on);
     }
-    if (P.mode === 'auto' && armed) roll(t);
+    if (P.mode === 'auto' && armed) roll(t); coach?.tick?.(t, m, det.on);
     if (manualRec?.native && t - manualRec.t0 > MANUAL_MAX) { stopManual(); syncBtn(); say('Saved. A clip stops at one minute', 2.5); }
     statusLine(t);
   }
@@ -512,7 +536,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   }
 
   function statusLine(t) {
-    if (root.classList.contains('no-cam')) return;
+    if (root.classList.contains('no-cam')) return; if (coach) return say(coach.line());
     if (P.mode === 'manual') {
       say(manualRec ? `Recording ${mmss(t - manualRec.t0)}` : 'Tap the button to record');
       return;
@@ -527,7 +551,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     root.dataset.mode = P.mode;
     if (P.mode === 'manual') { stopRecorders(false); armed = false; }
     else { if (manualRec) stopManual(); armed = true; det = new SwingDetector({ sensitivity: P.sens }); }
-    showGhost(P.mode === 'auto' && !clips.length);
+    showGhost(P.mode === 'auto' && !clips.length && !(coach && poseLooks > 1));
     syncBtn();
   }
   function syncBtn() {
@@ -557,13 +581,14 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   }
 
   // ------------------------------------------------------------------ clips
-  async function addClip(blob, swingAt, manual, fps = fpsNow, when = null) {
+  async function addClip(blob, swingAt, manual, fps = fpsNow, when = null, swing = null) {
     const at = new Date().toISOString(), key = `new:${clips.length}:${at}`;
-    const clip = { blob, swingAt, view: P.view, at, url: URL.createObjectURL(blob), id: null, key, manual, fps, wall: when, shot: null };
-    clips.push(clip); matchShots(); const had = clip.shot;
-    clip.id = await saveRecording(blob, { view: P.view, at, swingAt, kind: 'swing', fps, shot: had }).catch(() => null);
+    const clip = { blob, swingAt, view: P.view, at, url: URL.createObjectURL(blob), id: null, key, manual, fps, wall: when, shot: null, swing };
+    clips.push(clip); if (coach && !gone) coach.clip(clip); matchShots(); const had = clip.shot;
+    clip.id = swing?.sample ? null : await saveRecording(blob, { view: P.view, at, swingAt, kind: 'swing', fps, shot: had }).catch(() => null);
     if (clip.id && clip.shot !== had) keepShot(clip.id, clip.shot);
     if (gone) return;
+    if (coach) return clip;
     // heard from the ball, metres from the phone: the swing is in the cup
     play('cup'); haptic('success');
     if (!manual) say(`Swing ${clips.length} saved`, 2);
@@ -677,7 +702,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   document.addEventListener('visibilitychange', onVis);
 
   return {
-    els: [root],
+    els: [root], clips, root, fps: () => fpsNow, ready: () => !!pose, ghost: showGhost, aim: aimAt, flip: () => { P.facing = P.facing === 'user' ? 'environment' : 'user'; savePrefs(P); startCamera(); }, open: (c) => openClip(c), hold: (on) => { paused = Math.max(0, paused + (on ? 1 : -1)); },
     dispose: () => {
       gone = true; loopId++; offMon(); for (const c of Object.values(ghosts)) c.dispose(); pics.dispose();
       replayStop?.();

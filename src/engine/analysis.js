@@ -20,6 +20,7 @@ import { liftView, liftAt, solveBody } from './body3d.js';
 import { bodyOnPicture, offFilm, phoneOf, seenPhone } from './onpicture.js';
 import { handsOfPair, offPicture, pairPhones } from './pair.js';
 import { toFrame } from './steady.js';
+import { comesDown, stillBefore } from './quick.js';
 
 export const VIEW_NAMES = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 
@@ -258,6 +259,7 @@ function clubViews(V, fused) {
 
 /**
  * @param session { kind, hand, heightM, club, sameMoment, views:{fo,dtl,oh}, cams }
+ *   quick: { every, look, down, club } only some of the frames are looked at, and the club only when asked for (quick.js)
  * @param hooks { onStage(name, viewKey), onProgress(frac), onFrame(canvas, w, h, points), signal }
  */
 export async function processSession(session, { onStage = () => {}, onProgress = () => {}, onFrame = null, signal } = {}) {
@@ -270,16 +272,16 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   const profile = { hand, heightM: session.heightM || 1.78 };
   onStage('Loading the body model');
   await loadPose('heavy', () => {});
-  const clubNet = kind === 'swing' ? await loadClubNet() : null;
+  const Q = session.quick || null, clubNet = kind === 'swing' && (!Q || Q.club) ? await loadClubNet() : null;
   // without the network the club is followed from where it lies at address
-  if (kind === 'swing' && !clubNet) for (const key of keys) { const vs = session.views[key]; if (!vs.seed) await suggestSeed(vs, kind, { hand, club: session.club, heightM: profile.heightM }); }
+  if (kind === 'swing' && !clubNet && !Q) for (const key of keys) { const vs = session.views[key]; if (!vs.seed) await suggestSeed(vs, kind, { hand, club: session.club, heightM: profile.heightM }); }
   const V = {};
   let done = 0;
   for (const key of keys) {
     const vs = session.views[key];
     onStage('Tracking', key);
     const tr = await trackView(vs.src, {
-      view: key, window: vs.window, seed: vs.seed, signal, headFs: kind === 'swing' ? vs.src.fileFps / vs.timeScale : 0,
+      view: key, window: vs.window, seed: vs.seed, signal, headFs: kind === 'swing' ? vs.src.fileFps / vs.timeScale / (Q?.every || 1) : 0, every: Q?.every || 1, look: Q?.look || null,
       onProgress: (f) => onProgress((done + f) / keys.length),
       onFrame, onClub: () => onStage('Following the club', key), net: key === 'oh' ? null : clubNet, scan: vs.scan, address: vs.addressFrame,
     });
@@ -290,9 +292,10 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     const dts = []; for (let k = 1; k < t.length; k++) dts.push(t[k] - t[k - 1]);
     const fs = 1 / (median(dts) || 1 / 240);
     smoothTrack(tr, fs, kind === 'putt' ? 'putt' : 'swing');
+    if (Q && kind === 'swing') vs.addressFrame = tr.idx[stillBefore(tr.lm, nearestIndex(tr.idx, vs.addressFrame), fs)];
     if (tr.heads?.eye) vs.addressFrame = tr.idx[tr.seedK]; // the club says when it leaves the ball (clubeye.js lastAtRest)
     const addrK = Math.max(0, nearestIndex(tr.idx, vs.addressFrame));
-    const v = { view: key, tr, t, fs, addrK, vs, timeScale: vs.timeScale }, dr = vs.scan?.drop; if (dr && kind === 'swing') v.drop = { top: nearestIndex(tr.idx, dr.top), low: nearestIndex(tr.idx, dr.low) };
+    const v = { view: key, tr, t, fs, addrK, vs, timeScale: vs.timeScale }, dr = vs.scan?.drop; if (dr && kind === 'swing') v.drop = { top: nearestIndex(tr.idx, dr.top), low: nearestIndex(tr.idx, dr.low) }; if (Q?.down) v.drop = comesDown(tr.lm, tr.idx, Q.down);
     if (key === 'oh') {
       const C = tr.club;
       if (!C) throw new Error('The overhead view needs the putter and ball marked.');

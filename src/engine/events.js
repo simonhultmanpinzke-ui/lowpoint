@@ -233,7 +233,7 @@ function clubTurns(club, k0, kEnd, fs) {
 }
 
 /**
- * @param s series (s.drop: { top, low }, the frames between which the hands come down, when known), @param hand 'right'|'left', @param addrK address index hint
+ * @param s series (s.drop: { top, low }, the frames between which the hands come down, when known; told: low is within a tenth of a second of the ball), @param hand 'right'|'left', @param addrK address index hint
  * @returns { P:{P1..P10:{k,t,method}}, takeaway, quality }
  */
 export function detectSwingEvents(s, hand, addrK = 0) {
@@ -359,7 +359,9 @@ export function detectSwingEvents(s, hand, addrK = 0) {
     // without the club: the hands bottom out at about impact; face on, they also pass their address line
     const hA = H[kA];
     let kLow = -1, zLow = Infinity;
-    for (let k = kTop + 1; k <= winEnd; k++) if (hz[k] < zLow) { zLow = hz[k]; kLow = k; }
+    // (a quick check knows from the swing finder about when the ball was hit: a hitch on the way down is not taken for it)
+    const kFrom = d?.told ? Math.max(kTop, Math.round(d.low - 0.09 * fs)) : kTop; if (d?.told) winEnd = Math.max(kFrom + 1, Math.min(n - 1, Math.round(d.low + 0.08 * fs)));
+    for (let k = kFrom + 1; k <= winEnd; k++) if (hz[k] < zLow) { zLow = hz[k]; kLow = k; }
     // Both cues are taken between frames and averaged before rounding to one. The bottom of the hands' path is
     // flat (about a centimetre over a tenth of a second), so the body model's jitter puts the single lowest frame
     // a frame either way; the low point is the vertex of a parabola fitted over 0.06 s either side of it
@@ -367,7 +369,7 @@ export function detectSwingEvents(s, hand, addrK = 0) {
     const cands = [];
     if (kLow > 0) cands.push(lowPoint(hz, kLow, Math.max(2, Math.round(0.06 * fs))));
     if (isNum(hA[0])) {
-      const c = crossing(s, (k) => H[k][0] - (hA[0] + 0.05), kTop, winEnd, +1);
+      const c = crossing(s, (k) => H[k][0] - (hA[0] + 0.05), kFrom, winEnd, +1);
       if (c) cands.push(c.k + (c.t - s.t[c.k]) / dt);
     }
     if (cands.length) {

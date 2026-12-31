@@ -15,6 +15,7 @@ import { LESSON_TIERS } from '../store/catalog.js';
 import { clubName } from './reveal.js';
 import { measure } from './measure.js';
 import { tourBand } from './charts.js';
+import { levelsArt, practiceWords } from './practicecard.js';
 
 const arrow = () => h('span', { class: 'hx-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
 const button = (cls, label, act, ...kids) => h('button', { type: 'button', class: cls, 'aria-label': label, onclick: () => { play('tap'); act(); } }, ...kids);
@@ -95,6 +96,7 @@ const lens = () => h('span', { class: 'hx-lens', 'aria-hidden': 'true' }, h('i')
 const P = (d, more = {}) => s('path', { d, ...more }), C = (cx, cy, r, more = {}) => s('circle', { cx, cy, r, ...more });
 const GLYPH = {
   swing: () => [P('M6.500 5.500a11 11 0 0 1 11.500 12.500'), P('M6.500 5.500l3.700 12.300'), C(10.4, 19, 1.7, { class: 'fill' }), C(19.200, 19.400, 1.200, { class: 'fill' })],
+  train: () => [s('rect', { x: 3.5, y: 5, width: 17, height: 5.4, rx: 2.7 }), C(13.6, 7.7, 1.5, { class: 'fill' }), s('rect', { x: 3.5, y: 13.6, width: 17, height: 5.4, rx: 2.7 }), C(9.4, 16.3, 1.5, { class: 'fill' })],
   putt: () => [P('M12.500 3.500v13'), P('M12.500 3.800l6 2.700-6 2.700z', { class: 'fill' }), P('M5 17.500c0-1.700 3.200-3 7.500-3s7.500 1.300 7.500 3-3.200 3-7.500 3-7.500-1.300-7.500-3z')],
   film: () => [C(12, 12, 8.2), C(12, 12, 4.300, { class: 'fill' })],
   draw: () => [P('M5 19l1-4.200L16.300 4.500a1.700 1.700 0 0 1 2.400 0l.8.8a1.700 1.700 0 0 1 0 2.400L9.200 18z'), P('M14.300 6.500l3.200 3.200')],
@@ -110,9 +112,10 @@ const MAKE = {
   swing: (size, c) => ({ el: slab('hx-swing', 'Analyse a swing', () => c.pick('swing'), words('Swing', size === '4x2' ? 'Every position, measured' : null), swing(), arrow()) }),
   putt: (size, c) => ({ el: slab('hx-putt', 'Analyse a putt', () => c.pick('putt'), words('Putt', size === '4x2' ? 'Stroke, face and path' : null), puttScene(), size === '4x2' ? arrow() : null) }),
   self: (size, c) => ({ el: slab('hx-self', 'Self analysis: draw on a video, measure it, compare two', () => c.go('draw'), words('Self analysis', size === '4x2' ? 'Draw, measure, compare' : null), drawIcon(), arrow()) }),
+  train: (size, c) => ({ el: slab('hx-train', `Practice. ${practiceWords()}`, () => c.go('practice'), words('Practice', size === '4x2' ? practiceWords() : null), levelsArt(), size === '4x2' ? arrow() : null) }),
   next: (size, c) => next(size, c), swings: (size, c) => swings(size, c), practice: (size, c) => practice(size, c), streak: (_, c) => streak(c), level: (size, c) => level(size, c), number: (size, c, m) => measure(size, c, m),
   film: (size, c) => ({ el: slab('hx-film', 'Film a swing', () => c.film(), words('Film', size === '4x2' ? 'Hit balls. Each swing is kept.' : null), lens()) }),
-  'i-swing': (_, c) => icon('swing', 'Swing', () => c.pick('swing')), 'i-putt': (_, c) => icon('putt', 'Putt', () => c.pick('putt')), 'i-film': (_, c) => icon('film', 'Film', () => c.film()),
+  'i-swing': (_, c) => icon('swing', 'Swing', () => c.pick('swing')), 'i-train': (_, c) => icon('train', 'Practice', () => c.go('practice')), 'i-putt': (_, c) => icon('putt', 'Putt', () => c.pick('putt')), 'i-film': (_, c) => icon('film', 'Film', () => c.film()),
   'i-draw': (_, c) => icon('draw', 'Draw', () => c.go('draw')), 'i-library': (_, c) => icon('library', 'Library', () => c.go('library')), 'i-lessons': (_, c) => icon('lessons', 'Lessons', () => c.go('progress')),
 };
 /** m: which number, for the kind that shows one */

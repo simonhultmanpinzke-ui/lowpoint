@@ -2,23 +2,25 @@
 // anywhere, with room left open round it; what is dropped on something else makes that move over. Only sums here, no page: homegrid.js draws it.
 
 export const COLS = 4;
-const KEY = 'tourline:home', V = 1;
+const KEY = 'tourline:home', V = 2;
 
 /** What can stand there. sizes: 'columns x rows', the first is the one it comes in. group 'icon': one of the small ones with its name under it. */
 export const KINDS = {
   greet: { name: 'Greeting', about: 'Says hello by the time of day, with your name.', sizes: ['4x2', '4x1'] },
   score: { name: 'Swing score', about: 'Your score and the line of your last swings.', sizes: ['4x3', '4x2', '2x2'] },
   swing: { name: 'Swing', about: 'Analyse a swing.', sizes: ['4x2', '2x2'] },
+  train: { name: 'Practice', about: 'Hit balls and hear after each one if it was in.', sizes: ['4x2', '2x2'] },
   putt: { name: 'Putt', about: 'Analyse a putt.', sizes: ['2x2', '4x2'] },
   self: { name: 'Self analysis', about: 'Draw on a video, measure it, compare two.', sizes: ['2x2', '4x2'] },
   next: { name: 'Work on this next', about: 'The first thing to fix, and the drill for it.', sizes: ['4x5', '4x2'] },
   swings: { name: 'Your last swings', about: 'The videos you filmed last.', sizes: ['4x4', '2x2'] },
-  practice: { name: 'Practice', about: 'Today in your two-week plan, to tick off.', sizes: ['4x2', '2x2'] },
+  practice: { name: 'Your plan', about: 'Today in your two-week plan, to tick off.', sizes: ['4x2', '2x2'] },
   film: { name: 'Film', about: 'Straight to the camera.', sizes: ['2x2', '4x2'] },
   streak: { name: 'Streak', about: 'How many days in a row you have practised.', sizes: ['2x2'] },
   level: { name: 'Level', about: 'Your level and how far it is to the next.', sizes: ['2x2', '4x2'] },
   number: { name: 'Your numbers', about: 'Any number from your analyses, and how it changes from swing to swing.', sizes: ['2x2', '4x2'] },
   'i-swing': { name: 'Swing', group: 'icon', sizes: ['1x1'] },
+  'i-train': { name: 'Practice', group: 'icon', sizes: ['1x1'] },
   'i-putt': { name: 'Putt', group: 'icon', sizes: ['1x1'] },
   'i-film': { name: 'Film', group: 'icon', sizes: ['1x1'] },
   'i-draw': { name: 'Draw', group: 'icon', sizes: ['1x1'] },
@@ -29,7 +31,7 @@ export const dims = (size) => size.split('x').map(Number);
 
 const it = (id, t, x, y, s = KINDS[t].sizes[0]) => { const [w, h] = dims(s); return { id, t, s, x, y, w, h }; };
 /** Home as it comes */
-export const standard = () => [it('greet', 'greet', 0, 0), it('score', 'score', 0, 2), it('swing', 'swing', 0, 5), it('putt', 'putt', 0, 7), it('self', 'self', 2, 7), it('next', 'next', 0, 9), it('swings', 'swings', 0, 14)];
+export const standard = () => [it('greet', 'greet', 0, 0), it('score', 'score', 0, 2), it('swing', 'swing', 0, 5), it('train', 'train', 0, 7), it('putt', 'putt', 0, 9), it('self', 'self', 2, 9), it('next', 'next', 0, 11), it('swings', 'swings', 0, 16)];
 
 export const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 export const bottom = (items) => items.reduce((m, o) => Math.max(m, o.y + o.h), 0);
@@ -123,11 +125,16 @@ export function sound(list) {
   }
   return out.sort(byPlace);
 }
+/** Practice came later than Home did: a Home kept from before gets it once, under Swing (else over the first of the others, else at the end). Taken off, it stays off. */
+export function withPractice(items) {
+  if (items.some((o) => o.t === 'train')) return items; const s = items.find((o) => o.t === 'swing'), o = s || items.filter((q) => q.t === 'self' || q.t === 'putt').sort(byPlace)[0], y = s ? s.y + s.h : o ? o.y : bottom(items);
+  return push(items, it('train', 'train', 0, nearest(seams(items), y)));
+}
 export const TILES = ['colour', 'dark', 'clear', 'tinted'], WALLS = ['plain', 'fairway', 'green', 'dusk', 'dots', 'photo'];
 export const plainStyle = () => ({ tiles: 'colour', hue: 28, wall: 'plain', blur: false });
 export function openHome() {
   let got = null; try { got = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* storage may be unavailable, or what is there is not ours */ }
   const st = { ...plainStyle(), ...(got?.style || {}) }; if (!TILES.includes(st.tiles)) st.tiles = 'colour'; if (!WALLS.includes(st.wall)) st.wall = 'plain'; st.hue = Math.max(0, Math.min(360, Number(st.hue) || 0)); st.blur = !!st.blur;
-  return { items: (got?.v === V && sound(got.items)) || standard(), style: st };
+  const kept = (got?.v === V || got?.v === 1) && sound(got.items); return { items: kept ? (got.v === 1 ? withPractice(kept) : kept) : standard(), style: st };
 }
 export function keepHome({ items, style }) { try { localStorage.setItem(KEY, JSON.stringify({ v: V, items: items.map(({ id, t, s, x, y, m }) => ({ id, t, s, x, y, m })), style })); } catch { /* ignore */ } }

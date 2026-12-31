@@ -15,6 +15,7 @@ import { libraryScreen } from './gallery.js';
 import { move, flood } from './moves.js';
 import { startGliding } from './glide.js';
 import { recordScreen } from './recorder.js';
+import { practiceScreen, coachScreen, coachedScreen } from './practice.js';
 import { monitorHost } from './monitor.js';
 import { launchOf } from '../monitors/shot.js';
 import { importScreen } from './importer.js';
@@ -120,7 +121,7 @@ export function go(screen, arg) {
   r.dataset.screen = screen;
   // the page itself knows the screen too: home locks the page so it cannot scroll or bounce
   document.documentElement.dataset.screen = screen;
-  barsOver(/^(record|draw|reveal|process)$/.test(screen));
+  barsOver(/^(record|coach|draw|reveal|process)$/.test(screen));
   window.scrollTo(0, 0);
   const want = screen === 'terms' || screen === 'privacy' ? '#' + screen : '';
   if (location.hash !== want && (want || location.hash)) history.replaceState(null, '', want || location.pathname + location.search);
@@ -142,6 +143,10 @@ export function go(screen, arg) {
     screenDispose = rs.dispose;
     return r.append(...rs.els);
   }
+  // practice mode: what to work on, the balls, what it came to
+  if (screen === 'practice') { const ps = practiceScreen({ state, topBar, go, back: () => away('home'), save: savePrefs, clubs: CLUBS, arg: arg || {} }); screenDispose = ps.dispose; return r.append(...ps.els); }
+  if (screen === 'coach') { const cs = coachScreen({ state, go: away, plan: arg }); screenDispose = cs.dispose; return r.append(...cs.els); }
+  if (screen === 'coached') { const es = coachedScreen({ topBar, go: away, got: arg, analyse: analyseRecording }); screenDispose = es.dispose; return r.append(...es.els); }
   if (screen === 'draw') {
     const ds = drawScreen({ go: away, ...arg }); screenDispose = ds.dispose; // no clip or video: it starts with choosing one
     return r.append(...ds.els);

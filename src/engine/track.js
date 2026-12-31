@@ -457,12 +457,31 @@ function golferIn(scan, window, w, h) {
   return S > 20 ? { S, box: [q(X, 0.02) - 0.95 * S, q(Y, 0.02) - 0.95 * S, q(X, 0.98) + 0.95 * S, q(Y, 0.98) + 0.95 * S] } : null;
 }
 
+/** The body between two looks at it: a smooth curve through the readings, joint by joint. Nothing is made up over more than a quarter of a second, or before the first look and after the last. */
+export function fillBetween(lm, world, t) {
+  const K = []; lm.forEach((f, k) => { if (f) K.push(k); });
+  for (let q = 0; q + 1 < K.length; q++) {
+    const a = K[q], b = K[q + 1], T = t[b] - t[a]; if (b - a < 2 || T > 0.25) continue; const z = K[q - 1] ?? a, y = K[q + 2] ?? b;
+    for (const [L, vis] of [[lm, true], [world, false]]) {
+      if (![z, a, b, y].every((k) => L[k])) continue;
+      // how fast it goes at either end: from the reading before to the one after, as far as those are near enough to say
+      const pace = (l, m, r, j, c) => { const u = t[m] - t[l], v = t[r] - t[m]; if (!(u > 0)) return v > 0 ? (L[r][j][c] - L[m][j][c]) / v : 0; if (!(v > 0)) return (L[m][j][c] - L[l][j][c]) / u; return ((L[m][j][c] - L[l][j][c]) / u * v + (L[r][j][c] - L[m][j][c]) / v * u) / (u + v); };
+      const V = L[a].map((p, j) => [0, 1, 2].map((c) => [pace(z, a, b, j, c), pace(a, b, y, j, c)]));
+      for (let k = a + 1; k < b; k++) {
+        const u = (t[k] - t[a]) / T, u2 = u * u, u3 = u2 * u, A = 2 * u3 - 3 * u2 + 1, B = u3 - 2 * u2 + u, C = 3 * u2 - 2 * u3, D = u3 - u2;
+        L[k] = L[a].map((p, j) => { const o = [0, 1, 2].map((c) => A * p[c] + B * T * V[j][c][0] + C * L[b][j][c] + D * T * V[j][c][1]); if (vis) o.push(Math.min(p[3], L[b][j][3])); return o; });
+      }
+    }
+  }
+}
+
 /**
  * Dense pass over the window: body pose every frame, club or putter tracking when seeded.
  * @param seed { kind:'club'|'putter', ...points in SOURCE pixels, at frame seed.frame }
  * @param net the clubhead finder (clubnet.js), for a full swing: the club is then looked for in every frame and needs no marks. scan: from scanView; address: the frame before the swing starts
+ * @param look (frame) => is the body model asked about it? The rest are filled in between the ones it was (a quick check: quick.js). Every frame when not given
  */
-export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0, onFrame = null, onClub = null, net = null, scan = null, address = null }) {
+export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0, onFrame = null, onClub = null, net = null, scan = null, address = null, look = null }) {
   const { w, h, s } = analysisSize(src.width, src.height, maxSide);
   const { c, ctx } = makeCanvas(w, h);
   const i0 = Math.max(0, window.start), i1 = Math.min(src.frameCount - 1, window.end);
@@ -512,12 +531,14 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
   }
   // the overhead putter tracker runs forward from the seed and backward over the frames before it
   const grays = new Map();
-  let tracker = null, spotter = null;
+  let tracker = null, spotter = null, seenK = -1;
   for (let k = 0; k < idx.length; k++) {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    const asked = !look || look(idx[k]);
+    if (!asked && !eye) { lm.push(null); world.push(null); continue; }
     await src.drawFrame(idx[k], ctx, w, h);
     let pose = null;
-    if (view !== 'oh') pose = detectPose(c, prefer, 1000 * every / src.fileFps, scan?.box);
+    if (view !== 'oh' && asked) { pose = detectPose(c, prefer, (1000 * every * (k - seenK)) / src.fileFps, scan?.box); seenK = k; }
     if (pose) {
       prefer = [(pose.lm[23][0] + pose.lm[24][0]) / 2, (pose.lm[23][1] + pose.lm[24][1]) / 2];
       lm.push(pose.lm.map((p) => [p[0] * w, p[1] * h, p[2], p[3]]));
@@ -548,6 +569,7 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     onProgress(((eye ? 0.8 : 1) * (k + 1)) / idx.length);
     if (k % 3 === 0) await yieldUI();
   }
+  if (look) fillBetween(lm, world, idx.map((i) => src.times[i]));
   if (eye && lm.some(Boolean)) {
     onClub?.(); // the body is read, now the club
     // a phone held in the hand moves too: that is taken out first, and everything from here on lies in the address picture (cam says where it is in the others)

@@ -14,6 +14,7 @@ import { practicePlan, rewardDrill } from '../store/rewards.js';
 import { LESSON_TIERS } from '../store/catalog.js';
 import { moveBand } from './charts.js';
 import { goalGauge, firstSentence } from './lesson/fix.js';
+import { practiceTile } from './practicecard.js';
 
 // a day on its own ("2026-12-19") is read as that day here, not as midnight in London the evening before
 export const fmtDate = (iso) => new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? iso + 'T12:00' : iso).toLocaleDateString(dateLang(), { day: 'numeric', month: 'short' });
@@ -226,6 +227,7 @@ export function lessonScreen(id, { topBar, go, measure = null }) {
   if (T.plan && fixes.length) {
     main.append(h('section', { class: 'nx-sec' }, h('h2', {}, 'Your two weeks'), h('div', { class: 'plan-view' }, ...planView(l, { drillsAbove: true }))));
   }
+  const prac = practiceTile(l, go); if (prac) main.append(h('div', { class: 'nx-tiles', style: { marginTop: '26px' } }, prac));
   if (l.later) main.append(h('p', { class: 'note', style: { marginTop: '20px' } }, `${l.later} more ${l.later === 1 ? 'pattern was' : 'patterns were'} saved for the next lesson.`));
   // the video is in the Library on the phone that analysed it; elsewhere the lesson shows its summary
   const vidNote = h('p', { class: 'note', style: { marginTop: '28px' } }, 'The video of this lesson is not on this phone, so only its summary and plan are here.');

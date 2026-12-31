@@ -1,9 +1,10 @@
-// What to do after a lesson, as tiles to press: the two weeks of practice in small, filming again while the free re-check is open, and the lesson
+// What to do after a lesson, as tiles to press: balls on what it found (practicecard.js), the two weeks of practice in small, filming again while the free re-check is open, and the lesson
 // written out.
 import { h, s } from '../dom.js';
 import { lock } from '../sheet.js';
 import { dateLang } from '../units.js';
 import { play } from '../sound.js';
+import { practiceTile } from '../practicecard.js';
 import { practicePlan } from '../../store/rewards.js';
 import { W, todayKey } from '../../store/wallet.js';
 
@@ -32,6 +33,6 @@ const briefTile = (open, locked) => h('button', { type: 'button', class: 'nx nx-
 /** @param o { lesson, later: [area], nLater, plan: () => void or null, brief: () => void, briefLocked, go } */
 export function nextTiles({ lesson, later, nLater, plan, brief, briefLocked, go }) {
   if (!lesson) return null; const p = plan ? planTile(lesson, plan) : null;
-  return h('section', { class: 'nx-sec', 'aria-labelledby': 'next-h' }, h('h2', { id: 'next-h' }, 'What’s next'), h('div', { class: 'nx-tiles' }, p, againTile(lesson, go), briefTile(brief, briefLocked)),
+  return h('section', { class: 'nx-sec', 'aria-labelledby': 'next-h' }, h('h2', { id: 'next-h' }, 'What’s next'), h('div', { class: 'nx-tiles' }, practiceTile(lesson, go), p, againTile(lesson, go), briefTile(brief, briefLocked)),
     nLater ? h('p', { class: 'nx-later' }, h('b', {}, nLater === 1 ? 'One more pattern' : `${nLater} more patterns`), ` saved for your next lesson: ${later.join(', ').toLowerCase()}.`) : null);
 }
