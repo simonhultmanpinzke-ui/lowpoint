@@ -828,7 +828,7 @@ export function overTheGrip(lm, P, S, hand) {
  * @param over where an arm lies over the grip (overTheGrip)
  */
 export function clubFromPath(tr, R, E, S, L0, over = []) {
-  const n = R.path.length, H = R.hands, unit = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l, l]; }, ends = E.map((e, k) => { const b = e?.eye && e.butt[0], p = R.path[k]; if (!b || !p?.seen || !(b.p > 0.25) || !H[k]) return null; const l = Math.hypot(b.x - H[k][0], b.y - H[k][1]); return l < 0.2 * S && Math.hypot(p.x - b.x, p.y - b.y) > l ? [b.x, b.y] : null; });
+  const n = R.path.length, H = R.hands, unit = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l, l]; }, ends = E.map((e, k) => { const b = e?.eye && e.butt[0], p = R.path[k]; if (!b || !p?.seen || !(b.p > 0.25) || !H[k]) return null; const l = Math.hypot(b.x - H[k][0], b.y - H[k][1]); return l < 0.12 * S && Math.hypot(p.x - b.x, p.y - b.y) > l ? [b.x, b.y] : null; });
   const s = []; for (let k = 0; k < n; k++) if (ends[k]) { const [x, y, l] = unit(ends[k], [R.path[k].x, R.path[k].y]); if (l > 0.7 * L0) s.push((H[k][0] - ends[k][0]) * x + (H[k][1] - ends[k][1]) * y); }
   s.sort((a, b) => a - b); const sH = Math.max(0.03 * L0, Math.min(0.2 * L0, s.length > 4 ? s[s.length >> 1] : 0.1 * L0)); let th0 = null;
   tr.club = R.path.map((p, k) => {

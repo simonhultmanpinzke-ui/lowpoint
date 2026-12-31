@@ -10,7 +10,7 @@ import { shaftNear } from './clubmark.js';
 import { sides } from './geometry.js';
 import { medianFilter, lowpass, fillGaps, isNum, median } from '../util/math.js';
 import { bodyPx, steadyHands, wristsTogether } from './hands.js';
-import { lookAtArms } from './armeye.js';
+import { handsSeen, lookAtArms } from './armeye.js';
 import { ClubEye, clubAtAddress, lastAtRest } from './clubeye.js';
 import { toSteady } from './steady.js';
 
@@ -591,7 +591,8 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     // a phone held in the hand moves too: that is taken out first, and everything from here on lies in the address picture (cam says where it is in the others)
     const k0 = Math.max(0, address == null ? 0 : idx.findIndex((i) => i >= address)), low = scan?.drop?.low, cam = await eye.steady(lm, headFs, k0, { until: isNum(low) ? idx.findIndex((i) => i >= low) + Math.round(0.03 * headFs) : Infinity, pause: yieldUI }), lay = (k, p) => (cam?.[k] ? toSteady(cam[k], p[0], p[1]) : p); if (cam) lm.forEach((f, k) => { if (f) lm[k] = f.map((p) => [...lay(k, p), p[2], p[3]]); });
     const arms = armNet ? { hand, S: bodyPx(lm) || eye.S } : null; if (arms) arms.E = await lookAtArms(eye, armNet, lm, { ...arms, fs: headFs, signal, pause: yieldUI, onProgress: (f) => onProgress(0.8 + 0.08 * f) });
-    const E = await eye.look(net, lm, headFs, { signal, pause: yieldUI, onProgress: (f) => onProgress(arms ? 0.88 + 0.12 * f : 0.8 + 0.2 * f) }), H = eye.hands, px = (p, k = k0) => lay(k, p.map((v) => v * s)), kA = own ? k0 : lastAtRest(E, k0, headFs, eye.S, view);
+    const held = arms?.E && handsSeen(lm, arms.E, { fs: headFs, S: arms.S, view, hand }); if (arms) arms.hands = held;
+    const E = await eye.look(net, lm, headFs, { arms: held, signal, pause: yieldUI, onProgress: (f) => onProgress(arms ? 0.88 + 0.12 * f : 0.8 + 0.2 * f) }), H = eye.hands, px = (p, k = k0) => lay(k, p.map((v) => v * s)), kA = own ? k0 : lastAtRest(E, k0, headFs, eye.S, view);
     const at = own ? { grip: px(own.grip), head: px(own.head), hosel: null, conf: 1, L: Math.hypot(...px(own.head).map((v, c) => v - (H[k0] || px(own.grip))[c])) } : clubAtAddress(E, H, kA, headFs, eye.S);
     const kT = own?.top ? Math.max(0, idx.findIndex((i) => i >= own.top.frame)) : 0, top = own?.top?.grip && own.top.head ? { k: kT, grip: px(own.top.grip, kT), head: px(own.top.head, kT) } : null;
     const L = at?.L || 0.52 * eye.S, h0 = H[kA] || H.find(Boolean), grip = at?.grip || h0, head = at?.hosel || at?.head || [h0[0], h0[1] + L];
@@ -1215,7 +1216,7 @@ export function smoothTrack(tr, fs, mode = 'swing') {
     tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12], tr.view === 'fo');
     tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24], tr.view === 'fo' || (tr.view === 'dtl' && mode === 'swing'));
     // both hands hold the club: a wrist that was lost goes back beside the other before the arms are looked at
-    if (mode === 'swing') tr.wristsJoined = wristsTogether(lmF, wF, fs, undefined, tr.heads?.grip).moved;
+    if (mode === 'swing') tr.wristsJoined = wristsTogether(lmF, wF, fs, undefined, tr.heads?.grip, undefined, tr.arms?.hands).moved;
     tr.armsRebuilt = repairArms(lmF, wF, fs, mode === 'swing').length;
     const fast = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     const fcBody = mode === 'putt' ? 5 : 9, fcFast = mode === 'putt' ? 7 : 14;

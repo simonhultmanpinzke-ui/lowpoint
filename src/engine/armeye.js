@@ -83,3 +83,16 @@ export function armsTogether(lm, A, { fs, S, view = 'fo', hand = 'right', T = AR
   });
   return out;
 }
+
+/**
+ * Where the hands are by the close look alone: between the wrists where both were seen on the one grip, else at the one that was seen better.
+ * @param o as for armsTogether
+ * @returns per frame [x, y, how sure] or null, or null when the arms were not looked at
+ */
+export function handsSeen(lm, A, o) {
+  if (!lm.some(Boolean)) return null; let l = lm.find(Boolean); const J = armsTogether(lm.map((f) => (l = f || l)), A, o), sd = sides(o.hand || 'right'); if (!J) return null;
+  return J.map((f, k) => {
+    if (!lm[k]) return null; const a = f[sd.leadWr], b = f[sd.trailWr]; if (!a || !b) return null; const w = a[2] >= b[2] ? a : b;
+    return dist(a, b) < 0.13 * o.S ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, w[2]] : [w[0], w[1], 0.6 * w[2]];
+  });
+}

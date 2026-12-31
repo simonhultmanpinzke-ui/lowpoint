@@ -1,5 +1,6 @@
 // The arms seen up close and the body model's dots, made into one way through the swing (src/engine/armeye.js).
-import { ARMS, armsTogether, lookAtArms, PLACES } from '../src/engine/armeye.js';
+import { ARMS, armsTogether, handsSeen, lookAtArms, PLACES } from '../src/engine/armeye.js';
+import { steadyHands } from '../src/engine/hands.js';
 import { sides } from '../src/engine/geometry.js';
 import { loadArmNet, makeNet } from '../src/engine/clubnet.js';
 import { readFileSync } from 'node:fs';
@@ -35,6 +36,12 @@ for (const hand of ['right', 'left']) {
 { // for a tenth of a second it takes the one wrist for the other
   const T = truth('right'), sd = sides('right'), lm = body(T), A = seen(T, 'right', (p, k, name) => (name === 'leadWr' && k > 40 && k < 47 ? [{ x: p[0] + 0.3 * S, y: p[1], p: 0.6 }, { x: p[0], y: p[1], p: 0.3 }] : [{ x: p[0], y: p[1], p: 0.9 }]));
   const e = worst(armsTogether(lm, A, { fs, S, hand: 'right', T: T0 }), T, [sd.leadWr]); ok(e < 0.02 * S, `a likelier place that no hand can get to and back from is not gone to (${(e / S * 100).toFixed(1)} %)`);
+}
+{ // where the hands are, by all who see them: the body model lost both, the club's end is named on the hip, seen up close they are on the grip
+  const T = truth('right'), sd = sides('right'), way = T.map((f) => [(f[sd.leadWr][0] + f[sd.trailWr][0]) / 2, (f[sd.leadWr][1] + f[sd.trailWr][1]) / 2]), gone = (k) => k > 60 && k < 72, off = (H) => Math.max(...H.map((h, k) => Math.hypot(h.p[0] - way[k][0], h.p[1] - way[k][1]))) / S;
+  const lm = body(T, (k, j) => (gone(k) && (j === sd.leadWr || j === sd.trailWr) ? [0.14 * S, 0.1 * S, 0.3] : [0, 0, 0.9])), A = seen(T, 'right', (p) => [{ x: p[0], y: p[1], p: 0.9 }]), arms = handsSeen(lm, A, { fs, S, hand: 'right', T: T0 }), more = way.map((p, k) => (gone(k) ? [[p[0] - 0.12 * S, p[1] + 0.12 * S, 0.4]] : [[p[0], p[1], 0.9]]));
+  const a = off(steadyHands(lm, fs, { S, more })), b = off(steadyHands(lm, fs, { S, more, arms })); ok(b < 0.05 && b < 0.5 * a, `the hands stay where they are seen up close, against a body model that lost them and a doubtful end of the club (${(100 * a).toFixed(1)} -> ${(100 * b).toFixed(1)} % of the height)`);
+  const c = off(steadyHands(lm, fs, { S, more: way.map((p) => [[p[0], p[1], 0.95]]), arms: arms.map((x) => x && [x[0] + 0.15 * S, x[1], 0.2]) })); ok(c < 0.05, `and where that look is unsure the club's own end has it (${(100 * c).toFixed(1)} %)`);
 }
 { const T = truth('right'), lm = body(T); ok(armsTogether(lm, T.map(() => null), { fs, S }) === null, 'where nothing was looked at there is nothing to say'); }
 { // slow motion: some frames are not looked at

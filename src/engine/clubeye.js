@@ -72,8 +72,8 @@ export class ClubEye {
    * @returns per frame null, or { hands, skip } where it was not looked at, or { hands, eye: true, cand: the likeliest places of the head, butt, hosel: of the top
    *   of the grip and the end of the shaft, { x, y, p } each, out: how sure it is of a head off the picture, by direction, seen, toward }, in pixels of the body's picture
    */
-  async look(net, lm, fs, { onProgress = null, signal = null, pause = null } = {}) {
-    const n = this.G.length, S = bodyPx(lm) || this.S, H = steadyHands(lm, fs, { S }).map((s) => s && s.p), E = new Array(n).fill(null); this.hands = H; this.S = S; this.grip = null; if (!n) return E;
+  async look(net, lm, fs, { arms = null, onProgress = null, signal = null, pause = null } = {}) {
+    const n = this.G.length, S = bodyPx(lm) || this.S, H = steadyHands(lm, fs, { S, arms }).map((s) => s && s.p), E = new Array(n).fill(null); this.hands = H; this.S = S; this.grip = null; if (!n) return E;
     const every = Math.max(1, Math.round(fs / 60)), see = (k, c) => this.see(net, k, c, fs); this.scene = this.L = null;
     for (let k = 0; k < n; k++) {
       const c = H[k]; if (!c) continue;
@@ -84,9 +84,9 @@ export class ClubEye {
     }
     dropScenery(E, H, S);
     // the hands once more, now that the club's own end is known; where they were somewhere else altogether, one more look round the right place
-    let g = handsOnClub(lm, E, H, fs, S), again = 0;
+    let g = handsOnClub(lm, E, H, fs, S, arms), again = 0;
     for (let k = 0; k < n; k++) if (E[k]?.eye && g.H[k] && dist(g.H[k], E[k].hands) > 0.16 * S) { E[k] = see(k, g.H[k]); if (++again % 4 === 0 && pause) await pause(); }
-    if (again) { dropScenery(E, H, S); g = handsOnClub(lm, E, H, fs, S); }
+    if (again) { dropScenery(E, H, S); g = handsOnClub(lm, E, H, fs, S, arms); }
     const twice = shownAgain(this.G); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
     // (where the golfer is, and whether there is anything at the places it was not sure of: clubhead.js credible)
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].body = lm[k] ? outline(lm[k], S) : null; for (const c of E[k].cand) if (c.p < SURE) c.bare = this.differs(k, c); }
@@ -266,10 +266,10 @@ export function clubAtAddress(E, H, k0, fs, S) {
 
 /**
  * Where the hands are by the club: a little down the shaft from its end, as far as the body model has them on this grip.
- * @param H the hands by the body model alone, per frame
+ * @param H the hands by the body model alone, per frame; arms: where they were seen up close (armeye.js handsSeen)
  * @returns { H: the hands per frame, M: per frame what the club says of them, [x, y, how likely] each, or null }
  */
-export function handsOnClub(lm, E, H, fs, S) {
+export function handsOnClub(lm, E, H, fs, S, arms = null) {
   // A clubhead beside the hands, as the club points down the lens, is taken for the dark end of the grip as well: near the top, in 18 of 57 films from behind. Both wrists
   // read on the one grip say better then where the hands are. (Lost behind the golfer's back they lie apart, and there the end of the grip is right: it stays. So does one the
   // finder is twice as sure of as of the head: of 150 such marks judged by eye that spares 30 of the 63 that were right and 4 of the 73 that were not)
@@ -280,7 +280,7 @@ export function handsOnClub(lm, E, H, fs, S) {
   const mid = (v, d) => (v.length > 4 ? v.sort((a, b) => a - b)[v.length >> 1] : d), L = mid(long, 0.5 * S), sH = Math.max(0.01, Math.min(0.06, mid(down, 0.025))) * S;
   const M = seen.map((s) => (s?.length ? s.map((z) => { const g = z.u ? sH * Math.min(1, z.l / (0.6 * L)) : 0; return [z.b[0] + (z.u ? z.u[0] * g : 0), z.b[1] + (z.u ? z.u[1] * g : 0), Math.min(0.99, z.p)]; }) : null));
   // (the frames in between that were not looked at know nothing of the club: they follow from those that were)
-  const R = steadyHands(lm.map((f, k) => (E[k]?.skip ? null : f)), fs, { S, more: M }), out = R.map((r) => r && r.p.slice()), on = R.map((r) => r?.by === 'club');
+  const R = steadyHands(lm.map((f, k) => (E[k]?.skip ? null : f)), fs, { S, more: M, arms: arms && arms.map((a, k) => (E[k]?.skip ? null : a)) }), out = R.map((r) => r && r.p.slice()), on = R.map((r) => r?.by === 'club');
   // where the club's end was not seen the hands stay beside the body's reading the way they did just before and after, so that nothing jumps
   const off = R.map((r, k) => (on[k] && H[k] ? [r.p[0] - H[k][0], r.p[1] - H[k][1]] : null)), far = 0.12 * fs; let a = -1;
   for (let k = 0, b = 0; k < n; k++) {
