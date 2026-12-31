@@ -30,14 +30,22 @@ function middle(P) {
  * Which pictures are the one before them over again: a film that was brought to another rate shows some of them twice (one in eight of the clips
  * people put online). The club then seems to stand still for a frame in the middle of the swing: in 3D it goes on (clubdirs.js).
  * (What the network finds in them is as good as elsewhere: showing it the pictures round the pair in place of the same one again made it no better.)
- * @param G greys, one array a frame @returns per frame true or false
+ * Where the light flickers every new picture differs from the last one all over, and two in the same light look like one picture though the club went on: so not where some place in it is quite another.
+ * @param G greys, one array a frame, w: how wide  @returns per frame true or false
  */
-export function shownAgain(G) {
+export function shownAgain(G, w = 0) {
+  const T = 8, h = w ? Math.floor((G[0]?.length || 0) / w) : 0, there = (k) => k > 0 && k < G.length;
+  const place = (k) => { if (!there(k)) return 0; const a = G[k - 1], b = G[k]; let v = 0; for (let y = 0; y + T <= h; y += T) for (let x = 0; x + T <= w; x += T) { let e = 0; for (let j = 0; j < T; j += 2) for (let i = 0; i < T; i += 2) { const o = (y + j) * w + x + i, d = a[o] - b[o]; e += d < 0 ? -d : d; } if (e > v) v = e; } return (4 * v) / (T * T); }; // the place that changed most, in greys
+  const light = (k) => { if (!there(k)) return 0; const a = G[k - 1], b = G[k]; let d = 0, c = 0; for (let i = 0; i < a.length; i += 31, c++) d += a[i] - b[i]; return Math.abs(d / c); };
+  const same = (k) => {
+    if (!h) return true; const v = place(k), by = (f) => Math.min(Math.max(f(k - 1), f(k - 2), f(k - 3)), Math.max(f(k + 1), f(k + 2), f(k + 3))); if (v <= 3) return true;
+    return v < 0.8 * by(place) && !(v > 9 && by(light) > 3);
+  };
   const n = G.length, m = new Float32Array(n); // how much of the picture is another than in the one before
   for (let k = 1; k < n; k++) { const a = G[k - 1], b = G[k]; let c = 0; for (let i = 0; i < a.length; i += 3) { const d = a[i] - b[i]; if (d > 8 || d < -8) c++; } m[k] = (3 * c) / a.length; }
   const most = (a, b) => { let v = 0; for (let k = Math.max(1, a); k <= Math.min(n - 1, b); k++) if (m[k] > v) v = m[k]; return v; };
   // (in the last pictures of a film only what came before tells, in the first ones only what comes after)
-  return Array.from(m, (v, k) => { if (!k) return false; const round = k + 3 >= n ? most(k - 5, k - 1) : k < 4 ? most(k + 1, k + 5) : Math.min(most(k - 3, k - 1), most(k + 1, k + 3)); return round > 0.004 && v < 0.05 * round; });
+  return Array.from(m, (v, k) => { if (!k) return false; const round = k + 3 >= n ? most(k - 5, k - 1) : k < 4 ? most(k + 1, k + 5) : Math.min(most(k - 3, k - 1), most(k + 1, k + 3)); return round > 0.004 && v < 0.05 * round && same(k); });
 }
 
 export class ClubEye {
@@ -66,7 +74,7 @@ export class ClubEye {
   async steady(lm, fs, k0, { until = Infinity, pause = null } = {}) {
     const { q, w, h } = this, ox = this.x0 + 0.5, oy = this.y0 + 0.5, S = this.S / q, f = lm.map((f) => f && f.map((p) => [p[0] / q - ox, p[1] / q - oy])), cam = await cameraPath(this.G, w, h, f, S, k0, fs, { until, pause }); if (!cam) return null;
     const X = [], Y = []; f.forEach((f, k) => { if (f) for (const j of [15, 16]) { const p = toSteady(cam[k], ...f[j]); X.push(p[0]); Y.push(p[1]); } }); X.sort((a, b) => a - b); Y.sort((a, b) => a - b); const at = (v, u) => v[Math.round(u * (v.length - 1))], r = 0.95 * S;
-    const N = await relay(this.G, w, h, cam, [at(X, 0.02) - r, at(Y, 0.02) - r, at(X, 0.98) + r, at(Y, 0.98) + r], pause); this.G = N.G; this.w = N.w; this.h = N.h; this.x0 += N.x0; this.y0 += N.y0;
+    this.twice = shownAgain(this.G, w); const N = await relay(this.G, w, h, cam, [at(X, 0.02) - r, at(Y, 0.02) - r, at(X, 0.98) + r, at(Y, 0.98) + r], pause); this.G = N.G; this.w = N.w; this.h = N.h; this.x0 += N.x0; this.y0 += N.y0;
     return cam.map((M) => ({ a: M.a, b: M.b, x: q * (M.x + ox - M.a * ox + M.b * oy), y: q * (M.y + oy - M.b * ox - M.a * oy) }));
   }
 
@@ -94,7 +102,7 @@ export class ClubEye {
     let g = handsOnClub(lm, E, H, fs, S, arms), again = 0;
     for (let k = 0; k < n; k++) if (E[k]?.eye && g.H[k] && dist(g.H[k], E[k].hands) > 0.16 * S) { E[k] = see(k, g.H[k]); if (++again % 4 === 0 && pause) await pause(); }
     if (again) { dropScenery(E, H, S, there); g = handsOnClub(lm, E, H, fs, S, arms); }
-    const twice = shownAgain(this.G); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
+    const twice = this.twice || shownAgain(this.G, this.w); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
     fromTheFirst(E, twice);
     this.stillThere(E, fs, there);
     // (where the golfer is, and whether there is anything at the places it was not sure of: clubhead.js credible)
@@ -104,7 +112,8 @@ export class ClubEye {
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].shaft = this.shaft(k, E[k], lm[k]); if (k % 16 === 15 && pause) await pause(); }
     // hands that lie beside the shaft one sees are put on it, and what was looked for from there is looked for again
     const on = handsOnShaft(g.H, E, S, fs); for (let k = 0; k < n; k++) if (on[k]) { g.H[k] = on[k]; g.M[k] = [[...on[k], 0.99]]; if (E[k]) { E[k].hands = on[k]; if (E[k].eye) E[k].shaft = this.shaft(k, E[k], lm[k]); } }
-    for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].rays = this.rays(k, E[k], lm[k]); if (k % 16 === 15 && pause) await pause(); }
+    // (led: how surely a shaft leaves the place towards the hands, as it does a clubhead and not a ball or a piece of turf)
+    for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].rays = this.rays(k, E[k], lm[k]); for (const c of E[k].cand) if (c.p > 0.05 && c.p < 0.96) c.led = this.fromHead(k, [c.x, c.y], E[k].hands, lm[k])?.p || 0; if (k % 16 === 15 && pause) await pause(); }
     // what turns out to be another golfer's club, or the shadow of this one: it is as good as not named, and the shaft may be looked for there
     const line = (k) => this.rays(k, E[k], lm[k], true);
     if (notOurs(E, line, S, fs) + itsShadow(E, S, fs) + notYet(E, S, fs)) for (let k = 0; k < n; k++) if (E[k]?.cand.some((c) => c.other)) { E[k].rays ||= line(k); for (const c of E[k].cand) if (c.other) c.p *= 0.02; E[k].cand.sort((a, b) => b.p - a.p); }
@@ -334,8 +343,8 @@ export function itsShadow(E, S, fs) {
     let [h, d] = both(C, head, dark, k);
     if (h) head = { k, x: h.x, y: h.y, sure: head.sure + (h.p >= SURE) }; else if (!head && !dark && C[0]?.p >= SURE) { h = C[0]; head = { k, x: h.x, y: h.y, sure: 1 }; }
     if (dark && (d ? h && (d.y <= h.y || (d.p >= 0.5 && !dark.known)) : C.length === 1 && h && near(h, dark) < 0.06)) dark = null; // it is over the head, or they are together again
-    else if (d) { const n = dark.n + (h?.p >= 0.5); dark = { k, x: d.x, y: d.y, n, known: dark.known || (n >= 3 && h && near(h, d) > 0.12) }; if (dark.known) mark(C, d, h); }
-    else if (!dark && h?.p >= 0.5 && head.sure >= 3) { const c = C.find((c) => c !== h && c.p < 0.5 && c.y > h.y && near(c, h) < 0.12); if (c) dark = { k, x: c.x, y: c.y, n: 1, known: false }; }
+    else if (d) { const n = dark.n + (h?.p >= 0.5); dark = { k, x: d.x, y: d.y, n, known: dark.known || (h && near(h, d) > (n >= 3 ? 0.12 : n === 2 ? 0.15 : 9)) }; if (dark.known) mark(C, d, h); }
+    else if (!dark && h?.p >= 0.5 && head.sure >= 3) { const c = C.find((c) => c !== h && c.p < 0.5 && c.y > h.y && near(c, h) < 0.16); if (c) dark = { k, x: c.x, y: c.y, n: 1, known: false }; }
   }
   // The other way round: the shadow is what is named first and the head is found later. Back from where the head is sure and something lower is named beside it, to where the two lay together at the ball
   for (let k1 = E.length - 1; k1 > 0; k1--) {

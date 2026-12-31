@@ -449,7 +449,7 @@ const NEAR = 0.06; // how near the edge of the picture, in clubs, a shaft counts
 /**
  * What flies off after the hit, filmed from behind: the ball, or a piece of turf. Away from the phone it goes on one straight line of the picture, from where the ball lay, ever slower: a way s after a
  * time t, 1 / s = 1 / D + tau / (D t). The clubhead goes the faster the further it is round. And the network is not that sure of it
- * all the way, as it is of a head. Each place named on such a line in three looks or more, one after the other -> how surely it is that,
+ * all the way, as it is of a head. No shaft leads to it (led: how surely one does; 31 December, 200 such places in 27 films: 9 had one, all of them the club). Each place named on such a line in three looks or more, one after the other -> how surely it is that,
  * 0 to 1: not in the first twentieth of a second, when head, ball and turf are still together
  */
 export function flying(E, o) {
@@ -467,9 +467,22 @@ export function flying(E, o) {
       }
       if (L.length < 3 || (L[L.length - 1].k - L[0].k) / fs < 0.045 || along(L[L.length - 1]) - along(L[0]) < 0.12 * S) continue; const v = L.reduce((x, q) => x + Math.min(1, q.c.p + 0.2) - 0.5 * ((along(q) - 1 / (A + B / T(q))) / (0.02 * S)) ** 2, 0); if (!best || v > best.v) best = { v, L, late };
     }
-    if (!best) break; const p = best.L.reduce((x, q) => x + q.c.p, 0) / best.L.length; for (const q of best.L) out.set(q.c, (1 - ramp(p, 0.78, 0.88)) * (1 - ramp(q.c.p, 0.94, 0.96)) * ramp((q.k - k0 + best.late) / fs, 0.045, 0.06));
+    if (!best) break; const p = best.L.reduce((x, q) => x + q.c.p, 0) / best.L.length; for (const q of best.L) out.set(q.c, q.c.led > 0.6 ? 0 : (1 - ramp(p, 0.78, 0.88)) * (1 - ramp(q.c.p, 0.94, 0.96)) * ramp((q.k - k0 + best.late) / fs, 0.045, 0.06));
   }
   return out;
+}
+
+/**
+ * Just after the hit, filmed from behind, a piece of turf or the ball beside the clubhead is named as surely as the head is, and is not on the shaft: the middle of a head lies 6 cm beside the line of it at the
+ * most. (Below the hands: turf is not up in the air yet. 31 December, 24 such places in 17 real films looked at close by: 22 of them turf or the ball, the head itself nearly always named second and on the shaft.)
+ * @param e the look, S: the golfer's height on screen  @returns { of: per place named how surely it is off the shaft, 0 to 1, rays: the shaft }, or null where none is seen
+ */
+export function offShaft(e, S) {
+  const s = e.shaft?.find((s) => !s.out && s.q >= 0.6), l = s ? Math.hypot(s.neck[0] - s.grip[0], s.neck[1] - s.grip[1]) : 0, r = e.rays?.find((r) => r.p >= 0.9) || (l > 0.2 * S ? { from: s.grip, u: [(s.neck[0] - s.grip[0]) / l, (s.neck[1] - s.grip[1]) / l], to: 0.8 * l, q: s.q, p: 0.97 } : null);
+  return r && { of: e.cand.map((c) => {
+    const x = c.x - r.from[0], y = c.y - r.from[1], off = Math.abs(x * r.u[1] - y * r.u[0]); // (a line that points somewhere else altogether is not the shaft: someone's drawing on the film)
+    return y > 0 && x * r.u[0] + y * r.u[1] > 2.2 * off ? ramp(off / S, 0.038, 0.044) : 0;
+  }), rays: e.rays?.length ? e.rays : [r] };
 }
 
 /**
@@ -482,12 +495,12 @@ export function flying(E, o) {
 function credible(E, o) {
   const P = o.Px || o.P, a = P.P3 + TOP[0] * (P.P4 - P.P3), b = P.P4 + TOP[1] * (P.P5 - P.P4); if (!E.some((e) => e?.eye) || !isNum(a) || !isNum(b)) return E; const off = flying(E, o);
   return E.map((e, k) => {
-    if (!e?.eye || !(k >= P.P2 && k <= P.P9)) return e; const top = o.view === 'dtl' && e.body && k >= a && k <= b, cand = e.cand.map((c) => {
+    if (!e?.eye || !(k >= P.P2 && k <= P.P9)) return e; const aside = o.view === 'dtl' && isNum(o.kImp) && k > o.kImp && k <= o.kImp + 0.12 * o.fs ? offShaft(e, 1.78 * o.s) : null, top = o.view === 'dtl' && e.body && k >= a && k <= b, cand = e.cand.map((c, i) => {
       const on = top ? 1 - Math.min(ramp(beside(e.body, c.x, c.y), 0, 0.02), e.hands ? ramp(Math.hypot(c.x - e.hands[0], c.y - e.hands[1]) / (1.78 * o.s), 0.045, 0.07) : 1) : 0, bare = isNum(c.bare) && !(o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.15 * o.L) && !(o.edge && o.edge(k, c.x, c.y) <= NEAR * o.L) ? 1 - (k >= a && k <= b ? ramp(c.bare, 8, 12) : ramp(c.bare, 3, 6)) : 0;
       // before the hit, round about the ball: where nothing lies that was not there while the club was up in the air, that is the ball itself or a mark in the grass, not the head
       const old = isNum(c.news) && isNum(o.kImp) && k < o.kImp && k >= P.P5 && o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.3 * o.L ? 1 - ramp(c.news, 6, 9) : 0;
-      return { ...c, p: c.p * (1 - on * (1 - 0.5 * ramp(c.p, 0.9, 0.98))) * (1 - bare * (1 - ramp(c.p, 0.5, 0.75))) * (1 - old * (1 - ramp(c.p, 0.9, 0.97))) * (1 - (off.get(c) || 0)) };
-    }); return { ...e, cand: cand.filter((c) => c.p > 0.01).sort((x, y) => y.p - x.p) };
+      return { ...c, p: c.p * (1 - on * (1 - 0.5 * ramp(c.p, 0.9, 0.98))) * (1 - bare * (1 - ramp(c.p, 0.5, 0.75))) * (1 - old * (1 - ramp(c.p, 0.9, 0.97))) * (1 - (off.get(c) || 0)) * (1 - 0.98 * (aside?.of[i] || 0)) };
+    }); return { ...e, ...(aside?.of.some((v) => v > 0.5) ? { rays: aside.rays } : null), cand: cand.filter((c) => c.p > 0.01).sort((x, y) => y.p - x.p) };
   });
 }
 
@@ -945,10 +958,11 @@ function smoothClub(club, fs, { anchors = [], hit = null } = {}) {
   const n = club.length, ok = (c) => c && c.hands && Number.isFinite(c.head[0]), raw = club.map((c) => (ok(c) ? [c.head[0] - c.hands[0], c.head[1] - c.hands[1]] : null)), w = club.map((c) => (ok(c) ? (c.seen ? Math.max(0.3, c.conf) : c.ray ? 0.5 : 0.12) : 0));
   const hands = club.map((c) => (ok(c) ? c.hands.slice(0, 2) : null)), one = w.map((v) => (v ? 1 : 0)), len = club.map((c, k) => (raw[k] ? Math.hypot(...raw[k]) : 0)).sort((a, b) => a - b), L = len[Math.floor(0.9 * (n - 1))] || 1, slow = fs > 90;
   const v = speeds(robustSmooth(raw, w, lambdaFor(fs, slow ? 15 : 6), { anchors, floor: 0.02 * L }), fs, L), fc = (a, b, m) => v.map((x) => lambdaFor(fs, Math.min(m, a + b * x))), slack = slow ? v.map((_, k) => (isNum(hit) ? 1 + 10 * Math.max(0, 1 - Math.abs(k - hit) / (0.15 * fs)) : 1)) : null;
-  const lamH = slow ? fc(7, 1.5, 30) : fc(4, 3, 10), lam = slow ? fc(5, 2.5, 60) : fc(4, 2.5, 9);
+  const lamH = slow ? fc(7, 1.5, 30) : fc(4, 3, 10); let lam = slow ? fc(5, 2.5, 60) : fc(4, 2.5, 9);
   const H = robustSmooth(hands, one, lamH, { anchors, floor: slow ? 0.005 * L : 1, slack });
   // the head from the hands as they are drawn: where the hands shake and the head was seen, it stays where it was seen
   const off = club.map((c, k) => (!raw[k] ? null : (c.seen || c.ray) && H[k] ? [c.head[0] - H[k][0], c.head[1] - H[k][1]] : raw[k])), curve = (pin) => robustSmooth(off, w, lam, { anchors: pin, floor: slow ? 0.015 * L : 1.5, slack }); let O = curve(anchors);
+  if (slow) lam = givingWay(club, fs, L, v, off, O, (l) => (O = robustSmooth(off, w, l, { anchors, floor: 0.015 * L, slack }))) || lam;
   // where the network was sure of the head (right 99 times in 100) the line goes through it: in a film that changes speed on the way the curve is too stiff for part of it
   const far = slow ? club.flatMap((c, k) => (c?.sure && O[k] && Math.hypot(O[k][0] - off[k][0], O[k][1] - off[k][1]) > 0.045 * L ? [k] : [])) : []; if (far.length) O = curve([...anchors, ...far]);
   // (past the last picture that agrees with it the curve goes on as it went: at the ends of a film it does not leave a head that was seen)
@@ -968,6 +982,25 @@ function smoothClub(club, fs, { anchors = [], hit = null } = {}) {
     if (near > 0) { const own = side[k] ? u * ramp(clear[k], 0.3, 0.6) : 0, e = [0, 1].map((i) => near * (E[k][i] + (own ? own * (side[k][i] - E[k][i]) : 0))), v = [-o[1] / m, o[0] / m]; out.grip = [out.grip[0] + v[0] * e[0], out.grip[1] + v[1] * e[0]]; out.neck = [out.head[0] + v[0] * e[1], out.head[1] + v[1] * e[1]]; }
     return out;
   });
+}
+
+/**
+ * In slow motion the curve is stiff, and where the club speeds up or turns within a few pictures it runs beside a head that was found in plain sight, on its shaft. There it gives way, step by step, until
+ * it is back at what was found. Not where what was found lies a leap away from what was found just before or after, much further than the club goes there: that is a shoe or a fold of the shirt.
+ * v: how fast the head goes, off: where it was found from the hands, O: the curve, again(l): the curve anew, stiff as l says  @returns how stiff it ended up, or null when it never gave way
+ */
+function givingWay(club, fs, L, v, off, O, again) {
+  const n = club.length, plain = (k) => club[k]?.sure || (club[k]?.seen && club[k].line?.q >= 0.6), soft = new Float32Array(n).fill(1), r = Math.max(2, Math.round(0.02 * fs)); let lam = null;
+  const d = (A, k) => (k > 0 && k < n && A[k] && A[k - 1] ? Math.hypot(A[k][0] - A[k - 1][0], A[k][1] - A[k - 1][1]) / L : 0);
+  for (let it = 0; it < 4; it++) {
+    const past = (k) => plain(k) && O[k] && off[k] && Math.hypot(O[k][0] - off[k][0], O[k][1] - off[k][1]) > 0.03 * L, near = new Uint8Array(n); let some = false;
+    for (let a = 0; a < n; a++) {
+      if (!past(a)) continue; let b = a; for (let j = a + 1; j <= Math.min(n - 1, b + 3); j++) if (past(j)) b = j;
+      let goes = 0; for (let k = a - 1; k <= b + 1; k++) goes = Math.max(goes, d(O, k)); if (Math.max(d(off, a - 1), d(off, a), d(off, b + 1), d(off, b + 2)) <= 3.5 * goes + 0.12) { some = true; near.fill(1, Math.max(0, a - r), Math.min(n, b + r + 1)); } a = b;
+    }
+    if (!some) break; near.forEach((x, k) => { if (x) soft[k] *= 1.6; }); lam = v.map((x, k) => lambdaFor(fs, Math.min(60, 5 + 2.5 * x) * soft[k])); O = again(lam);
+  }
+  return lam;
 }
 
 /** how fast the head goes about the hands in each frame, in clubs a second: the fastest within a sixtieth of a second either way */

@@ -1,6 +1,6 @@
 // The clubhead found in the picture itself (src/engine/clubhead.js): a shaft with its head against the edge of a shirt, and the line
 // that is drawn through what was found.
-import { clubFromPath, HeadField, headEvidence, headPath, handsHigh, localRange, outline, outOfPicture, overTheGrip, smoothHeads, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
+import { clubFromPath, HeadField, headEvidence, headPath, handsHigh, localRange, offShaft, outline, outOfPicture, overTheGrip, smoothHeads, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
 
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
@@ -73,6 +73,13 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
   let m = 0; for (let k = top - 12; k <= top + 12; k++) m = Math.max(m, off(w[k].head, S.head(k))); check(m < 6, `a wrong find for a few frames is left out (${m.toFixed(1)} pixels off, the find was 54)`);
   // on the way back it points at the phone for a twentieth of a second and is not seen: the tracker has the way it went there, and the line keeps to it as it does to what was seen
   for (const fs of [60, 240]) { const Q = swing(fs), a = Math.round(0.3 * fs), b = Math.round(0.36 * fs), lost = read(Q).map((c, k) => (k >= a && k <= b ? { ...c, head: Q.head(k), seen: false, conf: 0, way: true } : c)), l = smoothHeads(lost, fs, { anchors: [0], hit: Q.hit }); let far = 0; for (let k = a; k <= b; k++) far = Math.max(far, off(l[k].head, Q.head(k))); check(far < 4, `where the club was lost for a moment the line keeps to the way it went, ${fs} a second (${far.toFixed(1)} pixels off at the most)`); }
+  { // a club that turns short, found in plain sight in every picture, on its shaft: the curve gives way there. A shoe named five pictures long, a leap away, it does not go to
+    const n = 200, H = [300, 300], pt = (a) => [H[0] + R * Math.cos(a), H[1] + R * Math.sin(a)], film = (at, q, wrong = () => null) => Array.from({ length: n }, (_, k) => { const p = wrong(k) || pt(at(k)); return { hands: H, grip: H, head: p, seen: true, conf: 0.8, line: { grip: H, neck: p, q } }; });
+    const most = (at, ...a) => { const l = smoothHeads(film(at, ...a), 240, { anchors: [0] }); let m = 0; for (let k = 90; k < 120; k++) m = Math.max(m, off(l[k].head, pt(at(k)))); return m; }, turns = (k) => 1.2 + 0.09 * (30 - Math.abs(30 - Math.min(60, Math.max(0, k - 70)))), goes = (k) => 1.2 + 0.02 * k;
+    const clear = most(turns, 1), faint = most(turns, 0.3), shoe = [pt(goes(100))[0] + 90, pt(goes(100))[1] - 27], leap = most(goes, 1, (k) => (k >= 100 && k < 105 ? shoe : null));
+    check(clear < 0.3 * faint && clear < 0.03 * R, `in slow motion the line gives way where a club in plain sight turns short (${clear.toFixed(1)} pixels off, ${faint.toFixed(1)} where the shaft was not clear)`);
+    check(leap < 0.03 * R, `and does not go after a shoe (${leap.toFixed(1)} pixels off, it lies ${off(shoe, pt(goes(100))).toFixed(0)} away)`);
+  }
   const F = swing(60), c60 = read(F), d60 = smoothHeads(c60, 60, { anchors: [0], hit: F.hit }); let same = 0; for (let k = F.hit - 4; k <= F.hit + 4; k++) same = Math.max(same, off(d60[k].head, c60[k].head));
   check(same < 1e-6, 'in an ordinary film the club stands where it was found while it is fast');
   // the shaft runs beside the middle of the hands, now on one side of it and now on the other as the club comes round: it is drawn where it was found
@@ -107,6 +114,16 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
 {
   const S = 400, L0 = 200, end = [500, 300], hands = [310, 296], n = 9, all = (v) => Array.from({ length: n }, () => v), with_ = (o) => clubFromPath({}, { path: all({ x: end[0], y: end[1], seen: true, conf: 1, d: [0, 1, 0] }), hands: all(hands) }, all({ eye: true, butt: [{ x: 296, y: 299, p: 0.9 }], hosel: [{ ...o, p: 0.9 }] }), S, L0).club[4];
   const good = with_({ x: 488, y: 304 }), stray = with_({ x: 340, y: 270 }); check(!!good.line && Math.hypot(good.line.neck[0] - end[0], good.line.neck[1] - end[1]) < 0.03 * S && !stray.line, 'a neck that lies by the hands is no end for the shaft, one by the head is');
+}
+
+// Just after the hit a piece of turf, or the ball, beside the clubhead is named as surely as the head: it is not on the shaft.
+{
+  const S = 400, grip = [200, 200], u = [0.6, 0.8], on = (l, d, p) => ({ x: grip[0] + u[0] * l - u[1] * d, y: grip[1] + u[1] * l + u[0] * d, p }), shaft = { head: [0, 0], grip, neck: [grip[0] + u[0] * 180, grip[1] + u[1] * 180], q: 0.8 }, cand = [on(190, -22, 0.97), on(195, -8, 0.05), on(195, 14, 0.02)];
+  const a = offShaft({ cand, shaft: [shaft] }, S), b = offShaft({ cand, shaft: [], rays: [{ from: grip, u, to: 150, q: 1, p: 0.97 }] }, S);
+  check([a, b].every((r) => r.of[0] === 1 && r.of[1] === 0 && r.of[2] === 0) && a.rays[0].p > 0.9 && a.rays[0].to < 180 && b.rays[0].to === 150, 'what lies further beside the shaft than a head can is not it, the shaft being told by its own line or by one from the hands');
+  check(offShaft({ cand, shaft: [], rays: [{ from: grip, u: [1, 0], to: 150, q: 1.2, p: 0.97 }] }, S).of.every((v) => v === 0), 'a line drawn on the film that points somewhere else does not count for the shaft');
+  check(offShaft({ cand: [{ x: 260, y: 90, p: 0.9 }], shaft: [shaft] }, S).of[0] === 0, 'above the hands there is no turf yet');
+  check(offShaft({ cand, shaft: [{ ...shaft, q: 0.5 }], rays: [{ from: grip, u, to: 150, q: 1, p: 0.8 }] }, S) === null && offShaft({ cand, shaft: [{ ...shaft, out: true }] }, S) === null && offShaft({ cand }, S) === null, 'where no shaft is clear to see nothing is said');
 }
 
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { cutter, lookFor, makeNet, peaks } from '../src/engine/clubnet.js';
 import { ClubEye, clubAtAddress, dropScenery, fromTheFirst, handsOnClub, handsOnShaft, itsShadow, lastAtRest, notOurs, notYet, shownAgain } from '../src/engine/clubeye.js';
-import { headPath, oneWitness, outline } from '../src/engine/clubhead.js';
+import { flying, headPath, oneWitness, outline } from '../src/engine/clubhead.js';
 import { bodyPx, steadyHands } from '../src/engine/hands.js';
 import { cameraPath, toFrame } from '../src/engine/steady.js';
 
@@ -88,6 +88,10 @@ function draw(hands, th, { club = true } = {}) {
   // the other way round: the shadow alone is named first, the head only later
   const R = film((k) => (k < 12 ? [0.97, 0] : k < 34 ? [0.03, 0.95] : k < 46 ? [0.92, 0.07] : [0.97, 0])), r = itsShadow(R, S0, fs), first = R.filter((e, k) => e.eye && k >= 24 && k < 34);
   check(r > 0 && first.every((e) => e.cand.find((c) => c.p === 0.95).other) && R.every((e, k) => e.cand.every((c) => !c.other || Math.abs(c.y - shade(k)[1]) < 1)), 'nor does it help the shadow to be named first, with the clubhead found only later');
+  { // a picture 30 times a second: two looks and the shadow is a hand's length off, and it is known by then
+    const Q = Array.from({ length: 14 }, (_, k) => ({ eye: true, hands: [240, 465], cand: [{ x: 370 - 20 * Math.max(0, k - 5), y: 740 - 45 * Math.max(0, k - 5), p: k < 8 ? 0.97 : 0.1 }, ...(k > 5 ? [{ x: 368 - 24 * (k - 5), y: 775, p: k < 8 ? 0.2 : 0.9 }] : [])] })); itsShadow(Q, S0, 30);
+    check(Q[8].cand[1].other && Q[9].cand[1].other && !Q.some((e) => e.cand[0].other), 'where two looks have to do, the shadow is known as soon as it is well away from the clubhead');
+  }
   const M = film((k) => [0.97, k === 40 ? 0.02 : 0]); check(itsShadow(M, S0, fs) === 0, 'one faint sight of something below the clubhead takes nothing away');
   const W = film((k) => { const up = 12 + 20 * Math.sin((Math.PI * k) / n); return k < 12 || k > 58 ? [0.95, 0] : [0.6 + up / 100, 0.1]; }).map((e, k) => ({ ...e, cand: e.cand.map((c) => ({ ...c, x: 370, y: c.p > 0.5 ? 740 - 40 * Math.sin((Math.PI * k) / n) : 770 })) }));
   check(itsShadow(W, S0, fs) === 0, 'a waggle, the club lifted a little and put down again, leaves everything as it is');
@@ -209,6 +213,10 @@ function draw(hands, th, { club = true } = {}) {
   const away = Object.fromEntries([0.3, 0.42, 0.45, 0.92, 0.93, 0.87, 0.82].map((p, i) => { const t = (i + 1.6) / fs, r = (1.1 * S * t) / (0.09 + t); return [97 + i, { x: lies[0] - 0.3 * r, y: lies[1] - 0.95 * r, p }]; })), flown = (seen) => headPath(film4((k, x, y) => [...(away[k] ? [away[k]] : []), ...(k >= 97 && k <= 104 ? (seen ? [{ x, y, p: 0.6 * (1 - (away[k]?.p || 0)) }] : []) : [{ x, y, p: 0.97 }])].sort((p, q) => q.p - p.p)), { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs, seedK: 10, mark: true2(10), sure: 1, kImp: 95, P, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path;
   const F1 = flown(false), F2 = flown(true), onBall = (R) => Math.min(...Object.entries(away).map(([k, b]) => (+k > 99 ? Math.hypot(R[k].x - b.x, R[k].y - b.y) / S : 1))), offClub = (R) => Math.max(...Object.keys(away).map((k) => Math.hypot(R[k].x - true4(+k)[0], R[k].y - true4(+k)[1]) / S));
   check(onBall(F1) > 0.05 && offClub(F2) < 0.05, `the ball in flight is not taken for the clubhead (nearest ${(100 * onBall(F1)).toFixed(0)} % of the height from it); the club beside it is, faint as it is (off by ${(100 * offClub(F2)).toFixed(1)} at the most)`);
+  { const flies = (led) => [...flying(film4((k) => (away[k] ? [{ ...away[k], led }] : [])), { view: 'dtl', s, fs, seedK: 10, mark: true2(10), kImp: 95, P }).values()].filter((v) => v > 0.5).length; check(flies(0.1) > 4 && flies(0.97) === 0, `what goes the same way with a shaft leading to it is no ball (${flies(0.1)} places without)`); }
+  // just after the hit turf beside the clubhead is named as surely as the head can be, and the head only just: the shaft tells which of them it is
+  { const turf = (shaft) => { const E = film4((k, x, y) => { const h = hand(even(k)), l = Math.hypot(x - h[0], y - h[1]) || 1; return k > 95 && k <= 98 ? [{ x: x + ((y - h[1]) / l) * 0.07 * S, y: y - ((x - h[0]) / l) * 0.07 * S, p: 0.94 }, { x, y, p: 0.05 }] : [{ x, y, p: 0.97 }]; }).map((e, k) => (shaft ? { ...e, shaft: [{ head: true4(k), grip: hand(even(k)), neck: true4(k), q: 0.9 }] } : e)); const R = headPath(E, { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs, seedK: 10, mark: true2(10), sure: 1, kImp: 95, P, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path; return Math.max(...[96, 97, 98].map((k) => Math.hypot(R[k].x - true4(k)[0], R[k].y - true4(k)[1]) / S)); };
+    check(turf(true) < 0.025 && turf(false) > 0.05, `turf beside the clubhead just after the hit is not taken for it where the shaft is seen (off by ${(100 * turf(true)).toFixed(1)} % of the height, ${(100 * turf(false)).toFixed(1)} without)`); }
   // a club seen all the way through there stays what it is
   const F3 = headPath(film4((k, x, y) => [{ x, y, p: k > 95 && k < 106 ? 0.9 : 0.97 }]), { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs, seedK: 10, mark: true2(10), sure: 1, kImp: 95, P, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path; check(offClub(F3) < 0.02, `and a club seen on its way through stays where it is (off by ${(100 * offClub(F3)).toFixed(1)} %)`);
   // while the golfer stands still, the club does too: a shoe, or a letter on a sign, that is named for the head in one picture, or for a while as much as the head itself, does not have it jump there and back
@@ -248,6 +256,11 @@ function draw(hands, th, { club = true } = {}) {
   check(shownAgain(film).every((v, k) => v === twice[k]), 'a picture that is shown twice is known by it');
   check(!shownAgain(Array.from({ length: 24 }, () => shot(0))).some(Boolean), 'a golfer who stands still is not a picture shown twice');
   { const four = Array.from({ length: 24 }, (_, k) => shot(k >> 2)); check(shownAgain(four).every((v, k) => v === k % 4 > 0), 'nor are the first and the last pictures of a film missed that are shown four times'); }
+  { // lamps that go on and off: every other picture is a tenth darker, and here and there two on end are in the same light. The club went on all the same
+    const lit = [1, 0.9, 1, 0.9, 0.9, 1, 0.9, 1, 1, 0.9, 1, 0.9, 1, 1, 0.9, 1, 0.9, 1, 0.9, 0.9, 1, 0.9, 1, 0.9], dark = lit.map((l, k) => shot(k / 3).map((v) => Math.max(1, Math.round(v * l))));
+    check(shownAgain(dark).some(Boolean) && !shownAgain(dark, W).some(Boolean), 'two pictures in the same light, between others in another, are not one shown twice: the club is in another place');
+    check(shownAgain(film, W).every((v, k) => v === twice[k]), 'and those that are shown twice are still known');
+  }
   // four showings of each picture, of which the last is the one looked at: what was seen there holds from the first on, and a look at the first stays as it is
   const L4 = Array.from({ length: 12 }, (_, k) => (k % 4 === 3 || k === 4 ? { hands: [k, 0], eye: true, cand: [{ x: 10 * k, y: 0, p: k === 4 ? 0.3 : 0.9 }] } : { hands: [k, 0], skip: true, cand: [] })); fromTheFirst(L4, L4.map((_, k) => k % 4 > 0));
   check(L4[0].eye && L4[0].cand[0].x === 30 && L4[0].hands[0] === 0 && !L4[0].again && L4[8].cand[0].x === 110 && L4[4].cand[0].x === 40 && L4[1].skip, 'what is seen in a later showing of a picture holds from its first showing on');
