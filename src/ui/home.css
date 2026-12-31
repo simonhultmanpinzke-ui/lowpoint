@@ -21,7 +21,7 @@
 .hx-read { position: absolute; z-index: 2; left: 20px; top: 0; bottom: 0; display: grid; grid-template: "lab delta" 28px "num num" auto / auto 1fr; align-content: center; align-items: center; justify-items: start; gap: clamp(2px, 0.8dvh, 8px) 10px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; transition: transform 0.4s var(--spring); transform-origin: 0 50%; }
 .hx-read:active { transform: scale(0.965); transition-duration: 0.08s; }
 .hx-lab { grid-area: lab; font: 600 14px/1.2 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-.hx-num { grid-area: num; font: 780 clamp(100px, 19.6dvh, 184px)/0.84 var(--font-display); font-stretch: 75%; letter-spacing: 0; color: var(--data); font-variant-numeric: tabular-nums; }
+.hx-num { grid-area: num; transform: scaleX(0.92); transform-origin: 0 50%; font: 780 clamp(100px, 19.6dvh, 184px)/0.84 var(--font-display); font-stretch: 75%; letter-spacing: 0; color: var(--data); font-variant-numeric: tabular-nums; }
 .hx-delta { grid-area: delta; display: flex; align-items: center; gap: 7px; min-height: 28px; font: 500 13px/1 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 .hx-delta b { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 99px; background: var(--fill-2); color: var(--ink); font: 700 14px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
 .hx-delta b i { width: 9px; height: 8px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .hx-delta.down b i { transform: rotate(180deg); }
