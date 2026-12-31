@@ -33,6 +33,14 @@
 	<string>Video recorded in Lowpoint includes sound. The sound is not used in the analysis.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Lowpoint opens the slow-motion swing videos you choose from your library.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Lowpoint connects to your launch monitor to show each shot's numbers beside your swing.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lowpoint finds your launch monitor on the Wi-Fi network to show each shot's numbers beside your swing.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_openapi-nova._tcp</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UILaunchStoryboardName</key>

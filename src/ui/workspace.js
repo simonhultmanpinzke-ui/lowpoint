@@ -29,6 +29,8 @@ import { scoreDiagnosis, SCORE_MIN_CONF } from '../engine/score.js';
 import { planView, sinceCard } from './home.js';
 import { pickBeside, openBeside, besides, dayOf } from './compare.js';
 import { putOnHome, onHome, pickNumber } from './measure.js';
+import { shotCard } from './monitor.js';
+import { shotFrom } from '../monitors/shot.js';
 import { play, haptic } from './sound.js';
 import { barsOver } from '../native/bars.js';
 
@@ -325,6 +327,8 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     rows[0]?.setOpen?.(true, true);
     if (F.length) wrap.append(h('div', { class: 'fix-rows' }, rows));
     if (T.coach && lesson && F.length) wrap.append(h('blockquote', { class: 'coach-quote' }, h('span', { class: 'eyebrow' }, 'Coach’s note'), h('p', {}, coachNote(lesson))));
+    const shot = R.launch && kind === 'swing' ? { ...R.shot, ...shotFrom(R.launch, { left: R.hand === 'left' }) } : null;
+    if (shot && (shot.ballSpeed > 0 || shot.clubSpeed > 0)) wrap.append(h('section', { class: 'ws-shot' }, h('h2', { class: 'focus-title' }, 'Your shot'), shotCard(shot), shot.pretend ? h('p', { class: 'note' }, 'From the made-up launch monitor.') : null));
     if (D.flight?.lines?.length) {
       wrap.append(h('div', { class: 'flight card pad' }, h('span', { class: 'eyebrow' }, 'Ball flight from your launch data'), D.flight.lines.map((l) => h('p', { class: 'small' }, l.text))));
     }

@@ -10,6 +10,10 @@ import { camView } from './camview.js';
 import { openPlans } from './paywall.js';
 import { isPro } from '../store/wallet.js';
 import { VIEW_NAMES } from '../engine/analysis.js';
+import { rows } from './rows.js';
+import { monitorRow, shotWords, clockOf } from './monitor.js';
+import { monitor } from '../store/monitor.js';
+import { launchOf } from '../monitors/shot.js';
 
 const WHERE = { fo: 'In front of you, hip high', dtl: 'Behind your hands, hip high', oh: 'Straight above the ball' };
 const SPEEDS = [['auto', 'Found by itself'], ['slow240', '240 fps slow motion'], ['slow120', '120 fps slow motion'], ['real', 'Normal speed']];
@@ -65,11 +69,16 @@ export function importScreen({ state, views, clubs, start, sample, topBar, save,
     const sh = openSheet({ title: 'You', onClose: save }); sh.el.classList.add('im-sheet'); sh.body.append(seg, h('div', { class: 'im-tall' }, h('span', {}, 'Height'), h('span', {}, num, ' cm')), heightDial({ value: state.heightCm, onPick: (v) => { state.heightCm = v; num.textContent = String(v); say(); } }).el, h('p', { class: 'note' }, 'Your height sets the scale for every distance.'), h('button', { type: 'button', class: 'btn primary large', onclick: () => { play('tap'); sh.close(); } }, 'Done'));
   });
   const speed = row('Filmed at', () => SPEEDS.find(([v]) => v === state.capture)?.[1] || SPEEDS[0][1], (el, say) => popMenu(el, SPEEDS.map(([v, t]) => ({ label: t, on: state.capture === v, act: () => { state.capture = v; say(); } })), { label: 'Filmed at' }));
-  const nL = () => { const c = Object.keys(state.launch).length; return isPro() ? (c ? `${c} added` : 'Add') : 'With Pro'; };
+  const nL = () => { const c = Object.keys(state.launch).length; return isPro() ? (state.shot && c ? shotWords(state.shot) : c ? `${c} added` : 'Add') : 'With Pro'; };
   const launch = row(swing ? 'Launch monitor' : 'Putting analyser', nL, async (_, say) => {
     if (!isPro()) { play('tap'); if (await openPlans({ reason: 'Launch-monitor data and the putting lab come with Pro.' })) again(); return; }
-    play('open'); const sh = openSheet({ title: swing ? 'Launch monitor' : 'Putting analyser' }); sh.el.classList.add('im-sheet');
-    sh.body.append(h('p', { class: 'note' }, 'Type in what you have. Measured numbers take the place of what the video estimates, and explain the ball flight.'), h('div', { class: 'im-lm' }, LAUNCH[kind].map(([k, name, unit]) => { const inp = h('input', { class: 'input num', type: 'number', step: 'any', id: 'lm-' + k, value: state.launch[k] ?? '', inputmode: 'decimal', placeholder: '0' }); inp.addEventListener('input', () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) state.launch[k] = v; else delete state.launch[k]; say(); }); return h('label', { for: 'lm-' + k }, h('span', {}, name, h('small', {}, unit)), inp); })), h('button', { type: 'button', class: 'btn primary large', onclick: () => { play('tap'); sh.close(); } }, 'Done'));
+    play('open'); const sh = openSheet({ title: swing ? 'Launch monitor' : 'Putting analyser' }); sh.el.classList.add('im-sheet'); const boxes = new Map(), list = h('div', { class: 'im-shots' });
+    // the balls the launch monitor saw a moment ago, and the one that came with this clip: a press takes its numbers, another gives them back
+    const shots = () => { const all = monitor().state.shots.slice(0, 5); return state.shot && !all.includes(state.shot) ? [state.shot, ...all] : all; };
+    const take = (q) => { const on = state.shot === q; state.shot = on ? null : q; state.launch = on ? {} : launchOf(q, { kind, left: state.hand === 'left' }); play('tap'); haptic('select'); for (const [k, inp] of boxes) inp.value = state.launch[k] ?? ''; say(); draw(); };
+    const draw = () => { const S = shots(); list.replaceChildren(...[rows(monitorRow()), S.length ? h('p', { class: 'note' }, 'Which ball was this?') : null, S.length ? rows(S.map((q) => h('button', { type: 'button', class: 'rw im-shot', 'aria-pressed': String(state.shot === q), onclick: () => take(q) }, h('span', { class: 'rw-n' }, h('b', { class: 'num' }, shotWords(q)), h('small', {}, `${clockOf(q.at)}${q.pretend ? ', made up' : ''}`)), h('i', { class: 'im-tick', 'aria-hidden': 'true' }, drawnTick())))) : null].filter(Boolean)); };
+    draw(); const off = monitor().on(() => { if (sh.body.isConnected) draw(); else off(); });
+    sh.body.append(list, h('p', { class: 'note' }, 'Or type in what you have. Measured numbers take the place of what the video estimates, and explain the ball flight.'), h('div', { class: 'im-lm' }, LAUNCH[kind].map(([k, name, unit]) => { const inp = h('input', { class: 'input num', type: 'number', step: 'any', id: 'lm-' + k, value: state.launch[k] ?? '', inputmode: 'decimal', placeholder: '0' }); boxes.set(k, inp); inp.addEventListener('input', () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) state.launch[k] = v; else delete state.launch[k]; say(); }); return h('label', { for: 'lm-' + k }, h('span', {}, name, h('small', {}, unit)), inp); })), h('button', { type: 'button', class: 'btn primary large', onclick: () => { play('tap'); sh.close(); } }, 'Done'));
   });
 
   views.forEach((v, i) => grid.append(tile(v, i))); if (views.length === 2) grid.append(swap); else swap.hidden = true;

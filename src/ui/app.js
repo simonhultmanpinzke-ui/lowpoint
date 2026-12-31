@@ -15,6 +15,8 @@ import { libraryScreen } from './gallery.js';
 import { move, flood } from './moves.js';
 import { startGliding } from './glide.js';
 import { recordScreen } from './recorder.js';
+import { monitorHost } from './monitor.js';
+import { launchOf } from '../monitors/shot.js';
 import { importScreen } from './importer.js';
 import { openSample } from './sample.js';
 import { clipBlob, asFile } from '../store/library.js';
@@ -41,7 +43,7 @@ const state = {
   sameMoment: false,
   files: {},                     // view -> File
   views: {},                     // view -> view state from openView
-  launch: {},
+  launch: {}, shot: null, // what the launch monitor measured, by the analysis' names; the shot it came from
   result: null,
   redo: null,                    // { hand, club, heightM, sameMoment }: the same clips once more, as they were measured then; the lesson stays the one it was
 };
@@ -58,6 +60,7 @@ const as = ({ hand, club, heightM, sameMoment }) => ({ hand, club, heightM, same
 const VIEWS_FOR = { swing: ['fo', 'dtl'], putt: ['fo', 'dtl', 'oh'] };
 const VIEW_ORDER = (kind) => VIEWS_FOR[kind];
 const CLUBS = CLUB_LIST;
+monitorHost({ clubs: CLUBS, club: () => state.club, setClub: (v) => { state.club = v; savePrefs(); }, left: () => state.hand === 'left' });
 
 /** The same three on every tab as on Home: the streak, the plan, you. The level is on the Lessons tab. */
 function barMe() {
@@ -175,12 +178,13 @@ function openNew() {
 }
 
 /** A clip filmed in the app goes on to an analysis: one angle, filmed at normal speed. */
-function analyseRecording(blob, view = 'dtl') {
+function analyseRecording(blob, view = 'dtl', shot = null) {
   const ext = /webm/.test(blob.type || '') ? 'webm' : 'mp4';
   const f = blob instanceof File ? blob : new File([blob], `Lowpoint ${VIEW_NAMES[view] || 'swing'}.${ext}`, { type: blob.type || 'video/mp4' });
   pick('swing');
   state.capture = 'real';
   state.files[view] = f;
+  if (shot) { state.shot = shot; state.launch = launchOf(shot, { left: state.hand === 'left' }); }
   go('import');
 }
 
@@ -202,7 +206,7 @@ async function reopen(id, tab = 'lesson') {
   if (gone) return got?.close(); // the golfer went somewhere else meanwhile
   if (!got) return go('lesson', id);
   const { R, D, files } = got; disposeViews();
-  Object.assign(state, { kind: R.kind, result: R, diag: D, files, views: Object.fromEntries(Object.entries(R.views).map(([v, w]) => [v, w.vs])), launch: R.launch || {}, lessonId: id,
+  Object.assign(state, { kind: R.kind, result: R, diag: D, files, views: Object.fromEntries(Object.entries(R.views).map(([v, w]) => [v, w.vs])), launch: R.launch || {}, shot: R.shot || null, lessonId: id,
     sample: null, redo: null, stills: null, briefing: null, revealFly: null, ws: { tab, sel: R.kind === 'swing' ? 'P4' : 'top', T: null } });
   move('in', () => go('workspace'));
 }
@@ -213,14 +217,14 @@ const toPast = (screen, arg, tab) => (screen === 'lesson' ? reopen(arg, tab) : g
 async function measureAgain(l) {
   const files = {}; for (const v of l.views) { const b = await clipBlob(`${l.id}:${v}`); if (!b) return; files[v] = asFile(b, v); }
   disposeViews(); play('tap'); state.redo = null;
-  Object.assign(state, { kind: l.kind, result: null, diag: null, briefing: null, ws: null, stills: null, sample: null, files, launch: {}, capture: 'auto', lessonId: l.id, redo: { ...who(), club: l.club || state.club } });
+  Object.assign(state, { kind: l.kind, result: null, diag: null, briefing: null, ws: null, stills: null, sample: null, files, launch: {}, shot: null, capture: 'auto', lessonId: l.id, redo: { ...who(), club: l.club || state.club } });
   go(l.kind === 'swing' ? 'process' : 'mark', 0);
 }
 /** Back from an analysis that was not finished: to the lesson it was for, or to the clips. */
 const leave = () => { const again = state.redo; state.redo = null; if (!again) go('import'); else if (state.result) go('workspace'); else go(...lastTab); };
 
 function pick(kind) {
-  state.kind = kind; state.files = {}; state.launch = {}; state.capture = 'auto'; disposeViews();
+  state.kind = kind; state.files = {}; state.launch = {}; state.shot = null; state.capture = 'auto'; disposeViews();
   state.result = null; state.diag = null; state.briefing = null; state.ws = null; state.lessonId = null; state.sample = null; state.redo = null;
   play('tap');
   go('import');
@@ -571,7 +575,7 @@ async function markScreen(r, idx) {
   // the wrong button on Home would score a full swing as a stroke: say so before the work, and take the clip along
   const mixUp = state.kind === 'putt' && !isOH && looksLikeSwing(vs.scan)
     ? h('div', { class: 'mix-up', role: 'status' }, h('p', {}, h('b', {}, 'This looks like a full swing. '), 'A putting lesson would score it wrong.'),
-      h('button', { class: 'btn primary', type: 'button', onclick: () => { play('tap'); disposeViews(); state.kind = 'swing'; delete state.files.oh; state.launch = {}; go('process'); } }, 'Analyse as a swing'))
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { play('tap'); disposeViews(); state.kind = 'swing'; delete state.files.oh; state.launch = {}; state.shot = null; go('process'); } }, 'Analyse as a swing'))
     : null;
   if (mixUp) { next.classList.remove('primary', 'large'); if (idx + 1 === views.length) next.textContent = 'Analyse as a putt'; }
   if (mixUp) main.append(mixUp);

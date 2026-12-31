@@ -40,3 +40,5 @@ body.viewing { overflow: hidden; }
 @media (min-width: 900px) and (min-height: 501px) { .gv-stage { margin-inline: 60px; } }
 @media (max-width: 350px) { .gv-acts { gap: 2px; } .gv-a { min-width: 52px; } .gv-a span { font-size: 11px; } .gv-acts .btn { padding-inline: 10px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .lx-tile, .gv-v.in { animation: none; } .gv-top, .gv-low, .gv-back { transition-duration: 0.01s; transform: none; } }
+/* the launch monitor's numbers over the video: a press shows them all */
+.gv-shot { width: 100%; padding: 0 4px; border: 0; background: none; color: #FFFFFF; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; } .gv-shot[hidden] { display: none; } .gv-shot .mo-lineup { justify-content: space-between; } .gv-shot .mo-f > span, .gv-shot .mo-f small { color: rgba(255, 255, 255, 0.8); } .gv-shot .mo-f b { font-size: 30px; } .gv-shot:active { opacity: 0.6; } .gv-shot:focus-visible { outline: 2.5px solid #9D99FF; outline-offset: 4px; border-radius: 12px; }

@@ -267,8 +267,8 @@ export const MODELS = {
 export const TRACKMAN_TOUR = {
   driver: { clubSpeed: 113, attack: -1.3, ballSpeed: 167, smash: 1.48, launch: 10.9, spin: 2686, height: 32, landing: 38, carry: 275 },
   '3w': { clubSpeed: 107, attack: -2.9, ballSpeed: 158, smash: 1.48, launch: 9.2, spin: 3655, height: 30, landing: 43, carry: 243 },
-  '5i': { clubSpeed: 94, attack: -3.7, ballSpeed: 135, smash: 1.44, launch: 12.1, spin: 5361, height: 31, landing: 47, carry: 194 },
-  '6i': { clubSpeed: 92, attack: -4.1, ballSpeed: 132, smash: 1.43, launch: 14.1, spin: 6231, height: 30, landing: 47, carry: 183 },
+  '5i': { clubSpeed: 94, attack: -3.7, ballSpeed: 132, smash: 1.41, launch: 12.1, spin: 5361, height: 31, landing: 49, carry: 194 },
+  '6i': { clubSpeed: 92, attack: -4.1, ballSpeed: 127, smash: 1.38, launch: 14.1, spin: 6231, height: 30, landing: 50, carry: 183 },
   '7i': { clubSpeed: 90, attack: -4.3, ballSpeed: 120, smash: 1.33, launch: 16.3, spin: 7097, height: 32, landing: 50, carry: 172 },
   '8i': { clubSpeed: 87, attack: -4.5, ballSpeed: 115, smash: 1.32, launch: 18.1, spin: 7998, height: 31, landing: 50, carry: 160 },
   '9i': { clubSpeed: 85, attack: -4.7, ballSpeed: 109, smash: 1.28, launch: 20.4, spin: 8647, height: 30, landing: 51, carry: 148 },

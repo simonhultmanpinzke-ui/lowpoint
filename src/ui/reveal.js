@@ -29,7 +29,7 @@ export function saveLesson(state) {
   const rec = addLesson({ id: 'L' + Date.now().toString(36), kind: R.kind, views: Object.keys(R.views), ...lessonFields(R, state.diag), since: since(R, state.diag) });
   state.lessonId = rec.id;
   // the videos go in the library, on this device only, and the analysis with them: the lesson opens again as it is now
-  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score }); keepAnalysis(rec.id, R, state.diag); keepNumbers(rec, R, state.diag);
+  saveClips(rec.id, state.files, { kind: rec.kind, at: rec.at, score: rec.score, shot: R.shot }); keepAnalysis(rec.id, R, state.diag); keepNumbers(rec, R, state.diag);
   return rec;
 }
 

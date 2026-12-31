@@ -3,6 +3,7 @@
 import { h } from './dom.js';
 import { openSheet } from './sheet.js';
 import { rows, flipRow, goRow, fieldRow } from './rows.js';
+import { monitorRow } from './monitor.js';
 import { heightDial } from './dial.js';
 import { openPlans } from './paywall.js';
 import { holdButton } from './feel.js';
@@ -50,6 +51,7 @@ export function openMe({ state, save, go, back, intro, measure, change }) {
       fieldRow('You swing', seg('You swing', [['right', 'Right'], ['left', 'Left']], () => state.hand, (v) => { state.hand = v; save(); })), tall, fold,
       fieldRow('Distances', seg('Distances in centimetres or inches', [['cm', 'cm'], ['in', 'Inches']], units, setUnits)),
       flipRow('Sound', { get: soundOn, set: setSound })),
+    rows(monitorRow({ sub: 'Every shot’s numbers beside the swing' })),
     rows(
       fieldRow('Look', seg('Dark or light', [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']], look, setLook)),
       goRow('Edit Home', away(change))),
@@ -71,6 +73,7 @@ function openCredits() {
     ['The figures', 'The golfer in 3D and the one filmed in the sample swing are MakeHuman bodies (CC0).'],
     ['Pose tracking', 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'],
     ['3D', 'three.js (MIT License).'],
+    ['Launch monitors', 'How they talk was read in 10over, allsquare and ironsight, copyright 2026 Eric Thill (MIT License), and in Open Launch’s guide to the Nova (Apache License 2.0). Garmin, Square Golf, FlightScope and Open Launch have not made or approved Lowpoint. Their names belong to them.'],
     ['Animation', 'GSAP, by GreenSock (Standard No Charge License).'],
     ['Type', 'Bricolage Grotesque, Fraunces, Instrument Sans and Martian Mono (SIL Open Font License).'],
   ].map(([t, d]) => [h('dt', {}, t), h('dd', {}, d)])));

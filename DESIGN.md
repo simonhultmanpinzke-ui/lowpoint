@@ -188,5 +188,16 @@ Free: unlimited quick checks (score, the biggest fault and one drill). Pro is th
 month or 499 kr a year (7-day free trial on yearly). First lesson free. Plans live in a sheet, never on the
 home screen.
 
+### Launch monitors
+A launch monitor sends each ball straight into the app (`src/ui/monitor.js`). Four are read by our own code: Garmin R10 and Square Omni over Bluetooth, FlightScope Mevo+ and Open Launch Nova over Wi-Fi.
+
+- `src/monitors/<brand>.js`: bytes in, one kind of shot out (`shot.js`: metres a second, degrees, right is plus). No screen, no phone: tested in Node against each brand's own bytes.
+- `session.js`: finding it, asking which one when several are near, coming back when it is lost, remembering it. `src/store/monitor.js` holds the one the app uses.
+- `ios/App/App/MonitorLinkPlugin.swift` and `src/native/link.js`: the line itself. It carries bytes and knows nothing of what they mean.
+- `flight.js`: the carry and the line of the ball, where the launch monitor doesn't say. Always marked `~`: worked out, not measured. It never goes into the analysis.
+- `pretend.js`: a made-up R10 that speaks the real bytes, for the preview, the tests and Apple's reviewers. Its shots say so.
+- While filming, every ball goes to the swing it was hit with (`pairUp`), and is kept with the clip.
+- Never read: what a brand locks or sells separately (TrackMan, Foresight, Full Swing, Rapsodo, FlightScope's Pro Package).
+
 ### Numbers on Home
 Any number of an analysis can stand on Home (`src/ui/measure.js`, kept by `src/store/measures.js`). The line only joins swings that can be compared: the same club where the club decides the number, the same cameras where they work it out from the body's shape. A value the video is unsure of says "An estimate" and gets no verdict. Lessons that are not opened keep their numbers to themselves.

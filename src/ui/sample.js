@@ -26,6 +26,6 @@ export async function sampleSwing() {
 /** Put it in the app's state as a finished lesson. The caller goes to the lesson screen after. */
 export async function openSample(state) {
   const { R } = await sampleSwing();
-  Object.assign(state, { kind: R.kind, result: R, diag: null, ws: null, stills: null, briefing: null, files: {}, launch: {}, lessonId: null, revealFly: null });
+  Object.assign(state, { kind: R.kind, result: R, diag: null, ws: null, stills: null, briefing: null, files: {}, launch: {}, shot: null, lessonId: null, revealFly: null });
   state.sample = sampleLesson(state);
 }

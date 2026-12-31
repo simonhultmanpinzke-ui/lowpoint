@@ -12,6 +12,7 @@ import { clipTitle, VIEW_ORDER } from './home.js';
 import { listClips, clipBlob, deleteClip, listSketches } from '../store/library.js';
 import { lessonById } from '../store/wallet.js';
 import { handOver, onPage } from '../util/handover.js';
+import { shotLine, openShot } from './monitor.js';
 
 export const VIEW_NAME = { fo: 'Face on', dtl: 'Down the line', oh: 'Overhead' };
 const svg = (...d) => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, d.map((p) => s('path', { d: p })));
@@ -21,6 +22,8 @@ const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTim
 function dayName(iso) { const d = new Date(iso), n = new Date(), k = Math.round((start(n) - start(d)) / 864e5); return k <= 0 ? 'Today' : k === 1 ? 'Yesterday' : k < 7 ? d.toLocaleDateString(dateLang(), { weekday: 'long' }) : d.toLocaleDateString(dateLang(), { day: 'numeric', month: 'long', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) }); }
 const clock = (iso) => new Date(iso).toLocaleTimeString(dateLang(), { hour: 'numeric', minute: '2-digit' });
 
+/** What the launch monitor saw of that ball, if one was on */
+const shotOf = (q) => q.clips.find((c) => c.shot)?.shot || null;
 /** clips as swings: one filmed from two sides is one swing. [{ id, clips, at, name, lesson, score }] */
 export function swingsOf(clips) {
   const m = new Map(); for (const c of clips) { const g = m.get(c.lessonId); if (g) g.push(c); else m.set(c.lessonId, [c]); }
@@ -68,7 +71,7 @@ export function openViewer(swings, first, { pics, from = () => null, go, analyse
   const FPS = 30, fps = () => cur().clips[camOf(cur())]?.fps || FPS, frames = () => (dur ? Math.max(1, Math.floor(dur * fps())) : 0), at = () => Math.min(Math.max(0, frames() - 1), Math.round((vid()?.currentTime || 0) * fps()));
   const wheel = createWheel({ count: frames, at, to: (f) => seek((f + 0.5) / fps()), start: () => vid()?.pause(), end: () => {}, label: 'Turn to go through the swing' });
   const playB = h('button', { type: 'button', class: 'gv-play', 'aria-label': 'Play', onclick: () => toggle() }), head = h('i', { class: 'gv-bar', 'aria-hidden': 'true' }, h('i'));
-  const chrome = h('div', { class: 'gv-low' }, head, h('div', { class: 'gv-row' }, playB, wheel.el), cams, acts), top = h('div', { class: 'gv-top' }, b('Close', svg(X), () => close()), h('div', { class: 'gv-who' }, name, when), dots);
+  const nums = h('button', { type: 'button', class: 'gv-shot', 'aria-label': 'Everything the launch monitor saw', onclick: () => openShot(shotOf(cur())) }), chrome = h('div', { class: 'gv-low' }, nums, head, h('div', { class: 'gv-row' }, playB, wheel.el), cams, acts), top = h('div', { class: 'gv-top' }, b('Close', svg(X), () => close()), h('div', { class: 'gv-who' }, name, when), dots);
   const el = h('div', { class: 'gv', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your swing', tabindex: '-1' }, back, h('div', { class: 'gv-stage' }, rail), top, chrome), stage = el.children[1];
   const blobOf = (c) => (c.blob ? Promise.resolve(c.blob) : clipBlob(c.id)); // (one filmed a moment ago is still at hand)
   const cur = () => swings[i], camOf = (q) => Math.min(cam[q.id] || 0, q.clips.length - 1), pages = new Map(), vid = () => pages.get(cur().id)?.v;
@@ -83,10 +86,10 @@ export function openViewer(swings, first, { pics, from = () => null, go, analyse
   const seek = (t) => { const v = vid(); if (!v) return; const d = v.duration || dur; v.currentTime = Math.max(0, Math.min(d - 0.01, t)); };
   const toggle = () => { const v = vid(); if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); play('tap'); haptic('light'); };
   const say = () => {
-    const q = cur(), l = q.lesson, c = q.clips[camOf(q)]; name.textContent = q.name; when.textContent = `${dayName(q.at)}, ${clock(q.at)}`; dots.replaceChildren(q.score != null ? h('b', {}, String(q.score)) : ''); dots.hidden = q.score == null; dur = vid()?.duration || 0;
+    const q = cur(), l = q.lesson, c = q.clips[camOf(q)]; name.textContent = q.name; when.textContent = `${dayName(q.at)}, ${clock(q.at)}`; dots.replaceChildren(q.score != null ? h('b', {}, String(q.score)) : ''); dots.hidden = q.score == null; dur = vid()?.duration || 0; const shot = shotOf(q); nums.hidden = !shot; if (shot) nums.replaceChildren(shotLine(shot, 3));
     cams.hidden = q.clips.length < 2; cams.replaceChildren(...q.clips.map((x, k) => h('button', { type: 'button', 'aria-pressed': String(k === camOf(q)), onclick: () => turn(k) }, VIEW_NAME[x.view] || x.view)));
     acts.replaceChildren(...[
-      l && go ? h('button', { type: 'button', class: 'btn primary', onclick: () => leave(() => go('lesson', q.id, 'swing')) }, !c.kept ? 'Open the lesson' : q.kind === 'putt' ? 'Open the stroke' : 'Open the swing') : q.fresh && analyse ? h('button', { type: 'button', class: 'btn primary', onclick: async () => { const bl = await blobOf(c); if (bl) leave(() => analyse(bl, c.view)); } }, 'Analyse') : null,
+      l && go ? h('button', { type: 'button', class: 'btn primary', onclick: () => leave(() => go('lesson', q.id, 'swing')) }, !c.kept ? 'Open the lesson' : q.kind === 'putt' ? 'Open the stroke' : 'Open the swing') : q.fresh && analyse ? h('button', { type: 'button', class: 'btn primary', onclick: async () => { const bl = await blobOf(c); if (bl) leave(() => analyse(bl, c.view, shotOf(q))); } }, 'Analyse') : null,
       go ? h('button', { type: 'button', class: 'gv-a', onclick: async () => { const bl = await blobOf(c); if (bl) leave(() => go('draw', { clip: { id: c.id, lessonId: c.lessonId, kept: c.kept, view: c.view, name: nameOf(c), blob: bl }, from: origin })); } }, svg(PEN), h('span', {}, 'Self analysis')) : null,
       h('button', { type: 'button', class: 'gv-a', onclick: (e) => send(c, e.currentTarget) }, svg(SHARE), h('span', {}, onPage() ? 'Save' : 'Share')),
       own ? null : h('button', { type: 'button', class: 'gv-a gv-del', onclick: () => ask(q, c) }, svg(BIN), h('span', {}, 'Delete')),

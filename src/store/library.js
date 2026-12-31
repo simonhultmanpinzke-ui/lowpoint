@@ -42,7 +42,7 @@ const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result)
 export async function saveClips(lessonId, files, meta = {}) {
   const at = meta.at || new Date().toISOString();
   const rows = Object.entries(files || {}).filter(([, f]) => f && f.size).map(([view, f]) => ({
-    id: `${lessonId}:${view}`, lessonId, view, kind: meta.kind || 'swing', at, score: meta.score ?? null, type: f.type || 'video/mp4', blob: f,
+    id: `${lessonId}:${view}`, lessonId, view, kind: meta.kind || 'swing', at, score: meta.score ?? null, type: f.type || 'video/mp4', blob: f, ...(meta.shot ? { shot: meta.shot } : {}),
   }));
   if (!rows.length) return 0;
   try {
@@ -57,7 +57,7 @@ export async function saveRecording(blob, meta = {}) {
   const at = meta.at || new Date().toISOString();
   const lessonId = `rec-${Date.parse(at) || Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const row = { id: `${lessonId}:${meta.view || 'dtl'}`, lessonId, view: meta.view || 'dtl', kind: meta.kind || 'swing', at, score: null,
-    type: blob.type || 'video/mp4', blob, recorded: true, swingAt: meta.swingAt || 0, ...(meta.fps ? { fps: meta.fps } : {}) };
+    type: blob.type || 'video/mp4', blob, recorded: true, swingAt: meta.swingAt || 0, ...(meta.fps ? { fps: meta.fps } : {}), ...(meta.shot ? { shot: meta.shot } : {}) };
   await tx('readwrite', (st) => st.put(row));
   await prune();
   return row.id;
@@ -74,6 +74,9 @@ export async function listClips() {
 export async function clipBlob(id) {
   try { const r = await tx('readonly', (st) => req(st.get(id))); return r?.blob || null; } catch { return null; }
 }
+
+/** The launch monitor's numbers of the ball hit in this clip: they often come after the clip was kept */
+export async function keepShot(id, shot) { try { await tx('readwrite', async (st) => { const r = await req(st.get(id)); if (r) st.put({ ...r, shot }); }); return true; } catch { return false; } }
 
 /** Deletes a video, and with it the analysis it was part of: that opens with all of its videos or not at all. */
 export async function deleteClip(id) {

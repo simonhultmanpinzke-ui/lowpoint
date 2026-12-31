@@ -21,7 +21,10 @@ import { clipPics } from './clippics.js';
 import { openViewer } from './gallery.js';
 import { SwingDetector, frameMotion, poseSummary } from '../engine/swingdetect.js';
 import { loadPose, detectPose } from '../engine/pose.js';
-import { saveRecording } from '../store/library.js';
+import { saveRecording, keepShot } from '../store/library.js';
+import { monitor } from '../store/monitor.js';
+import { pairUp } from '../monitors/shot.js';
+import { monitorRow, openMonitor, resumeMonitor, nowWords, shotLine } from './monitor.js';
 import { phoneSim } from '../util/device.js';
 import { hasNativeCamera, nativeRates, openNativeCamera } from '../native/swingcam.js';
 
@@ -86,7 +89,9 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   const ghostBox = h('div', { class: 'rec-ghost', 'aria-hidden': 'true' }), ghosts = {}; let ghost = null;
   const viewSeg = h('div', { class: 'seg rec-views', role: 'group', 'aria-label': 'Where the phone stands' });
   const flash = h('i', { class: 'rec-flash', 'aria-hidden': 'true' });
-  const stage = h('div', { class: 'rec-stage' }, video, ghostBox, boxSvg, flash, info, viewSeg, top, replay);
+  // the launch monitor, when there is one: how it is doing, then the last ball in figures that can be read from where the golfer stands
+  const mon = monitor(), monNow = h('span', { class: 'rec-mon-now' }), monBox = h('button', { class: 'rec-mon', type: 'button', hidden: true, onclick: () => { paused++; openMonitor().done.then(() => { paused = Math.max(0, paused - 1); }); } });
+  const stage = h('div', { class: 'rec-stage' }, video, ghostBox, boxSvg, flash, info, monBox, viewSeg, top, replay);
 
   const modeSeg = h('div', { class: 'seg rec-modes', role: 'group', 'aria-label': 'Recording mode' });
   const recBtn = h('button', { class: 'rec-btn', type: 'button', onclick: () => onRecBtn() }, h('i', { class: 'rec-ring', 'aria-hidden': 'true' }), h('span', { class: 'rec-btn-in' }));
@@ -119,7 +124,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const W = stage.clientWidth, H = stage.clientHeight;
     if (!W || !H) return;
     // upright, the box keeps clear of the status line above it and of its own words and the frame rate below
-    const up = innerHeight >= innerWidth, head = up ? top.offsetHeight + 8 : 16, foot = up ? 98 : 40;
+    const up = innerHeight >= innerWidth, head = up ? top.offsetHeight + 8 : 16, foot = up ? (monBox.hidden ? 98 : Math.max(98, Math.min(74 + monBox.offsetHeight, H * 0.36))) : 40;
     const bw = Math.min(W * 0.74, H * 0.62), bh = Math.min(H - head - foot, H * 0.78, bw * 1.62);
     const x = (W - bw) / 2, y = head + (H - head - foot - bh) / 2, r = 22, c = Math.min(38, bw * 0.17);
     Object.assign(ghostBox.style, { left: `${x}px`, top: `${y + bh * 0.05}px`, width: `${bw}px`, height: `${bh * 0.92}px` });
@@ -159,6 +164,21 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(vw, x1); y1 = Math.min(vh, y1);
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
+
+  // ------------------------------------------------------------------ the launch monitor
+  let lastShot = null;
+  function showMonitor() {
+    const st = mon.state, last = st.shots.find((q) => q.at > born) || null, was = monBox.hidden, tall = monBox.offsetHeight; monBox.hidden = st.step === 'none'; monBox.classList.toggle('off', ['failed', 'again', 'trouble'].includes(st.step)); monNow.textContent = nowWords(st);
+    const key = last || (/^(failed|none)$/.test(st.step) ? 'off' : 'on'); if (key !== lastShot || !monNow.isConnected) { lastShot = key; monBox.replaceChildren(monNow, ...(key === 'off' ? [] : [shotLine(last)])); monBox.setAttribute('aria-label', 'Launch monitor'); }
+    root.classList.toggle('with-mon', !monBox.hidden); matchShots(); if (was !== monBox.hidden || tall !== monBox.offsetHeight) drawGuide();
+  }
+  /** every ball to the swing it was hit with: the numbers come after the clip, or the clip after the numbers */
+  function matchShots() {
+    const P = pairUp(clips.map((c) => c.wall).filter(Boolean), mon.state.shots);
+    for (const c of clips) { const q = c.wall && P.get(c.wall); if (!q || c.shot === q) continue; c.shot = q; if (c.id) keepShot(c.id, q); if (replayOf === c) replayShot(c); }
+  }
+  /** from the clock of the camera to the clock on the wall, in ms */
+  const wall = (from, to) => { const k = Date.now() - clock() * 1000; return { from: k + from * 1000, to: k + to * 1000 }; }, born = Date.now();
 
   // ------------------------------------------------------------------ the camera
   async function startCamera() {
@@ -249,11 +269,11 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     root.classList.add('no-cam');
     const preview = phoneSim || window.top !== window;
     const touch = !phoneSim && (navigator.maxTouchPoints || 0) > 0;
-    const film = filmInput = h('input', { type: 'file', accept: 'video/*', capture: 'environment', hidden: true, onchange: async (e) => {
+    let filmed = 0; const film = filmInput = h('input', { type: 'file', accept: 'video/*', capture: 'environment', hidden: true, onclick: () => { filmed = Date.now(); }, onchange: async (e) => {
       const f = e.target.files && e.target.files[0];
       e.target.value = '';
       if (!f) return;
-      const c = await addClip(f, 0, true);
+      mon.swing(); const c = await addClip(f, 0, true, fpsNow, { from: filmed || Date.now(), to: Date.now() });
       if (c) openClip(c);
     } });
     const title = preview ? (touch ? 'Film with your phone\u2019s camera' : 'The live camera is off in this preview') : why;
@@ -324,7 +344,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const type = (r.mr.mimeType || mime || 'video/mp4').split(';')[0];
     const blob = new Blob(r.chunks, { type });
     const swingAt = r.swing ? Math.max(0, r.swing.start - r.t0) : 0;
-    addClip(blob, swingAt, r.manual);
+    addClip(blob, swingAt, r.manual, fpsNow, r.swing ? r.wall : wall(r.t0, now()));
   }
 
   // Auto: keep two rolling recorders; when a swing is found, keep the one that began before it
@@ -346,10 +366,11 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   /** the edge of the picture lights up: seen from where the golfer stands */
   const caught = () => { play('strike'); haptic('medium'); flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); };
   function onSwing(ev, t) {
+    mon.swing(); const when = wall(ev.start, ev.end);
     if (ncam) {
       // the phone keeps every frame: cut from a little before the takeaway once the finish is over
       const cutAt = Math.max(ev.end + +P.post, t + 0.3);
-      pend.push({ from: ev.start - NLEAD, at: ev.start, cutAt, cutMax: cutAt + 3, manual: false });
+      pend.push({ from: ev.start - NLEAD, at: ev.start, cutAt, cutMax: cutAt + 3, manual: false, wall: when });
       say('Swing found, saving…', 1.2);
       return;
     }
@@ -357,7 +378,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     if (!free.length) return;
     const before = free.filter((r) => r.t0 <= ev.start - LEAD);
     const r = before.length ? before.reduce((a, b) => (b.t0 > a.t0 ? b : a)) : free.reduce((a, b) => (b.t0 < a.t0 ? b : a));
-    r.keep = true; r.swing = ev;
+    r.keep = true; r.swing = ev; r.wall = when;
     r.cutAt = Math.max(ev.end + +P.post, t + 0.3); r.cutMax = r.cutAt + 3;
     say('Swing found, saving…', 1.2);
   }
@@ -373,7 +394,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const cam = ncam;
     if (!cam) return;
     cam.clip(c.from, Math.max(to, c.from + 0.5))
-      .then((r) => addClip(r.blob, Math.max(0, c.at - r.start), c.manual, r.fps))
+      .then((r) => addClip(r.blob, Math.max(0, c.at - r.start), c.manual, r.fps, c.wall))
       .catch((e) => { log('clip failed', String(e?.message || e)); if (!gone) say('That clip could not be saved', 2.5); });
   }
   function startManualNative() {
@@ -385,7 +406,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const r = manualRec;
     manualRec = null;
     if (!r) return;
-    if (r.native) cutNative({ from: r.t0 - 0.2, at: r.t0, manual: true }, clock());
+    if (r.native) cutNative({ from: r.t0 - 0.2, at: r.t0, manual: true, wall: wall(r.t0, clock()) }, clock());
     else stopRec(r, true);
   }
 
@@ -536,11 +557,12 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   }
 
   // ------------------------------------------------------------------ clips
-  async function addClip(blob, swingAt, manual, fps = fpsNow) {
+  async function addClip(blob, swingAt, manual, fps = fpsNow, when = null) {
     const at = new Date().toISOString(), key = `new:${clips.length}:${at}`;
-    const clip = { blob, swingAt, view: P.view, at, url: URL.createObjectURL(blob), id: null, key, manual, fps };
-    clips.push(clip);
-    clip.id = await saveRecording(blob, { view: P.view, at, swingAt, kind: 'swing', fps }).catch(() => null);
+    const clip = { blob, swingAt, view: P.view, at, url: URL.createObjectURL(blob), id: null, key, manual, fps, wall: when, shot: null };
+    clips.push(clip); matchShots(); const had = clip.shot;
+    clip.id = await saveRecording(blob, { view: P.view, at, swingAt, kind: 'swing', fps, shot: had }).catch(() => null);
+    if (clip.id && clip.shot !== had) keepShot(clip.id, clip.shot);
     if (gone) return;
     // heard from the ball, metres from the phone: the swing is in the cup
     play('cup'); haptic('success');
@@ -549,7 +571,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     return clip;
   }
   /** what the library and the full-screen view call a clip */
-  const asSwing = (c, i) => { const id = c.id || c.key, lessonId = id.slice(0, id.lastIndexOf(':')); return { id: lessonId, clips: [{ id, lessonId, view: c.view, at: c.at, swingAt: c.swingAt, fps: c.fps, kind: 'swing', recorded: true, blob: c.blob }], at: c.at, name: `${c.manual ? 'Clip' : 'Swing'} ${i + 1}`, lesson: null, score: null, kind: 'swing', fresh: true }; };
+  const asSwing = (c, i) => { const id = c.id || c.key, lessonId = id.slice(0, id.lastIndexOf(':')); return { id: lessonId, clips: [{ id, lessonId, view: c.view, at: c.at, swingAt: c.swingAt, fps: c.fps, kind: 'swing', recorded: true, blob: c.blob, shot: c.shot }], at: c.at, name: `${c.manual ? 'Clip' : 'Swing'} ${i + 1}`, lesson: null, score: null, kind: 'swing', fresh: true }; };
   function drawTray(fresh = false) {
     const last = clips.slice(-3);
     if (!last.length) {
@@ -564,17 +586,18 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   }
 
   // right after a swing: it plays back once at speed and once at half speed over the camera, then drops into the tray
-  let replayStop = null;
+  let replayStop = null, replayOf = null;
+  const replayShot = (c) => { replay.querySelector('.rec-nums')?.remove(); if (c.shot) replay.append(shotLine(c.shot, 3, 'rec-nums')); };
   function showReplay(clip) {
     replayStop?.();
     const v = h('video', { muted: true, playsinline: true, src: clip.url });
     v.muted = true;
     const tag = h('span', { class: 'rec-replay-k' }, `Swing ${clips.indexOf(clip) + 1}`);
-    replay.replaceChildren(v, tag);
+    replay.replaceChildren(v, tag); replayOf = clip; replayShot(clip);
     replay.hidden = false;
     let pass = 0, timer = 0, over = false;
     const end = (now) => {
-      if (over) return; over = true; clearTimeout(timer); v.pause(); replayStop = null; const gone1 = () => { replay.hidden = true; replay.replaceChildren(); drawTray(true); play('drop'); haptic('light'); };
+      if (over) return; over = true; clearTimeout(timer); v.pause(); replayStop = null; replayOf = null; const gone1 = () => { replay.hidden = true; replay.replaceChildren(); drawTray(true); play('drop'); haptic('light'); };
       const a = stage.getBoundingClientRect(), b = tray.getBoundingClientRect(); if (now === true || still() || !b.width || !replay.animate) return gone1();
       const k = b.width / a.width, iy = Math.max(0, (a.height - b.height / k) / 2);
       const m = replay.animate([{ transform: 'none', clipPath: 'inset(0px round 0px)' }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px, ${b.top + b.height / 2 - a.top - a.height / 2}px) scale(${k})`, clipPath: `inset(${iy}px 0px round ${15 / k}px)` }], { duration: 460, easing: 'cubic-bezier(.4,0,.1,1)', fill: 'forwards' }); m.onfinish = m.oncancel = () => { m.onfinish = m.oncancel = null; gone1(); m.cancel(); };
@@ -613,6 +636,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
     const rates = frameRates();
     const shownRate = () => (rates.includes(+P.fps) ? +P.fps : (rates.filter((r) => r <= +P.fps).pop() ?? rates[0]));
     sh.body.append(
+      rows(monitorRow({ sub: 'Every ball’s numbers beside its swing' })),
       rows(
         pickRow('Catches', { get: () => P.sens, options: [['relaxed', 'Half swings too', 'Keeps more, now and then a practice swing'], ['normal', 'Full swings', 'Right for most'], ['strict', 'Only clear full swings', 'For a busy range']], set: (v) => { P.sens = v; det.set(v); save(); } }),
         pickRow('Runs on after the finish', { get: () => +P.post, options: [[1, '1 second'], [1.5, '1.5 seconds'], [2, '2 seconds'], [3, '3 seconds']], set: (v) => { P.post = v; save(); } }),
@@ -643,6 +667,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   // ------------------------------------------------------------------ start and stop
   drawTray();
   syncBtn();
+  const offMon = mon.on(() => { if (!gone) showMonitor(); }); resumeMonitor(); showMonitor();
   requestAnimationFrame(() => { drawGuide(); startCamera(); });
   // away from the app the camera stops: keep what was found, and open it again on the way back
   const onVis = () => {
@@ -654,7 +679,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false }) {
   return {
     els: [root],
     dispose: () => {
-      gone = true; loopId++; for (const c of Object.values(ghosts)) c.dispose(); pics.dispose();
+      gone = true; loopId++; offMon(); for (const c of Object.values(ghosts)) c.dispose(); pics.dispose();
       replayStop?.();
       document.removeEventListener('visibilitychange', onVis);
       ro.disconnect();

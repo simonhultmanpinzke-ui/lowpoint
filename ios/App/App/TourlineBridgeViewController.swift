@@ -7,5 +7,6 @@ class TourlineBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(TourlineStorePlugin())
         bridge?.registerPluginInstance(LidarCapturePlugin())
         bridge?.registerPluginInstance(SwingCameraPlugin())
+        bridge?.registerPluginInstance(MonitorLinkPlugin())
     }
 }

@@ -94,7 +94,7 @@ export function waitingScreen({ state, views, who, read, from = null, leave, don
         onProgress: (f) => { if (tracking) total(SCAN + f * (0.95 - SCAN)); },
       });
       if (dead()) return; total(1); eta.textContent = ''; roll.hole(() => { play('cup'); haptic('success'); });
-      Object.assign(state, { result: R, diag: null, briefing: null, ws: null, stills: null }); R.launch = isPro() && Object.keys(state.launch).length ? { ...state.launch } : null;
+      Object.assign(state, { result: R, diag: null, briefing: null, ws: null, stills: null }); R.launch = isPro() && Object.keys(state.launch).length ? { ...state.launch } : null; R.shot = R.launch && state.shot ? { ...state.shot } : null;
       await wait(900); await build(R); if (!dead()) done();
     } catch (e) {
       if (dead() || e?.name === 'AbortError') return; console.error(e); trouble(e, cur || views[0]);
