@@ -160,7 +160,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false, coac
   // picture, which is cut to fill the screen, is moved so that all of them can be seen. { x, nose, feet, tall } as parts of the picture.
   let aim = null;
   function aimAt(f) {
-    if (f === null) { aim = null; if (ncam) ncam.layout(); slide(); sendBox(); return; } if (!f || (f[27][3] ?? 1) < 0.2) return; const nose = f[0][1], feet = Math.max(f[27][1], f[28][1], f[31][1], f[32][1]), tall = feet - nose, x = (f[23][0] + f[24][0]) / 2; if (!(tall > 0.12) || nose < -0.05) return;
+    if (f === null) { aim = null; if (ncam) ncam.layout(); slide(); sendBox(); return; } if (!f || Math.max(f[27][3] ?? 1, f[28][3] ?? 1) < 0.2) return; const nose = f[0][1], feet = Math.max(f[27][1], f[28][1], f[31][1], f[32][1]), tall = feet - nose, x = (f[23][0] + f[24][0]) / 2; if (!(tall > 0.12) || nose < -0.05) return;
     if (aim && Math.abs(aim.x - x) < 0.06 * tall && Math.abs(aim.nose - nose) < 0.05 * tall && Math.abs(aim.tall - tall) < 0.08 * tall) return;
     aim = { x, nose, feet: Math.min(1, feet), tall }; prevGray = null; slide(); sendBox();
   }

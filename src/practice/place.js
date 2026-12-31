@@ -12,7 +12,8 @@ export function stand(f, { view, w, h }) {
   const sh = mid(f, 11, 12, w, h), hp = mid(f, 23, 24, w, h), T = Math.hypot(sh[0] - hp[0], sh[1] - hp[1]) || 1, wide = (gap(f, 11, 12, w) + gap(f, 23, 24, w) + gap(f, 27, 28, w)) / T, from = wide >= 1.25 ? 'fo' : wide <= 1.05 ? 'dtl' : 'between';
   const feet = Math.max(f[27][1], f[28][1], f[31][1], f[32][1]), nose = f[0][1], tall = feet - nose, no = (why) => ({ ok: false, why, from, tall });
   if (tall > 0.78 || (feet > 0.985 && nose < 0.15)) return no('near');
-  if (feet > 0.985 || Math.min(vis(f, 27), vis(f, 28)) < 0.2) return no('feet');
+  // (from behind the hands one foot hides the other)
+  if (feet > 0.985 || Math.max(vis(f, 27), vis(f, 28)) < 0.2) return no('feet');
   // above the head there has to be room for the club
   if (nose < 0.13) return no('head');
   if (tall < 0.27) return no('far');

@@ -70,6 +70,7 @@ t('numbers are spoken as words', () => { assert.equal(spoken('Out. 3.0 in toward
 t('the phone is told right from wrong', () => {
   const A = SW[0], w = W, h = H, g = (v, o) => stand(seen(A, v, o), { view: v, w, h }); assert.equal(g('dtl').why, null); assert.equal(g('fo').why, null);
   assert.equal(stand(seen(A, 'fo'), { view: 'dtl', w, h }).why, 'side'); assert.equal(stand(seen(A, 'dtl'), { view: 'fo', w, h }).why, 'side'); assert.equal(g('dtl', { size: 0.4 }).why, 'far'); assert.equal(g('dtl', { size: 2.2 }).ok, false); assert.equal(stand(null, { view: 'fo', w, h }).why, 'nobody'); assert.equal(g('fo', { shift: [0, 0, -0.9] }).why, 'feet');
+  const hid = (...no) => stand(seen(A, 'dtl').map((x, i) => (no.includes(i) ? [x[0], x[1], x[2], 0.1] : x)), { view: 'dtl', w, h }); assert.equal(hid(27).ok, true, 'one foot behind the other'); assert.equal(hid(27, 28).why, 'feet');
 });
 t('no moment of a swing is taken for a raised hand; a raised hand is', () => {
   for (const v of ['fo', 'dtl']) for (const f of SW) assert.equal(raised(seen(f, v)), null, v); const up = seen(SW[0], 'fo').map((p) => [...p]), sh = up[11][1]; up[16] = [up[12][0], up[0][1] - 0.06, 0, 0.99]; up[15][1] = Math.max(up[15][1], sh + 0.12); assert.equal(raised(up), 'right');
