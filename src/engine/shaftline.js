@@ -39,3 +39,52 @@ export function shaftLine(g, b, w, h, from, to, S, T = SHAFT) {
   const put = (p, j) => [p[0] - uy * j * step, p[1] + ux * j * step], lead = best.v - other; if (lead < 0.15) return null;
   return { from: put(from, best.ja), to: put(to, best.jb), q: best.q, lead };
 }
+
+/** every line from the hands (shaftRays): from how far off to how far out it is followed and in what steps, how far beside the hands it may start (in golfer's heights), every how many degrees, and how much of it (times `full`) makes a clear one */
+export const RAYS = { half: SHAFT.half, side: 0.06, from: 0.06, to: 0.42, step: 0.012, turn: 3, least: 0.42, grain: 9, full: 0.15 };
+
+/**
+ * The straight thin lines that start at the hands, whatever the network named: just after the hit it takes the turf or the ball in the air for the clubhead, while the shaft is there for all to see.
+ * @param c the hands, else as in shaftLine @returns up to three, the clearest first: { from: beside the hands, u: which way, q: how much of it there is, to: how far out from the hands it is seen }
+ */
+export function shaftRays(g, b, w, h, c, S, T = RAYS) {
+  const n = Math.round((T.to - T.from) / T.step) + 1, R = Math.ceil(T.side * S), half = T.half.map((v) => Math.round(Math.max(1.2, v * S))), pad = half[half.length - 1] + 1, m = 2 * R + 1, W = m + 2 * pad, I = new Float32Array(W), D = new Float32Array(W), full = (T.full / T.step) * (1 - T.least), all = [];
+  const sum = new Float32Array(m), top = new Float32Array(m), end = new Float32Array(m);
+  for (let deg = 0; deg < 360; deg += T.turn) {
+    const a = (deg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a); sum.fill(0); top.fill(0); end.fill(0);
+    for (let i = 0; i < n; i++) {
+      const t = (T.from + i * T.step) * S, x0 = c[0] + ux * t, y0 = c[1] + uy * t; let miss = 0;
+      for (let j = 0; j < W; j++) {
+        const s = j - pad - R, x = x0 - uy * s, y = y0 + ux * s, X = Math.floor(x), Y = Math.floor(y); if (X < 0 || Y < 0 || X >= w - 1 || Y >= h - 1) { miss++; I[j] = D[j] = 0; continue; }
+        const o = Y * w + X, u = x - X, v = y - Y, p0 = g[o], p1 = g[o + 1], p2 = g[o + w], p3 = g[o + w + 1], q0 = b[o], q1 = b[o + 1], q2 = b[o + w], q3 = b[o + w + 1]; if (!(p0 && p1 && p2 && p3 && q0 && q1 && q2 && q3)) { miss++; I[j] = D[j] = 0; continue; }
+        const e = (1 - u) * (1 - v), f = u * (1 - v), k = (1 - u) * v, l = u * v; I[j] = p0 * e + p1 * f + p2 * k + p3 * l; D[j] = I[j] - (q0 * e + q1 * f + q2 * k + q3 * l);
+      }
+      if (miss > 0.3 * W) break;
+      for (let j = 0; j < m; j++) {
+        let best = 0; const z = j + pad, d = D[z], q = I[z];
+        for (const o of half) { const s = Math.max(Math.min(d - D[z - o], d - D[z + o], q - I[z - o], q - I[z + o]), Math.min(D[z - o] - d, D[z + o] - d, I[z - o] - q, I[z + o] - q)); if (s > best) best = s; }
+        sum[j] += best / (best + T.grain) - T.least; if (sum[j] > top[j]) { top[j] = sum[j]; end[j] = t; }
+      }
+    }
+    let bj = R; for (let j = 0; j < m; j++) if (top[j] - (0.02 * Math.abs(j - R)) / R > top[bj] - (0.02 * Math.abs(bj - R)) / R) bj = j;
+    if (top[bj] > 0) all.push({ from: [c[0] - uy * (bj - R), c[1] + ux * (bj - R)], u: [ux, uy], q: top[bj] / full, to: end[bj] });
+  }
+  all.sort((x, y) => y.q - x.q); const out = []; for (const r of all) { if (out.length > 2) break; if (!out.some((k) => k.u[0] * r.u[0] + k.u[1] * r.u[1] > 0.97)) out.push(r); } return out;
+}
+
+// the bones a line may run along: arms, legs, the sides, across the shoulders and the hips (the belt is well above those), and how near, in golfer's heights
+const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [11, 23], [12, 24], [11, 12], [23, 24, 0.09]];
+
+/**
+ * How likely such a line is the shaft. A leg, a sleeve and a crease in the trousers are long and thin too: what runs along a limb says nothing.
+ * (31 December, 1,700 lines in 698 pictures of real films with the clubhead marked by eye: of the clear ones, 0.7 and up, 399 of 408 that lie off the limbs were the shaft and 12 of 89 along one)
+ * @param r from shaftRays, f: the golfer's points or null, S: the golfer's height, all in one picture's pixels
+ */
+export function rayOdds(r, f, S) {
+  const clear = 0.97 / (1 + Math.exp((0.57 - r.q) / 0.04)); if (!f) return clear; let on = 0, m = 0;
+  for (let t = 0.08 * S; t <= r.to; t += 0.02 * S) {
+    const x = r.from[0] + r.u[0] * t, y = r.from[1] + r.u[1] * t; m++;
+    if (BONES.some(([i, j, near = 0.055]) => { const a = f[i], b = f[j], p = b[0] - a[0], q = b[1] - a[1], l = Math.hypot(p, q) || 1, z = Math.max(0, Math.min(l, ((x - a[0]) * p + (y - a[1]) * q) / l)); return Math.abs(p * r.u[0] + q * r.u[1]) > 0.9 * l && Math.hypot(x - a[0] - (p * z) / l, y - a[1] - (q * z) / l) < near * S; })) on++;
+  }
+  return clear * Math.max(0, Math.min(1, (0.7 - (m ? on / m : 0)) / 0.35));
+}

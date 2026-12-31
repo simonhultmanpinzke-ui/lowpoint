@@ -8,7 +8,7 @@ import { cutter, lookAt, lookFor, peaks, together } from './clubnet.js';
 import { bodyPx, steadyHands } from './hands.js';
 import { outline } from './clubhead.js';
 import { leavesRest } from './atrest.js';
-import { SHAFT, shaftLine } from './shaftline.js';
+import { rayOdds, SHAFT, shaftLine, shaftRays } from './shaftline.js';
 import { cameraPath, relay, toSteady } from './steady.js';
 
 const KEEP = 240; // how tall the golfer is in the pictures kept
@@ -90,7 +90,7 @@ export class ClubEye {
     const twice = shownAgain(this.G); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
     // (where the golfer is, and whether there is anything at the places it was not sure of: clubhead.js credible)
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].body = lm[k] ? outline(lm[k], S) : null; for (const c of E[k].cand) if (c.p < SURE) c.bare = this.differs(k, c); }
-    for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].shaft = this.shaft(k, E[k]); if (k % 16 === 15 && pause) await pause(); }
+    for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].shaft = this.shaft(k, E[k]); E[k].rays = this.rays(k, E[k], lm[k]); if (k % 16 === 15 && pause) await pause(); }
     this.hands = g.H; this.grip = g.M; return E;
   }
 
@@ -151,6 +151,12 @@ export class ClubEye {
       }
     }
     return out;
+  }
+
+  /** the thin lines from the hands in frame k that may be the shaft, where the network is not sure of the head: { from, u, to, p: how likely }, in the body's picture. f: the golfer there */
+  rays(k, e, f) {
+    const { G, w, h, q, x0, y0, S } = this, c = e.cand[0], H = e.hands; if (c?.p >= SURE) return null;
+    return shaftRays(G[k], this.ground(), w, h, [H[0] / q - x0 - 0.5, H[1] / q - y0 - 0.5], S / q).map((r) => { const o = { from: [(r.from[0] + 0.5 + x0) * q, (r.from[1] + 0.5 + y0) * q], u: r.u, to: r.to * q, q: r.q }; return { ...o, p: rayOdds(o, f, S) }; }).filter((r) => r.p > 0.5);
   }
 
   /** the arms in frame k, the square round c (armeye.js): the likeliest places of each of the kinds its network knows. flip: a left-handed golfer, looked at in a mirror */

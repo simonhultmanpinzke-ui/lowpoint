@@ -594,6 +594,10 @@ function pathFor(E, o, longer) {
     if (!e?.eye) return; const no = Math.max(0.01, 1 - e.cand.reduce((a, c) => a + c.p, 0)), z = cuts[k], odds = (q, n) => Math.log(Math.max(1, q / 0.0044 / n));
     e.pk = e.cand.map((c) => [c.x, c.y, odds(c.p * (z?.of.includes(c) ? z.head : 1) * (1 - rests(k, c)), no), 0, 0]).filter((c) => c[2] > 0); if (z) e.pk.push([z.x, z.y, odds(z.p, Math.max(0.05, 1 - z.p)), z.u[0], z.u[1]]);
   });
+  // The thin line of a shaft that starts at the hands (shaftline.js) says which way the club is where its head is a blur, or hidden, or out of the picture: the head lies on it, and no nearer than it is
+  // seen to go. Against its being anywhere: a line that is the shaft 97 times in 100 leaves 3 for all the rest
+  const onLine = (r, x, y) => { const X = x - r.from[0], Y = y - r.from[1], f = X * r.u[0] + Y * r.u[1]; return f < 0.6 * r.to ? 0 : ramp(f / r.to, 0.6, 0.85) * Math.exp(-0.5 * ((X * r.u[1] - Y * r.u[0]) / (0.025 * L + 0.05 * f)) ** 2); };
+  const lines = (e, x, y) => { let all = 0, v = 0; for (const r of e.rays) { all += r.p; v += r.p * onLine(r, x, y); } return Math.log((1 - Math.min(0.97, all) + 20 * (v / Math.max(1, all)))); };
   const at = (e, x, y) => { // the evidence at a point of the picture
     if (e.eye) {
       let best = 0; const sg = 0.055 * L;
@@ -633,9 +637,9 @@ function pathFor(E, o, longer) {
   // takes for the head in one of them for want of anything better it takes for it in the next. One witness, not a dozen
   const spans = (K) => new Map(K.map((k, q) => [k, Math.min(1, (60 * ((K[q + 1] ?? k) - (K[q - 1] ?? k))) / (2 * fs))])), span = spans(ks), say = (e, k, by = span) => (e.eye ? by.get(k) + (1 - by.get(k)) * ramp(e.cand[0]?.p ?? 0, 0.3, 0.75) : 1);
   const un = (k) => {
-    const U = new Float32Array(NS), e = E[k]?.lp || E[k]?.eye ? E[k] : null, g = guide(k), h = hands[k], zk = depth(k), lost = e?.eye ? behind(k, e) : 0;
+    const U = new Float32Array(NS), e = E[k]?.lp || E[k]?.eye ? E[k] : null, g = guide(k), h = hands[k], zk = depth(k), lost = e?.eye ? behind(k, e) : 0, ray = e?.rays?.length ? span.get(k) : 0;
     for (let i = 0; i < NS; i++) {
-      const p = proj(h, S[i], Lm, zk); let u = e ? -say(e, k) * sees(e, h, p)[0] : 0; if (u < 0) u *= 1 - hidden(k, p, S[i], 0.08); if (lost > 0) u += lost * open(k, h, p);
+      const p = proj(h, S[i], Lm, zk); let u = e ? -say(e, k) * sees(e, h, p)[0] : 0; if (ray) u -= ray * lines(e, p[0], p[1]); if (u < 0) u *= 1 - hidden(k, p, S[i], 0.08); if (lost > 0) u += lost * open(k, h, p);
       const off = Math.acos(Math.max(-1, Math.min(1, dot3(S[i], g)))) / D2R; u += Math.min(4, 0.5 * (off / 50) ** 2);
       const dm = Math.hypot(p[0] - mk[0], p[1] - mk[1]) / L;
       if (eye && !o.own) { if (agreed && still[k] < 1) u += (1 - still[k]) * (k < o.seedK ? lay[k] * Math.min(4, 0.5 * (dm / 0.04) ** 2) : agreed * Math.min(4, 0.5 * (dm / 0.06) ** 2)); } else if (k === o.seedK) u += sure * Math.min(60, 0.5 * (dm / 0.03) ** 2); else if (still[k] < 1) u += sure * (1 - still[k]) * Math.min(12, 0.5 * (dm / 0.06) ** 2);
@@ -692,6 +696,10 @@ function pathFor(E, o, longer) {
     if (ev) for (const c of ev.cand) { const is = z?.of.includes(c) ? z.head : 1; if (!is) continue; const dd = Math.hypot(c.x - p[0], c.y - p[1]) / L; if (dd > gate) continue; const sc = (ev.eye ? Math.log(is * c.p) : c.lp) - 3 * (dd / gate) ** 2; if (sc > bs) { bs = sc; best = c; } }
     const conf = !best ? 0 : ev.eye ? Math.max(0, Math.min(1, (best.p - 0.02) / 0.4)) : Math.max(0, Math.min(1, (best.lp - ev.none + 3) / 5)) * Math.max(0, Math.min(1, best.fill / 0.15)) * (1 - hidden(k, [best.x, best.y], d, 0.03));
     out[k] = { x: best && conf > 0.2 ? best.x : p[0], y: best && conf > 0.2 ? best.y : p[1], px: p, d, seen: conf > 0.2, conf, a: best ? best.a : null, b: best ? best.b : 0, lq: best && conf > 0.2 ? best.lq || 0 : 0, line: best ? best.line : 0, sure: !!ev?.eye && best?.p >= 0.9 };
+    if (!(conf > 0.2) && ev?.rays) { // no head to be seen, but the shaft: on its line, as far out as the path has it
+      let r = null, m = 0; for (const c of ev.rays) { const v = c.p * onLine(c, p[0], p[1]); if (v > m) { m = v; r = c; } }
+      if (m > 0.2) { const f = Math.max(r.to, (p[0] - r.from[0]) * r.u[0] + (p[1] - r.from[1]) * r.u[1]); Object.assign(out[k], { x: r.from[0] + r.u[0] * f, y: r.from[1] + r.u[1] * f, ray: r }); }
+    }
   }
   for (let k = 1, a = 0; k < n; k++) {
     if (E[k]?.skip) continue;
@@ -738,7 +746,7 @@ function pathFor(E, o, longer) {
     for (const least of [0.9, 0.42]) for (let i = 0; i < K.length - 1; i++) {
       const well = (k) => at0.get(k) >= least; if (!well(K[i])) continue; let j = i + 1; while (j < K.length && !well(K[j])) j++; const from = i; i = j - 1; if (j >= K.length || K[j] - K[from] < 2 || done.has(K[from] + 1)) continue;
       const A = K[from], B = K[j], T = (B - A) / fs, mid = K.slice(from + 1, j); if (!mid.length || T > 0.25 + 0.5 / fs || (hasHit && o.kImp >= A && o.kImp <= B) || mid.some((k) => cuts[k]?.p > 0)) continue;
-      const way = through({ t: A / fs, o: place(A), v: speed(from, -1) }, { t: B / fs, o: place(B), v: speed(j, 1) }, mid.map((k) => ({ t: k / fs, k, c: (E[k]?.eye ? E[k].pk : []).filter((c) => c[2] > 0 && !c[3] && !c[4]).map((c) => ({ o: off(c[0], c[1]), w: say(E[k], k, part) * c[2], at: c, was: seen(k) && c[0] === out[k].x && c[1] === out[k].y })) })), down(A, B));
+      const way = through({ t: A / fs, o: place(A), v: speed(from, -1) }, { t: B / fs, o: place(B), v: speed(j, 1) }, mid.map((k) => ({ t: k / fs, k, c: [...(E[k]?.eye ? E[k].pk : []).filter((c) => c[2] > 0 && !c[3] && !c[4]).map((c) => ({ o: off(c[0], c[1]), w: say(E[k], k, part) * c[2], at: c, was: seen(k) && c[0] === out[k].x && c[1] === out[k].y })), ...(out[k].ray ? [{ o: place(k), w: 3 * part.get(k), at: [out[k].x, out[k].y], was: true }] : [])] })), down(A, B));
       if (!way) continue; let was = place(A); for (let k = A + 1; k < B; k++) {
         let w = way.at(k / fs), c = null; const on = way.by.find((n) => n.k === k);
         if (on) c = E[k].cand.find((c) => c.x === on.at[0] && c.y === on.at[1]);
@@ -753,7 +761,7 @@ function pathFor(E, o, longer) {
   }
   // gone behind the golfer at the top: it goes on the way it went in and comes back the way it comes out, one curve through both, as long as nobody would have seen it there
   if (eye && !fo && E.some((e) => e?.body)) {
-    const plain = (k) => out[k].seen && !out[k].cut && out[k].conf > 0.5, w = Math.max(1, Math.round(0.035 * fs)), lo = PT.P3 + TOP[0] * (PT.P4 - PT.P3), hi = PT.P4 + TOP[1] * (PT.P5 - PT.P4);
+    const plain = (k) => (out[k].seen && !out[k].cut && out[k].conf > 0.5) || out[k].ray, w = Math.max(1, Math.round(0.035 * fs)), lo = PT.P3 + TOP[0] * (PT.P4 - PT.P3), hi = PT.P4 + TOP[1] * (PT.P5 - PT.P4);
     const flat = (k) => { const p = out[k], h = hands[k], z = depth(k), q0 = Dc / (Dc - z); let d = p.d[0], v; for (let i = 0; i < 4; i++) { const q1 = Dc / (Dc - z + Lm * d); v = [(((p.x - cx) / q1 - (h[0] - cx) / q0) * o.dir) / (Lm * o.s), -((p.y - cy) / q1 - (h[1] - cy) / q0) / (Lm * o.s)]; d = Math.sqrt(Math.max(0, 1 - v[0] ** 2 - v[1] ** 2)) * (d < 0 ? -1 : 1); } return v; }; // which way it points, as seen on the film: to the ball, up
     const speed = (k, st) => { let j = k; while (Math.abs(j - k) < w && out[j + st] && plain(j + st)) j += st; if (j === k) return [0, 0]; const p = flat(k), q = flat(j); return [0, 1].map((c) => (p[c] - q[c]) / (k - j)); };
     for (let a = Math.max(0, Math.floor(lo)); a < Math.min(n - 1, hi); a++) {
@@ -827,12 +835,13 @@ export function clubFromPath(tr, R, E, S, L0, over = []) {
     if (!p || !H[k]) return null; const e = E[k]?.eye ? E[k] : null, head = [p.x, p.y], o1 = over[k], q = o1 && unit(H[k], head), aside = o1 ? Math.max(-0.035 * S, Math.min(0.035 * S, o1.w * ((o1.p[1] - H[k][1]) * q[0] - (o1.p[0] - H[k][0]) * q[1]))) : 0;
     const by = (a) => (a && aside ? [a[0] - aside * q[1], a[1] + aside * q[0]] : a), b = by(ends[k]), h = by(H[k]), [, , m] = unit(b || h, head), g = sH * Math.min(1, m / (0.6 * L0)), [vx, vy, l] = unit(h, head); // (across the club only)
     let th = (Math.atan2(vy, vx) * 180) / Math.PI; if (th0 !== null) th += 360 * Math.round((th0 - th) / 360); th0 = th;
-    const c = { grip: [h[0] - vx * g, h[1] - vy * g], head, hands: h, theta: th, len: l / L0, flip: false, seen: p.seen, conf: p.seen ? Math.max(0.5, p.conf) : Math.min(0.2, p.conf), d: p.d, line: null, ...(p.cut ? { cut: true } : null), ...(p.sure && !p.cut ? { sure: true } : null), ...(p.way && !p.seen ? { way: true } : null), ...(E[k]?.again ? { again: true } : null) }, o = e?.hosel[0];
+    const c = { grip: [h[0] - vx * g, h[1] - vy * g], head, hands: h, theta: th, len: l / L0, flip: false, seen: p.seen, conf: p.seen ? Math.max(0.5, p.conf) : Math.min(0.2, p.conf), d: p.d, line: null, ...(p.cut ? { cut: true } : null), ...(p.sure && !p.cut ? { sure: true } : null), ...(p.way && !p.seen ? { way: true } : null), ...(p.ray && !p.seen ? { ray: true } : null), ...(E[k]?.again ? { again: true } : null) }, o = e?.hosel[0];
     c.hosel = o && o.p > 0.3 && Math.hypot(o.x - head[0], o.y - head[1]) < 0.14 * S ? [o.x, o.y] : [head[0] - vx * 0.05 * L0, head[1] - vy * 0.05 * L0]; c.shaftConf = c.conf;
     if (b && o?.p > 0.3 && p.seen) { const [ax, ay, al] = unit(b, [o.x, o.y]), t = (head[0] - b[0]) * ax + (head[1] - b[1]) * ay; if (al > 0.25 * L0) c.line = { grip: b, neck: [b[0] + ax * t, b[1] + ay * t], q: Math.min(e.butt[0].p, o.p) }; }
     // better: the thin line it makes in the picture (shaftline.js), as long as the head is where the path has it
     const sh = p.seen ? e?.shaft?.find((s) => (s.out ? p.cut && (([x, y]) => x * vx + y * vy > 0.98)(unit(s.grip, s.neck)) : !p.cut && Math.hypot(s.head[0] - head[0], s.head[1] - head[1]) < 0.05 * S)) : null;
     if (sh) { const [ax, ay] = unit(sh.grip, sh.neck), on = (z) => { const t = (z[0] - sh.grip[0]) * ax + (z[1] - sh.grip[1]) * ay; return [sh.grip[0] + ax * t, sh.grip[1] + ay * t]; }; c.line = { grip: on(b || c.grip), neck: on(head), q: Math.min(1, 0.5 + sh.q) }; }
+    if (c.ray) { const { from: f, u } = p.ray, on = (z) => { const t = (z[0] - f[0]) * u[0] + (z[1] - f[1]) * u[1]; return [f[0] + u[0] * t, f[1] + u[1] * t]; }; if (Math.hypot(on(head)[0] - head[0], on(head)[1] - head[1]) < 0.03 * L0) c.line = { grip: on(c.grip), neck: on(head), q: p.ray.p }; }
     return c;
   });
   tr.headCentred = true; return tr;
@@ -849,17 +858,17 @@ export function clubFromPath(tr, R, E, S, L0, over = []) {
  * more than the true one from behind and 455 face on, now 260 and 4; 9 in 10 frames within 9.9 -> 7.9 cm and 4.7 -> 4.7.)
  */
 export function smoothHeads(club, fs, { anchors = [], hit = null } = {}) {
-  const n = club.length, ok = (c) => c && c.hands && Number.isFinite(c.head[0]), raw = club.map((c) => (ok(c) ? [c.head[0] - c.hands[0], c.head[1] - c.hands[1]] : null)), w = club.map((c) => (ok(c) ? (c.seen ? Math.max(0.3, c.conf) : 0.12) : 0));
+  const n = club.length, ok = (c) => c && c.hands && Number.isFinite(c.head[0]), raw = club.map((c) => (ok(c) ? [c.head[0] - c.hands[0], c.head[1] - c.hands[1]] : null)), w = club.map((c) => (ok(c) ? (c.seen ? Math.max(0.3, c.conf) : c.ray ? 0.5 : 0.12) : 0));
   const hands = club.map((c) => (ok(c) ? c.hands.slice(0, 2) : null)), one = w.map((v) => (v ? 1 : 0)), len = club.map((c, k) => (raw[k] ? Math.hypot(...raw[k]) : 0)).sort((a, b) => a - b), L = len[Math.floor(0.9 * (n - 1))] || 1, slow = fs > 90;
   const v = speeds(robustSmooth(raw, w, lambdaFor(fs, slow ? 15 : 6), { anchors, floor: 0.02 * L }), fs, L), fc = (a, b, m) => v.map((x) => lambdaFor(fs, Math.min(m, a + b * x))), slack = slow ? v.map((_, k) => (isNum(hit) ? 1 + 10 * Math.max(0, 1 - Math.abs(k - hit) / (0.15 * fs)) : 1)) : null;
   const lamH = slow ? fc(7, 1.5, 30) : fc(4, 3, 10), lam = slow ? fc(5, 2.5, 60) : fc(4, 2.5, 9);
   const H = robustSmooth(hands, one, lamH, { anchors, floor: slow ? 0.005 * L : 1, slack });
   // the head from the hands as they are drawn: where the hands shake and the head was seen, it stays where it was seen
-  const off = club.map((c, k) => (!raw[k] ? null : c.seen && H[k] ? [c.head[0] - H[k][0], c.head[1] - H[k][1]] : raw[k])), curve = (pin) => robustSmooth(off, w, lam, { anchors: pin, floor: slow ? 0.015 * L : 1.5, slack }); let O = curve(anchors);
+  const off = club.map((c, k) => (!raw[k] ? null : (c.seen || c.ray) && H[k] ? [c.head[0] - H[k][0], c.head[1] - H[k][1]] : raw[k])), curve = (pin) => robustSmooth(off, w, lam, { anchors: pin, floor: slow ? 0.015 * L : 1.5, slack }); let O = curve(anchors);
   // where the network was sure of the head (right 99 times in 100) the line goes through it: in a film that changes speed on the way the curve is too stiff for part of it
   const far = slow ? club.flatMap((c, k) => (c?.sure && O[k] && Math.hypot(O[k][0] - off[k][0], O[k][1] - off[k][1]) > 0.045 * L ? [k] : [])) : []; if (far.length) O = curve([...anchors, ...far]);
   // how far to the side of the straight line from the hands to the head the shaft runs, at its top and level with the head
-  const side = club.map((c, k) => { if (!off[k] || !c.line || !H[k]) return null; const m = Math.hypot(...off[k]) || 1, v = [-off[k][1] / m, off[k][0] / m], h = c.seen ? H[k] : c.hands, f = (p) => (p[0] - h[0]) * v[0] + (p[1] - h[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
+  const side = club.map((c, k) => { if (!off[k] || !c.line || !H[k]) return null; const m = Math.hypot(...off[k]) || 1, v = [-off[k][1] / m, off[k][0] / m], h = c.seen || c.ray ? H[k] : c.hands, f = (p) => (p[0] - h[0]) * v[0] + (p[1] - h[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
   const lines = side.some(Boolean), clear = side.map((e, k) => (e ? club[k].line.q : 0)), gap = new Array(n).fill(1e9), E = lines ? robustSmooth(side, clear, slow ? lam : lambdaFor(fs, 7), { floor: 1 }) : null;
   for (let k = 0, a = -1e9; k < n; k++) { if (side[k]) a = k; gap[k] = k - a; } for (let k = n - 1, a = 1e9; k >= 0; k--) { if (side[k]) a = k; gap[k] = Math.min(gap[k], a - k); }
   const fast = slow ? () => 0 : (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = raw[k + i], b = raw[k + i + 1]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1])); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };

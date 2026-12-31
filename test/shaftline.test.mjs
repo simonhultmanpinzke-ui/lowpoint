@@ -1,5 +1,5 @@
 // The shaft laid on the thin line it makes in the picture (src/engine/shaftline.js).
-import { shaftLine } from '../src/engine/shaftline.js';
+import { rayOdds, shaftLine, shaftRays } from '../src/engine/shaftline.js';
 let bad = 0; const ok = (c, t) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${t}`); if (!c) bad++; };
 let s = 9; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
 const W = 320, H = 320, S = 240;
@@ -17,4 +17,14 @@ for (const [v, what] of [[30, 'a dark'], [230, 'a light']]) {
 { const two = [[A, B, 30], [[A[0] + 12, A[1] - 9], [B[0] + 8, B[1] - 6], 30]], L = shaftLine(scene(two), bare, W, H, [A[0] + 6, A[1] - 4.5], [B[0] + 4, B[1] - 3], S); ok(L === null, 'two lines as good as each other: it does not choose'); }
 { const L = shaftLine(scene([[A, [A[0] + 20, A[1] + 26], 30]]), bare, W, H, A, [A[0] + 20, A[1] + 26], S); ok(L === null, 'a club that points at the phone has no line to go by'); }
 { const g = scene([[A, B, 30]]), b = bare.slice(); for (let y = 0; y < H; y++) for (let x = 0; x < 150; x++) g[y * W + x] = b[y * W + x] = 0; const L = shaftLine(g, b, W, H, [A[0] + 6, A[1] - 4], B, S); ok(L && off(L.to, A, B) < 1.2, 'part of it off the picture: the rest will do'); }
+{ // the lines that start at the hands, with no head to go by
+  const way = (u) => (Math.atan2(u[1], u[0]) * 180) / Math.PI, true0 = way([B[0] - A[0], B[1] - A[1]]), hands = [A[0] + 4, A[1] - 5];
+  for (const [v, what] of [[30, 'a dark'], [230, 'a light']]) { const R = shaftRays(scene([[A, B, v]]), bare, W, H, hands, S), r = R[0]; ok(r && Math.abs(way(r.u) - true0) <= 3 && rayOdds(r, null, S) > 0.9 && R.slice(1).every((x) => rayOdds(x, null, S) < 0.5), `${what} shaft is found from the hands alone: ${r ? way(r.u).toFixed(0) : '-'} degrees (${true0.toFixed(0)}), sure ${r ? rayOdds(r, null, S).toFixed(2) : '-'}`); }
+  ok(shaftRays(bare, bare, W, H, hands, S).every((r) => rayOdds(r, null, S) < 0.5), 'where there is no shaft no line from the hands counts');
+  { const pole = [[A[0] - 60, A[1]], [A[0] - 5, A[1] + 140], 20], R = shaftRays(scene([pole]), scene([pole]), W, H, hands, S); ok(R.every((r) => rayOdds(r, null, S) < 0.5), 'nor does a pole that stands in the scene'); }
+  // the same line along a thigh is a trouser leg; the belt is one too
+  const f = Array.from({ length: 33 }, () => [0, 0]); f[23] = [A[0] + 6, A[1] + 2]; f[25] = [(A[0] + B[0]) / 2 + 5, (A[1] + B[1]) / 2]; f[27] = [B[0] + 5, B[1]]; const r = shaftRays(scene([[A, B, 30]]), bare, W, H, hands, S)[0];
+  ok(rayOdds(r, f, S) < 0.1, `a line that runs down the leg is not taken for the shaft (${rayOdds(r, f, S).toFixed(2)})`);
+  const g = f.map(() => [0, 0]); g[23] = [120, 200]; g[24] = [170, 200]; ok(rayOdds({ from: [118, 186], u: [1, 0], to: 60, q: 1 }, g, S) < 0.1, 'nor is the belt'); ok(rayOdds({ from: [145, 170], u: [0, 1], to: 90, q: 1 }, g, S) > 0.9, 'a shaft that hangs down across the hips is');
+}
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
