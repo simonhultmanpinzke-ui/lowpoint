@@ -20,4 +20,8 @@ export function setLook(v) {
   const d = document.documentElement; if ((d.dataset.theme === 'dark') === isDark()) return;
   d.classList.add('turning'); put(); clearTimeout(setLook.t); setLook.t = setTimeout(() => d.classList.remove('turning'), 420);
 }
-export function followLook() { put(); phone()?.addEventListener?.('change', () => { if (mode === 'auto') put(); }); }
+export function followLook() {
+  put(); phone()?.addEventListener?.('change', () => { if (mode === 'auto') put(); });
+  // the page the preview stands in writes its own look on us: what the golfer picked wins (counted, so that two of these can never play ping-pong)
+  let n = 0; new MutationObserver(() => { if ((document.documentElement.dataset.theme === 'dark') !== isDark() && n++ < 40) put(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}

@@ -23,7 +23,7 @@
 ::selection { background: var(--sulfur); color: #1A1917; }
 
 /* the lights go on or off in one soft cut */
-html.turning, html.turning body, html.turning :is(#app, #app *, .sheet, .sheet *) { transition: background-color 0.36s ease, color 0.36s ease, border-color 0.36s ease, fill 0.36s ease, stroke 0.36s ease !important; }
+html.turning, html.turning body, html.turning :is(#app, #app *, .sheet, .sheet *), html.turning #app *::before, html.turning #app *::after { transition: background-color 0.36s ease, color 0.36s ease, border-color 0.36s ease, fill 0.36s ease, stroke 0.36s ease !important; }
 
 /* a sheet lies over the page, so it is a shade lighter; a button that cannot be pressed yet is a quiet slab */
 :root[data-theme="dark"] .sheet:not(.st-dark) { --bg: #1A1916; --surface: #272521; --surface-2: #322F2A; }
