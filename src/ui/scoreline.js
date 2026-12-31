@@ -1,4 +1,4 @@
-// The swing score on Home: the number, and beside it the line of the last lessons. A finger on the line goes back through them: the marker
+// The swing score on Home, one quiet row: the number, what changed, and a thin line of the last lessons. A finger on the line wakes it: the marker
 // jumps from lesson to lesson with a tick, the digits roll to that day's score and the swing itself stands over the line. The number opens the
 // lesson it shows. Without Pro there is no line yet, before the first lesson the drawing the app is named after.
 import { h, s } from './dom.js';
@@ -40,18 +40,18 @@ export function scoreline({ go, pics, clips }) {
   const rule = h('i', { class: 'hx-rule', 'aria-hidden': 'true' }), mark = h('i', { class: 'hx-mark', 'aria-hidden': 'true' }, h('i')), pic = h('span', { class: 'hx-pic-in' }), bub = h('button', { type: 'button', class: 'hx-pic', tabindex: '-1', 'aria-hidden': 'true', onclick: () => { play('tap'); go('lesson', pts[cur].id); } }, pic);
   const scrub = h('div', { class: 'hx-scrub', role: 'slider', tabindex: '0', 'aria-label': 'Your last swings', 'aria-valuemin': 1, 'aria-valuemax': n });
   el.append(read); if (line) el.append(rule, mark, scrub, bub);
-  if (!pro) el.append(h('button', { type: 'button', class: 'hx-pro', onclick: () => openPlans().then((k) => { if (k) go('home'); }) }, 'See your line with Pro'));
+  if (!pro) el.append(h('button', { type: 'button', class: 'hx-pro', 'aria-label': 'See the line of your scores with Pro', onclick: () => openPlans().then((k) => { if (k) go('home'); }) }, 'See your line'));
 
   // what the number says: this lesson, and how far it is from the one before
   const say = (i, quick) => {
     const l = pts[i], b = pts[i - 1], d = b ? l.score - b.score : null;
     lab.textContent = i === n - 1 && !el.classList.contains('going') ? 'Swing score' : `${clubName(l.club) || 'Swing'}, ${day(l.at)}`; digits.set(String(l.score), quick);
-    delta.className = 'hx-delta' + (d > 0 ? ' up' : d < 0 ? ' down' : ''); delta.replaceChildren(d == null ? (n > 1 ? 'Your first here' : day(l.at)) : h('b', {}, d === 0 ? 'Same' : [h('i', { 'aria-hidden': 'true' }), String(Math.abs(d))]), !d ? '' : `from ${b.score}`);
+    delta.className = 'hx-delta' + (d > 0 ? ' up' : d < 0 ? ' down' : ''); delta.replaceChildren(d == null ? (n > 1 ? 'Your first here' : day(l.at)) : h('b', {}, d === 0 ? 'Same as last time' : [h('i', { 'aria-hidden': 'true' }), String(Math.abs(d))]), !d ? '' : `from ${b.score}`);
     read.setAttribute('aria-label', `Swing score ${l.score}, ${day(l.at)}. Open the lesson`); scrub.setAttribute('aria-valuenow', String(i + 1)); scrub.setAttribute('aria-valuetext', `${l.score}, ${day(l.at)}`);
   };
   const put = () => { mark.style.transform = `translate(${num(mx.x)}px, ${num(my.x)}px)`; rule.style.transform = `translateX(${num(mx.x)}px)`; };
   const mx = spring(0, { k: 520, c: 34, onStep: put }), my = spring(0, { k: 520, c: 34, onStep: put }), bx = spring(0, { k: 260, c: 24, onStep: (x) => { bub.style.setProperty('--x', `${num(x)}px`); } });
-  const to = (i, jump) => { if (!P[i]) return; const [x, y] = P[i]; if (jump) { mx.jump(x); my.jump(y); } else { mx.set(x); my.set(y); } const w = 84, c = Math.max(12, Math.min(W0 - w - 12, x - w / 2)); if (jump || !el.classList.contains('going')) bx.jump(c); else bx.set(c); const top = y - 112 - 26; bub.style.setProperty('--y', `${num(top < -84 ? y + 26 : top)}px`); };
+  const to = (i, jump) => { if (!P[i]) return; const [x, y] = P[i]; if (jump) { mx.jump(x); my.jump(y); } else { mx.set(x); my.set(y); } const w = 66, c = Math.max(12, Math.min(W0 - w - 12, x - w / 2)); if (jump || !el.classList.contains('going')) bx.jump(c); else bx.set(c); bub.style.setProperty('--y', `${num(Math.max(y - 88 - 18, 2 - el.offsetTop))}px`); };
 
   // the swing over the line: loaded the first time a finger comes near
   let mine = null; const seen = new Map();
@@ -72,18 +72,14 @@ export function scoreline({ go, pics, clips }) {
 
   const draw = (anim) => {
     const W = (W0 = el.clientWidth), H = (H0 = el.clientHeight); if (!W || !H) return; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); P = [];
-    const wide = Math.max(...pts.map((l) => String(l.score).length)), numW = (digits.el.offsetWidth / String(last.score).length) * wide, left = 20 + Math.max(numW, 96), x1 = W - 34, gap = n > 1 ? Math.min(W > 500 ? 112 : 74, (x1 - left - 34) / (n - 1)) : 0, x0 = x1 - gap * (n - 1), top = 34, foot = H - 30;
-    if (!line) { if (pro || n < 1) return; const y0 = foot - 12, y1 = top + 14; svg.append(s('path', { class: 'hx-ghost', d: `M${num(left + 24)} ${y0}C${num(left + (x1 - left) * 0.45)} ${y0 - 4} ${num(left + (x1 - left) * 0.6)} ${num((y0 + y1) / 2)} ${x1} ${y1}` }), s('circle', { class: 'hx-ghost-end', cx: x1, cy: y1, r: 6 })); return; }
-    const v = pts.map((l) => l.score); let lo = Math.min(...v), hi = Math.max(...v); const pad = Math.max(1, (14 - (hi - lo)) / 2); lo -= pad; hi += pad;
+    if (!line) return; const left = read.offsetLeft + read.offsetWidth + 26, x1 = W - 28, gap = Math.min(W > 500 ? 34 : 24, (x1 - left) / (n - 1)), x0 = x1 - gap * (n - 1), top = 15, foot = H - 15;
+    const v = pts.map((l) => l.score); let lo = Math.min(...v), hi = Math.max(...v); const pad = Math.max(0, (12 - (hi - lo)) / 2); lo -= pad; hi += pad;
     P = pts.map((l, i) => [x0 + gap * i, foot - ((l.score - lo) / (hi - lo)) * (foot - top)]);
-    const id = 'hx' + Math.random().toString(36).slice(2, 7), d = `M${num(P[0][0] - 90)} ${num(P[0][1])}L${num(P[0][0])} ${num(P[0][1])}${curve(P)}`, end = `L${num(P[n - 1][0])} ${H}L${num(P[0][0] - 90)} ${H}Z`;
-    const st = (o, c, a) => s('stop', { offset: o, 'stop-color': c, 'stop-opacity': a });
-    svg.append(s('defs', {}, s('linearGradient', { id: id + 'f', x1: 0, x2: 0, y1: 0, y2: 1 }, st(0, 'var(--accent)', 0.26), st(1, 'var(--accent)', 0)), s('linearGradient', { id: id + 'm', gradientUnits: 'userSpaceOnUse', x1: Math.max(left - 6, x0 - 90), x2: x0 - 4, y1: 0, y2: 0 }, st(0, '#000', 1), st(1, '#fff', 1)), s('mask', { id, maskUnits: 'userSpaceOnUse', x: 0, y: -20, width: W, height: H + 40 }, s('rect', { x: 0, y: -20, width: W, height: H + 40, fill: `url(#${id}m)` }))));
-    const area = s('path', { class: 'hx-area', d: d + end, fill: `url(#${id}f)` }), ln = s('path', { class: 'hx-line', d, pathLength: 1 }), dots = P.slice(0, -1).map((p) => s('circle', { class: 'hx-dot', cx: num(p[0]), cy: num(p[1]), r: 4 }));
-    svg.append(s('g', { mask: `url(#${id})` }, area, ln), ...dots); scrub.style.left = `${Math.max(left + 4, x0 - 30)}px`; to(cur, true);
+    const ln = s('path', { class: 'hx-line', d: `M${num(P[0][0])} ${num(P[0][1])}${curve(P)}`, pathLength: 1 }), dots = P.slice(0, -1).map((p) => s('circle', { class: 'hx-dot', cx: num(p[0]), cy: num(p[1]), r: 3 }));
+    svg.append(ln, ...dots); scrub.style.left = `${Math.max(left - 12, x0 - 20)}px`; to(cur, true);
     if (anim && !still()) {
-      ln.style.strokeDasharray = 1; const a = ln.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 1000, delay: 220, easing: 'cubic-bezier(.45,0,.15,1)', fill: 'backwards' }); a.onfinish = () => { ln.style.strokeDasharray = ''; };
-      area.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 760, fill: 'backwards' }); dots.forEach((c, i) => c.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 420, delay: 320 + (i / n) * 760, easing: 'cubic-bezier(.3,1.7,.5,1)', fill: 'backwards' })); mark.firstChild.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 560, delay: 1120, easing: 'cubic-bezier(.3,1.8,.5,1)', fill: 'backwards' });
+      ln.style.strokeDasharray = 1; const a = ln.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 900, delay: 260, easing: 'cubic-bezier(.45,0,.15,1)', fill: 'backwards' }); a.onfinish = () => { ln.style.strokeDasharray = ''; };
+      mark.firstChild.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 480, delay: 1060, easing: 'cubic-bezier(.3,1.8,.5,1)', fill: 'backwards' });
     }
   };
   say(cur, true); if (!still()) digits.set('0'.repeat(String(last.score).length), true);

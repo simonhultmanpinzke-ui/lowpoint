@@ -4,16 +4,15 @@ import * as THREE from 'three';
 import { Figure } from '../../src/ui/figure.js';
 import { buildClub } from '../../src/ui/clubmodel.js';
 import { clubSpec } from '../../src/engine/club3d.js';
-import { loadDemoSwing } from '../../src/ui/demo3d.js';
-import { reshapeSwing } from '../../src/ui/reshape.js';
+import { writtenSwing } from './swing.js';
 const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = (x, a, b) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const AREAS = { shirt: 1, pants: 2, skin: 3, shoe: 4, cap: 5, glove: 6, belt: 7, shaft: 10, head: 11 };
-export async function build() {
-  const D = reshapeSwing(await loadDemoSwing()), F = D.frames, g = (p) => V(p[0], p[2], p[1]);
+export function build() {
+  const D = writtenSwing(), F = D.frames, g = (p) => V(p[0], p[2], p[1]);
   const club = F.map((f) => { const ax = norm(sub(f.butt, f.head)), fc = norm(sub(f.face, ax.map((c) => c * dot(f.face, ax)))); return { grip: f.butt, head: f.head, toe: cross(ax, fc), face: fc, ax }; });
   const body = new Figure({ hand: 'right', heightM: 1.8, toThree: g, bands: false });
-  body.setMotion(F.map((f) => f.lm), club, 120, Object.fromEntries(Object.entries(D.P).map(([a, b]) => [a, { k: b }])));
+  body.setMotion(F.map((f) => f.lm), club, D.fps, Object.fromEntries(Object.entries(D.P).map(([a, b]) => [a, { k: b }])));
   // ---- the clothes: how far every point of the bare figure is pushed out, and which area it belongs to
   const G = body.mesh.geometry, R = body.M.rest, names = body.M.names, pos = G.attributes.position, nrm = G.attributes.normal, si = G.attributes.skinIndex, sw = G.attributes.skinWeight, n = pos.count;
   const type = new Float32Array(n), along = new Float32Array(n), out = new Float32Array(n * 3);
