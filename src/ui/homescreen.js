@@ -17,15 +17,16 @@ import { tourBand } from './charts.js';
 
 const arrow = () => h('span', { class: 'hx-arrow', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 24 24' }, s('path', { d: 'M5 12h13M13 6l6 6-6 6' })));
 
-/** the greeting, a word at a time; the last one on butter */
+/** the greeting, a word at a time; the name on its own row, on butter */
 function greet(name) {
-  const [lead, who, end] = greeting(name), words = lead.split(' ').map((w) => [w]); words.push([who + end, true]);
-  return h('h1', { class: 'hx-greet', 'aria-label': `${lead} ${who}${end}`, style: { '--w': `${lead} ${who}${end}`.length * 0.455 } }, words.map(([w, hl], i) => [h('span', { class: 'hx-w', 'aria-hidden': 'true', style: { '--i': i } }, h('span', { class: hl ? 'hx-who' : '' }, w)), i < words.length - 1 ? ' ' : '']));
+  const [lead, who, end] = greeting(name), n = lead.split(' '), word = (w, i, hl) => h('span', { class: 'hx-w', 'aria-hidden': 'true', style: { '--i': i } }, h('span', { class: hl ? 'hx-who' : '' }, w));
+  return h('h1', { class: 'hx-greet', 'aria-label': `${lead} ${who}${end}`, style: { '--w': Math.max(lead.length, who.length + 1) * 0.455 } },
+    h('span', { class: 'hx-row1' }, n.map((w, i) => [word(w, i), i < n.length - 1 ? ' ' : ''])), h('span', { class: 'hx-row1' }, word(who + end, n.length, true)));
 }
 
-/** how wide the greeting really is, in ems, so that it can fill the row whatever the name (until then a careful guess) */
+/** how wide the longer row of the greeting really is, in ems, so that a long name still fits (until then a careful guess) */
 function fitGreeting(el) {
-  const fit = () => { const w = el.querySelectorAll('.hx-w'), px = parseFloat(getComputedStyle(el).fontSize); if (!el.isConnected || !w.length || !px) return; const ems = (w[w.length - 1].getBoundingClientRect().right - w[0].getBoundingClientRect().left) / px; if (ems > 0) el.style.setProperty('--w', (ems + 0.02).toFixed(3)); };
+  const fit = () => { const px = parseFloat(getComputedStyle(el).fontSize); if (!el.isConnected || !px) return; const ems = Math.max(...[...el.children].map((r) => r.lastElementChild.getBoundingClientRect().right - r.firstElementChild.getBoundingClientRect().left)) / px; if (ems > 0) el.style.setProperty('--w', (ems + 0.02).toFixed(3)); };
   fit(); document.fonts?.ready.then(fit);
 }
 

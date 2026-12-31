@@ -72,7 +72,7 @@ export function scoreline({ go, pics, clips }) {
 
   const draw = (anim) => {
     const W = (W0 = el.clientWidth), H = (H0 = el.clientHeight); if (!W || !H) return; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); P = [];
-    const wide = Math.max(...pts.map((l) => String(l.score).length)), numW = (digits.el.offsetWidth / String(last.score).length) * wide, left = 20 + Math.max(numW, 96), x1 = W - 34, gap = n > 1 ? Math.min(W > 500 ? 112 : 74, (x1 - left - 34) / (n - 1)) : 0, x0 = x1 - gap * (n - 1), top = 36, foot = H - 36;
+    const wide = Math.max(...pts.map((l) => String(l.score).length)), numW = (digits.el.offsetWidth / String(last.score).length) * wide, left = 20 + Math.max(numW, 96), x1 = W - 34, gap = n > 1 ? Math.min(W > 500 ? 112 : 74, (x1 - left - 34) / (n - 1)) : 0, x0 = x1 - gap * (n - 1), top = 46, foot = H - 26;
     if (!line) { if (pro || n < 1) return; const y0 = foot - 12, y1 = top + 14; svg.append(s('path', { class: 'hx-ghost', d: `M${num(left + 24)} ${y0}C${num(left + (x1 - left) * 0.45)} ${y0 - 4} ${num(left + (x1 - left) * 0.6)} ${num((y0 + y1) / 2)} ${x1} ${y1}` }), s('circle', { class: 'hx-ghost-end', cx: x1, cy: y1, r: 6 })); return; }
     const v = pts.map((l) => l.score); let lo = Math.min(...v), hi = Math.max(...v); const pad = Math.max(1, (14 - (hi - lo)) / 2); lo -= pad; hi += pad;
     P = pts.map((l, i) => [x0 + gap * i, foot - ((l.score - lo) / (hi - lo)) * (foot - top)]);
