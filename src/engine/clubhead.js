@@ -455,7 +455,7 @@ export function flying(E, o) {
 
 /**
  * What the network names, without what cannot be the clubhead. Filmed from behind, the club at the top points away from the lens: its head is further off
- * than the golfer, who hides it, and what looks like one on the golfer is a sleeve, an elbow or the brim of a cap (39 made swings: named there by less than 0.75,
+ * than the golfer, who hides it, and what looks like one on the golfer is a sleeve, an elbow, the glove or the brim of a cap (39 made swings: named there by less than 0.75,
  * 1 in 10 was the clubhead, 9 in 10 when named beside the golfer with as much). And where the picture is what it is without the golfer, something in the
  * background was taken for it (1 in 7 was the clubhead). Being plain to see outweighs both. (Where the shaft runs out of the picture the network names the
  * place it leaves by, cutOff: no head is to be seen there.)
@@ -464,7 +464,7 @@ function credible(E, o) {
   const P = o.Px || o.P, a = P.P3 + TOP[0] * (P.P4 - P.P3), b = P.P4 + TOP[1] * (P.P5 - P.P4); if (!E.some((e) => e?.eye) || !isNum(a) || !isNum(b)) return E; const off = flying(E, o);
   return E.map((e, k) => {
     if (!e?.eye || !(k >= P.P2 && k <= P.P9)) return e; const top = o.view === 'dtl' && e.body && k >= a && k <= b, cand = e.cand.map((c) => {
-      const on = top ? 1 - ramp(beside(e.body, c.x, c.y), 0, 0.02) : 0, bare = isNum(c.bare) && !(o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.15 * o.L) && !(o.edge && o.edge(k, c.x, c.y) <= NEAR * o.L) ? 1 - (k >= a && k <= b ? ramp(c.bare, 8, 12) : ramp(c.bare, 3, 6)) : 0;
+      const on = top ? 1 - Math.min(ramp(beside(e.body, c.x, c.y), 0, 0.02), e.hands ? ramp(Math.hypot(c.x - e.hands[0], c.y - e.hands[1]) / (1.78 * o.s), 0.045, 0.07) : 1) : 0, bare = isNum(c.bare) && !(o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.15 * o.L) && !(o.edge && o.edge(k, c.x, c.y) <= NEAR * o.L) ? 1 - (k >= a && k <= b ? ramp(c.bare, 8, 12) : ramp(c.bare, 3, 6)) : 0;
       // before the hit, round about the ball: where nothing lies that was not there while the club was up in the air, that is the ball itself or a mark in the grass, not the head
       const old = isNum(c.news) && isNum(o.kImp) && k < o.kImp && k >= P.P5 && o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.3 * o.L ? 1 - ramp(c.news, 6, 9) : 0;
       return { ...c, p: c.p * (1 - on * (1 - 0.5 * ramp(c.p, 0.9, 0.98))) * (1 - bare * (1 - ramp(c.p, 0.5, 0.75))) * (1 - old * (1 - ramp(c.p, 0.9, 0.97))) * (1 - (off.get(c) || 0)) };
@@ -795,7 +795,7 @@ function pathFor(E, o, longer) {
     const flat = (k) => { const p = out[k], h = hands[k], z = depth(k), q0 = Dc / (Dc - z); let d = p.d[0], v; for (let i = 0; i < 4; i++) { const q1 = Dc / (Dc - z + Lm * d); v = [(((p.x - cx) / q1 - (h[0] - cx) / q0) * o.dir) / (Lm * o.s), -((p.y - cy) / q1 - (h[1] - cy) / q0) / (Lm * o.s)]; d = Math.sqrt(Math.max(0, 1 - v[0] ** 2 - v[1] ** 2)) * (d < 0 ? -1 : 1); } return v; }; // which way it points, as seen on the film: to the ball, up
     const speed = (k, st) => { let j = k; while (Math.abs(j - k) < w && out[j + st] && plain(j + st)) j += st; if (j === k) return [0, 0]; const p = flat(k), q = flat(j); return [0, 1].map((c) => (p[c] - q[c]) / (k - j)); };
     for (let a = Math.max(0, Math.floor(lo)); a < Math.min(n - 1, hi); a++) {
-      if (!plain(a)) continue; let b = a + 1; while (b < n && !plain(b)) b++; if (b - a < 3 || b >= n || b > hi || b - a > 0.6 * fs) { a = b - 1; continue; }
+      if (!plain(a)) continue; let b = a + 1; while (b < n && !plain(b)) b++; if (b - a < 3 || b >= n || b > PT.P5 || b - a > 0.6 * fs) { a = b - 1; continue; }
       const T = b - a, A = flat(a), B = flat(b), va = speed(a, -1), vb = speed(b, 1);
       for (const m of [1, 0.5, 0.25, 0]) {
         const F = []; for (let k = a + 1; k < b; k++) { const u = (k - a) / T, u2 = u * u, u3 = u2 * u, g = [0, 1].map((c) => (2 * u3 - 3 * u2 + 1) * A[c] + (u3 - 2 * u2 + u) * T * m * va[c] + (3 * u2 - 2 * u3) * B[c] + (u3 - u2) * T * m * vb[c]), r = Math.max(1, Math.hypot(...g) / 0.98), d = [0, g[0] / r, g[1] / r]; d[0] = Math.sqrt(1 - d[1] ** 2 - d[2] ** 2); F.push({ k, d, p: proj(hands[k], d, Lm, depth(k)) }); }
@@ -886,8 +886,42 @@ export function clubFromPath(tr, R, E, S, L0, over = []) {
  * Round the hit nearly every frame is far off a stiff curve, so there it takes much more to be left out (`hit`: that frame).
  * (2026-12-22, 14 slow-motion films of the computer-made golfer, against two curves mixed by speed: the drawn line bent 1400 degrees
  * more than the true one from behind and 455 face on, now 260 and 4; 9 in 10 frames within 9.9 -> 7.9 cm and 4.7 -> 4.7.)
+ * A picture that is the one before over again (clubeye.js shownAgain; one film in four of those people put online has them) shows the club where that one did, and it is drawn there.
  */
-export function smoothHeads(club, fs, { anchors = [], hit = null } = {}) {
+export function smoothHeads(club, fs, o = {}) {
+  const n = club.length, again = club.map((c) => !!c?.again), last = []; for (let k = 0, a = 0; k < n; k++) { if (!again[k]) a = k; last[k] = a; }
+  if (!again.some(Boolean)) return smoothClub(club, fs, o); let out;
+  // of a picture shown several times the showing in which the club was seen best speaks for all of them
+  const sure = (c) => (c && c.hands && Number.isFinite(c.head[0]) ? (c.seen ? 1 + c.conf : c.ray ? 0.5 : 0.1) : 0), best = club.slice(); for (let k = 0; k < n; k++) if (again[k] && sure(club[k]) > sure(best[last[k]])) best[last[k]] = club[k];
+  if (oneMore(club, last)) { // pictures put in between: without them the film runs evenly
+    const K = club.map((_, k) => k).filter((k) => !again[k]), at = new Map(K.map((k, i) => [k, i])), i = (k) => at.get(last[k]);
+    // (how many a second it was filmed at: by the swing down and through, where nobody misses a picture shown again. While the golfer stands still one looks like the next)
+    const swing = isNum(o.hit) ? again.slice(Math.max(0, Math.round(o.hit - 0.3 * fs)), Math.round(o.hit + 0.2 * fs)) : [], of = swing.length > 8 ? swing : again;
+    const P = smoothClub(K.map((k) => best[k]), (fs * of.filter((a) => !a).length) / of.length, { ...o, anchors: (o.anchors || []).filter((k) => k >= 0 && k < n).map(i), hit: isNum(o.hit) ? i(Math.max(0, Math.min(n - 1, Math.round(o.hit)))) : o.hit });
+    out = club.map((_, k) => P[i(k)]);
+  } else { const P = smoothClub(club.map((_, k) => (again[k] ? null : best[k])), fs, o); out = club.map((_, k) => P[last[k]]); }
+  return out.map((c, k) => (c && again[k] ? { ...c } : c));
+}
+
+/**
+ * Pictures shown again: were they put in between (a film brought to a higher rate: past one the club goes on as far as it does from any picture to the next) or does each stand for one that was lost
+ * (past it the club has gone twice as far)? By the steps of the head where it is fast and was seen. last: per frame the last picture that was a new one
+ */
+function oneMore(club, last) {
+  const n = club.length, at = (k) => { const c = club[k]; return c?.seen && c.conf >= 0.5 && c.hands ? [c.head[0] - c.hands[0], c.head[1] - c.hands[1]] : null; }, len = (k, j) => { const a = at(k), b = at(j); return a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : NaN; }, L = Math.max(1, ...club.map((c, k) => (at(k) ? Math.hypot(...at(k)) : 0)));
+  let past = 0, even = 0; const fresh = (k) => k >= 0 && k < n && last[k] === k;
+  for (let k = 1; k < n; k++) { if (fresh(k)) continue; const i = last[k]; let j = k; while (j < n && !fresh(j)) j++; k = j; if (!fresh(i - 1) || !fresh(j + 1)) continue; const d = len(i, j), e = (len(i - 1, i) + len(j, j + 1)) / 2; if (e > 0.03 * L && Number.isFinite(d)) { past += Math.min(d, 4 * e); even += e; } }
+  return past < 1.5 * even || !even;
+}
+
+/** One view's drawn points a frame ([k][joint][x, y]): where a picture is shown several times on end they stand still too, in the middle of the way they went meanwhile */
+export function asShown(rows, club) {
+  if (!rows || !club?.some((c) => c?.again)) return rows; const n = rows.length, out = rows.slice();
+  for (let a = 0; a < n; a++) { let b = a; while (b + 1 < n && club[b + 1]?.again) b++; if (b === a) continue; const R = rows.slice(a, b + 1).filter(Boolean); if (R.length) { const m = R[0].map((_, j) => [0, 1].map((c) => R.reduce((v, r) => v + r[j][c], 0) / R.length)); for (let k = a; k <= b; k++) if (rows[k]) out[k] = m; } a = b; }
+  return out;
+}
+
+function smoothClub(club, fs, { anchors = [], hit = null } = {}) {
   const n = club.length, ok = (c) => c && c.hands && Number.isFinite(c.head[0]), raw = club.map((c) => (ok(c) ? [c.head[0] - c.hands[0], c.head[1] - c.hands[1]] : null)), w = club.map((c) => (ok(c) ? (c.seen ? Math.max(0.3, c.conf) : c.ray ? 0.5 : 0.12) : 0));
   const hands = club.map((c) => (ok(c) ? c.hands.slice(0, 2) : null)), one = w.map((v) => (v ? 1 : 0)), len = club.map((c, k) => (raw[k] ? Math.hypot(...raw[k]) : 0)).sort((a, b) => a - b), L = len[Math.floor(0.9 * (n - 1))] || 1, slow = fs > 90;
   const v = speeds(robustSmooth(raw, w, lambdaFor(fs, slow ? 15 : 6), { anchors, floor: 0.02 * L }), fs, L), fc = (a, b, m) => v.map((x) => lambdaFor(fs, Math.min(m, a + b * x))), slack = slow ? v.map((_, k) => (isNum(hit) ? 1 + 10 * Math.max(0, 1 - Math.abs(k - hit) / (0.15 * fs)) : 1)) : null;
@@ -897,7 +931,9 @@ export function smoothHeads(club, fs, { anchors = [], hit = null } = {}) {
   const off = club.map((c, k) => (!raw[k] ? null : (c.seen || c.ray) && H[k] ? [c.head[0] - H[k][0], c.head[1] - H[k][1]] : raw[k])), curve = (pin) => robustSmooth(off, w, lam, { anchors: pin, floor: slow ? 0.015 * L : 1.5, slack }); let O = curve(anchors);
   // where the network was sure of the head (right 99 times in 100) the line goes through it: in a film that changes speed on the way the curve is too stiff for part of it
   const far = slow ? club.flatMap((c, k) => (c?.sure && O[k] && Math.hypot(O[k][0] - off[k][0], O[k][1] - off[k][1]) > 0.045 * L ? [k] : [])) : []; if (far.length) O = curve([...anchors, ...far]);
-  const fast = slow ? () => 0 : (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = raw[k + i], b = raw[k + i + 1]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1])); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };
+  // (past the last picture that agrees with it the curve goes on as it went: at the ends of a film it does not leave a head that was seen)
+  for (const k of [0, 1, 2, 3, n - 4, n - 3, n - 2, n - 1]) if (k >= 0 && k < n && O[k] && off[k] && club[k].seen && Math.hypot(O[k][0] - off[k][0], O[k][1] - off[k][1]) > 0.1 * L) O[k] = off[k].slice();
+  const fast = slow ? () => 0 : (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = raw[k + i], g = raw[k + i + 1] ? 1 : 2, b = raw[k + i + g]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1]) / g); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };
   const blend = (p, q, u) => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])];
   // how far to the side of the straight line from the hands to the head the shaft runs, at its top and level with the head (from the hands as they are drawn: in a fast picture where they were found, not where the curve has them)
   const side = club.map((c, k) => { if (!off[k] || !c.line || !H[k]) return null; const h = c.seen || c.ray ? blend(H[k], hands[k], fast(k)) : c.hands, d = [c.head[0] - h[0], c.head[1] - h[1]], m = Math.hypot(...d) || 1, v = [-d[1] / m, d[0] / m], f = (p) => (p[0] - h[0]) * v[0] + (p[1] - h[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });

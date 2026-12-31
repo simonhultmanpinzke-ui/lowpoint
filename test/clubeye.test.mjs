@@ -1,7 +1,7 @@
 // The club found in the pictures (src/engine/clubnet.js, clubeye.js), the hands on it (hands.js) and a phone that moves (steady.js).
 import { readFileSync } from 'node:fs';
 import { cutter, lookFor, makeNet, peaks } from '../src/engine/clubnet.js';
-import { ClubEye, clubAtAddress, dropScenery, handsOnClub, lastAtRest, shownAgain } from '../src/engine/clubeye.js';
+import { ClubEye, clubAtAddress, dropScenery, fromTheFirst, handsOnClub, itsShadow, lastAtRest, notOurs, shownAgain } from '../src/engine/clubeye.js';
 import { headPath, outline } from '../src/engine/clubhead.js';
 import { bodyPx, steadyHands } from '../src/engine/hands.js';
 import { cameraPath, toFrame } from '../src/engine/steady.js';
@@ -66,6 +66,32 @@ function draw(hands, th, { club = true } = {}) {
   check(part(120, 128) === 1, `and so is every picture where the club is not found (${Math.round(100 * part(120, 128))} %)`);
   check(E[125].eye && !E[122].eye && !E[127].eye, 'but only the one that finds it there counts, not those that are no surer than the looks round them');
   check(part(5, 55) < 0.3 && part(85, 112) < 0.3, `where nothing much goes on sixty a second are enough (${Math.round(100 * part(5, 55))} and ${Math.round(100 * part(85, 112))} %)`);
+}
+
+{ // a golfer on the mat behind swings too: for a tenth of a second that club is named, as surely as ours, while our shaft still points where it did (r239)
+  const S0 = 240, HD = [200, 100], u = (d) => [Math.cos(d * D2R), Math.sin(d * D2R)], at = (d, r, p) => ({ x: HD[0] + r * u(d)[0], y: HD[1] + r * u(d)[1], p }), ray = (d, p = 0.97) => ({ from: HD, u: u(d), to: 80, q: 1.7, p });
+  const ours = (k) => -17 + 0.4 * k, make = (theirs) => Array.from({ length: 30 }, (_, k) => (k % 2 ? { hands: HD, skip: true, cand: [] } : { hands: HD, eye: true, cand: k >= 12 && k < 20 ? theirs(k) : [at(ours(k), 130, 0.97)] }));
+  let asked = 0; const E1 = make(() => [at(26, 105, 0.97), at(ours(12), 130, 0.05)]), was = notOurs(E1, (k) => { asked++; return [ray(ours(k) + 2)]; }, S0, 120), hit = E1.filter((e) => e.cand[0]?.other).length;
+  check(was === 4 && hit === 4 && E1.every((e, k) => k % 2 || (k >= 12 && k < 20) === !!e.cand[0].other), `another golfer's club is known by our own shaft, which is still where it was (${hit} of 4 looks, ${asked} asked for the shaft)`);
+  const E2 = make(() => [at(26, 105, 0.97)]), gone = notOurs(E2, () => [], S0, 120); check(gone === 0, 'where our shaft is not seen any more nothing is taken away');
+  const E3 = make((k) => [at(26 + k, 130, 0.97)]), swung = notOurs(E3, (k) => [ray(k < 20 ? 26 + k : ours(k))], S0, 120); check(swung === 0, 'nor where the shaft has gone there as well: that is our club, and it was fast');
+  const E4 = make((k) => [at(26, 130, 0.97)]), both = notOurs(E4, (k) => [ray(26), ray(ours(k))], S0, 120); check(both === 0, 'nor where there is a line to the new place too');
+  const E5 = Array.from({ length: 40 }, (_, k) => ({ hands: HD, eye: true, cand: [at(-160 + 9 * k, 130, 0.97)] })), fast = notOurs(E5, (k) => [ray(-160 + 9 * k)], S0, 240); check(fast === 0, 'and the club on its way down is left alone');
+}
+
+{ // the club goes back and up, its shadow along the grass: at first the finder names both, then the shadow alone (a film of 480 pictures a second: the line went along the grass for a tenth of a second)
+  const S0 = 650, fs = 240, n = 70, u = (k) => Math.max(0, k - 12) / 58, club = (k) => [370 - 130 * u(k), 740 - 330 * u(k)], shade = (k) => [368 - 140 * u(k), 775 + 20 * u(k)];
+  const look = (k, pc, ps) => ({ eye: true, hands: [240, 465], cand: [[club(k), pc], [shade(k), ps]].filter(([, p]) => p > 0).map(([[x, y], p]) => ({ x, y, p })).sort((a, b) => b.p - a.p) }), film = (f) => Array.from({ length: n }, (_, k) => (k % 2 ? { skip: true, hands: [240, 465], cand: [] } : look(k, ...f(k))));
+  const E = film((k) => (k < 12 ? [0.96, 0] : k < 34 ? [0.7, 0.28] : k < 44 ? [0.13, 0.85] : k < 60 ? [0, 0.96] : [0.95, 0.03])), m = itsShadow(E, S0, fs), named = E.filter((e, k) => e.eye && k >= 34 && k < 60);
+  check(m >= named.length && named.every((e) => e.cand[0].other), `the shadow of the club is known by having been seen beside the clubhead (${named.filter((e) => e.cand[0].other).length} of ${named.length} looks)`);
+  check(E.every((e, k) => !e.eye || e.cand.every((c) => !c.other || Math.abs(c.y - shade(k)[1]) < 1)), 'and the clubhead is never taken for it');
+  // the other way round: the shadow alone is named first, the head only later
+  const R = film((k) => (k < 12 ? [0.97, 0] : k < 34 ? [0.03, 0.95] : k < 46 ? [0.92, 0.07] : [0.97, 0])), r = itsShadow(R, S0, fs), first = R.filter((e, k) => e.eye && k >= 24 && k < 34);
+  check(r > 0 && first.every((e) => e.cand.find((c) => c.p === 0.95).other) && R.every((e, k) => e.cand.every((c) => !c.other || Math.abs(c.y - shade(k)[1]) < 1)), 'nor does it help the shadow to be named first, with the clubhead found only later');
+  const M = film((k) => [0.97, k === 40 ? 0.02 : 0]); check(itsShadow(M, S0, fs) === 0, 'one faint sight of something below the clubhead takes nothing away');
+  const W = film((k) => { const up = 12 + 20 * Math.sin((Math.PI * k) / n); return k < 12 || k > 58 ? [0.95, 0] : [0.6 + up / 100, 0.1]; }).map((e, k) => ({ ...e, cand: e.cand.map((c) => ({ ...c, x: 370, y: c.p > 0.5 ? 740 - 40 * Math.sin((Math.PI * k) / n) : 770 })) }));
+  check(itsShadow(W, S0, fs) === 0, 'a waggle, the club lifted a little and put down again, leaves everything as it is');
+  const B = film((k) => (k < 12 ? [0.96, 0] : [0.7, 0.28])).map((e, k) => ({ ...e, cand: e.cand.map((c) => (c.p < 0.5 ? { ...c, y: club(k)[1] - 60 } : c)) })); check(itsShadow(B, S0, fs) === 0, 'nor is something above the clubhead its shadow');
 }
 
 { // a sign in the background lights up again and again, the club goes by
@@ -183,6 +209,10 @@ function draw(hands, th, { club = true } = {}) {
   for (let k = 0; k < 24; k++) { film.push(shot(k)); twice.push(false); if (k % 5 === 4) { film.push(film[film.length - 1].map((v) => Math.max(1, v - (rnd() < 0.1 ? 1 : 0)))); twice.push(true); } }
   check(shownAgain(film).every((v, k) => v === twice[k]), 'a picture that is shown twice is known by it');
   check(!shownAgain(Array.from({ length: 24 }, () => shot(0))).some(Boolean), 'a golfer who stands still is not a picture shown twice');
+  { const four = Array.from({ length: 24 }, (_, k) => shot(k >> 2)); check(shownAgain(four).every((v, k) => v === k % 4 > 0), 'nor are the first and the last pictures of a film missed that are shown four times'); }
+  // four showings of each picture, of which the last is the one looked at: what was seen there holds from the first on, and a look at the first stays as it is
+  const L4 = Array.from({ length: 12 }, (_, k) => (k % 4 === 3 || k === 4 ? { hands: [k, 0], eye: true, cand: [{ x: 10 * k, y: 0, p: k === 4 ? 0.3 : 0.9 }] } : { hands: [k, 0], skip: true, cand: [] })); fromTheFirst(L4, L4.map((_, k) => k % 4 > 0));
+  check(L4[0].eye && L4[0].cand[0].x === 30 && L4[0].hands[0] === 0 && !L4[0].again && L4[8].cand[0].x === 110 && L4[4].cand[0].x === 40 && L4[1].skip, 'what is seen in a later showing of a picture holds from its first showing on');
 }
 
 // ---------- the hands ----------

@@ -14,7 +14,7 @@ import { LM } from './landmarks.js';
 import { clubSpec, displayClub3D } from './club3d.js';
 import { clubIn3D, HELD, onGround } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
-import { clubFromPath, finderSize, headPath, meetsBall, outOfPicture, overTheGrip, smoothHeads, takeHeads } from './clubhead.js';
+import { asShown, clubFromPath, finderSize, headPath, meetsBall, outOfPicture, overTheGrip, smoothHeads, takeHeads } from './clubhead.js';
 import { loadArmNet, loadClubNet } from './clubnet.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
 import { bodyOnPicture, offFilm, phoneOf, seenPhone } from './onpicture.js';
@@ -376,7 +376,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
         if (v.tr.shouldersRelabelled) v.canon = canonSeries(v.tr, v.cal);
       }
       // the skeleton as it is drawn on this video: the golfer solved from this camera, put back on the picture
-      try { v.tr.bodyDisp = bodyOnPicture(v, { hand, heightM: profile.heightM }); } catch (e) { console.warn('skeleton', e); }
+      try { v.tr.bodyDisp = asShown(bodyOnPicture(v, { hand, heightM: profile.heightM }), v.tr.club); } catch (e) { console.warn('skeleton', e); }
     } else {
       const s = viewSeries(v, hand);
       if (key === 'oh') {

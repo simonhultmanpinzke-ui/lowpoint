@@ -95,3 +95,4 @@ scratchpad/human/wthin.json
 
 # the test golfer and its training scripts stay out of the public repo
 scratchpad/human/
+__pycache__/

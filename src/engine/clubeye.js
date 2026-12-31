@@ -33,7 +33,8 @@ export function shownAgain(G) {
   const n = G.length, m = new Float32Array(n); // how much of the picture is another than in the one before
   for (let k = 1; k < n; k++) { const a = G[k - 1], b = G[k]; let c = 0; for (let i = 0; i < a.length; i += 3) { const d = a[i] - b[i]; if (d > 8 || d < -8) c++; } m[k] = (3 * c) / a.length; }
   const most = (a, b) => { let v = 0; for (let k = Math.max(1, a); k <= Math.min(n - 1, b); k++) if (m[k] > v) v = m[k]; return v; };
-  return Array.from(m, (v, k) => { if (!k) return false; const round = Math.min(most(k - 3, k - 1), most(k + 1, k + 3)); return round > 0.004 && v < 0.05 * round; });
+  // (in the last pictures of a film only what came before tells, in the first ones only what comes after)
+  return Array.from(m, (v, k) => { if (!k) return false; const round = k + 3 >= n ? most(k - 5, k - 1) : k < 4 ? most(k + 1, k + 5) : Math.min(most(k - 3, k - 1), most(k + 1, k + 3)); return round > 0.004 && v < 0.05 * round; });
 }
 
 export class ClubEye {
@@ -90,11 +91,15 @@ export class ClubEye {
     for (let k = 0; k < n; k++) if (E[k]?.eye && g.H[k] && dist(g.H[k], E[k].hands) > 0.16 * S) { E[k] = see(k, g.H[k]); if (++again % 4 === 0 && pause) await pause(); }
     if (again) { dropScenery(E, H, S); g = handsOnClub(lm, E, H, fs, S, arms); }
     const twice = shownAgain(this.G); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
+    fromTheFirst(E, twice);
     // (where the golfer is, and whether there is anything at the places it was not sure of: clubhead.js credible)
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].body = lm[k] ? outline(lm[k], S) : null; for (const c of E[k].cand) if (c.p < SURE) c.bare = this.differs(k, c); }
     // (and whether anything lies there that did not while the club was up in the air: the ball does, and a mark in the grass)
     const up = this.lawn(lm, g.H, fs); if (up) for (let k = up.to; k < n; k++) if (E[k]?.eye) for (const c of E[k].cand) if (c.p < 0.97) c.news = this.differs(k, c, up.plate);
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].shaft = this.shaft(k, E[k]); E[k].rays = this.rays(k, E[k], lm[k]); if (k % 16 === 15 && pause) await pause(); }
+    // what turns out to be another golfer's club, or the shadow of this one: it is as good as not named, and the shaft may be looked for there
+    const line = (k) => this.rays(k, E[k], lm[k], true);
+    if (notOurs(E, line, S, fs) + itsShadow(E, S, fs)) for (let k = 0; k < n; k++) if (E[k]?.cand.some((c) => c.other)) { E[k].rays ||= line(k); for (const c of E[k].cand) if (c.other) c.p *= 0.02; E[k].cand.sort((a, b) => b.p - a.p); }
     this.hands = g.H; this.grip = g.M; return E;
   }
 
@@ -165,8 +170,8 @@ export class ClubEye {
   }
 
   /** the thin lines from the hands in frame k that may be the shaft, where the network is not sure of the head: { from, u, to, p: how likely }, in the body's picture. f: the golfer there */
-  rays(k, e, f) {
-    const { G, w, h, q, x0, y0, S } = this, c = e.cand[0], H = e.hands; if (c?.p >= SURE) return null;
+  rays(k, e, f, all = false) {
+    const { G, w, h, q, x0, y0, S } = this, c = e.cand[0], H = e.hands; if (c?.p >= SURE && !all) return null;
     return shaftRays(G[k], this.ground(), w, h, [H[0] / q - x0 - 0.5, H[1] / q - y0 - 0.5], S / q).map((r) => { const o = { from: [(r.from[0] + 0.5 + x0) * q, (r.from[1] + 0.5 + y0) * q], u: r.u, to: r.to * q, q: r.q }; return { ...o, p: rayOdds(o, f, S) }; }).filter((r) => r.p > 0.5);
   }
 
@@ -213,6 +218,66 @@ export function dropScenery(E, H, S) {
     if (at.length > 2) out.add(c);
   }
   if (out.size) for (const e of E) if (e?.eye) e.cand = e.cand.filter((c) => !out.has(c));
+}
+
+/**
+ * Another golfer behind, on the next mat, whose club is named as surely as ours: from one look to the next the head is well away from where it was, while our own shaft is still seen where it pointed, and
+ * none is seen that leads to the new place. Marks what was named there (c.other: it is not our club) and leaves the shaft in the look (rays).
+ * @param E the looks, rays(k): the lines from the hands in frame k that may be the shaft, S: the golfer's height, fs: frames a second  @returns how many were marked
+ */
+export function notOurs(E, rays, S, fs) {
+  let last = null, m = 0; const D = Math.PI / 180, apart = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))) / D;
+  for (let k = 0; k < E.length; k++) {
+    const e = E[k], c = e?.eye ? e.cand[0] : null; if (!c) continue; const l = dist([c.x, c.y], e.hands), u = [(c.x - e.hands[0]) / (l || 1), (c.y - e.hands[1]) / (l || 1)], dt = last ? (k - last.k) / fs : 1, near = 12 + 200 * dt;
+    if (!last || dt > 0.15) { last = c.p >= SURE && l > 0.15 * S ? { k, u } : null; continue; }
+    if (c.p >= SURE && apart(u, last.u) > Math.max(20, near)) {
+      const R = rays(k) || [], ours = R.filter((r) => r.p >= 0.9 && apart(r.u, last.u) < near).sort((a, b) => b.p - a.p)[0];
+      if (ours && !R.some((r) => apart(r.u, u) < 10)) { c.other = true; e.rays = R; last = { k, u: ours.u }; m++; continue; }
+    }
+    const r = c.p >= SURE ? null : (e.rays || []).filter((r) => r.p >= 0.9 && apart(r.u, last.u) < near)[0]; if (r) last = { k, u: r.u }; else if (c.p >= SURE) last = l > 0.15 * S ? { k, u } : null;
+  }
+  return m;
+}
+
+/**
+ * The shadow of the club on the grass: on the way back it leaves the clubhead, stays below it and goes along the ground, black and sharp, and once the head is before the legs or points at the phone
+ * the shadow is all that is named. Something that was seen beside the head is not the head later on: from where the two part it is followed, and marked (c.other) for as long as it is there.
+ * @param E the looks, S: the golfer's height, fs: frames a second  @returns how many were marked
+ */
+export function itsShadow(E, S, fs) {
+  const gone = 0.06 * fs, near = (a, b) => dist([a.x, a.y], [b.x, b.y]) / S, by = (o, c, k) => (o && Math.abs(k - o.k) <= gone ? near(o, c) / (0.03 + (2 * Math.abs(k - o.k)) / fs) : 9); // (on the way back they go five metres a second at the most)
+  const both = (C, head, dark, k) => { let h = null, d = null; for (const c of C) { const a = by(head, c, k), b = by(dark, c, k); if (a < Math.min(1, b)) { if (!h || c.p - a > h.p - by(head, h, k)) h = c; } else if (b < 1 && (!d || c.p - b > d.p - by(dark, d, k))) d = c; } return [h, d]; }; // each the likeliest within its reach
+  let head = null, dark = null, m = 0; const mark = (C, d, h) => { m++; for (const c of C) if (c === d || (c !== h && near(c, d) < 0.05)) c.other = true; };
+  for (let k = 0; k < E.length; k++) {
+    if (!E[k]?.eye) continue; const C = E[k].cand; if (head && k - head.k > 2 * gone) head = null; if (dark && k - dark.k > gone) dark = null;
+    let [h, d] = both(C, head, dark, k);
+    if (h) head = { k, x: h.x, y: h.y, sure: head.sure + (h.p >= SURE) }; else if (!head && !dark && C[0]?.p >= SURE) { h = C[0]; head = { k, x: h.x, y: h.y, sure: 1 }; }
+    if (dark && (d ? h && (d.y <= h.y || (d.p >= 0.5 && !dark.known)) : C.length === 1 && h && near(h, dark) < 0.06)) dark = null; // it is over the head, or they are together again
+    else if (d) { const n = dark.n + (h?.p >= 0.5); dark = { k, x: d.x, y: d.y, n, known: dark.known || (n >= 3 && h && near(h, d) > 0.12) }; if (dark.known) mark(C, d, h); }
+    else if (!dark && h?.p >= 0.5 && head.sure >= 3) { const c = C.find((c) => c !== h && c.p < 0.5 && c.y > h.y && near(c, h) < 0.12); if (c) dark = { k, x: c.x, y: c.y, n: 1, known: false }; }
+  }
+  // The other way round: the shadow is what is named first and the head is found later. Back from where the head is sure and something lower is named beside it, to where the two lay together at the ball
+  for (let k1 = E.length - 1; k1 > 0; k1--) {
+    const e = E[k1]; if (!e?.eye || !(e.cand[0]?.p >= SURE)) continue; const c = e.cand.find((c) => c !== e.cand[0] && c.p < 0.5 && !c.other && c.y > e.cand[0].y + 0.05 * S && near(c, e.cand[0]) < 0.35); if (!c) continue;
+    const way = [{ k: k1, c, h: e.cand[0] }]; head = { k: k1, x: e.cand[0].x, y: e.cand[0].y }; dark = { k: k1, x: c.x, y: c.y }; let rest = null, led = 0;
+    for (let k = k1 - 1; k >= 0 && dark.k - k <= gone; k--) {
+      if (!E[k]?.eye) continue; const [h, d] = both(E[k].cand, head, dark, k); if (h) head = { k, x: h.x, y: h.y }; if (!d) { if (h?.p >= SURE && near(h, dark) < 0.08) { rest = dark; break; } continue; } if (h && d.y <= h.y) break; if (d.p >= SURE) led++;
+      const still = way.filter((w) => w.k - k <= 0.12 * fs); way.push({ k, c: d, h }); dark = { k, x: d.x, y: d.y }; if (way[0].k - k > 0.12 * fs && still.length >= 4 && still.every((w) => near(w.c, d) < 0.015)) { rest = d; break; } // here it lies at the ball, with the club
+    }
+    if (!rest || !led || near(rest, c) < 0.1 || way.filter((w) => w.h?.p >= 0.5 && w.c.p < 0.5).length < 3) continue; for (const w of way) if (near(w.c, rest) > 0.04) mark(E[w.k].cand, w.c, w.h); k1 = way[way.length - 1].k;
+  }
+  return m;
+}
+
+/**
+ * A picture shown several times on end that was looked at in a later showing only (in slow motion every few are): what was seen in it holds from the first showing on, not from where the look happened to
+ * fall, else the club is drawn on its way there in the pictures before. E: the looks, twice: per frame whether it is the picture before over again
+ */
+export function fromTheFirst(E, twice) {
+  for (let a = 0, b; a < E.length; a = b + 1) {
+    b = a; while (twice[b + 1]) b++; if (b === a || !E[a] || E[a].eye) continue;
+    let e = null; for (let k = a + 1; k <= b; k++) if (E[k]?.eye && !((e?.cand[0]?.p ?? -1) >= (E[k].cand[0]?.p ?? 0))) e = E[k]; if (e) E[a] = { ...e, hands: E[a].hands, cand: e.cand.map((c) => ({ ...c })), again: false };
+  }
 }
 
 /** the pictures not looked at in which the club goes on: between two looks a tenth of the golfer's height or more apart, or one of which is not sure of the head while the hands move; and how sure a look there has to be to count */
