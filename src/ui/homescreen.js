@@ -34,7 +34,7 @@ export function homeScreen({ pick, go, name, openMe, sample }) {
     slab('hx-putt', 'Analyse a putt', () => pick('putt'), words('Putt'), puttScene()),
     slab('hx-self', 'Self analysis: draw on a video, measure it, compare two', () => go('draw'), words('Self analysis'), drawIcon(), arrow()));
   const more = homeMore({ go, pick, sample, pics, clips });
-  const page = h('main', { class: 'hx' + (again || still() ? ' back' : '') }, h('div', { class: 'hx-one' + (score.el.classList.contains('none') ? '' : ' scored') }, greet(name), score.el, acts), more.el);
+  const page = h('main', { class: 'hx' + (again || still() ? ' back' : '') }, h('div', { class: 'hx-one' }, greet(name), score.el, acts), more.el);
   let gone = false; queueMicrotask(() => { if (!gone) score.start(!again); });
   return { els: [homeHeader({ name, openMe, go }), page], dispose: () => { gone = true; more.dispose(); score.dispose(); pics.dispose(); } };
 }
