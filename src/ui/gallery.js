@@ -7,7 +7,7 @@ import { spring, rubber, notch, holdButton, still } from './feel.js';
 import { createWheel } from './self/wheel.js';
 import { nameOf } from './self/clips.js';
 import { clipPics, alive } from './clippics.js';
-import { swingIcon } from './drawings.js';
+import { swingIcon } from './golfer.js';
 import { clipTitle, VIEW_ORDER } from './home.js';
 import { listClips, clipBlob, deleteClip, listSketches } from '../store/library.js';
 import { lessonById } from '../store/wallet.js';

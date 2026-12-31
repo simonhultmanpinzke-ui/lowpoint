@@ -1,13 +1,14 @@
 // The Putt button's scene on Home, straight from above and to one scale: the putter (putter.js), a ball with a line
 // drawn on it, the start line and a real cup on the right, the size of the arrow the other buttons have. The ball
 // and the hole keep their true sizes against each other (42.7 and 108 mm), and the balls move by cupsim.js: they skid,
-// roll, slow down, drop over the lip, knock off the far wall, bounce on the floor and settle in the middle. Putt after
-// putt goes in until the cup is full, then a clean green and again.
+// roll, slow down, drop over the lip, knock off the far wall, bounce on the floor and settle in the middle. Each putt is
+// worked out before it is hit, so it comes to rest in one go. Putt after putt goes in until the cup is full, then a clean
+// green and again.
 import { attr } from './drawings.js';
 import { s } from './dom.js';
 import { reduced } from './sheet.js';
 import { PUTTER, putterMarkup } from './putter.js';
-import { BALL, HOLE, DEPTH, SOCKET, makeBall, advance, putt, inCup } from './cupsim.js';
+import { BALL, HOLE, DEPTH, SOCKET, makeBall, advance, putt, pickPutt, inCup } from './cupsim.js';
 
 const NB = 9;
 const PACE = 0.6;     // the balls' time against the clock: true motion, slowed so the drop and the bounce can be seen
@@ -82,7 +83,7 @@ export function progressPutt() {
   const svg = s('svg', { class: 'gp-scene', 'aria-hidden': 'true' }), aim = s('line', { class: 'hgp-aim' });
   const { world, art, put } = table(1), b = makeBall(0);
   svg.append(aim, world);
-  let q = 0, x0 = 0, p = 0, at = 0, free = false, called = false, onIn = null, last = 0, live = false;
+  let q = 0, x0 = 0, p = 0, at = 0, free = false, called = false, onIn = null, last = 0, live = false, run = null, rt = 0;
   const X = (f) => x0 + (-HOLE - BALL * 1.4 - x0) * f; // at 1 it waits a little short of the lip
   const layout = () => {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
@@ -100,9 +101,9 @@ export function progressPutt() {
   const tick = (now) => {
     live = false; if (!svg.isConnected || !q) return;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
-    if (free) { advance([b], dt * PACE); landed(); } else at += (p - at) * (1 - Math.exp(-dt * 2.6));
+    if (free) { rt += dt; run.show([b], rt); landed(); } else at += (p - at) * (1 - Math.exp(-dt * 2.6));
     draw();
-    if (free ? b.still < 0.25 : Math.abs(p - at) > 0.0005) wake(); else last = 0;
+    if (free ? rt < run.T : Math.abs(p - at) > 0.0005) wake(); else last = 0;
   };
   const wake = () => { if (!live) { live = true; requestAnimationFrame(tick); } };
   new ResizeObserver(layout).observe(svg);
@@ -112,7 +113,8 @@ export function progressPutt() {
     hole(done) {
       if (free) return; onIn = done; free = true;
       if (reduced() || !q) { b.x = 0; b.z = BALL - DEPTH; called = true; draw(); done?.(); return; }
-      b.vx = putt(Math.max(1, -b.x - HOLE), 330); wake();
+      const ends = [330, 360, 300, 400];
+      run = pickPutt(() => ({ balls: [Object.assign(makeBall(b.x), { vx: putt(Math.max(1, -b.x - HOLE), ends.shift()), m: b.m.slice() })] }), PACE, ends.length); while (!run.think()); run = run.best(); wake();
     },
   };
 }
@@ -135,7 +137,9 @@ export function puttScene() {
     // room behind it for the backswing, clear of the words; a narrow button gives that room to the green
     const bx = Math.max(-7, Math.min(14, (W - 78) * 0.117)), L = Math.min(H - 8, r * 5.8), kp = L / (PUTTER.bottom - PUTTER.top), F = bx + (PUTTER.right - PUTTER.left) * kp;
     const x0 = F + 0.5 + r;
-    G = { W, q, r, start: (x0 - hx) / q };
+    const start = (x0 - hx) / q, [v0, v1, v2] = [260, 440, 620].map((e) => putt(-start - HOLE, e));
+    // the speed off the putter for a speed at the hole: worked out for three, the rest lie on the curve through them
+    G = { W, q, r, start, speed: (e) => { const x = (e - 260) / 180; return (v0 * (x - 1) * (x - 2)) / 2 - v1 * x * (x - 2) + (v2 * x * (x - 1)) / 2; } };
     attr(aim, 'x1', x0 + r + 4); attr(aim, 'x2', hx - R - 4); attr(aim, 'y1', cy); attr(aim, 'y2', cy);
     attr(world, 'transform', `translate(${hx} ${cy}) scale(${q})`);
     for (const a of art) { a.skin.style.strokeWidth = 1.2 / q; a.line.style.strokeWidth = 2.1 / q; }
@@ -152,14 +156,18 @@ export function puttScene() {
 
   const span = (a, b) => a + (b - a) * Math.random();
   let S = null;
-  const reset = () => { S = { t: 0, balls: [], next: 0.7, tp: -1, struck: false, end: -1, putt: null }; };
+  // the next putt: firm enough to reach the hole with a little left, and never quite dead centre
+  const plan = (rest) => pickPutt(() => {
+    const b = makeBall(G.start), yaw = span(-0.05, 0.05), c = Math.cos(yaw), n = Math.sin(yaw), v = G.speed(span(260, 620)), a = Math.asin(span(-15, 15) / -G.start);
+    b.m = [c, -n, 0, n, c, 0, 0, 0, 1]; b.vx = v * Math.cos(a); b.vy = v * Math.sin(a);
+    return { balls: [...rest, b], v };
+  }, PACE);
+  const reset = () => { S = { t: 0, balls: [], next: 0.7, tp: -1, struck: false, end: -1, putt: null, run: null, rt: 0, plan: plan([]) }; };
   const tee = () => {
-    const b = makeBall(G.start), yaw = span(-0.05, 0.05), c = Math.cos(yaw), n = Math.sin(yaw);
-    b.m = [c, -n, 0, n, c, 0, 0, 0, 1];
-    S.balls.push(b);
-    // firm enough to reach the hole with a little left, and never quite dead centre
-    const v = putt(-G.start - HOLE, span(260, 620)), a = Math.asin(span(-15, 15) / -G.start);
-    S.putt = { b, v, a, back: (v * PACE * THRU) / (SMASH * SPEED) };
+    const run = S.plan.best(), b = makeBall(G.start);
+    b.m = run.balls.at(-1).m.slice(); S.balls.push(b);
+    S.putt = { b, run, back: (run.v * PACE * THRU) / (SMASH * SPEED) };
+    S.plan = S.balls.length < NB ? plan(run.end) : null;
     S.tp = 0; S.struck = false;
   };
   // the stroke keeps its tempo, two to one, and a longer putt takes a longer stroke. The face is back where the ball
@@ -213,16 +221,14 @@ export function puttScene() {
       const t0 = S.tp, hit = BACK + THRU * HIT;
       S.tp += dt;
       if (!S.struck && S.tp >= hit) {
-        const { b, v, a } = S.putt;
-        S.struck = true; b.vx = v * Math.cos(a); b.vy = v * Math.sin(a);
-        dt = S.tp - Math.max(hit, t0);
+        S.struck = true; S.run = S.putt.run; S.rt = 0; dt = S.tp - Math.max(hit, t0);
       }
       if (S.tp >= BACK + THRU + HOLD + HOME) S.tp = -2;
     }
-    if (S.struck) advance(S.balls, dt * PACE);
-    // the next putt waits until the last ball is down and the putter is home
-    const b = S.putt?.b;
-    if (S.tp === -2 && b && (inCup(b) || b.still > 0.25)) { S.tp = -1; S.next = S.t + 0.35; if (S.balls.length >= NB) S.end = S.t; }
+    if (S.run && S.rt < S.run.T) { S.rt += dt; S.run.show(S.balls, S.rt); }
+    S.plan?.think(90); // work on the putt after this one, a little in every picture
+    // the next putt waits until the last ball is at rest and the putter is home
+    if (S.tp === -2 && S.rt >= S.run.T) { S.tp = -1; S.next = S.t + 0.35; if (S.balls.length >= NB) S.end = S.t; }
     // the cup is full: a look at it, then a clean green
     let fade = 1;
     if (S.end >= 0) { const u = (S.t - S.end - 2.2) / 0.7; fade = Math.min(1, Math.max(0, 1 - u)); if (u > 1.6) { reset(); fade = 1; } }

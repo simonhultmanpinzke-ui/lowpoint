@@ -1392,21 +1392,6 @@ h1:not(.greet) { line-height: 1; }
 .home-go { min-height: 84px; padding-left: 14px; gap: 12px; border-radius: var(--radius); }
 
 .hg-ic { flex: none; width: 64px; height: 56px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.hgi-arc { stroke-dasharray: 2 4; opacity: 0.4; stroke-width: 1.4; }
-.hgi-hands { fill: currentColor; stroke: none; }
-.hgi-ball { fill: currentColor; stroke: none; opacity: 0.85; }
-/* swing, down the line (moved by home.js): the golfer as a faint pictogram, the shaft, a gold clubhead and a
-   short gold trail behind it. The golfer is one group so its overlapping strokes fade as one shape */
-.hgi-shaft { stroke-width: 1.7; }
-.hgi-clubhead { stroke: var(--data-gold); stroke-width: 3.2; }
-.hgi-trail { fill: none; stroke: var(--data-gold); stroke-width: 1.3; opacity: 0.45; stroke-linejoin: round; }
-.hgi-golfer { opacity: 0.3; }
-.hgi-b { fill: none; stroke-linejoin: round; }
-.hgi-arm { stroke-width: 2.1; }
-.hgi-leg { stroke-width: 3.2; }
-.hgi-torso { stroke-width: 5.2; }
-.hgi-neck { stroke-width: 2.6; }
-.hgi-bhead { fill: currentColor; stroke: none; }
 
 /* putt, from above on the mat: rings round the hole, the start line, a steel blade, the ball with its line */
 
@@ -1419,11 +1404,7 @@ h1:not(.greet) { line-height: 1; }
 /* ---------- home without the picture: the choices sit low, by the thumb; then the library ---------- */
 
 .hg-ic-lib { width: 54px; height: 48px; }
-/* self analysis (moved by home.js): a faint still of a golfer inside a camera's corner marks, and a pen drawing
-   an orange line with a handle at each end, as on the self analysis screen */
-.hg-ic-draw .hgi-frame { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.45; }
-.hgi-dshaft { stroke: currentColor; stroke-width: 1.3; opacity: 0.32; }
-.hgi-dball { fill: currentColor; stroke: none; opacity: 0.35; }
+/* self analysis: the golfer (golfer.js) still at address, and a pen drawing an orange line with a handle at each end */
 .hgi-dline { stroke: var(--accent); stroke-width: 1.9; }
 .hgi-handle { fill: var(--bg); stroke: var(--accent); stroke-width: 1.4; }
 .hgi-pbody { fill: var(--ink); stroke: none; }
@@ -2320,18 +2301,10 @@ html[data-screen="workspace"][data-tab="swing"] .toast.big { padding: 12px 17px;
 .flp-shaft { stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
 .flp-ball { fill: #FFFFFF; stroke: var(--ink); stroke-width: 1.5; }
 
-/* the same drawing at the foot of the empty Lessons card, the same golfer at the foot of the empty Library's */
+/* the same drawing at the foot of the empty Lessons card */
 .low-foot { position: relative; justify-self: stretch; height: 144px; margin: 6px -24px -24px; overflow: hidden; border-radius: 0 0 var(--radius) var(--radius); }
 
-.lib-empty .hg-ic-swing { position: absolute; right: 22px; bottom: 0; height: 206px; width: calc(206px * 32 / 54); }
-.lib-empty .hgi-golfer { opacity: 0.85; color: var(--ink); } .lib-empty .hgi-arm { stroke-width: 1.9; } .lib-empty .hgi-leg { stroke-width: 2.8; } .lib-empty .hgi-torso { stroke-width: 4.6; }
-.lib-empty .hgi-shaft { stroke-width: 1.2; } .lib-empty .hgi-arc { stroke-width: 0.9; stroke-dasharray: 1.6 2.4; opacity: 0.55; }
-.lib-empty .hgi-trail { stroke: var(--accent); }
-/* at the finish the clubhead is in front of the face, where a white one looked like a beak */
-.lib-empty .hgi-clubhead{ stroke: var(--ink); }
-.lib-empty-hd { text-wrap: balance; } .lib-empty .hgi-trail { opacity: 0.7; stroke-width: 1.1; } .lib-empty .hgi-hands { fill: #FFFFFF; r: 1.7; }
-.lib-empty .hgi-ball { fill: #FFFFFF; stroke: var(--ink); stroke-width: 0.8; opacity: 1; }
-@media (max-width: 360px) {  .lib-empty .hg-ic-swing { right: 12px; height: 150px; width: calc(150px * 32 / 54); } }
+.lib-empty-hd { text-wrap: balance; }
 /* a lesson's score as Home draws it, and which way it went */
 .lesson-row { grid-template-columns: 50px 1fr auto; }
 .lr-score { font: 400 38px/0.9 var(--font-display); font-weight: 760; font-stretch: 80%; letter-spacing: -0.02em; color: var(--data); }

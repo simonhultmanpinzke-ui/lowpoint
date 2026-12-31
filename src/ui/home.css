@@ -21,7 +21,7 @@
 .hx-read { position: absolute; z-index: 2; left: 20px; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: clamp(6px, 1.2dvh, 12px); padding: 0; border: 0; background: none; text-align: left; cursor: pointer; transition: transform 0.4s var(--spring); transform-origin: 0 50%; }
 .hx-read:active { transform: scale(0.965); transition-duration: 0.08s; }
 .hx-lab { font: 600 14px/1.2 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-.hx-num { font: 780 clamp(84px, 17.4dvh, 168px)/0.86 var(--font-display); font-stretch: 78%; letter-spacing: -0.045em; color: var(--data); font-variant-numeric: tabular-nums; }
+.hx-num { font: 780 clamp(84px, 17.4dvh, 168px)/0.86 var(--font-display); font-stretch: 78%; letter-spacing: 0; color: var(--data); font-variant-numeric: tabular-nums; }
 .hx-delta { display: flex; align-items: center; gap: 7px; min-height: 28px; font: 500 13px/1 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 .hx-delta b { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 99px; background: var(--fill-2); color: var(--ink); font: 700 14px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
 .hx-delta b i { width: 9px; height: 8px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .hx-delta.down b i { transform: rotate(180deg); }
@@ -50,9 +50,18 @@
 .hx-putt, .hx-self { align-items: flex-end; } .hx-putt { height: var(--hl); background: var(--data); color: #FFF !important; overflow: hidden; animation-delay: 0.23s; } .hx-self { height: var(--hl); background: var(--sulfur); animation-delay: 0.3s; }
 .hx-putt::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, rgba(255, 255, 255, 0.42) 1.15px, transparent 1.55px) 0 0 / 7px 7px; -webkit-mask-image: linear-gradient(150deg, transparent 35%, #000); mask-image: linear-gradient(150deg, transparent 35%, #000); }
 .hx-putt svg.hg-scene { position: absolute; left: 14px; top: 10px; width: calc(100% - 28px); min-width: 0; max-width: none; height: 58%; margin: 0; }
-.hx-self .hg-ic-draw { position: absolute; right: 16px; top: 6px; height: 60%; width: auto; aspect-ratio: 40 / 48; } .hx-self .hgi-frame { display: none; } .hx-self .hgi-golfer { opacity: 0.5; } .hx-self .hgi-handle { fill: var(--sulfur); }
-.hx-swing .hg-ic-swing { position: absolute; right: 70px; bottom: 0; height: 148%; width: auto; aspect-ratio: 32 / 54; } .hx-swing .hgi-golfer { opacity: 0.92; }
-.hx-swing .hgi-arm { stroke-width: 1.9; } .hx-swing .hgi-leg { stroke-width: 2.8; } .hx-swing .hgi-torso { stroke-width: 4.6; } .hx-swing .hgi-shaft { stroke-width: 1.2; } .hx-swing .hgi-clubhead { stroke: var(--ink); stroke-width: 2.6; } .hx-swing .hgi-trail { stroke: var(--surface); stroke-width: 1.3; opacity: 0.8; } .hx-swing .hgi-hands { fill: var(--surface); r: 1.7; } .hx-swing .hgi-arc { stroke: var(--ink); stroke-width: 0.9; stroke-dasharray: 1.6 2.4; opacity: 0.5; } .hx-swing .hgi-ball { fill: var(--surface); opacity: 1; }
+.hx-self .hg-ic-draw { position: absolute; right: 17px; top: 9px; height: calc(100% - 73px); width: auto; aspect-ratio: 30 / 47; } .hx-self .hgi-handle { fill: var(--sulfur); }
+.hx-swing .golfer { position: absolute; z-index: 3; right: 64px; bottom: 7px; height: 91%; width: auto; aspect-ratio: 400 / 720; }
+
+/* the golfer (golfer.js): flat shapes, each with the part the light falls on (L) over it */
+.golfer { overflow: visible; pointer-events: none; } .gf-body path { stroke: none; }
+.gf-shoe, .gf-shirt { fill: var(--gf-dark, #1B1A17); } .gf-shirtL { fill: var(--gf-dark-lit, #3A342D); }
+.gf-pants, .gf-cap, .gf-glove { fill: var(--gf-pale-shade, #F3C4AC); } .gf-pantsL, .gf-capL { fill: var(--gf-pale, #FAF9F6); }
+.gf-skin { fill: var(--gf-skin-shade, #DE8B63); } .gf-skinL { fill: var(--gf-skin, #F9C6A6); }
+.hx-self, .lx-empty { --gf-pale: var(--data); --gf-pale-shade: #3C35B4; --gf-skin: #E7A27C; --gf-skin-shade: #B8714C; --gf-streak: var(--accent); }
+.gf-body .gf-shaft, .gf-body .gf-grip { fill: none; stroke: var(--ink); stroke-width: 8; stroke-linecap: round; } .gf-body .gf-grip { stroke-width: 12; }
+.gf-body .gf-head { fill: var(--ink); stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
+.gf-ball { fill: #FFFFFF; } .gf-streak { fill: var(--gf-streak, #FFFFFF); } .gf-tail { fill: none; stroke: #FFFFFF; stroke-width: 9; stroke-linecap: round; }
 
 /* further down */
 .hx-more { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; max-width: 620px; margin: calc(-1 * (var(--bar) + var(--peek)) + 20px) auto 0; padding: 0 20px calc(var(--bar) + 24px); }
@@ -79,7 +88,9 @@
   .hx .hx-greet { grid-area: hi; font-size: min(clamp(28px, 10dvh, 44px), calc((50vw - 80px) / (var(--n) * 0.455))); } .hx-score { grid-area: score; min-height: 0; margin: 8px 0 0 -20px; } .hx-num { font-size: clamp(64px, 24dvh, 104px); } .hx-do { grid-area: do; margin: 0; grid-template-rows: 1fr 1.05fr; gap: 8px; } .hx-swing, .hx-putt, .hx-self { height: auto; min-height: 0; }
   .hx-more { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
 }
-@media (max-width: 350px) { .hx-go { padding: 13px 14px; } .hx-t b { font-size: 23px; } .hx-t span { font-size: 13px; } .hx-arrow { width: 40px; height: 40px; right: 10px; bottom: 10px; } .hx-swing .hg-ic-swing { right: 44px; height: 134%; } .hx-self .hx-arrow { display: none; } }
+@media (max-width: 350px) { .hx-go { padding: 13px 14px; } .hx-t b { font-size: 23px; } .hx-t span { font-size: 13px; } .hx-arrow { width: 40px; height: 40px; right: 10px; bottom: 10px; } .hx-swing .golfer { right: 52px; } .hx-self .hx-arrow { display: none; } }
+@media (max-height: 740px) and (orientation: portrait) { .hx-self .hx-arrow { display: none; } .hx-self .hg-ic-draw { height: calc(100% - 46px); } }
+@media (max-width: 350px) { .hx-self .hg-ic-draw { right: 12px; height: calc(100% - 48px); } }
 @media (max-height: 640px) and (orientation: portrait) { .hx-lab, .hx-delta { font-size: 13px; } .hx-score { min-height: 128px; } }
 
 /* the switches (glide.js): the pill glides to what was picked and follows a finger */

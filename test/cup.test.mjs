@@ -1,6 +1,6 @@
 // The Putt button's balls and cup: true sizes, a putt that drops, bounces and ends in the middle, a cup that fills.
 import assert from 'node:assert/strict';
-import { BALL, HOLE, DEPTH, makeBall, advance, putt, inCup } from '../src/ui/cupsim.js';
+import { BALL, HOLE, DEPTH, makeBall, advance, putt, pickPutt, inCup } from '../src/ui/cupsim.js';
 
 assert.ok(Math.abs((2 * BALL) / (2 * HOLE) - 42.67 / 108) < 1e-3, 'ball and hole keep their true sizes');
 const D = 330;
@@ -36,5 +36,21 @@ for (let run = 0; run < 12; run++) {
   for (const a of bs) for (const b of bs) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2 * BALL - 2, 'no ball inside another');
   for (let k = 0; k < 300; k++) advance(bs, 0.01);
   for (let k = 0; k < 60; k++) { const was = bs.map((b) => [b.x, b.y, b.z]); advance(bs, 0.01); bs.forEach((b, i) => assert.ok(Math.hypot(b.x - was[i][0], b.y - was[i][1], b.z - was[i][2]) < 1.5, 'the pile lies still')); }
+}
+// played on the button, no ball ever stops on its way to its resting place: from the hole's edge on something keeps moving until all lie still
+{
+  let sd = 11; const rnd = (a, b) => { sd = (sd * 1103515245 + 12345) % 2147483648; return a + ((b - a) * sd) / 2147483648; };
+  for (let set = 0; set < 6; set++) {
+    let rest = [];
+    for (let i = 0; i < 9; i++) {
+      const p = pickPutt(() => ({ balls: [...rest, hitPutt(rnd(260, 620), rnd(-15, 15))] }), 0.6); let turns = 0; while (!p.think(90)) turns++;
+      const run = p.best(), seen = run.end.map((b) => ({ ...b, m: b.m.slice() })), P = [];
+      for (let t = 0; t < run.T + 0.02; t += 1 / 60) { run.show(seen, t); P.push(seen.map((b) => [b.x, b.y, b.z])); }
+      const far = (p, q) => Math.max(...p.map((a, j) => Math.hypot(a[0] - q[j][0], a[1] - q[j][1], a[2] - q[j][2]))), end = P.at(-1), from = P.findIndex((p) => Math.hypot(p[i][0], p[i][1]) < HOLE * 0.9);
+      let slow = 0; for (let k = from; k < P.length - 1; k++) { slow = far(P[k], P[k + 1]) * 60 < 14 && far(P[k], end) > 2.5 ? slow + 1 : 0; assert.ok(slow < 5, `set ${set} putt ${i + 1}: a ball stands still ${far(P[k], end).toFixed(0)} mm before its place`); }
+      assert.ok(run.end.every(inCup), 'all in'); assert.ok(run.T < 4 && turns < 120, `settles in ${run.T.toFixed(1)} s, found in ${turns} pictures`);
+      rest = run.end;
+    }
+  }
 }
 console.log('cup.test: ok');

@@ -9,6 +9,7 @@ const G = 9810;                 // gravity, mm/s²
 const ROLL = 550;               // what a green of about 10 on the stimpmeter takes off a rolling ball, mm/s²
 const SLOPE = 0.1;              // the floor falls a little to the socket, so a ball ends in the middle
 const H = 1 / 1200;             // step, s
+const DRAG = 450;               // what the cup takes off a ball rolling in it, mm/s²: a steady rate, as rolling friction is, so it never creeps
 const SLEEP = 0.25;             // still for this long, a ball is asleep until it is knocked, s
 const REST = 70;                // slower than this into a surface, a ball does not bounce, mm/s
 // bounce and friction against each surface: turf is dead, the lip is turf over the cup's edge, the cup is hard plastic
@@ -121,7 +122,7 @@ export function advance(balls, dt) {
       const green = surfaces(b), v = Math.hypot(b.vx, b.vy, b.vz);
       if (green && v > 0) {
         const f = Math.max(0, 1 - (ROLL * h) / v); b.vx *= f; b.vy *= f; b.wx *= f; b.wy *= f; b.wz *= Math.exp(-6 * h);
-      } else if (b.z < 0) { const f = Math.exp(-(v < 60 ? 14 : v < 160 ? 5 : 0.6) * h); b.vx *= f; b.vy *= f; b.wx *= f; b.wy *= f; b.wz *= f; }
+      } else if (b.z < 0) { const f = v > 0 ? Math.max(0, 1 - (DRAG * h) / v) * Math.exp(-0.6 * h) : 0; b.vx *= f; b.vy *= f; b.wx *= f; b.wy *= f; b.wz *= f; }
       // at rest once it has stayed within half a millimetre for a quarter of a second (a pile always trembles a little)
       if ((b.x - b.px) ** 2 + (b.y - b.py) ** 2 + (b.z - b.pz) ** 2 > 0.25) { b.px = b.x; b.py = b.y; b.pz = b.z; b.still = 0; } else b.still += h;
       if (b.still > SLEEP) { b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; }
@@ -141,4 +142,67 @@ export function putt(dist, end) {
     if (b.x >= -HOLE && b.vx > end) hi = v; else lo = v;
   }
   return (lo + hi) / 2;
+}
+
+// ---- a putt worked out before it is hit
+const SHOT = 1 / 240;           // how often the balls are noted down, s of their own time
+const LONGEST = 4;              // whatever still trembles after this long is laid to rest, s
+const LAID = 0.6;               // this close to where it ends, a ball looks at rest, mm
+const EASE = 170, CREEP = 80;   // in the cup nothing is shown slower than a ball that is braking to its last place (mm/s² and mm/s on the screen)
+const copy = (b) => ({ ...b, m: b.m.slice() });
+
+/**
+ * One putt from start to rest, worked out ahead so that it can be played without a stop. `balls`: how they lie, the last one struck.
+ * more(steps) works on it and says when it is done. Then: T how long it plays (s on the screen, the balls' time slowed by `pace`),
+ * cost how far it is from a putt that drops and settles in one go (0 is one that does), end the balls at rest, and show(balls, t)
+ * puts them where they are at t.
+ */
+export function takePutt(balls, pace = 1) {
+  const live = balls.map(copy), n = live.length, shots = [live.map((b) => [b.x, b.y, b.z, ...b.m])];
+  const o = { T: 0, cost: 0, end: null };
+  let inAt = -1, ready = false, at = null, slow = 0;
+  const far = (p, q) => { let m = 0; for (let j = 0; j < n; j++) m = Math.max(m, Math.hypot(p[j][0] - q[j][0], p[j][1] - q[j][1], p[j][2] - q[j][2])); return m; };
+  const finish = () => {
+    ready = true;
+    let last = shots.length - 1; const rest = shots[last]; while (last > 0 && far(shots[last - 1], rest) < LAID) last--;
+    shots.length = last + 1; shots[last] = rest;
+    // how far there still is to go from each note, and how long each step is shown for
+    const go = new Float64Array(last + 1), tt = (at = new Float64Array(last + 1));
+    for (let k = last - 1; k >= 0; k--) go[k] = go[k + 1] + far(shots[k], shots[k + 1]);
+    for (let k = 0; k < last; k++) {
+      const real = SHOT / pace, most = k < inAt || inAt < 0 ? Infinity : (go[k] - go[k + 1]) / Math.max(1, Math.min(CREEP, Math.sqrt(2 * EASE * go[k])));
+      tt[k + 1] = tt[k] + Math.min(real, most); if (most < real) slow += real - most;
+    }
+    o.T = at[last]; o.cost = inCup(live[n - 1]) ? slow + Math.max(0, o.T - at[Math.min(last, inAt)] - 1.2) : 50;
+    o.end = live.map((b) => Object.assign(copy(b), { vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, still: 1 }));
+  };
+  o.more = (steps = Infinity) => {
+    for (let k = 0; k < steps && !ready; k++) {
+      advance(live, SHOT); shots.push(live.map((b) => [b.x, b.y, b.z, ...b.m]));
+      if (inAt < 0 && Math.hypot(live[n - 1].x, live[n - 1].y) < HOLE * 0.9) inAt = shots.length - 1; // over the hole
+      if (live.every((b) => b.still > SLEEP) || shots.length * SHOT > LONGEST) finish();
+    }
+    return ready;
+  };
+  o.show = (to, t) => {
+    const z = at.length - 1; let lo = 0, hi = z; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (at[m] <= t) lo = m; else hi = m; }
+    const k1 = Math.min(z, lo + 1), u = Math.max(0, Math.min(1, (t - at[lo]) / (at[k1] - at[lo] || 1))), A = shots[lo], B = shots[k1];
+    for (let j = 0; j < n; j++) { const b = to[j], p = A[j], q = B[j], v = (c) => p[c] + (q[c] - p[c]) * u; b.x = v(0); b.y = v(1); b.z = v(2); for (let c = 0; c < 9; c++) b.m[c] = v(3 + c); b.still = t >= o.T ? 1 : 0; }
+  };
+  return o;
+}
+
+/**
+ * Looks for a putt that goes in and settles in one go, a little at a time so no picture is late: `make()` gives the balls with a new
+ * one struck, up to `tries` are worked out and the best is kept. think(steps) says when it has one; best() is it, worked out on the spot if need be.
+ */
+export function pickPutt(make, pace, tries = 6) {
+  let cur = null, best = null, left = tries;
+  const think = (steps = Infinity) => {
+    if (best && (best.cost < 0.12 || !left)) return true;
+    if (!cur) { left--; const m = make(); cur = Object.assign(takePutt(m.balls, pace), m); }
+    if (cur.more(steps)) { if (!best || cur.cost < best.cost) best = cur; cur = null; }
+    return false;
+  };
+  return { think, best() { while (!best) think(); return best; } };
 }

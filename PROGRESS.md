@@ -1777,3 +1777,14 @@ in every frame (`scratchpad/human`, README there). The app's own body model runs
   amateurs': the hands' depth jumps there in 17 of 27 films, the club's direction in 10. 13 of 64 tour players filmed from behind are still told to change something, 10 of them the club at the top; not checked by
   eye. Never run on an iPhone.
 - Tests. New files: `shelf`, `between`, `overtop`. New checks in `clubeye`, `clubhead`, `clubpath`. No old check was changed. One judged frame of the test set was put right before scoring (row 95).
+
+## Round 101: the whole UI redone, and three fixes after Simon saw it
+
+- Simon, 30 December 2026: redo layouts, motion, buttons and screens; keep the colours and the type; Self analysis as a full toolbox. Branch `ui-redo`, commits db0223a to c1a0421.
+- 31 December, on his iPhone: "The swing score number looks like it gets cut off a little bit." Rolling digits (`feel.js`) cut everything outside their own width, and the negative letter spacing made that
+  width smaller than the 9. The cut is now 0.12 em outside the digit, and the big narrow digits (Home, Lessons, Plans) have no negative spacing: whole, they would have touched.
+- "The swing analysis little guy doesn't look good. Make his swing look way better." The stick man is gone. The golfer is now the app's own figure with the captured swing (`assets/demo-swing.json`), dressed,
+  seen 32 degrees off face on and traced into flat shapes: `node tools/golfer/make.mjs` writes `src/ui/golfershapes.js` (192 pictures, 279 kB), `src/ui/golfer.js` plays them. Nothing runs while it is off the screen.
+- "There is a little pause during the putting animation where the ball stops for a bit before rolling into its resting position." Under 60 mm/s the cup braked a ball like syrup, so the second ball crept
+  for up to 1.5 s in 28 of 30 sets, and a ball could balance on the pile. It is a steady rolling friction now, and each putt is worked out before it is hit (`takePutt`, `pickPutt` in `cupsim.js`): up to six are
+  tried, the one that settles in one go is played, and what is left of a slow spell is shown at a steadily falling speed. 65 pauses in 270 putts before, 0 after. `cup.test.mjs` holds it to that.
