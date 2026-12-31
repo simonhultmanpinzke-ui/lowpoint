@@ -59,7 +59,8 @@ colour from edge to edge. The black-and-white round arrows on the home buttons s
 - Stencil score: before your first swing the score reads NO SCORE YET in outlined Anton.
 - Score ring (`ring` in `ui/sheet.js`): a violet Anton number inside ticks and an ember arc.
 - Pencil notes from the yardage book: hand-drawn circle strokes and an ember Anton note.
-- Stick-figure golfer (lead blue, trail pink) from `ui/poses.js`.
+- Stick-figure golfer (lead blue, trail pink) from `ui/poses.js`: the intro only.
+- Drawn golfer (`ui/golfer.js`) on the Swing button, Self analysis and the empty Library: flat shapes traced from the app's own captured swing (`tools/golfer/make.mjs` writes `ui/golfershapes.js`), played at a real tempo, no real player.
 
 ## Motion
 - GSAP timelines. Entrances 0.5–0.9 s, `expo.out`; pops `back.out(2)`; tracer draws `power2.inOut`.
