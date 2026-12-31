@@ -21,7 +21,7 @@
 .hx-read { position: absolute; z-index: 2; left: 20px; top: 0; bottom: 0; display: grid; grid-template: "lab delta" 28px "num num" auto / auto 1fr; align-content: center; align-items: center; justify-items: start; gap: clamp(2px, 0.8dvh, 8px) 10px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; transition: transform 0.4s var(--spring); transform-origin: 0 50%; }
 .hx-read:active { transform: scale(0.965); transition-duration: 0.08s; }
 .hx-lab { grid-area: lab; font: 600 14px/1.2 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-.hx-num { grid-area: num; transform: scaleX(0.92); transform-origin: 0 50%; font: 780 clamp(100px, 19.6dvh, 184px)/0.84 var(--font-display); font-stretch: 75%; letter-spacing: 0; color: var(--data); font-variant-numeric: tabular-nums; }
+.hx-num { grid-area: num; transform: scaleX(0.92); transform-origin: 0 50%; font: 780 clamp(94px, 18.4dvh, 172px)/0.84 var(--font-display); font-stretch: 75%; letter-spacing: 0; color: var(--data); font-variant-numeric: tabular-nums; }
 .hx-delta { grid-area: delta; display: flex; align-items: center; gap: 7px; min-height: 28px; font: 500 13px/1 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 .hx-delta b { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 99px; background: var(--fill-2); color: var(--ink); font: 700 14px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
 .hx-delta b i { width: 9px; height: 8px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .hx-delta.down b i { transform: rotate(180deg); }
@@ -85,7 +85,7 @@
   .hx { -webkit-mask-image: none; mask-image: none; }
   #app[data-screen="home"] { --peek: 44px; --bar: calc(12px + var(--sab, env(safe-area-inset-bottom, 0px))); }
   .hx-one { display: grid; grid-template: "hi do" auto "score do" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.05fr); gap: 0 26px; max-width: none; height: 100%; min-height: 250px; padding-top: 4px; }
-  .hx .hx-greet { grid-area: hi; font-size: min(clamp(32px, 12dvh, 50px), calc((50vw - 104px) / var(--w))); } .hx .hx-score { grid-area: score; min-height: 0; margin: 8px 0 0 -20px; } .hx .hx-num { font-size: clamp(72px, 27dvh, 116px); } .hx-self .hx-arrow { display: none; } .hx-self .hg-ic-draw { height: calc(100% - 58px); } .hx .hx-do { grid-area: do; margin: 0; grid-template-rows: 1fr 1.05fr; gap: 8px; } .hx-swing, .hx-putt, .hx-self { height: auto; min-height: 0; }
+  .hx .hx-greet { grid-area: hi; font-size: min(clamp(32px, 12dvh, 50px), calc((50vw - 104px) / var(--w))); } .hx .hx-score { grid-area: score; min-height: 0; margin: 8px 0 0 -20px; } .hx .hx-num { font-size: clamp(68px, 25.4dvh, 109px); } .hx-self .hx-arrow { display: none; } .hx-self .hg-ic-draw { height: calc(100% - 58px); } .hx .hx-do { grid-area: do; margin: 0; grid-template-rows: 1fr 1.05fr; gap: 8px; } .hx-swing, .hx-putt, .hx-self { height: auto; min-height: 0; }
   .hx-more { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
 }
 @media (max-width: 350px) { .hx-go { padding: 13px 14px; } .hx-t b { font-size: 23px; } .hx-t span { font-size: 13px; } .hx-arrow { width: 40px; height: 40px; right: 10px; bottom: 10px; } .hx-swing .golfer { right: 52px; } .hx-self .hx-arrow { display: none; } }
