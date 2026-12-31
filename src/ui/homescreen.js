@@ -20,7 +20,13 @@ const arrow = () => h('span', { class: 'hx-arrow', 'aria-hidden': 'true' }, s('s
 /** the greeting, a word at a time; the last one on butter */
 function greet(name) {
   const [lead, who, end] = greeting(name), words = lead.split(' ').map((w) => [w]); words.push([who + end, true]);
-  return h('h1', { class: 'hx-greet', 'aria-label': `${lead} ${who}${end}`, style: { '--n': `${lead} ${who}${end}`.length } }, words.map(([w, hl], i) => [h('span', { class: 'hx-w', 'aria-hidden': 'true', style: { '--i': i } }, h('span', { class: hl ? 'hx-who' : '' }, w)), i < words.length - 1 ? ' ' : '']));
+  return h('h1', { class: 'hx-greet', 'aria-label': `${lead} ${who}${end}`, style: { '--w': `${lead} ${who}${end}`.length * 0.455 } }, words.map(([w, hl], i) => [h('span', { class: 'hx-w', 'aria-hidden': 'true', style: { '--i': i } }, h('span', { class: hl ? 'hx-who' : '' }, w)), i < words.length - 1 ? ' ' : '']));
+}
+
+/** how wide the greeting really is, in ems, so that it can fill the row whatever the name (until then a careful guess) */
+function fitGreeting(el) {
+  const fit = () => { const w = el.querySelectorAll('.hx-w'), px = parseFloat(getComputedStyle(el).fontSize); if (!el.isConnected || !w.length || !px) return; const ems = (w[w.length - 1].getBoundingClientRect().right - w[0].getBoundingClientRect().left) / px; if (ems > 0) el.style.setProperty('--w', (ems + 0.02).toFixed(3)); };
+  fit(); document.fonts?.ready.then(fit);
 }
 
 let greeted = null; // what Home last showed: the same again is a return, not an arrival
@@ -34,8 +40,8 @@ export function homeScreen({ pick, go, name, openMe, sample }) {
     slab('hx-putt', 'Analyse a putt', () => pick('putt'), words('Putt'), puttScene()),
     slab('hx-self', 'Self analysis: draw on a video, measure it, compare two', () => go('draw'), words('Self analysis'), drawIcon(), arrow()));
   const more = homeMore({ go, pick, sample, pics, clips });
-  const page = h('main', { class: 'hx' + (again || still() ? ' back' : '') }, h('div', { class: 'hx-one' }, greet(name), score.el, acts), more.el);
-  let gone = false; queueMicrotask(() => { if (!gone) score.start(!again); });
+  const hello = greet(name), page = h('main', { class: 'hx' + (again || still() ? ' back' : '') }, h('div', { class: 'hx-one' }, hello, score.el, acts), more.el);
+  let gone = false; queueMicrotask(() => { if (gone) return; fitGreeting(hello); score.start(!again); });
   return { els: [homeHeader({ name, openMe, go }), page], dispose: () => { gone = true; more.dispose(); score.dispose(); pics.dispose(); } };
 }
 
