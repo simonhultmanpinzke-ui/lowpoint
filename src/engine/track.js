@@ -922,6 +922,54 @@ export function repairSwaps(lm, world) {
 }
 
 /**
+ * From the front a golfer's feet stand side by side and never change places, but the body model may give one leg the other's name from somewhere in the swing on, and in slow motion the two
+ * glide over to each other in a tenth of a second, with no jump for the check above to see. Each ankle is held against where the two stood while the club went back: where they are nearer to each
+ * other's place the legs are named back, and on the way over they are taken from the pictures before and after. Returns how many pictures were named back
+ */
+export function legsKeepSides(lm, world, fs) {
+  const n = lm.length, S = bodyPx(lm), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), mid = (a) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s[s.length >> 1]; }, sure = (f) => Math.min(f[27][3], f[28][3]) >= 0.5;
+  const early = lm.slice(0, Math.max(3, Math.round(0.4 * n))).filter(sure), [A, B] = [27, 28].map((j) => [0, 1].map((c) => mid(early.map((f) => f[j][c])))), sep = early.length > 2 ? d(A, B) : 0;
+  if (!(sep > 0.1 * S)) return 0; // (side by side enough to be told apart)
+  const own = lm.map((f) => (sure(f) ? (d(f[27], B) + d(f[28], A) - d(f[27], A) - d(f[28], B)) / (2 * sep) : NaN)), over = new Uint8Array(n); // 1: each on its own place, -1: on the other's
+  for (let k = 0, st = 0; k < n; k++) { if (own[k] < -0.25) st = 1; else if (own[k] > 0.25) st = 0; over[k] = st; }
+  let m = 0; const reach = Math.max(1, Math.round(0.12 * fs)), put = (f, a, b) => { if (f?.[a] && f[b]) [f[a], f[b]] = [f[b], f[a]]; };
+  for (let a = 0; a < n; a++) {
+    if (!over[a]) continue; let b = a; while (b + 1 < n && over[b + 1]) b++;
+    let as = 0, not = 0; for (let k = a; k <= b; k++) { const f = lm[k]; for (const j of [25, 27, 29, 31]) { put(f, j, j + 1); put(world[k], j, j + 1); } as += d(f[23], f[25]) + d(f[24], f[26]); not += d(f[24], f[25]) + d(f[23], f[26]); m++; }
+    const hips = not < as; if (hips) for (let k = a; k <= b; k++) { put(lm[k], 23, 24); put(world[k], 23, 24); }
+    // on the way over they are nobody's
+    for (const at of [a, b + 1]) {
+      if (at <= 0 || at >= n) continue; let i = at - 1, k = at; while (i > 0 && at - i < reach && !(Math.abs(own[i]) > 0.8)) i--; while (k < n - 1 && k - at < reach && !(Math.abs(own[k]) > 0.8)) k++;
+      for (let q = i + 1; q < k; q++) for (const F of [lm, world]) for (let j = hips ? 23 : 25; j <= 32; j++) { const x = F[i]?.[j], y = F[k]?.[j]; if (x && y && F[q]?.[j]) F[q][j] = x.map((v, c) => v + ((y[c] - v) * (q - i)) / (k - i)); }
+    }
+    a = b;
+  }
+  return m;
+}
+
+/**
+ * From behind the golfer has their back to the phone once they are through the ball, left-handed or right-handed: the left hip is the one on the left, and a hip line that has opened does not
+ * close again in a tenth of a second. Where the body model says it does, it has taken the back for the front, and the names are put back until it comes to its senses; the legs, which it may
+ * trade on their own, each go by the side the feet stood on just before. Returns how many pictures were named back
+ */
+export function finishKeepsSides(lm, world, fs) {
+  const n = lm.length, S = bodyPx(lm), reach = Math.max(2, Math.round(0.12 * fs)), wide = (f, j) => f[j + 1][0] - f[j][0], hand = (k) => [0, 1].map((c) => { const v = []; for (let q = Math.max(0, k - 2); q <= Math.min(n - 1, k + 2); q++) v.push(lm[q][15][c] + lm[q][16][c]); return v.sort((x, y) => x - y)[v.length >> 1] / 2; });
+  if (n < 5) return 0; const span = lm.map((f) => Math.abs(wide(f, 23))).sort((a, b) => a - b)[Math.floor(0.9 * n)], TF = 0.023 * S, TH = Math.max(TF, 0.35 * span); // (this far apart a pair can be told: the hips a third of the way round)
+  let hit = 1, best = -1; const by = Math.max(1, Math.round(0.02 * fs)), at = lm.map((_, k) => hand(k)); for (let k = by; k < n - by; k++) { const a = at[k - by], b = at[k + by], v = Math.hypot(a[0] - b[0], a[1] - b[1]); if (v > best) { best = v; hit = k; } }
+  const put = (k, js) => { for (const F of [lm, world]) for (const j of js) if (F[k]?.[j] && F[k][j + 1]) [F[k][j], F[k][j + 1]] = [F[k][j + 1], F[k][j]]; };
+  const between = (i, k, js) => { for (let q = i + 1; q < k; q++) for (const F of [lm, world]) for (const s of js) for (const j of [s, s + 1]) { const x = F[i]?.[j], y = F[k]?.[j]; if (x && y && F[q]?.[j]) F[q][j] = x.map((v, c) => v + ((y[c] - v) * (q - i)) / (k - i)); } };
+  // the picture near q, looking back (-1) or ahead (1), from where the pair is no longer coming apart: the end of the way over
+  // a pair (told by its first joint j) that lay one way round at i and lies the other way round in a run of pictures: named back there, and on the way over taken from the pictures before and after
+  const back = (j, js, side, i, end, T) => { let m = 0, was = i; const full = (q, d) => { for (let u = 0; u < reach && lm[q + d] && Math.abs(wide(lm[q + d], j)) > Math.abs(wide(lm[q], j)) + 0.002 * S; u++) q += d; return q; }; for (let k = i + 1; k <= end; k++) { const w = side * wide(lm[k], j); if (w > T) { was = k; continue; } if (w >= -T) continue; let b = k, last = k; while (b < end && !(side * wide(lm[b + 1], j) > T)) { b++; if (side * wide(lm[b], j) < -T) last = b; } if (b === end) last = b; for (let q = k; q <= last; q++) { put(q, js); m++; } if (k - was <= reach) between(full(was, -1), full(k, 1), js); if (last < b && b < n - 1) between(full(last, -1), full(b + 1, 1), js); k = was = b; } return m; };
+  let m = 0;
+  for (let k = hit, open = -1; k < n; k++) {
+    const w = wide(lm[k], 23); if (w > TH) { open = k; continue; } if (!(w < -TH && open >= 0 && k - open <= Math.max(2, Math.round(0.1 * fs)))) continue;
+    const feet = lm.slice(Math.max(hit, open - reach), open + 1).map((f) => wide(f, 27)).sort((a, b) => a - b), side = feet[feet.length >> 1]; m = Math.max(1, back(23, [23], 1, open, n - 1, TH)); if (Math.abs(side) > TF) m = Math.max(m, back(27, [25, 27, 29, 31], Math.sign(side), open, n - 1, TF)); break;
+  }
+  return m;
+}
+
+/**
  * Shoulders (and hips) on their own: at the top of the backswing the two dots sit almost on top of each other
  * and the model hands them back the wrong way round, sometimes for a long stretch and without a jump big enough
  * for the whole-arm check above. Each frame is either as read or swapped; the cheapest path through the swing is
@@ -1200,6 +1248,7 @@ export function smoothTrack(tr, fs, mode = 'swing') {
     }
     if (mode === "swing" && tr.view === 'dtl') repairDetachedPairs(lmF,wF,fs);
     repairSwaps(lmF, wF);
+    if (mode === 'swing' && tr.view === 'fo') tr.legsKept = legsKeepSides(lmF, wF, fs);
     // Before filling gaps, rescue paired observations that exchanged sides
     // for a single frame. Require both neighbours to agree on each label.
     for(const j of [11,23]) for(let k=1;k+1<n;k++){
@@ -1215,6 +1264,7 @@ export function smoothTrack(tr, fs, mode = 'swing') {
     tr.jointsBridged = repairJoints(lmF, wF, fs);
     tr.shoulderSwaps = repairPairSwaps(lmF, wF, [11, 12], tr.view === 'fo');
     tr.hipSwaps = repairPairSwaps(lmF, wF, [23, 24], tr.view === 'fo' || (tr.view === 'dtl' && mode === 'swing'));
+    if (mode === 'swing' && tr.view === 'dtl') tr.legsKept = finishKeepsSides(lmF, wF, fs);
     // both hands hold the club: a wrist that was lost goes back beside the other before the arms are looked at
     if (mode === 'swing') tr.wristsJoined = wristsTogether(lmF, wF, fs, undefined, tr.heads?.grip, undefined, tr.arms?.hands).moved;
     tr.armsRebuilt = repairArms(lmF, wF, fs, mode === 'swing').length;

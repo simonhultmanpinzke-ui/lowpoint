@@ -88,12 +88,21 @@ export function bodyOnPicture(v, { hand = 'right', heightM = 1.78, F = null } = 
   F = F || solveBody({ [v.view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); return F && drawnJoints(v, F, heightM, ON_VIDEO[v.view], hand).out;
 }
 
+/** whether the dots of a leg make one, 0 to 1: seen, the foot well below the hip and the knee between, no bone longer than a golfer's, and not the other leg over again. H: the golfer's height in pixels, solved: the two ankles of the solved body */
+function asLeg(f, e, H, solved) {
+  const [h, k, a] = [LM.lhip, LM.lknee, LM.lank].map((j) => f[j + e]), o = [LM.lknee, LM.lank].map((j) => f[j + 1 - e]), d = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1]) / H, up = (x, u, v) => Math.max(0, Math.min(1, (x - u) / (v - u)));
+  const same = solved ? up(d(...solved), 0.05, 0.09) * (1 - up(d(k, o[0]) + d(a, o[1]), 0.05, 0.09)) : 0;
+  return up(Math.min(k[3], a[3]), 0.5, 0.75) * up((a[1] - h[1]) / H, 0.15, 0.22) * up((k[1] - h[1]) / H, 0.02, 0.06) * (1 - up(Math.max(d(h, k), d(k, a)), 0.32, 0.38)) * (1 - same);
+}
+
 function drawnJoints(v, F, heightM, shoulders = null, hand = 'right') {
   const tr = v.tr, lm = tr.lm, view = v.view, n = lm.length;
   const { p, put } = fitCamera(F, lm, { view, W: tr.W, H: tr.H, cal: v.cal, seen: seenPhone(v, heightM) }), s = p[0], g0 = (PULL[view] || PULL.fo).slice(), far = NEAR.slice(), e2 = NEAR.map(() => 2), fs = v.fs || 60; if (shoulders) [g0[0], far[0], e2[0]] = shoulders;
   const even = (a, fc) => (n > 8 ? whittaker(Float64Array.from(a), new Float64Array(n).fill(1), lambdaFor(fs, fc)) : a);
   // on the video an arm that was seen up close is drawn where it was seen, as far as that is sure (told: 0 to 1)
   const arms = shoulders && tr.arms ? armsTogether(lm, tr.arms.E, { fs, S: tr.arms.S, view, hand }) : null, told = (j) => arms && even(arms.map((f) => Math.max(0, Math.min(1, ((f[j]?.[2] || 0) - UPCLOSE[0]) / UPCLOSE[1]))), 6);
+  // a leg that is seen and makes a leg is drawn where it is, however far the solved body, which keeps the feet on the ground, is from there: a trail leg swung out after the hit, a step (r124)
+  const legs = [0, 1].map((e) => even(lm.map((f, k) => (f ? asLeg(f, e, s * heightM, F[k] && [LM.lank, LM.rank].map((j) => put(p, F[k][j]))) : 0)), 6));
   const out = Array.from({ length: n }, () => new Array(DRAWN.length)), near = (k, l) => Math.hypot(k[0] - l[0], k[1] - l[1]);
   for (let i = 0; i < DRAWN.length; i += 2) {
     const g = i >> 1, js = [DRAWN[i], DRAWN[i + 1]], leg = i >= 8, at = js.map((j) => F.map((f) => put(p, f[j])));
@@ -106,7 +115,7 @@ function drawnJoints(v, F, heightM, shoulders = null, hand = 'right') {
         return [0, 1].map((x) => (a[x] + b[x]) / 2 + (w * (a[x] - b[x]) + (1 - c) * (q[x] - r[x])) / 2).concat(0, w < 0 ? b[3] : a[3]);
       });
       // (evened out, so that a limb that comes and goes does not make the drawing jump; but a dot that jumps away is let go of at once)
-      const close = dot.map((a, k) => (a ? g0[g] / (1 + (near(a, at[e][k]) / (s * far[g])) ** e2[g]) : 0)), pull = even(dot.map((a, k) => (a ? close[k] * Math.max(0, Math.min(1, leg ? (a[3] + 0.3) / 0.4 : (a[3] - 0.05) / 0.45)) : 0)), 6);
+      const close = dot.map((a, k) => { if (!a) return 0; const u = leg ? Math.max(0, Math.min(1, legs[e][k])) : 0; return (g0[g] + (0.95 - g0[g]) * u) / (1 + (near(a, at[e][k]) / (s * far[g] * (1 + 3 * u))) ** (e2[g] + 2 * u)); }), pull = even(dot.map((a, k) => (a ? close[k] * Math.max(0, Math.min(1, leg ? (a[3] + 0.3) / 0.4 : (a[3] - 0.05) / 0.45)) : 0)), 6);
       for (let k = 0; k < n; k++) { const q = at[e][k], a = dot[k], w = Math.max(0, Math.min(close[k], pull[k])); out[k][i + e] = [q[0] + w * ((a ? a[0] : 0) - q[0]), q[1] + w * ((a ? a[1] : 0) - q[1])]; }
       const sure = leg || g > 2 ? null : told(js[e]); if (sure) for (let k = 0; k < n; k++) { const a = arms[k][js[e]], u = Math.max(0, Math.min(1, sure[k])), o = out[k][i + e]; if (a) out[k][i + e] = [o[0] + u * (a[0] - o[0]), o[1] + u * (a[1] - o[1])]; }
     }

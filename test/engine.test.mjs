@@ -8,7 +8,7 @@ import { detectSwingEvents, _ballLeavesSpot, _clubLeaves, _clubTurns } from '../
 import { leavesRest as _leavesRest } from '../src/engine/atrest.js';
 import { calibrateView, canonSeries } from '../src/engine/geometry.js';
 import { sinceLast } from '../src/engine/since.js';
-import { smoothTrack, clipProblem, findSwing, findWindow, scanView, gripToHands, wristsToGrip, repairPairSwaps, repairArms } from '../src/engine/track.js';
+import { smoothTrack, clipProblem, findSwing, findWindow, scanView, gripToHands, wristsToGrip, repairPairSwaps, repairArms, legsKeepSides, finishKeepsSides } from '../src/engine/track.js';
 import { shaftGeometry, shaftProfile, solveShaft, buildClub, scenePlate, sceneCorrect, BIN } from '../src/engine/clubsolve.js';
 import { guessTimeScale, looksLikeSwing } from '../src/engine/analysis.js';
 import { smoothClub2D } from '../src/engine/smooth.js';
@@ -1010,6 +1010,28 @@ console.log('\nThe four areas every swing is checked on: head, toward the ball a
   ok(worst(b) < 1e-9, 'single flickering frames are put back');
   const c = clone();
   ok(repairPairSwaps(c, c.map(() => null)) === 0, 'a clean swing is left alone');
+}
+
+// ---------- from the front each leg stands on its own foot from beginning to end (r081, r110, r161: names that glide over to the other leg in a tenth of a second) ----------
+{
+  const n = 160, fs = 120, truth = Array.from({ length: n }, (_, k) => { const u = k / (n - 1), f = Array.from({ length: 33 }, () => [250, 100, 0, 0.9]), hip = 12 * Math.sin(3 * u); for (const [a, b, x, y] of [[23, 24, 14, 200], [25, 26, 24, 250], [27, 28, 30, 300], [29, 30, 30, 306], [31, 32, 34, 308]]) { const go = a === 23 ? hip : a === 25 ? hip / 2 : 0; f[a] = [250 + x + go, y, 0, 0.95]; f[b] = [250 - x + go + (a > 25 ? 8 * Math.max(0, u - 0.7) : 0), y - (a > 25 ? 40 * Math.max(0, u - 0.7) : 0), 0, 0.95]; } return f; });
+  const off = (lm, J = [23, 24, 25, 26, 27, 28, 29, 30, 31, 32]) => Math.max(...lm.map((f, k) => Math.max(...J.map((j) => Math.hypot(f[j][0] - truth[k][j][0], f[j][1] - truth[k][j][1])))));
+  const glide = truth.map((f, k) => { const w = Math.max(0, Math.min(1, (k - 84) / 12)); return f.map((p, j) => { if (j < 23) return p.slice(); const q = f[j % 2 ? j + 1 : j - 1]; return [p[0] + w * (q[0] - p[0]), p[1] + w * (q[1] - p[1]), 0, 0.92]; }); }), was = off(glide), m = legsKeepSides(glide, glide.map(() => null), fs);
+  ok(was > 55 && off(glide) < 6 && m > 60, `legs whose names glide over to the other leg are put back (${was.toFixed(0)} -> ${off(glide).toFixed(1)} pixels, ${m} frames)`);
+  const c = truth.map((f) => f.map((p) => p.slice())); ok(legsKeepSides(c, c.map(() => null), fs) === 0 && off(c) < 1e-9, 'legs that were read right are left alone');
+  const near = truth.map((f) => f.map((p, j) => (j < 23 ? p.slice() : [250 + (p[0] - 250) * 0.15, p[1], 0, 0.9]))), n0 = JSON.stringify(near); legsKeepSides(near, near.map(() => null), fs); ok(JSON.stringify(near) === n0, 'feet too close together to tell apart are left alone');
+}
+
+// ---------- from behind the golfer's back is to the phone once through the ball: the left hip is the one on the left and stays there (r228, r079: hips and legs that trade names in the finish) ----------
+{
+  const n = 220, fs = 120, hit = 110, ease = (k, a, b) => { const u = Math.max(0, Math.min(1, (k - a) / (b - a))); return u * u * (3 - 2 * u); };
+  // the hips turn closed on the way back and open through the ball, the hands go up, down through the ball and up again
+  const truth = Array.from({ length: n }, (_, k) => { const f = Array.from({ length: 33 }, () => [250, 100, 0, 0.9]), w = 2 - 10 * ease(k, 20, 85) + 24 * ease(k, 88, 132), up = 110 * (ease(k, 20, 85) - ease(k, 92, hit) + ease(k, hit, 128)); for (const j of [15, 16]) f[j] = [270 + 0.4 * up, 220 - up, 0, 0.9]; f[0] = [260, 60, 0, 0.9];
+    for (const [a, b, y, g] of [[23, 24, 200, 1], [25, 26, 250, 1], [27, 28, 300, 0.9], [29, 30, 306, 0.9], [31, 32, 308, 0.9]]) { const h = a > 26 ? -4 + 22 * ease(k, 112, 132) : w * g; f[a] = [250 - h / 2, y, 0, 0.95]; f[b] = [250 + h / 2, y, 0, 0.95]; } return f; });
+  const off = (lm, J = [23, 24, 25, 26, 27, 28, 29, 30, 31, 32]) => Math.max(...lm.map((f, k) => Math.max(...J.map((j) => Math.hypot(f[j][0] - truth[k][j][0], f[j][1] - truth[k][j][1]))))), copy = () => truth.map((f) => f.map((p) => p.slice()));
+  const trade = (k0, k1, l0 = k0) => truth.map((f, k) => f.map((p, j) => { if (j < 23) return p.slice(); const w = Math.max(0, Math.min(1, (k - (j > 24 ? l0 : k0)) / 6)) - Math.max(0, Math.min(1, (k - k1) / 6)), q = f[j % 2 ? j + 1 : j - 1]; return [p[0] + w * (q[0] - p[0]), p[1] + w * (q[1] - p[1]), 0, 0.92]; }));
+  for (const [name, x] of [['to the end of the film', trade(158, 999)], ['for a while', trade(150, 185)], ['the legs later than the hips', trade(150, 999, 175)]]) { const was = off(x), m = finishKeepsSides(x, x.map(() => null), fs); ok(was > 14 && off(x) < 3 && m > 30, `hips and legs that trade names in the finish, ${name}, are put back (${was.toFixed(0)} -> ${off(x).toFixed(1)} pixels, ${m} frames)`); }
+  const c = copy(); ok(finishKeepsSides(c, c.map(() => null), fs) === 0 && off(c) < 1e-9, 'a finish that was read right is left alone, the hips closing on the way back too');
 }
 
 // ---------- frames where the body model scatters the arms are rebuilt from the frames either side ----------

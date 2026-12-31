@@ -428,6 +428,32 @@ const TOP = [0.35, 0.7]; // the top, filmed from behind: from this part of the w
 const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 const NEAR = 0.06; // how near the edge of the picture, in clubs, a shaft counts as running out of it
 /**
+ * What flies off after the hit, filmed from behind: the ball, or a piece of turf. Away from the phone it goes on one straight line of the picture, from where the ball lay, ever slower: a way s after a
+ * time t, 1 / s = 1 / D + tau / (D t). The clubhead goes the faster the further it is round. And the network is not that sure of it
+ * all the way, as it is of a head. Each place named on such a line in three looks or more, one after the other -> how surely it is that,
+ * 0 to 1: not in the first twentieth of a second, when head, ball and turf are still together
+ */
+export function flying(E, o) {
+  const out = new Map(), { fs, mark, kImp: k0 } = o; if (o.view !== 'dtl' || !mark || !isNum(k0) || !(k0 > (o.seedK || 0))) return out;
+  const S = 1.78 * o.s, k1 = Math.min(E.length - 1, ((o.Px || o.P).P9 ?? k0) + 0.03 * fs), Q = []; let n = 0; for (let k = Math.ceil(k0); k <= k1; k++) if (E[k]?.eye && !E[k].skip) { for (const c of E[k].cand) if (c.p > 0.05 && c.p < 0.96) Q.push({ c, k, n, x: c.x, y: c.y }); n++; }
+  for (let round = 0; round < 4; round++) {
+    let best = null; const free = Q.filter((q) => !out.has(q.c));
+    for (let late = -0.5; late <= 1; late += 0.25) for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) {
+      const a = free[i], b = free[j], T = (q) => (q.k - k0 + late) / fs, ta = T(a), tb = T(b), d = Math.hypot(b.x - a.x, b.y - a.y); if (tb - ta > 0.2) break; if (a.k === b.k || d < 0.04 * S || !(ta > 0)) continue;
+      const u = [(b.x - a.x) / d, (b.y - a.y) / d], along = (q) => (q.x - mark[0]) * u[0] + (q.y - mark[1]) * u[1], sa = along(a), sb = along(b); if (u[1] > -0.6 || sa < 0.03 * S || Math.abs((mark[0] - a.x) * u[1] - (mark[1] - a.y) * u[0]) > 0.08 * S) continue;
+      const B = (1 / sa - 1 / sb) / (1 / ta - 1 / tb), A = 1 / sb - B / tb; if (!(A > 0.4 / S) || !(B > 0.02 * A) || B > 0.25 * A) continue;
+      let run = [], L = []; for (const q of free) { // (looks one after the other, the likeliest of each)
+        const t = T(q); if (!(t > 0) || Math.abs((q.x - a.x) * u[1] - (q.y - a.y) * u[0]) > 0.015 * S || Math.abs(along(q) - 1 / (A + B / t)) > 0.02 * S) continue;
+        const l = run[run.length - 1]; if (l?.n === q.n) { if (q.c.p > l.c.p) run[run.length - 1] = q; } else { if (l && q.n - l.n > 2 && (q.k - l.k) / fs > 0.035) run = []; run.push(q); } if (run.length > L.length || (run.length === L.length && run[0] === L[0])) L = run.slice();
+      }
+      if (L.length < 3 || (L[L.length - 1].k - L[0].k) / fs < 0.045 || along(L[L.length - 1]) - along(L[0]) < 0.12 * S) continue; const v = L.reduce((x, q) => x + Math.min(1, q.c.p + 0.2) - 0.5 * ((along(q) - 1 / (A + B / T(q))) / (0.02 * S)) ** 2, 0); if (!best || v > best.v) best = { v, L, late };
+    }
+    if (!best) break; const p = best.L.reduce((x, q) => x + q.c.p, 0) / best.L.length; for (const q of best.L) out.set(q.c, (1 - ramp(p, 0.78, 0.88)) * (1 - ramp(q.c.p, 0.94, 0.96)) * ramp((q.k - k0 + best.late) / fs, 0.045, 0.06));
+  }
+  return out;
+}
+
+/**
  * What the network names, without what cannot be the clubhead. Filmed from behind, the club at the top points away from the lens: its head is further off
  * than the golfer, who hides it, and what looks like one on the golfer is a sleeve, an elbow or the brim of a cap (39 made swings: named there by less than 0.75,
  * 1 in 10 was the clubhead, 9 in 10 when named beside the golfer with as much). And where the picture is what it is without the golfer, something in the
@@ -435,13 +461,13 @@ const NEAR = 0.06; // how near the edge of the picture, in clubs, a shaft counts
  * place it leaves by, cutOff: no head is to be seen there.)
  */
 function credible(E, o) {
-  const P = o.Px || o.P, a = P.P3 + TOP[0] * (P.P4 - P.P3), b = P.P4 + TOP[1] * (P.P5 - P.P4); if (!E.some((e) => e?.eye) || !isNum(a) || !isNum(b)) return E;
+  const P = o.Px || o.P, a = P.P3 + TOP[0] * (P.P4 - P.P3), b = P.P4 + TOP[1] * (P.P5 - P.P4); if (!E.some((e) => e?.eye) || !isNum(a) || !isNum(b)) return E; const off = flying(E, o);
   return E.map((e, k) => {
     if (!e?.eye || !(k >= P.P2 && k <= P.P9)) return e; const top = o.view === 'dtl' && e.body && k >= a && k <= b, cand = e.cand.map((c) => {
       const on = top ? 1 - ramp(beside(e.body, c.x, c.y), 0, 0.02) : 0, bare = isNum(c.bare) && !(o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.15 * o.L) && !(o.edge && o.edge(k, c.x, c.y) <= NEAR * o.L) ? 1 - (k >= a && k <= b ? ramp(c.bare, 8, 12) : ramp(c.bare, 3, 6)) : 0;
       // before the hit, round about the ball: where nothing lies that was not there while the club was up in the air, that is the ball itself or a mark in the grass, not the head
       const old = isNum(c.news) && isNum(o.kImp) && k < o.kImp && k >= P.P5 && o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.3 * o.L ? 1 - ramp(c.news, 6, 9) : 0;
-      return { ...c, p: c.p * (1 - on * (1 - 0.5 * ramp(c.p, 0.9, 0.98))) * (1 - bare * (1 - ramp(c.p, 0.5, 0.75))) * (1 - old * (1 - ramp(c.p, 0.9, 0.97))) };
+      return { ...c, p: c.p * (1 - on * (1 - 0.5 * ramp(c.p, 0.9, 0.98))) * (1 - bare * (1 - ramp(c.p, 0.5, 0.75))) * (1 - old * (1 - ramp(c.p, 0.9, 0.97))) * (1 - (off.get(c) || 0)) };
     }); return { ...e, cand: cand.filter((c) => c.p > 0.01).sort((x, y) => y.p - x.p) };
   });
 }
@@ -652,17 +678,19 @@ function pathFor(E, o, longer) {
     return U;
   };
   const TURN = 0.45, [DRIFT, CAP] = eye ? [450, 6] : [260, 12.5]; // how far a step strays from the guide's own turn: part of that turn, and so many degrees a second; what it costs at the most (the network is sure of itself: two pictures that agree outweigh any step)
+  // While the hands rest, before the swing and after it, the club does not leap either: there a leap has to be paid for in full, and what is named for the head in one picture (a shoe, a sign) does not pay for the way there and back
+  const calmAt = Float32Array.from({ length: n }, (_, k) => { if (!eye || (k > PT.P1 && k < PT.P10)) return 0; const w = Math.max(1, Math.round(0.07 * fs)), a = Math.max(0, k - w), b = Math.min(n - 1, k + w); let far = 0; for (let j = a; j <= b; j++) far = Math.max(far, Math.hypot(hands[j][0] - hands[k][0], hands[j][1] - hands[k][1])); return 1 - ramp(far / (w / fs) / o.s, k < PT.P10 ? 0.25 : 0.5, k < PT.P10 ? 0.6 : 1.1); }); // (metres a second; out of the finish the arms come down slowly, and the club with them)
   const SPIN = !eye ? () => 1e9 : (k) => (k > PT.P5 && k <= PT.P9 + 1 ? 2800 : 1400); // no club turns faster, degrees a second: in a clip that stops at the ball the last positions stand on top of each other, and the guide with them
   const PULL = 5; // how much it can cost to meet the ball away from the mark
   const CUT = eye ? 20 : 10; // a clip that was cut, or sped up after the hit: the club is somewhere else altogether from one step to the next
   const go = (C, q) => { // one step of one track, without what is seen at its end: each place turns the way the guide does, give or take
-    const k = ks[q], kp = ks[q - 1], gp = guide(kp), gk = guide(k), turn = Math.min((SPIN(k) * (k - kp)) / fs, Math.acos(Math.max(-1, Math.min(1, dot3(gp, gk)))) / D2R), nn = nrm(crs(gp, gk)), sg = TURN * turn + (DRIFT * (k - kp)) / fs, reach = Math.min(75, 5 * sg), ig = 0.5 / sg ** 2, flat = turn < 0.5, D = new Float32Array(NS).fill(1e9), bp = new Int16Array(NS);
+    const k = ks[q], kp = ks[q - 1], gp = guide(kp), gk = guide(k), turn = Math.min((SPIN(k) * (k - kp)) / fs, Math.acos(Math.max(-1, Math.min(1, dot3(gp, gk)))) / D2R), nn = nrm(crs(gp, gk)), rest = Math.min(calmAt[k], calmAt[kp]), cap = CAP + 14 * rest, sg = TURN * turn + (DRIFT * (1 - 0.6 * rest) * (k - kp)) / fs, reach = Math.min(75, 5 * sg), ig = 0.5 / sg ** 2, flat = turn < 0.5, D = new Float32Array(NS).fill(1e9), bp = new Int16Array(NS);
     let cm = Infinity; for (let i = 0; i < NS; i++) if (C[i] < cm) cm = C[i];
     for (let i = 0; i < NS; i++) {
       const ci = C[i]; if (ci > cm + 30) continue;
       const l = nb[flat ? i : near(rotAbout(S[i], nn, turn * D2R))];
       for (let z = 0; z < l.j.length && l.a[z] <= reach; z++) {
-        const j = l.j[z], mv = l.a[z] - DEAD, v = ci + (mv > 0 ? Math.min(CAP, mv * mv * ig) : 0);
+        const j = l.j[z], mv = l.a[z] - DEAD, v = ci + (mv > 0 ? Math.min(cap, mv * mv * ig) : 0);
         if (v < D[j]) { D[j] = v; bp[j] = i; }
       }
     }

@@ -83,6 +83,8 @@ export class ClubEye {
       if (k % 4 === 3) { onProgress?.((k + 1) / n); if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); if (pause) await pause(); }
     }
     dropScenery(E, H, S);
+    // (and slow motion again: where the club went a long way between two of those looks, or was not found, the pictures between them. What is seen no better there than round it says nothing new)
+    if (every > 1) { let m = 0; for (const [k, p] of passedOver(E, H, S, fs)) { const e = see(k, H[k]); if ((e.cand[0]?.p ?? 0) > p) E[k] = e; if (++m % 4 === 0) { if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); if (pause) await pause(); } } if (m) dropScenery(E, H, S); }
     // the hands once more, now that the club's own end is known; where they were somewhere else altogether, one more look round the right place
     let g = handsOnClub(lm, E, H, fs, S, arms), again = 0;
     for (let k = 0; k < n; k++) if (E[k]?.eye && g.H[k] && dist(g.H[k], E[k].hands) > 0.16 * S) { E[k] = see(k, g.H[k]); if (++again % 4 === 0 && pause) await pause(); }
@@ -211,6 +213,17 @@ export function dropScenery(E, H, S) {
     if (at.length > 2) out.add(c);
   }
   if (out.size) for (const e of E) if (e?.eye) e.cand = e.cand.filter((c) => !out.has(c));
+}
+
+/** the pictures not looked at in which the club goes on: between two looks a tenth of the golfer's height or more apart, or one of which is not sure of the head while the hands move; and how sure a look there has to be to count */
+function passedOver(E, H, S, fs) {
+  const out = []; let a = -1;
+  for (let k = 0; k < E.length; k++) {
+    if (!E[k]?.eye) continue; const A = a >= 0 ? E[a].cand[0] : null, B = E[k].cand[0];
+    if (a >= 0 && k - a > 1 && (Math.min(A?.p || 0, B?.p || 0) < 0.6 ? (dist(H[a], H[k]) / S / (k - a)) * fs > 0.2 : dist([A.x, A.y], [B.x, B.y]) > 0.1 * S)) for (let j = a + 1; j < k; j++) if (E[j]?.skip) out.push([j, Math.max(0.3, Math.min(0.6, Math.max(A?.p || 0, B?.p || 0)))]);
+    a = k;
+  }
+  return out;
 }
 
 /**

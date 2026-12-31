@@ -48,6 +48,13 @@ for (const [view, dir] of [['fo', 1], ['dtl', 1], ['dtl', -1]]) {
   check(step((k) => out[k][i]) < step((k) => C.true[k][25]) + 0.5, `${name}: a knee that is lost now and then is drawn without jumps`);
 }
 
+for (const view of ['fo', 'dtl']) { // the trail leg swings out after the hit and the solved body leaves it standing (r124): it is drawn where it is seen. A foot that is named on somebody else beside the golfer is not
+  const C = film(view, 1), cal = { s: C.px, x0: W / 2, groundY: H / 2 + 0.9 * C.px, dir: 1, heightM: 1.8 }, i = [26, 28].map((j) => DRAWN.indexOf(j)), w = (k) => Math.max(0, Math.min(1, (k - 150) / 20));
+  const go = (dx, dy) => { const lm = C.true.map((f, k) => f.map((p, j) => { const g = j === 26 ? 0.45 : j === 28 || j === 30 || j === 32 ? 1 : 0; return [p[0] + g * w(k) * dx * C.px, p[1] + g * w(k) * dy * C.px, 0, 0.95]; })), v = { view, fs, addrK: 0, t: lm.map((_, k) => k / fs), cal, tr: { W, H, lm } }; return { lm, out: bodyOnPicture(v, { F: golfer, heightM: 1.8 }) }; };
+  const kick = go(-0.45, -0.12), e = cm(kick.out[190][i[1]], kick.lm[190][28], C.px); check(e < 12, `${view}: a leg that swings out 47 cm is followed (${e.toFixed(1)} cm from where it is seen)`);
+  const lost = go(-0.5, -0.75), z = cm(lost.out[190][i[1]], C.true[190][28], C.px); check(z < 25, `${view}: a foot named at the height of the hip beside the golfer is not (${z.toFixed(1)} cm from the real one, the name 90)`);
+}
+
 { // what the overlay draws from: the solved joints, seen or not, and without them the dots as before
   const lm = [Array.from({ length: 33 }, (_, j) => [j, j, 0, 0.05])], d = [DRAWN.map((j) => [100 + j, 200 + j])];
   const f = bodyAt({ lm, bodyDisp: d }, 0), g = bodyAt({ lm, shDisp: { 0: { 11: [7, 8, 0, 0.9] } } }, 0);
