@@ -20,7 +20,7 @@ export function shaftLine(g, b, w, h, from, to, S, T = SHAFT) {
   const thin = new Float32Array(n * m), known = new Uint8Array(n), half = T.half.map((v) => Math.max(1.2, v * S) / step), pad = Math.ceil(half[half.length - 1]) + 1, W = m + 2 * pad, I = new Float32Array(W), D = new Float32Array(W);
   for (let i = 0; i < n; i++) {
     const t = a0 + ((a1 - a0) * i) / (n - 1), x0 = from[0] + ux * t, y0 = from[1] + uy * t; let miss = 0;
-    for (let j = 0; j < W; j++) { const s = (j - pad - R) * step, x = x0 - uy * s, y = y0 + ux * s, a = at(g, x, y), c = at(b, x, y); I[j] = a; D[j] = a - c; if (!(D[j] === D[j])) { miss++; D[j] = 0; if (!(a === a)) I[j] = 0; } }
+    for (let j = 0; j < W; j++) { const s = (j - pad - R) * step, x = x0 - uy * s, y = y0 + ux * s, a = at(g, x, y), c = at(b, x, y); I[j] = a; D[j] = a - c; if (!(D[j] === D[j])) miss++; } // (what is not known is no side to stand out from: the edge of the picture is not a line)
     if (miss > 0.3 * W) continue; known[i] = 1;
     for (let j = 0; j < m; j++) {
       let best = 0; const c = j + pad;
@@ -55,8 +55,8 @@ export function shaftRays(g, b, w, h, c, S, T = RAYS) {
     for (let i = 0; i < n; i++) {
       const t = (T.from + i * T.step) * S, x0 = c[0] + ux * t, y0 = c[1] + uy * t; let miss = 0;
       for (let j = 0; j < W; j++) {
-        const s = j - pad - R, x = x0 - uy * s, y = y0 + ux * s, X = Math.floor(x), Y = Math.floor(y); if (X < 0 || Y < 0 || X >= w - 1 || Y >= h - 1) { miss++; I[j] = D[j] = 0; continue; }
-        const o = Y * w + X, u = x - X, v = y - Y, p0 = g[o], p1 = g[o + 1], p2 = g[o + w], p3 = g[o + w + 1], q0 = b[o], q1 = b[o + 1], q2 = b[o + w], q3 = b[o + w + 1]; if (!(p0 && p1 && p2 && p3 && q0 && q1 && q2 && q3)) { miss++; I[j] = D[j] = 0; continue; }
+        const s = j - pad - R, x = x0 - uy * s, y = y0 + ux * s, X = Math.floor(x), Y = Math.floor(y); if (X < 0 || Y < 0 || X >= w - 1 || Y >= h - 1) { miss++; I[j] = D[j] = NaN; continue; } // (not known: no side to stand out from)
+        const o = Y * w + X, u = x - X, v = y - Y, p0 = g[o], p1 = g[o + 1], p2 = g[o + w], p3 = g[o + w + 1], q0 = b[o], q1 = b[o + 1], q2 = b[o + w], q3 = b[o + w + 1]; if (!(p0 && p1 && p2 && p3 && q0 && q1 && q2 && q3)) { miss++; I[j] = D[j] = NaN; continue; }
         const e = (1 - u) * (1 - v), f = u * (1 - v), k = (1 - u) * v, l = u * v; I[j] = p0 * e + p1 * f + p2 * k + p3 * l; D[j] = I[j] - (q0 * e + q1 * f + q2 * k + q3 * l);
       }
       if (miss > 0.3 * W) break;

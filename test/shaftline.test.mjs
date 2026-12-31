@@ -22,6 +22,9 @@ for (const [v, what] of [[30, 'a dark'], [230, 'a light']]) {
   for (const [v, what] of [[30, 'a dark'], [230, 'a light']]) { const R = shaftRays(scene([[A, B, v]]), bare, W, H, hands, S), r = R[0]; ok(r && Math.abs(way(r.u) - true0) <= 3 && rayOdds(r, null, S) > 0.9 && R.slice(1).every((x) => rayOdds(x, null, S) < 0.5), `${what} shaft is found from the hands alone: ${r ? way(r.u).toFixed(0) : '-'} degrees (${true0.toFixed(0)}), sure ${r ? rayOdds(r, null, S).toFixed(2) : '-'}`); }
   ok(shaftRays(bare, bare, W, H, hands, S).every((r) => rayOdds(r, null, S) < 0.5), 'where there is no shaft no line from the hands counts');
   { const pole = [[A[0] - 60, A[1]], [A[0] - 5, A[1] + 140], 20], R = shaftRays(scene([pole]), scene([pole]), W, H, hands, S); ok(R.every((r) => rayOdds(r, null, S) < 0.5), 'nor does a pole that stands in the scene'); }
+  { // the edge of the picture beside the hands, a little brighter than the scene as it was put together from the others
+    const cut = (g, v) => { for (let y = 0; y < H; y++) { for (let x = 0; x < 112; x++) g[y * W + x] = 0; if (v) for (let x = 112; x < 115; x++) g[y * W + x] = Math.min(255, g[y * W + x] + v); } return g; }, R = shaftRays(cut(scene(), 45), cut(scene(), 0), W, H, [122, 80], S);
+    ok(R.every((r) => rayOdds(r, null, S) < 0.5), `nor does the edge of the picture (${Math.max(0, ...R.map((r) => rayOdds(r, null, S))).toFixed(2)})`); }
   // the same line along a thigh is a trouser leg; the belt is one too
   const f = Array.from({ length: 33 }, () => [0, 0]); f[23] = [A[0] + 6, A[1] + 2]; f[25] = [(A[0] + B[0]) / 2 + 5, (A[1] + B[1]) / 2]; f[27] = [B[0] + 5, B[1]]; const r = shaftRays(scene([[A, B, 30]]), bare, W, H, hands, S)[0];
   ok(rayOdds(r, f, S) < 0.1, `a line that runs down the leg is not taken for the shaft (${rayOdds(r, f, S).toFixed(2)})`);
