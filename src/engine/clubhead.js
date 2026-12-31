@@ -867,14 +867,15 @@ export function smoothHeads(club, fs, { anchors = [], hit = null } = {}) {
   const off = club.map((c, k) => (!raw[k] ? null : (c.seen || c.ray) && H[k] ? [c.head[0] - H[k][0], c.head[1] - H[k][1]] : raw[k])), curve = (pin) => robustSmooth(off, w, lam, { anchors: pin, floor: slow ? 0.015 * L : 1.5, slack }); let O = curve(anchors);
   // where the network was sure of the head (right 99 times in 100) the line goes through it: in a film that changes speed on the way the curve is too stiff for part of it
   const far = slow ? club.flatMap((c, k) => (c?.sure && O[k] && Math.hypot(O[k][0] - off[k][0], O[k][1] - off[k][1]) > 0.045 * L ? [k] : [])) : []; if (far.length) O = curve([...anchors, ...far]);
-  // how far to the side of the straight line from the hands to the head the shaft runs, at its top and level with the head
-  const side = club.map((c, k) => { if (!off[k] || !c.line || !H[k]) return null; const m = Math.hypot(...off[k]) || 1, v = [-off[k][1] / m, off[k][0] / m], h = c.seen || c.ray ? H[k] : c.hands, f = (p) => (p[0] - h[0]) * v[0] + (p[1] - h[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
+  const fast = slow ? () => 0 : (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = raw[k + i], b = raw[k + i + 1]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1])); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };
+  const blend = (p, q, u) => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])];
+  // how far to the side of the straight line from the hands to the head the shaft runs, at its top and level with the head (from the hands as they are drawn: in a fast picture where they were found, not where the curve has them)
+  const side = club.map((c, k) => { if (!off[k] || !c.line || !H[k]) return null; const h = c.seen || c.ray ? blend(H[k], hands[k], fast(k)) : c.hands, d = [c.head[0] - h[0], c.head[1] - h[1]], m = Math.hypot(...d) || 1, v = [-d[1] / m, d[0] / m], f = (p) => (p[0] - h[0]) * v[0] + (p[1] - h[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
   const lines = side.some(Boolean), clear = side.map((e, k) => (e ? club[k].line.q : 0)), gap = new Array(n).fill(1e9), E = lines ? robustSmooth(side, clear, slow ? lam : lambdaFor(fs, 7), { floor: 1 }) : null;
   for (let k = 0, a = -1e9; k < n; k++) { if (side[k]) a = k; gap[k] = k - a; } for (let k = n - 1, a = 1e9; k >= 0; k--) { if (side[k]) a = k; gap[k] = Math.min(gap[k], a - k); }
-  const fast = slow ? () => 0 : (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = raw[k + i], b = raw[k + i + 1]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1])); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };
   return club.map((c, k) => {
     if (!ok(c) || !H[k] || !O[k]) return null;
-    const u = fast(k), mix = (p, q) => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])], hd = mix(H[k], hands[k]), head = mix([H[k][0] + O[k][0], H[k][1] + O[k][1]], c.head), o = [head[0] - hd[0], head[1] - hd[1]], m = Math.hypot(o[0], o[1]) || 1;
+    const u = fast(k), hd = blend(H[k], hands[k], u), head = blend([H[k][0] + O[k][0], H[k][1] + O[k][1]], c.head, u), o = [head[0] - hd[0], head[1] - hd[1]], m = Math.hypot(o[0], o[1]) || 1;
     const g = Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]) * Math.sign((c.hands[0] - c.grip[0]) * raw[k][0] + (c.hands[1] - c.grip[1]) * raw[k][1] || 1);
     const out = { grip: [hd[0] - (o[0] / m) * g, hd[1] - (o[1] / m) * g], head, hands: hd };
     const near = E?.[k] ? Math.max(0, Math.min(1, 2 - gap[k] / (0.06 * fs))) : 0; // where the shaft was not seen for a while, straight from the hands to the head

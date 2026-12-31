@@ -75,6 +75,10 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
   for (const fs of [60, 240]) { const Q = swing(fs), a = Math.round(0.3 * fs), b = Math.round(0.36 * fs), lost = read(Q).map((c, k) => (k >= a && k <= b ? { ...c, head: Q.head(k), seen: false, conf: 0, way: true } : c)), l = smoothHeads(lost, fs, { anchors: [0], hit: Q.hit }); let far = 0; for (let k = a; k <= b; k++) far = Math.max(far, off(l[k].head, Q.head(k))); check(far < 4, `where the club was lost for a moment the line keeps to the way it went, ${fs} a second (${far.toFixed(1)} pixels off at the most)`); }
   const F = swing(60), c60 = read(F), d60 = smoothHeads(c60, 60, { anchors: [0], hit: F.hit }); let same = 0; for (let k = F.hit - 4; k <= F.hit + 4; k++) same = Math.max(same, off(d60[k].head, c60[k].head));
   check(same < 1e-6, 'in an ordinary film the club stands where it was found while it is fast');
+  // the shaft runs beside the middle of the hands, now on one side of it and now on the other as the club comes round: it is drawn where it was found
+  const beside = c60.map((c, k) => { const o = [c.head[0] - c.hands[0], c.head[1] - c.hands[1]], m = Math.hypot(...o), v = [-o[1] / m, o[0] / m], a = 12 * Math.sin(k), b = 7 * Math.cos(1.7 * k); return { ...c, hands: [c.hands[0] + 6 * rnd(), c.hands[1] + 6 * rnd()], line: { grip: [c.hands[0] + a * v[0], c.hands[1] + a * v[1]], neck: [c.head[0] + b * v[0], c.head[1] + b * v[1]], q: 1 } }; }), db = smoothHeads(beside, 60, { anchors: [0], hit: F.hit });
+  let wide = 0; for (let k = F.hit - 4; k <= F.hit + 4; k++) { const { grip: g, neck: h } = db[k], l = off(g, h); for (const p of [beside[k].line.grip, beside[k].line.neck]) wide = Math.max(wide, Math.abs((p[0] - g[0]) * (h[1] - g[1]) - (p[1] - g[1]) * (h[0] - g[0])) / l); }
+  check(wide < 1.5, `and the shaft is drawn on the line it was found on (${wide.toFixed(1)} pixels beside it at the most)`);
 }
 
 // A clubhead that leaves the picture is a guess, and the golfer is told: by where it is in the picture as it was filmed, not in the steadied one.
