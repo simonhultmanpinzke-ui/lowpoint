@@ -1,8 +1,8 @@
 // The club found in the pictures (src/engine/clubnet.js, clubeye.js), the hands on it (hands.js) and a phone that moves (steady.js).
 import { readFileSync } from 'node:fs';
 import { cutter, lookFor, makeNet, peaks } from '../src/engine/clubnet.js';
-import { ClubEye, clubAtAddress, dropScenery, fromTheFirst, handsOnClub, itsShadow, lastAtRest, notOurs, shownAgain } from '../src/engine/clubeye.js';
-import { headPath, outline } from '../src/engine/clubhead.js';
+import { ClubEye, clubAtAddress, dropScenery, fromTheFirst, handsOnClub, handsOnShaft, itsShadow, lastAtRest, notOurs, notYet, shownAgain } from '../src/engine/clubeye.js';
+import { headPath, oneWitness, outline } from '../src/engine/clubhead.js';
 import { bodyPx, steadyHands } from '../src/engine/hands.js';
 import { cameraPath, toFrame } from '../src/engine/steady.js';
 
@@ -94,12 +94,50 @@ function draw(hands, th, { club = true } = {}) {
   const B = film((k) => (k < 12 ? [0.96, 0] : [0.7, 0.28])).map((e, k) => ({ ...e, cand: e.cand.map((c) => (c.p < 0.5 ? { ...c, y: club(k)[1] - 60 } : c)) })); check(itsShadow(B, S0, fs) === 0, 'nor is something above the clubhead its shadow');
 }
 
+{ // the network is shown the pictures before and after too: where the club goes far between them it now and then names where it was, or will be
+  const S0 = 240, at = (x, p) => ({ x, y: 100, p }), film = (mid) => [at(100, 0.97), at(100, 0.97), mid, at(320, 0.97), at(330, 0.97)].map((c) => ({ eye: true, hands: [200, 200], cand: [c] })), other = (mid) => { const E = film(mid); return [notYet(E, S0, 30), E.map((e) => !!e.cand[0].other)]; };
+  check(other(at(102, 0.6))[0] === 1 && other(at(102, 0.6))[1][2] && other(at(318, 0.6))[1][2], 'where the head was in the picture before, or is in the one after, is not where it is in between');
+  check(other(at(210, 0.6))[0] === 0 && other(at(102, 0.95))[0] === 0, 'a place on the way is left alone, and so is one it is sure of');
+  const still = [100, 100, 101, 103, 104].map((x, k) => ({ eye: true, hands: [200, 200], cand: [at(x, k === 2 ? 0.6 : 0.97)] })); check(notYet(still, S0, 30) === 0, 'nor does a club that hardly moves lose anything');
+}
+
+{ // named in one place look after look and never for sure: one witness. The head held still in the finish, seen ever less well, is another matter (31 December, r045 and r195)
+  const L0 = 200, film = (f, n, every = 1) => { const E = Array.from({ length: n * every }, (_, k) => (k % every ? { skip: true, cand: [] } : { eye: true, cand: f(k / every).map(([x, y, p]) => ({ x, y, p })) })), looks = E.map((e, k) => (e.eye ? k : -1)).filter((k) => k >= 0); return (i, fs, j = 0) => oneWitness(E, looks, i, E[looks[i]].cand[j], L0, fs); };
+  const cap = film((k) => [[300 + (k % 2), 90, 0.5]], 20), brief = film((k) => (k === 9 || k === 10 ? [[300, 90, 0.5]] : []), 20); check(cap(10, 60) < 0.25 && brief(9, 60) > 0.95, `a cap taken for the clubhead in twenty looks on end counts little in each (${cap(10, 60).toFixed(2)}), one named for a moment in full (${brief(9, 60).toFixed(2)})`);
+  const held = film((k) => [[300, 90 + 0.8 * k, Math.max(0.3, 0.97 - 0.05 * k)], [400, 300, 0.2]], 24), drift = film((k) => [[300, 90 + 9 * k, k ? 0.6 : 0.97]], 5); check(held(22, 60) === 1 && held(22, 60, 1) < 0.25, `the head held in the finish, once seen for sure, keeps its say while it sinks and fades (${held(22, 60).toFixed(2)}), what stands beside it does not (${held(22, 60, 1).toFixed(2)})`);
+  check(drift(4, 30) === 1, 'in film of 30 pictures a second it may sink further from one to the next');
+}
+
+{ // the hands hold the shaft: where it is plain to see and passes them by, look after look, they are on it (in the finish the golfer hides them)
+  const S0 = 240, n = 40, H0 = Array.from({ length: n }, () => [200, 100]), line = (d, q = 0.8) => ({ head: [320, 100 + d], grip: [200, 100 + d], neck: [320, 100 + d], q }), E = (f) => H0.map((h, k) => (k % 2 ? { hands: h, skip: true, cand: [] } : { hands: h, eye: true, cand: [{ x: 320, y: 100 + (f(k)?.d ?? 0), p: 0.97 }], shaft: f(k) ? [line(f(k).d, f(k).q)] : [] }));
+  const A = handsOnShaft(H0, E((k) => (k >= 10 && k < 30 ? { d: 30 } : { d: 5 })), S0, 60); check(A[20] && A[21] && Math.abs(A[20][1] - 118) < 0.5 && Math.abs(A[21][1] - 118) < 0.5 && Math.abs(A[20][0] - 200) < 0.5, `hands 22 cm beside the shaft are put by it, in the pictures not looked at too (${A[20]?.[1].toFixed(1)}, ${A[21]?.[1].toFixed(1)}; the shaft at 130)`);
+  check(!A[2] && !A[38], 'where they are on it to within a wrist they stay'); check(handsOnShaft(H0, E((k) => (k === 20 ? { d: 30 } : { d: 5 })), S0, 60).every((h) => !h), 'and one look alone moves nothing');
+  check(handsOnShaft(H0, E((k) => ({ d: 30, q: 0.4 })), S0, 60).every((h) => !h), 'nor does a line that is hardly there');
+}
+
 { // a sign in the background lights up again and again, the club goes by
   const n = 40, H0 = Array.from({ length: n }, (_, k) => [200 + 4 * k, 200 - 3 * k]), club = (k) => ({ x: 200 + 9 * k, y: 300 - 5 * k, p: k % 5 ? 0.6 : 0.95 }), sign = (p) => ({ x: 330 + rnd(), y: 120 + rnd(), p });
   const E = H0.map((h, k) => ({ eye: true, hands: h, cand: k % 4 === 0 ? [sign(0.4), club(k)] : [club(k)] })); dropScenery(E, H0, S);
   check(E.every((e, k) => e.cand.length === 1 && e.cand[0].x === club(k).x), 'a thing in the background that looks like a clubhead is taken out, the club stays');
   const F = H0.map((h, k) => ({ eye: true, hands: h, cand: k % 4 === 0 ? [sign(k === 20 ? 0.97 : 0.4)] : [] })); dropScenery(F, H0, S);
   check(F.filter((e) => e.cand.length).length === 10, 'a place where the clubhead was plain to see once is kept');
+}
+
+{ // over the shoulder the club comes to rest, and what goes by what moves loses it there (31 December, r145): it is followed by what it looks like
+  const n = 44, fs = 30, rest = 32, h = [215, 150], ang = (k) => (k < rest ? -170 + 7.5 * k : 70 + 0.2 * (k - rest)) * D2R, F = Array.from({ length: n }, (_, k) => draw(h, ang(k))), at = (k) => F[k].head, e = new ClubEye({ W, H, S }), odd = (k) => ({ x: 60 + 5 * (k % 7), y: 90 + 9 * (k % 5), p: 0.3 }); F.forEach((f, k) => e.keep(k === 38 ? f.g.map((v, i) => 90 + (i % 50)) : f.g)); // (one of them spoilt)
+  const film = (named) => F.map((_, k) => ({ eye: true, hands: h, cand: [...(named(k) ? [{ x: at(k)[0], y: at(k)[1], p: named(k) }] : []), odd(k)].sort((a, b) => b.p - a.p) })), there = (k, c) => e.shows(k, c, 0.03 * S) && e.differs(k, c) >= 12, off = (E, k) => { const c = E[k].cand[0]; return Math.hypot(c.x - at(k)[0], c.y - at(k)[1]) / S; };
+  const faint = (k) => (k <= rest + 2 ? 0.97 : k === 37 || k === 40 ? 0.2 : 0), A = film(faint); e.stillThere(A, fs, there); check(A.slice(rest + 3).every((x, i) => x.cand[0].p >= 0.9 && off(A, rest + 3 + i) < 0.02), `seen as it comes to rest and hardly again: it is still there ${((n - 1 - rest - 2) / fs).toFixed(2)} s on (off by ${(100 * off(A, n - 1)).toFixed(1)} % of the height)`);
+  const N = film((k) => (k <= rest + 2 ? 0.97 : 0)); check(e.stillThere(N, fs, there) === 0, 'not when nothing names it there any more: turf, or a mark on the grass, stays where it is too'); const V = film(faint); for (let k = 41; k < n; k++) V[k].cand.unshift({ x: 90, y: 300, p: 0.6 }); e.stillThere(V, fs, there); check(off(V, 40) < 0.02 && V[42].cand[0].x === 90, 'nor on from where something else is named instead');
+  const often = (p) => (k) => ([33, 35, 36, 39, 43].includes(k) ? p : 0), B = film(often(0.8)); e.stillThere(B, fs, there); check([34, 37, 38, 41].every((k) => B[k].cand[0].p >= 0.9 && off(B, k) < 0.02), 'never seen for sure, but named again and again in one place where the scene shows nothing: that is it, in between too');
+  const onIt = film(often(0.8)).map((x, k) => ({ ...x, hands: at(k) })); check(e.stillThere(onIt, fs, there) === 0, 'on the hands it is the glove');
+  const C = film((k) => ([33, 43].includes(k) ? 0.8 : 0)); check(e.stillThere(C, fs, there) === 0, 'named there twice is not enough'); const D = film((k) => (k === 14 || k === 15 ? 0.97 : 0)), v = new ClubEye({ W, H, S }), dot = at(15).map(Math.round);
+  for (let k = 0; k < n; k++) { const g = F[k].g.slice(); if (k >= 6 && k < 22) for (let y = -5; y <= 5; y++) for (let x = -7; x <= 7; x++) g[(dot[1] + y) * W + dot[0] + x] = 238; v.keep(g); } check(v.stillThere(D, fs, there) === 0, 'a club that flies by a light thing is not taken to have been there before, or to stay');
+  const K = film(often(0.8)); check(e.stillThere(K, fs, () => false) === 0, 'and what is part of the scene, or of the golfer, is not taken for it however often it is named');
+}
+
+{ // the hands misread now here, now there while the club is held still: it is no part of the scene, and stays
+  const H0 = Array.from({ length: 12 }, (_, k) => [[200, 150], [280, 210], [150, 260]][k % 3]), film = () => H0.map((h) => ({ eye: true, hands: h, cand: [{ x: 330, y: 120, p: 0.7 }] })), A = film(), B = film(); dropScenery(A, H0, S, () => true); dropScenery(B, H0, S, () => false);
+  check(A.every((e) => e.cand.length === 1) && B.every((e) => !e.cand.length), 'what is there and not in the scene without the golfer is not taken out of it');
 }
 
 { // a black clubhead lost in its own shadow behind the ball is only seen when it starts back, and the hands are misread for a moment there

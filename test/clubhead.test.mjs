@@ -103,5 +103,11 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
   check([0, 9, 21, 29].every((k) => Math.abs(off(club[k].hands) - 10) < 1e-6) && club.every((c) => c.head[0] === end[0] && c.head[1] === end[1]), 'before and after that it stays where it was found, and the head always does');
 }
 
+// The end of the shaft named somewhere on the grip instead of by the head: the line drawn is not laid through it (31 December, r074: in the finish it ended beside the clubhead).
+{
+  const S = 400, L0 = 200, end = [500, 300], hands = [310, 296], n = 9, all = (v) => Array.from({ length: n }, () => v), with_ = (o) => clubFromPath({}, { path: all({ x: end[0], y: end[1], seen: true, conf: 1, d: [0, 1, 0] }), hands: all(hands) }, all({ eye: true, butt: [{ x: 296, y: 299, p: 0.9 }], hosel: [{ ...o, p: 0.9 }] }), S, L0).club[4];
+  const good = with_({ x: 488, y: 304 }), stray = with_({ x: 340, y: 270 }); check(!!good.line && Math.hypot(good.line.neck[0] - end[0], good.line.neck[1] - end[1]) < 0.03 * S && !stray.line, 'a neck that lies by the hands is no end for the shaft, one by the head is');
+}
+
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('all passed');

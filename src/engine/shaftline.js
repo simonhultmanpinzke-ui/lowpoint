@@ -43,15 +43,18 @@ export function shaftLine(g, b, w, h, from, to, S, T = SHAFT) {
 /** every line from the hands (shaftRays): from how far off to how far out it is followed and in what steps, how far beside the hands it may start (in golfer's heights), every how many degrees, and how much of it (times `full`) makes a clear one */
 export const RAYS = { half: SHAFT.half, side: 0.06, from: 0.06, to: 0.42, step: 0.012, turn: 3, least: 0.42, grain: 9, full: 0.15 };
 
+/** the same from the clubhead on, towards the hands: they may be hidden behind the golfer, or out of place, while the shaft is there to see beside its head */
+export const FROM_HEAD = { ...RAYS, side: 0.035, from: 0.04, turn: 2, within: 35 };
+
 /**
  * The straight thin lines that start at the hands, whatever the network named: just after the hit it takes the turf or the ball in the air for the clubhead, while the shaft is there for all to see.
- * @param c the hands, else as in shaftLine @returns up to three, the clearest first: { from: beside the hands, u: which way, q: how much of it there is, to: how far out from the hands it is seen }
+ * @param c the hands, else as in shaftLine; toward: only the lines this way, T.within degrees to either side @returns up to three, the clearest first: { from: beside the hands, u: which way, q: how much of it there is, to: how far out from the hands it is seen }
  */
-export function shaftRays(g, b, w, h, c, S, T = RAYS) {
+export function shaftRays(g, b, w, h, c, S, T = RAYS, toward = null) {
   const n = Math.round((T.to - T.from) / T.step) + 1, R = Math.ceil(T.side * S), half = T.half.map((v) => Math.round(Math.max(1.2, v * S))), pad = half[half.length - 1] + 1, m = 2 * R + 1, W = m + 2 * pad, I = new Float32Array(W), D = new Float32Array(W), full = (T.full / T.step) * (1 - T.least), all = [];
   const sum = new Float32Array(m), top = new Float32Array(m), end = new Float32Array(m);
   for (let deg = 0; deg < 360; deg += T.turn) {
-    const a = (deg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a); sum.fill(0); top.fill(0); end.fill(0);
+    const a = (deg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a); if (toward && ux * toward[0] + uy * toward[1] < Math.cos((T.within * Math.PI) / 180)) continue; sum.fill(0); top.fill(0); end.fill(0);
     for (let i = 0; i < n; i++) {
       const t = (T.from + i * T.step) * S, x0 = c[0] + ux * t, y0 = c[1] + uy * t; let miss = 0;
       for (let j = 0; j < W; j++) {
