@@ -6,6 +6,19 @@ Bricolage Grotesque (titles, big numbers, a touch narrow), Fraunces italic with 
 word set apart, the wordmark's "point", No score yet, coach quotes), Instrument Sans (words), Martian Mono
 (labels, narrowed). Where the text below says Anton, upper case or DM fonts, these win.
 
+**Dark and light (31 December 2026).** Dark is how the app comes; You > Look (and Home > pencil > Customize) turns it
+light, or lets it follow the phone. The tokens are in `src/ui/theme.css`; `src/ui/theme.js` sets `data-theme` on the page,
+and `index.html` does the same before the first picture. Rules: words use `--ink`, never a fixed dark; `--data` is violet
+for words and lines (lighter in the dark), `--violet` is the slab under white words (the same in both); what is printed on
+ember or butter stays dark in both; the camera, the studio, the waiting screen and the intro look the same in both.
+
+**Home is the golfer's (31 December 2026).** Made after the iPhone's own Home Screen, from Simon's recording. A grid of four
+columns (`src/store/homelayout.js`: only sums, tested), drawn and moved by `homegrid.js`; the pencil menu, sizes, gallery,
+Customize and wallpapers in `homeedit.js`; one builder for each widget in `widgets.js`. Hold a thing for its menu, hold on
+and move to change Home; it wiggles (0.27 s, 1.4 degrees for an icon), the others make room under the finger, the corner
+pulls another size, the minus asks first. A new widget needs an entry in `KINDS`, a builder in `MAKE`, and must fill every
+size it names. The glass is only for what lies over Home while it is changed; cards stay flat.
+
 **Thesis.** Bold, colourful and flat, like a sports poster. A warm grey canvas with limestone slabs on it;
 three loud colours used as whole surfaces, not as trim; one heavy condensed face for every title, name and
 number. Round 27 (December 2026) replaced "The studio" (white gallery, Inter and Instrument Serif italic,

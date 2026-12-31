@@ -3,10 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#E4E3DE">
+<meta name="theme-color" content="#11100E">
 <title>Lowpoint</title>
 <meta name="claude:search" content="A golf swing and putting analysis tool. Import face-on, down-the-line and overhead videos; it tracks the body and club frame by frame, shows a 3D golfer with club path, hand path and swing plane beside the video, plays the same swing with the lesson's fixes applied over your own, measures positions P1 to P10 against tour ranges, and writes a coaching briefing. Similar to video swing-analysis software used by golf coaches. A computer-made sample swing opens every feature without filming. On a computer it runs inside a phone-sized screen.">
 <meta name="description" content="Golf swing and putting analysis from face-on, down-the-line and overhead video: 3D skeleton, P1–P10 against tour players and model swings, and a coaching briefing.">
+<script>
+// dark unless the golfer picked light, or picked "as the phone" and the phone is light (src/ui/theme.js)
+(function () {
+  var v = null; try { v = localStorage.getItem('tourline:look'); } catch (e) { /* no storage here */ }
+  var light = v === 'light' || (v === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  if (light) document.querySelector('meta[name="theme-color"]').content = '#ECEAE4';
+})();
+</script>
 <style>
 @font-face { font-family: "Bricolage Grotesque"; src: url("fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-stretch: 75% 100%; font-style: normal; font-display: swap; }
 @font-face { font-family: "Fraunces"; src: url("fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }

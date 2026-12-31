@@ -1,0 +1,35 @@
+/* Dark (src/ui/theme.js). The app is dark unless the golfer picks light. The same three colours stand on a warm near-black instead of limestone;
+   violet and ember get a lighter shade where they are words or thin lines. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #11100E; --bg-2: #1A1916; --surface: #201E1B; --surface-2: #2B2925; --card: #201E1B;
+  --ink: #F2EDE3; --ink-2: #B9B4A8; --ink-3: #7F7A6F; --ink-mute: #A39E92;
+  --hair: rgba(242, 237, 227, 0.12); --hair-strong: rgba(242, 237, 227, 0.26);
+  --fill: rgba(242, 237, 227, 0.07); --fill-2: rgba(242, 237, 227, 0.12); --band: rgba(242, 237, 227, 0.11);
+  --primary: #F2EDE3; --primary-2: #FFFFFF; --on-primary: #1A1917;
+  --accent-ink: #FF9C7A; --accent-soft: #4B2516; --tracer-ink: #FF9C7A;
+  --data: #9D99FF; --data-soft: #2C2A52; --focus: #9D99FF;
+  --s1: #8E8AF5; --s2: #F07E55; --s3: #34BDD0; --s4: #D9A02C;
+  --win: #3FAE74; --win-ink: #7BD3A3; --good: #35C24B; --good-ink: #7DD98A; --warn-ink: #F0C66A; --bad: #FF6E62; --bad-ink: #FF9A8F;
+  --lead: #5AA2F2; --plane: #9A82FF;
+  --glass: rgba(36, 34, 30, 0.86); --mark: #4F4BC4; --shadow-lift: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+/* what lies on butter or ember is printed on it: dark words by day and by night. The intro is painted in its own colours and stays as it is. */
+:root[data-theme="dark"] :is(.lx-empty, .lib-empty, .mix-up, .coach-quote, .since, .freebar, .tr-free, .story, .tee-btn, .toast.big, .btn.primary, .drop.over, .lz-badge.got .lz-coin, .chip.badge .coin) {
+  --ink: #1A1917; --ink-2: #57544E; --ink-3: #8F8B83; --ink-mute: #6B675F; --surface: #FAF9F6; --surface-2: #F2F0EB; --bg: #ECEAE4; --on-primary: #FAF9F6; --primary: #1A1917; --primary-2: #2A282D;
+  --hair: rgba(11, 10, 11, 0.12); --hair-strong: rgba(11, 10, 11, 0.26); --fill: rgba(11, 10, 11, 0.05); --fill-2: rgba(11, 10, 11, 0.08); --band: rgba(11, 10, 11, 0.06);
+  --accent-ink: #A9441F; --accent-soft: #FBDCCD; --data: #6460D8; --data-soft: #E3E2F8; --win: #1f8a52; --win-ink: #16763f; --bad: #dc3c3d; --bad-ink: #b3261e; color: var(--ink);
+}
+::selection { background: var(--sulfur); color: #1A1917; }
+
+/* the lights go on or off in one soft cut */
+html.turning, html.turning body, html.turning :is(#app, #app *, .sheet, .sheet *) { transition: background-color 0.36s ease, color 0.36s ease, border-color 0.36s ease, fill 0.36s ease, stroke 0.36s ease !important; }
+
+/* a sheet lies over the page, so it is a shade lighter; a button that cannot be pressed yet is a quiet slab */
+:root[data-theme="dark"] .sheet:not(.st-dark) { --bg: #1A1916; --surface: #272521; --surface-2: #322F2A; }
+:root[data-theme="dark"] .btn.primary.im-go:disabled { --b-bg: #201E1B; --b-fg: #A39E92; color: #A39E92; }
+
+/* up is green and down is ember, on a dark ground */
+:root[data-theme="dark"] :is(.hx-delta.up b, .lz-d.up) { background: #1E3B28; color: #8FE0AE; }
+:root[data-theme="dark"] .hx-delta.down b { color: #FFA889; }
+:root[data-theme="dark"] .pw-tab thead th:last-child { color: var(--data); }

@@ -12,6 +12,7 @@ import { levelFor } from '../store/rewards.js';
 import { activeSub, lessons, clearHistory } from '../store/wallet.js';
 import { clearAnalyses } from '../store/library.js';
 import { isTestMode } from '../store/purchases.js';
+import { look, setLook } from './theme.js';
 import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
 
 /** two or three to choose from, on the row itself */
@@ -20,8 +21,8 @@ const seg = (label, options, get, set) => {
   draw(); return el;
 };
 
-/** state: the golfer's settings (app.js), save(): keeps them, go: to a page, back(): draws the page underneath again, intro(): plays it, measure(file, view): a LiDAR take as a swing */
-export function openMe({ state, save, go, back, intro, measure }) {
+/** state: the golfer's settings (app.js), save(): keeps them, go: to a page, change(): Home, ready to be changed, back(): draws the page underneath again, intro(): plays it, measure(file, view): a LiDAR take as a swing */
+export function openMe({ state, save, go, back, intro, measure, change }) {
   play('open');
   const sh = openSheet({ label: 'You: settings and plans', onClose: () => { put(); if (state.name !== was) back(); } }), was = state.name, L = levelFor(), sub = activeSub(); sh.el.classList.add('me-sheet');
   const away = (f) => () => { sh.close(); f(); };
@@ -48,6 +49,9 @@ export function openMe({ state, save, go, back, intro, measure }) {
       fieldRow('You swing', seg('You swing', [['right', 'Right'], ['left', 'Left']], () => state.hand, (v) => { state.hand = v; save(); })), tall, fold,
       fieldRow('Distances', seg('Distances in centimetres or inches', [['cm', 'cm'], ['in', 'Inches']], units, setUnits)),
       flipRow('Sound', { get: soundOn, set: setSound })),
+    rows(
+      fieldRow('Look', seg('Dark or light', [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']], look, setLook)),
+      goRow('Edit Home', away(change))),
     rows(
       goRow('Lowpoint Pro', away(() => openPlans()), { value: sub ? (sub.tier === 'pro' ? 'Your plan' : 'Member') : 'Try it free' }),
       goRow('Play the intro again', away(intro))),

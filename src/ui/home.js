@@ -223,7 +223,7 @@ export function lessonScreen(id, { topBar, go, measure = null }) {
   }))));
   // the same order as the lesson: the fixes and the coach's word on them, the plan, then what waits
   if (T.coach) main.append(h('blockquote', { class: 'coach-quote' }, h('span', { class: 'eyebrow' }, 'Coach’s note'), h('p', {}, coachNote(l))));
-  if (T.plan) {
+  if (T.plan && fixes.length) {
     main.append(h('section', { class: 'nx-sec' }, h('h2', {}, 'Your two weeks'), h('div', { class: 'plan-view' }, ...planView(l, { drillsAbove: true }))));
   }
   if (l.later) main.append(h('p', { class: 'note', style: { marginTop: '20px' } }, `${l.later} more ${l.later === 1 ? 'pattern was' : 'patterns were'} saved for the next lesson.`));

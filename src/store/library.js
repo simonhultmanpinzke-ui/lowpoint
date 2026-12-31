@@ -93,6 +93,9 @@ export async function openBody(clipId) { try { return (await tx('readonly', (st)
 export async function keepStill(clipId, url) { try { await tx('readwrite', (st) => st.put({ id: `still:${clipId}`, url }), SHELF); } catch { /* it is made again next time */ } }
 /** All of them: [[clip id, picture]] */
 export async function openStills() { try { return (await tx('readonly', (st) => req(st.getAll(window.IDBKeyRange.bound('still:', 'still;'))), SHELF)).map((r) => [r.id.slice(6), r.url]); } catch { return []; } }
+/** A picture for Home's wallpaper: on this phone only, and not part of the lesson history */
+export async function keepPicture(name, blob) { try { await tx('readwrite', (st) => st.put({ id: `home:${name}`, blob }), SHELF); return true; } catch { return false; } }
+export async function openPicture(name) { try { return (await tx('readonly', (st) => req(st.get(`home:${name}`)), SHELF))?.blob || null; } catch { return null; } }
 /** Every sketch, newest first */
 export async function listSketches() { try { return (await tx('readonly', (st) => req(st.getAll()), PAD)).sort((a, b) => (a.at < b.at ? 1 : -1)); } catch { return []; } }
 
@@ -120,8 +123,8 @@ export async function openAnalysis(lessonId) {
 export const asFile = (b, view) => (b instanceof File ? b : new File([b], `${view}.${/webm/.test(b.type || '') ? 'webm' : 'mp4'}`, { type: b.type || 'video/mp4' }));
 
 export async function dropAnalysis(lessonId) { try { await tx('readwrite', (st) => st.delete(lessonId), SHELF); } catch { /* there was none */ } }
-/** With the lesson history gone, the analyses go too; the videos stay in the library. */
-export async function clearAnalyses() { try { await tx('readwrite', (st) => st.clear(), SHELF); } catch { /* none kept */ } }
+/** With the lesson history gone, the analyses go too; the videos stay in the library, and Home's wallpaper stays. */
+export async function clearAnalyses() { try { await tx('readwrite', async (st) => { for (const id of await req(st.getAllKeys())) if (!String(id).startsWith('home:')) st.delete(id); }, SHELF); } catch { /* none kept */ } }
 
 async function prune() {
   const all = await listClips();

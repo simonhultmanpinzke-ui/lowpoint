@@ -1,6 +1,7 @@
 @import "./studio.css";
 @import "./self/self.css";
 @import "./home.css";
+@import "./homeedit.css";
 @import "./gallery.css";
 @import "./lessons.css";
 @import "./lesson/lesson.css";
@@ -10,6 +11,7 @@
 @import "./record.css";
 @import "./paywall.css";
 @import "./me.css";
+@import "./theme.css";
 /* Lowpoint, Round 13: the studio. A white gallery by day and a floodlit night after dark (the app follows the
    phone). Ink-black pills for what you press, rounded media cards, Inter set tight with one Instrument Serif
    italic word as the voice, and the red shot tracer as the only accent. Data colours (lead blue, trail pink,
@@ -72,7 +74,6 @@
   --ease: cubic-bezier(.2, .7, .2, 1);
   --spring: cubic-bezier(.34, 1.56, .64, 1);
 }
-:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* what is hidden stays hidden, whatever its class says */
 html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
@@ -1539,7 +1540,7 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 .btn::before { border-radius: 999px; border-width: 1.5px; }
 .btn.primary { --b-bg: var(--accent); --b-fg: var(--ink); }
 @media (hover: hover) { .btn.primary:hover { --b-bg: #F47A4D; } }
-.btn.gold { --b-bg: var(--data); --b-fg: #FFFFFF; }
+.btn.gold { --b-bg: var(--violet); --b-fg: #FFFFFF; }
 .btn.gold::before { box-shadow: none; }
 @media (hover: hover) { .btn.gold:hover { --b-bg: var(--violet-2); } }
 .btn:not(.primary):not(.gold):not(.ghost):not(.danger):not(.on-dark-btn) { --b-bg: transparent; --b-line: var(--ink); }
@@ -1551,7 +1552,7 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 .card { background: var(--surface); border: 0; border-radius: var(--radius); }
 .pill { border-radius: 999px; font: 600 13.5px/1 var(--font-ui); }
 .pill.plans { background: var(--ink); color: var(--on-primary); }
-.pill.tier.pro { background: var(--data); color: #FFFFFF; box-shadow: none; }
+.pill.tier.pro { background: var(--violet); color: #FFFFFF; box-shadow: none; }
 .avatar { font: 400 18px/1 var(--font-display); font-style: normal; background: var(--ink); color: var(--on-primary); }
 
 /* the halftone: white dots that thin out across a violet (or any) surface. Put .halftone on a box */
@@ -1594,11 +1595,11 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 .tabbar { background: linear-gradient(to top, var(--bg) 45%, color-mix(in srgb, var(--bg) 0%, transparent)); border-top: 0; padding: 10px 14px calc(10px + var(--sab, env(safe-area-inset-bottom, 0px))); pointer-events: none; }
 .tabbar-in { max-width: 420px; padding: 5px 6px; border-radius: 999px; background: var(--ink); pointer-events: auto; }
 .tab { min-height: 48px; color: rgba(247, 246, 242, 0.55); }
-.tab[aria-current="page"], .tab.hover { color: var(--on-primary); }
+.tab[aria-current="page"], .tab.hover { color: #FAF9F6; }
 .tab-ind { bottom: 7px; height: 3px; border-radius: 2px; background: var(--accent); }
 .tab-plus .tab-ic { width: 44px; height: 44px; background: var(--accent); color: var(--ink); }
 .tab-plus.hover .tab-ic { background: var(--on-primary); }
-@media (hover: hover) { .tab:not([aria-current="page"]):hover { color: var(--on-primary); } }
+@media (hover: hover) { .tab:not([aria-current="page"]):hover { color: #FAF9F6; } }
 
 /* ---------- top bar ---------- */
 .bar { background: color-mix(in srgb, var(--bg) 84%, transparent); border-bottom: 0; }
@@ -1618,7 +1619,7 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 .shout { font-size: clamp(60px, 18vw, 160px); line-height: 0.88; letter-spacing: 0.004em; }
 .scene .voice { font-size: clamp(28px, 8vw, 54px); line-height: 0.95; }
 .scene .kicker { font-family: var(--font-mono); }
-.scene-cobalt { position: absolute; isolation: isolate; background: var(--data); color: #FFFFFF; }
+.scene-cobalt { position: absolute; isolation: isolate; background: var(--violet); color: #FFFFFF; }
 .scene-cobalt .voice em, .scene-cobalt .shout em { color: var(--sulfur); }
 .scene-paper { background: var(--surface); color: var(--ink); }
 .scene-sulfur { background: var(--sulfur); color: var(--ink); }
@@ -1673,7 +1674,7 @@ h1 em, h1:not(.greet) em, h2 em, .greet em, .voice em, .shout em, .you-q em, .sh
 /* tips and the coach's note are sulfur: the voice that is not a measurement */
 
 /* what Pro opens is a violet halftone slab */
-.locked { position: relative; isolation: isolate; overflow: hidden; background: var(--data); color: #FFFFFF; border-radius: var(--radius); padding: 24px; }
+.locked { position: relative; isolation: isolate; overflow: hidden; background: var(--violet); color: #FFFFFF; border-radius: var(--radius); padding: 24px; }
 .locked::after {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.42) 1.15px, transparent 1.55px); background-size: 7px 7px;
@@ -1750,7 +1751,7 @@ details.disclose.mark-more { background: var(--surface-2); }
   --bg: #ECEAE4; --bg-2: #E2E0D9; --surface: #FAF9F6; --surface-2: #F2F0EB;
   --ink: #1A1917; --ink-2: #57544E; --ink-3: #8F8B83; --ink-mute: #6B675F;
   --accent: #EF6B3E; --accent-ink: #A9441F; --accent-soft: #FBDCCD; --tracer: #EF6B3E; --tracer-ink: #A9441F;
-  --data: #6460D8; --data-soft: #E3E2F8; --violet-2: #4F4BC4; --focus: #6460D8;
+  --data: #6460D8; --violet: #6460D8; --data-soft: #E3E2F8; --violet-2: #4F4BC4; --focus: #6460D8;
   --sulfur: #F3EBB2;
   --radius: 24px;
   --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;

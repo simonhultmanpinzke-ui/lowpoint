@@ -23,10 +23,10 @@ function curve(P) {
   return out;
 }
 
-/** @param o { go, pics: clipPics() of the screen, clips: Promise of the clips on this phone } */
-export function scoreline({ go, pics, clips }) {
+/** @param o { go, pics: clipPics() of the screen, clips: Promise of the clips on this phone, small: the number alone } */
+export function scoreline({ go, pics, clips, small = false }) {
   const all = lessons().filter((l) => l.kind === 'swing' && Number.isFinite(l.score)).slice().reverse(), now = all.filter((l) => l.scoreV >= 2), pts = (now.length >= 2 ? now : all).slice(-9);
-  const pro = !!activeSub(), n = pts.length, last = pts[n - 1], line = pro && n >= 2;
+  const pro = !!activeSub(), n = pts.length, last = pts[n - 1], line = pro && n >= 2 && !small;
   const svg = s('svg', { class: 'hx-plot', 'aria-hidden': 'true' }), el = h('section', { class: 'hx-score' + (last ? '' : ' none'), 'aria-label': 'Swing score' }, svg);
   let ro = null, W0 = 0, H0 = 0, drawn = false, tl = null, P = [], cur = n - 1, back = 0, first = true;
 
@@ -40,7 +40,7 @@ export function scoreline({ go, pics, clips }) {
   const rule = h('i', { class: 'hx-rule', 'aria-hidden': 'true' }), mark = h('i', { class: 'hx-mark', 'aria-hidden': 'true' }, h('i')), pic = h('span', { class: 'hx-pic-in' }), bub = h('button', { type: 'button', class: 'hx-pic', tabindex: '-1', 'aria-hidden': 'true', onclick: () => { play('tap'); go('lesson', pts[cur].id); } }, pic);
   const scrub = h('div', { class: 'hx-scrub', role: 'slider', tabindex: '0', 'aria-label': 'Your last swings', 'aria-valuemin': 1, 'aria-valuemax': n });
   el.append(read); if (line) el.append(rule, mark, scrub, bub);
-  if (!pro) el.append(h('button', { type: 'button', class: 'hx-pro', onclick: () => openPlans().then((k) => { if (k) go('home'); }) }, 'See your line with Pro'));
+  if (!pro && !small) el.append(h('button', { type: 'button', class: 'hx-pro', onclick: () => openPlans().then((k) => { if (k) go('home'); }) }, 'See your line with Pro'));
 
   // what the number says: this lesson, and how far it is from the one before
   const say = (i, quick) => {
@@ -74,7 +74,7 @@ export function scoreline({ go, pics, clips }) {
   const draw = (anim) => {
     const W = (W0 = el.clientWidth), H = (H0 = el.clientHeight); if (!W || !H) return; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren(); P = [];
     const wide = Math.max(...pts.map((l) => String(l.score).length)), numW = ((digits.el.offsetWidth * 0.92) / String(last.score).length) * wide, left = 20 + Math.max(numW, 96), x1 = W - 34, gap = n > 1 ? Math.min(W > 500 ? 112 : 74, (x1 - left - 34) / (n - 1)) : 0, x0 = x1 - gap * (n - 1), top = 46, foot = H - 26;
-    if (!line) { if (pro || n < 1) return; const y0 = foot - 12, y1 = top + 14; svg.append(s('path', { class: 'hx-ghost', d: `M${num(left + 24)} ${y0}C${num(left + (x1 - left) * 0.45)} ${y0 - 4} ${num(left + (x1 - left) * 0.6)} ${num((y0 + y1) / 2)} ${x1} ${y1}` }), s('circle', { class: 'hx-ghost-end', cx: x1, cy: y1, r: 6 })); return; }
+    if (!line) { if (pro || small || n < 1) return; const y0 = foot - 12, y1 = top + 14; svg.append(s('path', { class: 'hx-ghost', d: `M${num(left + 24)} ${y0}C${num(left + (x1 - left) * 0.45)} ${y0 - 4} ${num(left + (x1 - left) * 0.6)} ${num((y0 + y1) / 2)} ${x1} ${y1}` }), s('circle', { class: 'hx-ghost-end', cx: x1, cy: y1, r: 6 })); return; }
     const v = pts.map((l) => l.score); let lo = Math.min(...v), hi = Math.max(...v); const pad = Math.max(1, (14 - (hi - lo)) / 2); lo -= pad; hi += pad;
     P = pts.map((l, i) => [x0 + gap * i, foot - ((l.score - lo) / (hi - lo)) * (foot - top)]);
     const id = 'hx' + Math.random().toString(36).slice(2, 7), d = `M${num(P[0][0] - 90)} ${num(P[0][1])}L${num(P[0][0])} ${num(P[0][1])}${curve(P)}`, end = `L${num(P[n - 1][0])} ${H}L${num(P[0][0] - 90)} ${H}Z`;

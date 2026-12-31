@@ -25,6 +25,7 @@ import { openPlans } from './paywall.js';
 import { openMe as meSheet } from './me.js';
 import { flame } from './sheet.js';
 import { play, haptic, answerEveryTap } from './sound.js';
+import { followLook } from './theme.js';
 import { readySaver } from '../util/handover.js';
 import { liveStreak, connectCloud, onWallet, isPro, activeSub, W, lessonById } from '../store/wallet.js';
 import { startStore } from '../store/purchases.js';
@@ -91,7 +92,7 @@ function topBar(ctx, right, { dark = false, back = null, bare = false } = {}) {
 }
 
 /** You: name, swing side, height, sound, plans, the legal pages, the intro again and deleting the history (me.js). */
-const openMe = () => meSheet({ state, save: savePrefs, go, intro: runIntro, back: () => go(...lastTab), measure: (f, v) => { pick('swing'); state.capture = 'real'; state.files[v] = f; go('import'); } });
+const openMe = () => meSheet({ state, save: savePrefs, go, change: () => go('home', 'change'), intro: runIntro, back: () => go(...lastTab), measure: (f, v) => { pick('swing'); state.capture = 'real'; state.files[v] = f; go('import'); } });
 
 function runIntro() {
   intro(document.body, {
@@ -126,7 +127,7 @@ export function go(screen, arg) {
   queueMicrotask(() => watchTitle(r));
   if (!/^(reveal|process|home)$/.test(screen) && !state.revealFly && !document.documentElement.dataset.move) queueMicrotask(() => arrive(r));
   const tabs = (id) => tabBar(id, { go: beside, openMe, plus: openNew });
-  if (screen === 'home') { const hs = homeScreen({ pick, go: toPast, name: state.name, openMe, sample: trySample }); screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
+  if (screen === 'home') { const hs = homeScreen({ pick, go: toPast, name: state.name, openMe, sample: trySample, film: () => go('record'), change: arg === 'change' }); lastTab = ['home']; screenDispose = hs.dispose; return r.append(...hs.els, tabs('home')); }
   if (screen === 'import') { const is = importer(); screenDispose = is.dispose; return r.append(...is.els); }
   if (screen === 'mark') return markScreen(r, arg || 0);
   if (screen === 'process') return processScreen(r);
@@ -614,7 +615,7 @@ function processScreen(r) {
 let growFrom = null;
 
 export function boot() {
-  followTextSize(); startGliding();
+  followTextSize(); followLook(); startGliding();
   const q = location.search;
   if (/[?&]debug\b/.test(q)) { window.__tl = state; window.__tlgo = go; window.__tlw = W; } // test hooks for the e2e scripts
   const route = () => {
