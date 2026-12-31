@@ -90,6 +90,8 @@ export class ClubEye {
     const twice = shownAgain(this.G); for (let k = 0; k < n; k++) if (E[k]) { if (g.H[k]) E[k].hands = g.H[k]; if (twice[k]) E[k].again = true; }
     // (where the golfer is, and whether there is anything at the places it was not sure of: clubhead.js credible)
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].body = lm[k] ? outline(lm[k], S) : null; for (const c of E[k].cand) if (c.p < SURE) c.bare = this.differs(k, c); }
+    // (and whether anything lies there that did not while the club was up in the air: the ball does, and a mark in the grass)
+    const up = this.lawn(lm, g.H, fs); if (up) for (let k = up.to; k < n; k++) if (E[k]?.eye) for (const c of E[k].cand) if (c.p < 0.97) c.news = this.differs(k, c, up.plate);
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].shaft = this.shaft(k, E[k]); E[k].rays = this.rays(k, E[k], lm[k]); if (k % 16 === 15 && pause) await pause(); }
     this.hands = g.H; this.grip = g.M; return E;
   }
@@ -97,9 +99,16 @@ export class ClubEye {
   /** the scene without the golfer */
   ground() { const { G } = this, n = G.length, m = Math.min(n, 21); return (this.scene ||= middle(Array.from({ length: m }, (_, i) => G[Math.floor(((i + 0.5) * n) / m)]))); }
 
-  /** how much frame k shows something else at a place than the scene without the golfer, in greys (of 255), give or take three pixels of a phone that shakes; NaN where the scene is not known */
-  differs(k, c) {
-    const { G, w, h, q, x0, y0 } = this, g = G[k], s = this.ground(), cx = Math.round(c.x / q - x0 - 0.5), cy = Math.round(c.y / q - y0 - 0.5), r = Math.max(3, Math.round((0.022 * this.S) / q) + 1), H = new Uint16Array(256); let least = NaN;
+  /** the scene while the hands are high for the first time, with the club well off the ground: { plate, to: the frame they are down again }, or null */
+  lawn(lm, H, fs) {
+    const y = (f, a, b) => (f[a][1] + f[b][1]) / 2, high = lm.map((f, k) => (f && H[k] ? (y(f, 23, 24) - H[k][1]) / Math.max(1, y(f, 23, 24) - y(f, 11, 12)) : 0)), m = Math.max(2, Math.round(0.1 * fs));
+    const a = high.findIndex((v, k) => v > 0.6 && high.slice(k, k + m).every((v) => v > 0.5)); if (a < 0) return null; let b = a; while (b < high.length && high[b] > 0.5) b++;
+    const N = Math.min(11, b - a); return { plate: middle(Array.from({ length: N }, (_, i) => this.G[a + Math.floor(((i + 0.5) * (b - a)) / N)])), to: b };
+  }
+
+  /** how much frame k shows something else at a place than the scene without the golfer (or the one given), in greys (of 255), give or take three pixels of a phone that shakes; NaN where the scene is not known */
+  differs(k, c, s = this.ground()) {
+    const { G, w, h, q, x0, y0 } = this, g = G[k], cx = Math.round(c.x / q - x0 - 0.5), cy = Math.round(c.y / q - y0 - 0.5), r = Math.max(3, Math.round((0.022 * this.S) / q) + 1), H = new Uint16Array(256); let least = NaN;
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
       H.fill(0); let m = 0;
       for (let y = Math.max(0, cy - r, -dy); y <= Math.min(h - 1, cy + r, h - 1 - dy); y++) for (let x = Math.max(0, cx - r, -dx); x <= Math.min(w - 1, cx + r, w - 1 - dx); x++) { const a = g[y * w + x], b = s[(y + dy) * w + x + dx]; if (a && b) { H[a > b ? a - b : b - a]++; m++; } }

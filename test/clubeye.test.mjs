@@ -49,6 +49,14 @@ function draw(hands, th, { club = true } = {}) {
   check(!other[0] && !other[1], `in steady light it is the picture asked for, never a nearer one that looks more like it (${other.join(' and ')} are not)`);
 }
 
+{ // the ball lies there all the time, the clubhead comes to it: what is new at a place, against the scene while the hands were up
+  const spot = [330, 300], put = (g, r, v) => { const o = Uint8Array.from(g); for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) o[(spot[1] + y) * W + spot[0] + x] = v; return o; }, n = 24, up = (k) => k >= 6 && k < 16, h = (k) => (up(k) ? [240, 140] : [230, 216]);
+  const e = new ClubEye({ W, H, S }), H0 = Array.from({ length: n }, (_, k) => h(k)), lm = H0.map(() => { const f = Array.from({ length: 33 }, () => [200, 200, 0, 1]); for (const j of [11, 12]) f[j] = [204, 134, 0, 1]; for (const j of [23, 24]) f[j] = [200, 215, 0, 1]; return f; });
+  for (let k = 0; k < n; k++) { const g = put(draw(h(k), 0, { club: false }).g, 3, 250); e.keep(k === 20 || k < 5 ? put(g, 7, 40) : g); } const u = e.lawn(lm, H0, 30), at = { x: spot[0] + 0.5, y: spot[1] + 0.5 };
+  check(u?.to === 16 && e.differs(18, at, u.plate) < 6 && e.differs(20, at, u.plate) > 9, `where the ball lies nothing is new (${u && e.differs(18, at, u.plate)} greys), until the clubhead is there (${u && e.differs(20, at, u.plate)})`);
+  check(e.lawn(lm, H0.map(() => [230, 216]), 30) === null, 'hands that never go up leave nothing to hold it against');
+}
+
 { // a sign in the background lights up again and again, the club goes by
   const n = 40, H0 = Array.from({ length: n }, (_, k) => [200 + 4 * k, 200 - 3 * k]), club = (k) => ({ x: 200 + 9 * k, y: 300 - 5 * k, p: k % 5 ? 0.6 : 0.95 }), sign = (p) => ({ x: 330 + rnd(), y: 120 + rnd(), p });
   const E = H0.map((h, k) => ({ eye: true, hands: h, cand: k % 4 === 0 ? [sign(0.4), club(k)] : [club(k)] })); dropScenery(E, H0, S);
@@ -117,6 +125,9 @@ function draw(hands, th, { club = true } = {}) {
   const E4 = film((k) => { const [x, y] = true2(k); return { x, y, p: 0.97 }; }); E4[118].cand = [{ ...aside(118, 50), p: 0.82 }]; for (const j of [116, 120]) E4[j].cand[0].p = 0.8;
   const half = Object.fromEntries(Object.entries(P).map(([p, k]) => [p, k / 2])), F = headPath(E4.filter((_, k) => k % 2 === 0), { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs: 30, seedK: 5, mark: true2(10), sure: 1, kImp: 47.5, P: half, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path, far = (k) => Math.hypot(F[k / 2].x - true2(k)[0], F[k / 2].y - true2(k)[1]) / S;
   check(far(118) < 0.04 && !F[59].seen, `a bird in the sky beside the golfer, named for the clubhead in one picture, is not taken for it (off by ${(100 * far(118)).toFixed(1)} % of the height)`);
+  // on the way down at 30 pictures a second the club points at the phone and is not seen; the ball lies where it lay all the time, and is named for the head. (What is new there tells the two apart)
+  const lies = [true2(10)[0] + 8, true2(10)[1] + 3], ball = (news) => { const E = film(() => null).map((e, k) => { const [x, y] = true2(k); return { ...e, cand: k === 92 ? [{ x: lies[0], y: lies[1], p: 0.6, news }] : [{ x, y, p: 0.97 }] }; }); const q = headPath(E.filter((_, k) => k % 2 === 0), { view: 'dtl', dir: 1, W: Wd, H: Hd, L, s, fs: 30, seedK: 5, mark: true2(10), sure: 1, kImp: 47.5, P: half, club: '7i', edge: (k, x, y) => Math.min(x, y, Wd - x, Hd - y) }).path[46]; return Math.hypot(q.x - lies[0], q.y - lies[1]) / S; };
+  check(ball(3) > 0.1 && ball(40) < 0.02, `the ball itself is not taken for the clubhead on its way down (${(100 * ball(3)).toFixed(0)} % of the height from it), a head beside it is (${(100 * ball(40)).toFixed(0)})`);
   // framed tightly, the ball at the edge of the picture: half way back the club points at the phone, its head a blur in front of the hands. The network does not see it and names the
   // edge for want of anything better, with an eighth to a quarter of its certainty; the rest lies all over the picture (30 December, a film of Simon's: the club swung out to the right there)
   const right = 345, atPhone = (k) => k >= 31 && k <= 36, spread = Array.from({ length: 36 }, () => 0.005), tight = (named) => { const E = film(() => null).map((e, k) => { const h = hand(k), [x, y] = true2(k); return { ...e, body: null, out: null, ...(atPhone(k) ? named(k, h) : { cand: [{ x, y, p: 0.97 }] }) }; });

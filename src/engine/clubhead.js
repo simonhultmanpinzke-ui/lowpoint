@@ -439,7 +439,9 @@ function credible(E, o) {
   return E.map((e, k) => {
     if (!e?.eye || !(k >= P.P2 && k <= P.P9)) return e; const top = o.view === 'dtl' && e.body && k >= a && k <= b, cand = e.cand.map((c) => {
       const on = top ? 1 - ramp(beside(e.body, c.x, c.y), 0, 0.02) : 0, bare = isNum(c.bare) && !(o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.15 * o.L) && !(o.edge && o.edge(k, c.x, c.y) <= NEAR * o.L) ? 1 - (k >= a && k <= b ? ramp(c.bare, 8, 12) : ramp(c.bare, 3, 6)) : 0;
-      return { ...c, p: c.p * (1 - on * (1 - 0.5 * ramp(c.p, 0.9, 0.98))) * (1 - bare * (1 - ramp(c.p, 0.5, 0.75))) };
+      // before the hit, round about the ball: where nothing lies that was not there while the club was up in the air, that is the ball itself or a mark in the grass, not the head
+      const old = isNum(c.news) && isNum(o.kImp) && k < o.kImp && k >= P.P5 && o.mark && Math.hypot(c.x - o.mark[0], c.y - o.mark[1]) < 0.3 * o.L ? 1 - ramp(c.news, 6, 9) : 0;
+      return { ...c, p: c.p * (1 - on * (1 - 0.5 * ramp(c.p, 0.9, 0.98))) * (1 - bare * (1 - ramp(c.p, 0.5, 0.75))) * (1 - old * (1 - ramp(c.p, 0.9, 0.97))) };
     }); return { ...e, cand: cand.filter((c) => c.p > 0.01).sort((x, y) => y.p - x.p) };
   });
 }
