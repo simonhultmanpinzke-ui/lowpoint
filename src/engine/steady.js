@@ -107,13 +107,20 @@ export async function cameraPath(G, w, h, lm, S, k0, fs, { least = 0.005, until 
   const feet = [(f0[27][0] + f0[28][0]) / 2, (f0[27][1] + f0[28][1]) / 2], hips = [(f0[23][0] + f0[24][0]) / 2, (f0[23][1] + f0[24][1]) / 2], out = new Array(n).fill(null); out[k0] = { ...ONE }; let lost = 0;
   const pyr = new Array(n), at = (k) => (pyr[k] ||= pyramid(G[k], w, h)), lo = S > 150 ? 1 : 0, moved = (M) => Math.max(...[feet, hips].map((p) => { const q = toFrame(M, ...p); return Math.hypot(q[0] - p[0], q[1] - p[1]); })) / S;
   for (const dir of [1, -1]) {
-    let ref = k0, Mr = { ...ONE }, X = places(at(k0), golfer(f0, w, h, S), lo), cur = { ...ONE };
+    let ref = k0, Mr = { ...ONE }, X = places(at(k0), golfer(f0, w, h, S), lo), cur = { ...ONE }, held = [], last = k0; // (held: the pictures since `last` in which the phone was taken to be where it was)
     for (let k = k0 + dir; k >= 0 && k < n; k += dir) {
       const Q = at(k), mask = golfer(lm[k], w, h, S);
       // the plainest answer that fits: where it was a moment ago, slid a little, or turned and nearer or further off as well
-      const best = (from) => { const L = from.map((M) => [M, 1]); for (const M of from) for (const slide of [true, false]) { const r = lay(X, Q, mask, M, feet, S, lo, slide); if (r) L.push([r.M, slide ? 0.97 : 0.94]); } let b = null; for (const [M, u] of L) { const f = misfit(X, Q, mask, M, lo), c = (f.cost + 0.01) / u; if (!b || c < b.c) b = { M, c, cost: f.cost, sight: f.sight }; } return b; };
+      const best = (from) => { const L = from.map((M) => [M, 1]); for (const M of from) for (const slide of [true, false]) { const r = lay(X, Q, mask, M, feet, S, lo, slide); if (r) L.push([r.M, slide ? 0.97 : 0.94]); } let b = null; for (const [M, u] of L) { const f = misfit(X, Q, mask, M, lo), c = (f.cost + 0.01) / u; if (!b || c < b.c) b = { M, c, cost: f.cost, sight: f.sight, still: u === 1 }; } return b; };
       const was = mul(cur, inv(Mr)); let r = best(ref === k0 && moved(cur) > 0.01 ? [was, { ...ONE }] : [was]), ok = r.cost < 0.4 && r.sight > 0.5;
       if (!ok && ref !== k - dir) { ref = k - dir; Mr = cur; X = places(at(ref), golfer(lm[ref], w, h, S), lo); r = best([{ ...ONE }]); ok = r.cost < 0.4 && r.sight > 0.3; }
+      if (ok && r.still) held.push({ k, cost: r.cost, X, Mr });
+      else if (ok && held.length) {
+        // it went on all the while, too little at a time to tell: evenly from there to here, where the pictures do not say otherwise (1 January, r020: 2.5 cm in one leap after ten still pictures)
+        const A = out[last], B = mul(r.M, Mr), n = Math.min(Math.abs(k - last), Math.max(2, Math.round(0.5 * fs))), far = [feet, hips].map((p) => { const a = toFrame(A, ...p), b = toFrame(B, ...p); return Math.hypot(a[0] - b[0], a[1] - b[1]); });
+        if (Math.max(...far) > 0.002 * S) for (const H of held) { const u = Math.max(0, 1 - Math.abs(k - H.k) / n), M = { a: A.a + u * (B.a - A.a), b: A.b + u * (B.b - A.b), x: A.x + u * (B.x - A.x), y: A.y + u * (B.y - A.y) }; if (misfit(H.X, at(H.k), golfer(lm[H.k], w, h, S), mul(M, inv(H.Mr)), lo).cost <= 1.02 * H.cost + 0.002) out[H.k] = M; }
+      }
+      if (!ok || !r.still) { held = []; last = k; }
       if (ok) cur = mul(r.M, Mr); else { lost++; ref = k; Mr = cur; X = places(Q, mask, lo); }
       out[k] = { ...cur }; info?.push({ k, ok, cost: r?.cost, sight: r?.sight, ref }); if (pause && k % 4 === 0) await pause();
     }

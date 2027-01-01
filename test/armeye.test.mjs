@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 let bad = 0; const ok = (c, t) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${t}`); if (!c) bad++; };
 let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, nrm = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd());
-const JOINTS = PLACES.slice(0, 6), none = JOINTS.map(() => [0, 0]), T0 = { ...ARMS, lean: null, seen: none, dots: none };
+const JOINTS = PLACES.slice(0, 6), T0 = { ...ARMS, lean: null };
 const S = 400, fs = 60, n = 90;
 /** arms that go up and come down again */
 const truth = (hand) => { const sd = sides(hand); return Array.from({ length: n }, (_, k) => { const u = k / fs, a = 1.6 * Math.sin(2.1 * u) ** 2, o = {}; JOINTS.forEach((j, i) => { const r = [0, 0, 0.17, 0.17, 0.33, 0.33][i] * S, x0 = 500 + (i % 2 ? -40 : 40) * (i < 4 ? 1 : 0.2); o[sd[j]] = [x0 - r * Math.sin(a), 300 + r * Math.cos(a)]; }); return o; }); };
@@ -23,14 +23,14 @@ for (const hand of ['right', 'left']) {
 }
 { // where both mean the same place, a bit of each; and what each is off by on average is taken out, the other way round for a left-hander
   for (const hand of ['right', 'left']) {
-    const T = truth(hand), z = hand === 'left' ? -1 : 1, lm = body(T, () => [z * 0.03 * S, 0, 0.9]), A = seen(T, hand, (p) => [{ x: p[0] - z * 0.02 * S, y: p[1], p: 0.95 }]), all = (x) => JOINTS.map(() => [x, 0]);
-    const c = armsTogether(lm, A, { fs, S, hand, T: { ...ARMS, seen: all(-0.02), dots: all(0.03), lean: null } }), e = worst(c, T); ok(e < 0.006 * S, `${hand}-handed: what each is off by on average is taken out (${(e / S * 100).toFixed(1)} %)`);
+    const T = truth(hand), z = hand === 'left' ? -1 : 1, lm = body(T, () => [z * 0.03 * S, 0, 0.9]), A = seen(T, hand, (p) => [{ x: p[0] - z * 0.02 * S, y: p[1], p: 0.95 }]), all = (x) => JOINTS.map(() => [x, 0].map((v) => [v, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+    const c = armsTogether(lm, A, { fs, S, hand, T: { ...ARMS, lean: { fo: { lo: [0, 0, 0], hi: [0, 0, 0], seen: all(0.02), dots: all(-0.03) } } } }), e = worst(c, T); ok(e < 0.006 * S, `${hand}-handed: what each is off by on average is taken out (${(e / S * 100).toFixed(1)} %)`);
   }
 }
-{ // face on, what each is off by goes with the pose (armlean.js): the same for both hands, and no jump when the hands leave the poses it was fitted to
-  const T = truth('right'), a = armsTogether(body(T), seen(T, 'right', (p) => [{ x: p[0], y: p[1], p: 0.9 }]), { fs, S, hand: 'right' }), R = sides('right'), Z = sides('left');
-  const b = armsTogether(body(T).map((f) => { const g = f.map((p) => [1000 - p[0], ...p.slice(1)]); for (const j of [...JOINTS, 'leadHip', 'trailHip']) g[Z[j]] = [1000 - f[R[j]][0], ...f[R[j]].slice(1)]; return g; }), seen(T, 'right', (p) => [{ x: 1000 - p[0], y: p[1], p: 0.9 }]), { fs, S, hand: 'left' });
-  const e = Math.max(...a.map((o, k) => Math.max(...JOINTS.map((j) => Math.hypot(o[R[j]][0] - (1000 - b[k][Z[j]][0]), o[R[j]][1] - b[k][Z[j]][1]))))); ok(e < 1e-6 * S, `what goes with the pose goes the other way round for a left-hander (${(e / S * 100).toFixed(2)} %)`);
+for (const view of ['fo', 'dtl']) { // what each is off by goes with the pose (armlean.js): the same for both hands, and no jump when the hands leave the poses it was fitted to
+  const T = truth('right'), a = armsTogether(body(T), seen(T, 'right', (p) => [{ x: p[0], y: p[1], p: 0.9 }]), { fs, S, view, hand: 'right' }), R = sides('right'), Z = sides('left');
+  const b = armsTogether(body(T).map((f) => { const g = f.map((p) => [1000 - p[0], ...p.slice(1)]); for (const j of [...JOINTS, 'leadHip', 'trailHip']) g[Z[j]] = [1000 - f[R[j]][0], ...f[R[j]].slice(1)]; return g; }), seen(T, 'right', (p) => [{ x: 1000 - p[0], y: p[1], p: 0.9 }]), { fs, S, view, hand: 'left' });
+  const e = Math.max(...a.map((o, k) => Math.max(...JOINTS.map((j) => Math.hypot(o[R[j]][0] - (1000 - b[k][Z[j]][0]), o[R[j]][1] - b[k][Z[j]][1]))))); ok(e < 1e-6 * S, `${view}: what goes with the pose goes the other way round for a left-hander (${(e / S * 100).toFixed(2)} %)`);
   const step = Math.max(...a.slice(1).map((o, k) => Math.max(...JOINTS.map((j) => Math.hypot(o[R[j]][0] - a[k][R[j]][0], o[R[j]][1] - a[k][R[j]][1]))))), was = Math.max(...T.slice(1).map((o, k) => Math.max(...JOINTS.map((j) => Math.hypot(o[R[j]][0] - T[k][R[j]][0], o[R[j]][1] - T[k][R[j]][1]))))); ok(step < 1.6 * was + 0.004 * S, `and it does not jump (${(step / S * 100).toFixed(1)} % a frame, the arms themselves ${(was / S * 100).toFixed(1)} %)`);
 }
 { // for a tenth of a second it takes the one wrist for the other

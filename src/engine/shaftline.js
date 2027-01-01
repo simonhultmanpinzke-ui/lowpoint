@@ -10,7 +10,8 @@ export const SHAFT = { half: [0.009, 0.018], side: [0.085, 0.035], sd: [0.045, 0
 /**
  * @param g the picture, b the scene without the golfer (greys, 0: not shown), w, h: their size
  * @param from, to: the end by the hands and the one at the head, S: the golfer's height, all in these pictures' pixels
- * @returns { from, to: the ends moved onto the line, q: how much of it is there (0 to 1), bow: how far its middle is to the side of the straight line (to the left of from -> to on the screen's axes: along [-uy, ux]), when it is bent } or null when no line is clear
+ * @param T SHAFT, with mid: how far the middle of the line as it is given is to the side of its straight one (in pixels, for `on`)
+ * @returns { from, to: the ends moved onto the line, q: how much of it is there (0 to 1), on: how much there is under the line as it was given, lead: how much more than of any other line, bow: how far its middle is to the side of the straight line (to the left of from -> to on the screen's axes: along [-uy, ux]), when it is bent } or null when no line is clear
  */
 export function shaftLine(g, b, w, h, from, to, S, T = SHAFT) {
   const dx = to[0] - from[0], dy = to[1] - from[1], L = Math.hypot(dx, dy), least = L > 0.24 * S ? T.least : T.short; if (!(L > 0.15 * S)) return null;
@@ -46,8 +47,12 @@ export function shaftLine(g, b, w, h, from, to, S, T = SHAFT) {
     if (c.jc) { const { ja, jb, jc } = c; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) tryAt(ja + x, jb + y, jc + z); }
     if (c.v < best.v + 0.03) c = best;
   }
-  return { from: put(from, c.ja), to: put(to, c.jb), q: c.q, lead, ...(c.jc ? { bow: c.jc * step } : null) };
+  const on = Math.max(...[-2, -1, 0, 1, 2].map((j) => bent(j, j, (T.mid || 0) / step)));
+  return { from: put(from, c.ja), to: put(to, c.jb), q: c.q, on, lead, ...(c.jc ? { bow: c.jc * step } : null) };
 }
+
+/** the club as it is drawn, looked at once more (clubeye.js layOn): only a line that is nearly all there counts, and it may lie a little further beside the head than where that was found */
+export const LAID = { ...SHAFT, side: [0.065, 0.05], sd: [0.05, 0.035], least: 0.6, short: 0.65, more: 0.2 };
 
 /** every line from the hands (shaftRays): from how far off to how far out it is followed and in what steps, how far beside the hands it may start (in golfer's heights), every how many degrees, and how much of it (times `full`) makes a clear one */
 export const RAYS = { half: SHAFT.half, side: 0.06, from: 0.06, to: 0.42, step: 0.012, turn: 3, least: 0.42, grain: 9, full: 0.15 };

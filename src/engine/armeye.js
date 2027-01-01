@@ -32,15 +32,12 @@ export async function lookAtArms(eye, net, lm, { hand = 'right', fs = 60, S = ey
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), JOINTS = ['leadSh', 'trailSh', 'leadEl', 'trailEl', 'leadWr', 'trailWr'];
 /**
- * How the two are put together, in golfer's heights. seen, dots: how far, on average, the close look and the body model's dots put each joint from where one sees it, down the
- * line (to the right and down, for a right-handed golfer; face on it goes with the pose, armlean.js). mix: how much of the close look where the two mean the same place; same: how far apart that is; dot, dim: what the dot costs beside a sure
+ * How the two are put together, in golfer's heights. lean: how far each puts a joint from where one sees it, by view and pose (armlean.js). mix: how much of the close look where the two mean the same place; same: how far apart that is; dot, dim: what the dot costs beside a sure
  * sighting, and one the body model is not sure of; free: how fast a joint goes at most (a second); fc: how quickly it may change its way, quick: how far beside
  * that way the sightings have to lie before it may three times as quickly (from, over)
  */
 export const ARMS = {
   lean: LEAN,
-  seen: [[-0.013, 0.017], [0.002, 0.005], [-0.007, 0.018], [-0.007, 0.002], [-0.011, 0.007], [0.009, 0.001]],
-  dots: [[-0.005, -0.002], [0.02, -0.01], [-0.011, 0.012], [0.002, -0.004], [-0.01, 0.003], [0.002, 0.008]],
   mix: [0.3, 0.3, 0.4, 0.4, 0.5, 0.5], same: 0.05, dot: 0.7, dim: 1.5, free: [2.2, 2.2, 4.5, 4.5, 7, 7], shake: 0.012, fc: [7, 7, 11, 11, 14, 14], quick: [0.012, 0.012],
 };
 
@@ -53,7 +50,7 @@ export const ARMS = {
  */
 export function armsTogether(lm, A, { fs, S, view = 'fo', hand = 'right', T = ARMS } = {}) {
   const n = lm.length, sd = sides(hand), dt = 1 / fs, sx = hand === 'left' ? -S : S; if (!(S > 0) || !A?.some(Boolean)) return null;
-  const out = Array.from({ length: n }, () => ({})), pose = T.lean && view === 'fo' ? lm.map((f) => poseOf(f, sd, S, hand === 'left' ? -1 : 1)) : null, at = (B, i, k, p) => { const d = pose ? leanOf(T.lean[B][i], pose[k]) : T[B][i].map((x) => -x); return [p[0] + d[0] * sx, p[1] + d[1] * S]; };
+  const out = Array.from({ length: n }, () => ({})), L = T.lean?.[view], pose = L && lm.map((f) => poseOf(f, sd, S, hand === 'left' ? -1 : 1, L)), at = (B, i, k, p) => { if (!L) return [p[0], p[1]]; const d = leanOf(L[B][i], pose[k]); return [p[0] + d[0] * sx, p[1] + d[1] * S]; };
   JOINTS.forEach((name, i) => {
     const j = sd[name], place = PLACES.indexOf(name), mix = T.mix[i], Q = [], K = [];
     for (let k = 0; k < n; k++) {

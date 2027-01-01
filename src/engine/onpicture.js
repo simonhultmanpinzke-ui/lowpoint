@@ -19,7 +19,10 @@ export const NEAR = [0.09, 0.2, 0.2, 0.09, 0.25, 0.25, 0.25, 0.25];
 // The shoulders on the video go with the dots much further than in the 3D golfer: a dot sits on top of the shoulder, where one looks for it, and the joint a few
 // centimetres under it. Against shoulders marked by eye on 29 real golfers they went from 9 cm off to 6 from behind, and from 7.3 to 6.5 face on
 export const ON_VIDEO = { fo: [0.7, 0.15, 4], dtl: [0.9, 0.15, 4] }; // how much of the dot, how far off it counts half as much, and how sharply it is let go of further out
-export const UPCLOSE = [0.2, 0.4]; // from how sure a sighting of an arm up close (armeye.js) counts, and over how much more it comes to count in full
+// from how sure a sighting of an arm up close (armeye.js) counts, over how much more it comes to count in full, and how much it counts at the least: where neither the close look nor the dot is sure of an
+// arm, in the finish above all, what the two make of it together is still nearer than the solved body, which guesses (1 January, 1,207 joints marked by eye in 101 films: 52 in 100 of the solved ones
+// lay more than 10 cm off in the finish face on, 10 in 100 of these)
+export const UPCLOSE = [0.2, 0.4, 0.8];
 export const SURE = { d: 0.08 }; // metres: how much better one way round has to fit than the other before it is certain which dot is which
 
 // how a phone usually stands: where, and how far from it most do (0: anything goes); and how many dots count as one, as they err together
@@ -136,7 +139,7 @@ function drawnJoints(v, F, heightM, shoulders = null, hand = 'right') {
       // (evened out, so that a limb that comes and goes does not make the drawing jump; but a dot that jumps away is let go of at once)
       const close = dot.map((a, k) => { if (!a) return 0; const u = leg ? Math.max(0, Math.min(1, legs[e][k])) : 0; return (g0[g] + (0.95 - g0[g]) * u) / (1 + (near(a, at[e][k]) / (s * far[g] * (1 + 3 * u))) ** (e2[g] + 2 * u)); }), pull = even(dot.map((a, k) => (a ? close[k] * Math.max(0, Math.min(1, leg ? (a[3] + 0.3) / 0.4 : (a[3] - 0.05) / 0.45)) : 0)), 6);
       for (let k = 0; k < n; k++) { const q = at[e][k], a = dot[k], w = Math.max(0, Math.min(close[k], pull[k])); out[k][i + e] = [q[0] + w * ((a ? a[0] : 0) - q[0]), q[1] + w * ((a ? a[1] : 0) - q[1])]; }
-      const sure = leg || g > 2 ? null : told(js[e]); if (sure) for (let k = 0; k < n; k++) { const a = arms[k][js[e]], u = Math.max(0, Math.min(1, sure[k])), o = out[k][i + e]; if (a) out[k][i + e] = [o[0] + u * (a[0] - o[0]), o[1] + u * (a[1] - o[1])]; }
+      const sure = leg || g > 2 ? null : told(js[e]); if (sure) for (let k = 0; k < n; k++) { const a = arms[k][js[e]], u = Math.max(UPCLOSE[2], Math.min(1, sure[k])), o = out[k][i + e]; if (a) out[k][i + e] = [o[0] + u * (a[0] - o[0]), o[1] + u * (a[1] - o[1])]; }
     }
   }
   return { out, p, put };

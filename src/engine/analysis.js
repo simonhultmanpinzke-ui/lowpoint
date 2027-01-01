@@ -356,6 +356,9 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       // the club and hands as drawn on this video: smoothed so the paths follow the motion, not the jitter
       // (held exactly as tracked at address and at impact, where it matters most)
       if (tr.club) tr.clubDisp = tr.headCentred ? smoothHeads(tr.club, fs, { anchors: [addrK], hit: kImp >= 0 ? kImp : null }) : smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
+      // (and held against the pictures once more, which are not needed after that)
+      if (tr.headCentred && tr.heads?.at) tr.clubDisp = tr.heads.at.layOn(tr.clubDisp, tr.club.map((c) => !!c?.seen), fs);
+      if (tr.heads) delete tr.heads.at;
       tr.handDisp = smoothHands2D(tr, hand, fs);
     }
     V[key] = v;

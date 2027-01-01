@@ -1,6 +1,6 @@
 // The clubhead found in the picture itself (src/engine/clubhead.js): a shaft with its head against the edge of a shirt, and the line
 // that is drawn through what was found.
-import { clubFromPath, HeadField, headEvidence, headPath, handsHigh, localRange, offShaft, outline, outOfPicture, overTheGrip, smoothHeads, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
+import { clubFromPath, HeadField, headEvidence, headPath, handsHigh, leaps, localRange, offShaft, outline, outOfPicture, overTheGrip, smoothHeads, TH, RN, NF, RMIN, RSTEP } from '../src/engine/clubhead.js';
 
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
@@ -145,6 +145,21 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
   const going = (deg, bow) => smoothHeads(Array.from({ length: n }, (_, k) => { const a = deg * k * Math.PI / 180, head = [300 + 220 * Math.cos(a), 300 + 220 * Math.sin(a)]; return { hands, grip: hands, head, d: [0, 1, 0], seen: true, conf: 1, line: { grip: hands, neck: head, q: 1, bow } }; }), 30, { anchors: [0] })[12], out = ({ grip: g, neck: n, mid: c }) => (-(n[1] - g[1]) * (c[0] - (g[0] + n[0]) / 2) + (n[0] - g[0]) * (c[1] - (g[1] + n[1]) / 2)) / Math.hypot(n[0] - g[0], n[1] - g[1]);
   check(Math.abs(out(going(14, 6)) - 6) < 0.5 && Math.abs(out(going(14, -6)) + 6) < 0.5 && !going(14, 0).mid && !going(1, 6).mid, 'a shaft seen to bend as it goes is drawn through its middle, a straight one and one held still straight');
   check(most(film(true)) < 5, `a head in plain sight is drawn where it was found (${most(film(true)).toFixed(1)} px, ${most(film(false)).toFixed(1)} where it is not plain)`);
+}
+
+// ---------- out and back again in a picture or two, harder than a club can be pushed ----------
+{
+  // places of the head in the picture in hundredths of a club, as they were found in real films; p: how surely the head was named there, line: how surely the shaft was seen that way
+  const at = (rows, step = 1) => rows.map(([x, y, p = 0, line = 0], i) => ({ k: i * step, x: x / 100, y: y / 100, hx: 0, hy: 0, p, line })), gone = (rows, fs) => leaps(at(rows), fs), go = (L) => JSON.stringify(L.map((l) => [l.a, l.b]));
+  const logo = gone([[89, 179, 0.91], [88, 182, 0.59], [13, 184, 0.56], [66, 171, 0.99], [53, 160, 1]], 30), line = gone([[-77, -49, 0.3, 0.97], [-73, -47, 0, 0.88], [-41, -89, 0.23], [-42, -29, 0.25], [-40, -31, 0.23]], 30), two = gone([[-80, -47, 0, 0.9], [-77, -49, 0, 0.9], [-5, -8, 0.22], [2, 12, 0.21], [-70, -30, 0.13, 0.5], [-58, -25, 0.3, 0.5]], 30);
+  check(go(logo) === '[[1,3]]' && Math.hypot(logo[0].at[0][0] - 0.81, logo[0].at[0][1] - 1.78) < 0.06, `a sign on the film named for the head between two pictures that saw it is passed by (r198: goes by ${logo[0]?.at[0].map((v) => v.toFixed(2))})`);
+  check(go(line) === '[[1,3]]' && go(two) === '[[1,4]]', `so is what is named where the pictures on both sides have the club somewhere else, by its shaft or its head, one picture (r022) or two (r023)`);
+  const on = (x, y) => leaps(at([[89, 179, 0.91], [88, 182, 0.59], [x, y, 0.65], [66, 171, 0.99], [53, 160, 1]]).map((n, i) => (i === 2 ? { ...n, own: 0.7 } : { ...n, own: 0 })), 30);
+  check(go(on(13, 184)) === '[]' && go(on(40, 240)) === '[[1,3]]', 'a head at the end of its own shaft stays where it was found, what lies further out on that line, as the ball does just after the hit, is passed by');
+  const hit = gone([[-48, 20, 0.6, 0.97], [-35, 60, 0.9], [26, 102, 0.69, 0.82], [70, 40, 0.5], [80, -30, 0.9]], 30), sure = gone([[89, 179, 0.91], [88, 182, 0.59], [13, 184, 0.95], [66, 171, 0.99], [53, 160, 1]], 30), lost = gone([[-20, 60], [-40, 62, 0.02], [10, 90, 0.41], [-44, 66, 0.33], [-50, 68, 0.35]], 30);
+  check(go(hit) === '[]' && go(sure) === '[]' && go(lost) === '[]', 'the club on its way through the ball is no leap, a head in plain sight stays, and so does one with nothing surer beside it');
+  const seen = at([[-77, -49, 0.3, 0.97], [-73, -47, 0, 0.97], [-41, -89, 0.23, 0.97], [-42, -29, 0.25, 0.97], [-40, -31, 0.23, 0.97]]), slow = at(Array.from({ length: 30 }, (_, i) => [-80 + 0.5 * i + (i === 15 ? 3 : 0), -40, 0.5]));
+  check(leaps(seen, 30).length === 0 && leaps(slow, 240).length === 0, 'nor is it taken from where its shaft is seen, or for a hair in slow motion');
 }
 
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

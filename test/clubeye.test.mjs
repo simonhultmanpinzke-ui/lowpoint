@@ -1,4 +1,5 @@
 // The club found in the pictures (src/engine/clubnet.js, clubeye.js), the hands on it (hands.js) and a phone that moves (steady.js).
+import { clubSeenPath } from '../src/engine/smooth.js';
 import { readFileSync } from 'node:fs';
 import { cutter, lookFor, makeNet, peaks } from '../src/engine/clubnet.js';
 import { ClubEye, clubAtAddress, dropScenery, fromTheFirst, handsOnClub, handsOnShaft, itsShadow, lastAtRest, notOurs, notYet, shownAgain } from '../src/engine/clubeye.js';
@@ -293,6 +294,20 @@ function draw(hands, th, { club = true } = {}) {
   const G = at(lm(), film((k) => k >= 10 && k < 32)); check(off(G) < 0.02, `nor when it stays there for a third of a second (${(100 * off(G)).toFixed(1)} %)`);
   // behind the golfer's back both wrists are lost, here and there on the body: then the club's own end is all there is, beside its head or not
   const gone = (k) => k >= 14 && k < 24, L = at(lm(gone), film(() => false)); check(off(L) < 0.02, `with both wrists lost the grip end still says where the hands are, beside the clubhead too (off by ${(100 * off(L)).toFixed(1)} %)`);
+}
+
+// ---------- the club as it is going to be drawn, held against the pictures once more ----------
+{
+  const n = 30, h = [160, 150], ang = (k) => (30 + 3 * k) * D2R, F = Array.from({ length: n }, (_, k) => draw(h, ang(k))), e = new ClubEye({ W, H, S }); F.forEach((f) => e.keep(f.g)); const seen = new Array(n).fill(true);
+  // the drawn shaft, turned about the head until its other end lies `cm` beside the hands; how far that end is from the shaft in the picture
+  const D = (cm) => F.map((f, k) => { const a = ang(k), x = (cm(k) / 178) * S; return { grip: [h[0] - Math.sin(a) * x, h[1] + Math.cos(a) * x], hands: h.slice(), head: f.head.slice(), neck: f.head.slice() }; }), off = (d, k) => (Math.abs(-(d.grip[0] - h[0]) * Math.sin(ang(k)) + (d.grip[1] - h[1]) * Math.cos(ang(k))) / S) * 178, worst = (R, ks = R.map((_, k) => k)) => Math.max(...ks.map((k) => off(R[k], k)));
+  const R = e.layOn(D(() => 6), seen, 30); const miss = R.map((_, k) => off(R[k], k)).sort((x, y) => x - y), most = miss[Math.floor(0.8 * n)];
+  // (two of the kept picture's pixels are 1.5 cm: in 4 of the 30 the line ends just beside the grip, known and let be)
+  check(most < 0.5 && worst(R) < 2 && R.every((d, k) => d.laid && d.head[0] === F[k].head[0]), `a shaft drawn 6 cm beside the one in the picture is laid on it, the head that was found stays (4 in 5 within ${most.toFixed(1)} cm, the worst ${worst(R).toFixed(1)})`);
+  const ok = D(() => 0), same = e.layOn(ok, seen, 30); check(same.every((d, k) => !d.laid && d.grip[0] === ok[k].grip[0]), 'one that lies on it is left alone');
+  const one = e.layOn(D((k) => (k === 15 ? 6 : 0)), seen, 240); check(off(one[15], 15) > 3 && worst(one, [12, 13, 17, 18]) < 1, 'in slow motion one picture by itself does not make the club jump');
+  const E = new ClubEye({ W, H, S }); F.forEach((_, k) => E.keep(draw(h, ang(k), { club: false }).g)); const none = D(() => 6); check(E.layOn(none, seen, 30) === none, 'where no shaft is to be seen nothing is moved');
+  const far = e.layOn(D(() => 6).map((d, k) => ({ ...d, head: [d.head[0] + 4, d.head[1]], neck: null })), new Array(n).fill(false), 30); check(far.some((d) => d.laid) && clubSeenPath(far.map((d) => ({ ...d, seen: false, conf: 0.1 })), far, { view: 'dtl' }).filter(Boolean).length > 0, 'and a club whose head was not found counts as seen where its shaft is');
 }
 
 // ---------- a phone held in the hand ----------

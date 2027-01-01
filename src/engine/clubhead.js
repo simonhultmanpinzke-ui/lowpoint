@@ -590,6 +590,31 @@ function through(a, b, N, least = 0) {
 }
 
 /**
+ * Out and back again within a look or two, harder than a club can be pushed: a sign on the film, a flare in the lens or an arm was named for the head there. What the looks before and after have it at
+ * counts for as much, or nearly, and without that place it goes evenly from the one to the other. (1 January: in the real films that takes out 31 places, all looked at by eye: what goes by them was nearer
+ * the club in 12, on the same line of the shaft in 15, and could not be told in 4. With less asked of the looks on both sides, or from a smaller push on, the two were as often right.) A head that is plain
+ * to see stays, and so does one on its own shaft
+ * @param N the looks { k, x, y: the head, hx, hy: the hands (in clubs, in the picture), p: how surely the head was named there, line: how surely its shaft was seen that way, own: how much of a shaft there is between it and the hands }, fs: frames a second
+ * @returns [{ a, b: the looks it goes from and to, at: where it goes by in between [[x, y]] }]
+ */
+export function leaps(N, fs) {
+  const Q = N.map((n) => ({ ...n })), out = [], sure = (n) => Math.max(n.p, n.line), speed = (a, b) => { const t = (b.k - a.k) / fs; return [(b.x - a.x) / t, (b.y - a.y) / t]; };
+  const push = (a, b, c, hard) => { const s = (b.k - a.k) / fs, u = (c.k - b.k) / fs, h = (s + u) / 2, v = speed(a, b), w = speed(b, c), n = (0.02 * Math.hypot(1 / s, 1 / u, 1 / s + 1 / u)) / h; return Math.hypot(w[0] - v[0], w[1] - v[1]) / h / Math.hypot(hard, n); };
+  for (const m of [1, 2]) for (let i = 2; i + m + 1 < Q.length; i++) {
+    const z = Q[i - 2], A = Q[i - 1], mid = Q.slice(i, i + m), B = Q[i + m], y = Q[i + m + 1], v = Math.max(...mid.map((n) => n.p)); if (B.k - A.k > Math.max(m + 1, 0.1 * fs) || v >= 0.9 || Math.min(sure(A), sure(B)) < Math.max(0.1, 0.85 * v)) continue;
+    const fast = Math.max(...[[z, A], [A, B], [B, y]].map(([a, b]) => Math.hypot(...speed(a, b)))), hard = 60 + 1.5 * fast * fast, all = [z, A, ...mid, B, y]; let most = 0; for (let j = 1; j < all.length - 1; j++) most = Math.max(most, push(all[j - 1], all[j], all[j + 1], hard));
+    const without = Math.max(push(z, A, B, hard), push(A, B, y, hard)); if (!(most > LEAP.hard && without < LEAP.even && without < 0.35 * most)) continue;
+    const T = B.k - A.k, slope = (a, b, c) => { const s = b.k - a.k, u = c.k - b.k; return ['x', 'y'].map((q) => ((b[q] - a[q]) / s) * (u / (s + u)) + ((c[q] - b[q]) / u) * (s / (s + u))); }, va = slope(z, A, B), vb = slope(A, B, y);
+    const at = mid.map((n) => { const u = (n.k - A.k) / T, u2 = u * u, u3 = u2 * u; return ['x', 'y'].map((q, c) => (2 * u3 - 3 * u2 + 1) * A[q] + (u3 - 2 * u2 + u) * T * va[c] + (3 * u2 - 2 * u3) * B[q] + (u3 - u2) * T * vb[c]); });
+    if (Math.max(...mid.map((n, j) => Math.hypot(at[j][0] - n.x, at[j][1] - n.y))) < LEAP.far) continue;
+    if (mid.some((n, j) => { if (n.p >= 0.6 && n.own >= 0.5 && Math.hypot(n.x - n.hx, n.y - n.hy) < Math.hypot(at[j][0] - n.hx, at[j][1] - n.hy) + 0.06) return true; if (n.line < 0.5) return false; const d = Math.atan2(n.y - n.hy, n.x - n.hx) - Math.atan2(at[j][1] - n.hy, at[j][0] - n.hx); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) > 0.2; })) continue; // (it is at the end of a shaft in plain sight, and not further out than that, as the ball is; or its shaft is seen there)
+    mid.forEach((n, j) => { [n.x, n.y] = at[j]; n.p = n.line = 0; }); out.push({ a: i - 1, b: i + m, at }); i += m;
+  }
+  return out;
+}
+const LEAP = { hard: 4.5, even: 2, far: 0.08 }; // how many times harder than it goes round anyway, how hard it may be without that place, and how far it has to be from where it goes by, in clubs
+
+/**
  * The likeliest path for one length of club.
  * @param E per frame { hands, lp, none, cand } or null (HeadFinder)
  * @param o { own: whether the golfer put the mark there, view, dir: +1 when the target (face on) or the ball (down the line) is to the right on screen, W, H, L,
@@ -789,9 +814,16 @@ function pathFor(E, o, longer) {
       }
     }
   }
+  if (eye) { // (and by how hard it would have to be pushed, `leaps`: that holds on the way down too)
+    const K = ks.filter((k) => !E[k]?.skip && !E[k]?.again && E[k]?.eye), N = K.map((k) => {
+      const o = out[k], h = hands[k], far = Math.hypot(o.x - h[0], o.y - h[1]) || 1, u = [(o.x - h[0]) / far, (o.y - h[1]) / far];
+      return { k, x: o.x / L, y: o.y / L, hx: h[0] / L, hy: h[1] / L, p: Math.max(0, ...E[k].cand.filter((c) => Math.hypot(c.x - o.x, c.y - o.y) < 0.1 * L).map((c) => c.p)), line: Math.max(0, ...(E[k].rays || []).filter((r) => r.u[0] * u[0] + r.u[1] * u[1] > 0.989).map((r) => r.p)), own: Math.max(0, ...(E[k].shaft || []).filter((s) => s.head && Math.hypot(s.head[0] - o.x, s.head[1] - o.y) < 0.03 * L).map((s) => s.q)) };
+    });
+    for (const l of leaps(N, fs)) { const a = K[l.a], b = K[l.b]; l.at.forEach(([x, y], j) => { const k = K[l.a + 1 + j], p = [x * L, y * L]; out[k] = { ...out[k], x: p[0], y: p[1], px: p, d: slerp3(out[a].d, out[b].d, (k - a) / (b - a)), seen: false, conf: Math.min(0.2, out[k].conf), cut: !!(out[a].cut && out[b].cut), lq: 0, sure: false, ray: undefined }; }); }
+  }
   // A moment in which the head was not seen, or something was named without being sure of it, between two looks that saw it well: it goes by the places a club can get to and away from again in
   // that time (`through`), and evenly from one to the next. By the turning alone it may wander after anything where it points at the phone: a few degrees are half a club on the picture there
-  // (30 December, a film of Simon's: 0.64 clubs off half way back)
+  // (30 December, a film of Simon's: 0.64 clubs off half way back). A place on a shaft in plain sight counts for more than one beside it (1 January, r169: a glove was gone by instead of the head)
   if (eye) {
     const off = (x, y) => [x / L, y / L], place = (k) => off(out[k].x, out[k].y), seen = (k) => k !== undefined && out[k].seen && !out[k].cut;
     const step = new Set(ks), every = E.map((_, k) => k).filter((k) => !E[k]?.skip && (E[k]?.eye || step.has(k))); // (in slow motion there are looks between the steps too)
@@ -809,7 +841,7 @@ function pathFor(E, o, longer) {
     for (const least of [0.9, 0.42]) for (let i = 0; i < K.length - 1; i++) {
       const well = (k) => at0.get(k) >= least; if (!well(K[i])) continue; let j = i + 1; while (j < K.length && !well(K[j])) j++; const from = i; i = j - 1; if (j >= K.length || K[j] - K[from] < 2 || done.has(K[from] + 1)) continue;
       const A = K[from], B = K[j], T = (B - A) / fs, mid = K.slice(from + 1, j); if (!mid.length || T > 0.25 + 0.5 / fs || (hasHit && o.kImp >= A && o.kImp <= B) || mid.some((k) => cuts[k]?.p > 0.1)) continue;
-      const way = through({ t: A / fs, o: place(A), v: speed(from, -1) }, { t: B / fs, o: place(B), v: speed(j, 1) }, mid.map((k) => ({ t: k / fs, k, c: [...(E[k]?.eye ? E[k].pk : []).filter((c) => c[2] > 0 && !c[3] && !c[4]).map((c) => ({ o: off(c[0], c[1]), w: say(E[k], k, part) * c[2], at: c, was: seen(k) && c[0] === out[k].x && c[1] === out[k].y })), ...(out[k].ray ? [{ o: place(k), w: 3 * part.get(k), at: [out[k].x, out[k].y], was: true }] : [])] })), down(A, B));
+      const way = through({ t: A / fs, o: place(A), v: speed(from, -1) }, { t: B / fs, o: place(B), v: speed(j, 1) }, mid.map((k) => ({ t: k / fs, k, c: [...(E[k]?.eye ? E[k].pk : []).filter((c) => c[2] > 0 && !c[3] && !c[4]).map((c) => ({ o: off(c[0], c[1]), w: say(E[k], k, part) * c[2] + (E[k].rays?.length ? part.get(k) * lines(E[k], c[0], c[1]) : 0), at: c, was: seen(k) && c[0] === out[k].x && c[1] === out[k].y })), ...(out[k].ray ? [{ o: place(k), w: 3 * part.get(k), at: [out[k].x, out[k].y], was: true }] : [])] })), down(A, B));
       if (!way) continue; let was = place(A); for (let k = A + 1; k < B; k++) {
         let w = way.at(k / fs), c = null; const on = way.by.find((n) => n.k === k);
         if (on) c = E[k].cand.find((c) => c.x === on.at[0] && c.y === on.at[1]);

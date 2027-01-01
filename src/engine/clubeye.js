@@ -8,7 +8,7 @@ import { cutter, lookAt, lookFor, peaks, together } from './clubnet.js';
 import { bodyPx, steadyHands } from './hands.js';
 import { beside as offBody, outline } from './clubhead.js';
 import { leavesRest } from './atrest.js';
-import { FROM_HEAD, rayOdds, SHAFT, shaftLine, shaftRays } from './shaftline.js';
+import { FROM_HEAD, rayOdds, SHAFT, shaftLine, shaftRays, LAID } from './shaftline.js';
 import { cameraPath, relay, toSteady } from './steady.js';
 
 const KEEP = 240; // how tall the golfer is in the pictures kept
@@ -284,6 +284,30 @@ export class ClubEye {
     }
     if (moved) { const ks = looks; for (let i = 1; i < ks.length; i++) for (let k = ks[i - 1] + 1; k < ks[i]; k++) if (E[k] && H[k]) { const v = (k - ks[i - 1]) / (ks[i] - ks[i - 1]), p = [0, 1].map((c) => H[ks[i - 1]][c] * (1 - v) + H[ks[i]][c] * v); if (dist(p, H[k]) > 0.05 * S) { H[k] = p; E[k].hands = p; } } }
     return moved;
+  }
+
+  /**
+   * The club as it is going to be drawn, held against the pictures once more: where a shaft in plain sight runs beside the drawn one, and nothing like it runs under that, it is laid on the one that is seen.
+   * Whatever put it beside it: a head taken for its toe, a phone that was jerked, a curve too stiff for the moment, hands that let go of the club after the finish. (1 January: in 105 of 22,365 pictures of real
+   * films with a shaft in plain sight the drawn one lay 2.5 to 10 cm beside it)
+   * @param D per frame { grip, head, hands, neck, mid } or null (clubhead.js smoothHeads), seen: per frame whether the head itself was found  @returns the same, with those put right (laid: true)
+   */
+  layOn(D, seen, fs, T = LAID) {
+    const { G, w, h, q, x0, y0, S } = this, n = D.length, to = (p) => [p[0] / q - x0 - 0.5, p[1] / q - y0 - 0.5], C = D.map((d, k) => {
+      if (!d || !G[k]) return null; const a = d.grip, b = d.neck || d.head, l = dist(a, b); if (!(l > 0.2 * S)) return null;
+      const v = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], mid = d.mid ? (d.mid[0] - (a[0] + b[0]) / 2) * v[0] + (d.mid[1] - (a[1] + b[1]) / 2) * v[1] : 0, s = shaftLine(G[k], this.ground(), w, h, to(a), to(b), S / q, { ...T, mid: mid / q }); if (!s) return null;
+      const side = (p, o) => ((p[0] - to(o)[0]) * v[0] + (p[1] - to(o)[1]) * v[1]) * q; return s.q - s.on > T.more ? { v, e: [side(s.from, a), side(s.to, b), (s.bow || 0) * q - mid] } : { v, e: [0, 0, 0] };
+    });
+    if (!C.some((c) => c && c.e.some(Boolean))) return D;
+    // in slow motion the pictures round it have a say: a single one in which a line lay elsewhere does not make the club jump
+    const r = fs > 90 ? Math.max(1, Math.round(0.012 * fs)) : 0, out = D.slice();
+    for (let k = 0; k < n; k++) {
+      let e = C[k]?.e; if (r) { const N = [0, 0, 0]; let m = 0; for (let j = Math.max(0, k - r); j <= Math.min(n - 1, k + r); j++) if (C[j]) { const u = 1 - Math.abs(j - k) / (r + 1); m += u; for (let i = 0; i < 3; i++) N[i] += u * C[j].e[i]; } e = m ? N.map((x) => x / m) : null; }
+      if (!e || !D[k] || !e.some((x) => Math.abs(x) > 0.002 * S)) continue; const d = D[k], a = d.grip, b = d.neck || d.head, l = dist(a, b) || 1, v = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], put = (p, x) => [p[0] + v[0] * x, p[1] + v[1] * x], grip = put(a, e[0]), neck = put(b, e[1]);
+      const bow = (d.mid ? (d.mid[0] - (a[0] + b[0]) / 2) * v[0] + (d.mid[1] - (a[1] + b[1]) / 2) * v[1] : 0) + e[2], { mid, ...o } = d;
+      out[k] = { ...o, grip, neck, head: seen[k] ? d.head : put(d.head, e[1]), laid: true, ...(Math.abs(bow) > 0.003 * S ? { mid: put([(grip[0] + neck[0]) / 2, (grip[1] + neck[1]) / 2], bow) } : null) };
+    }
+    return out;
   }
 
   /** the thin lines from the hands in frame k that may be the shaft, where the network is not sure of the head: { from, u, to, p: how likely }, in the body's picture. f: the golfer there */

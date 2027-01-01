@@ -33,5 +33,5 @@ wrists, hips and the end of the grip are, the lead ones and the trail ones. Ever
 On films it had not seen: 2.5 cm off in the middle, over 6 cm in 15 of 100. On real golfers it is about as far off as the body model's dots, but elsewhere: the two together
 are what is drawn (row 98 of `bench/track/LOOP.md`).
 
-Face on, both miss in a way that goes with the pose: `src/engine/armlean.js` takes that out, fitted by `train/fit_lean.py` to the swings marked by hand
+Both miss in a way that goes with the pose, face on and from behind: `src/engine/armlean.js` takes that out, fitted by `train/fit_lean.py` to the swings marked by hand
 (`bench/track/marks/arms.json`: clip, frame, `cmWide` the picture's width in centimetres of the golfer, each joint as a share of the picture's width and height).

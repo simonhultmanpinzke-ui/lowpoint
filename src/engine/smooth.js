@@ -248,9 +248,10 @@ export function clubSeenPath(club, disp, { view = null, minConf = view === 'fo' 
   };
   const ki = impact && Number.isInteger(impact.k) && impact.k >= 0 && impact.k < n && fin2(impact.head) ? impact.k : -1;
   const headOf = (k) => (fin2(disp?.[k]?.head) ? disp[k].head : club[k]?.head);
-  const clear = club ? club.map((c, k) => !!c && !c.flip && (c.seen ?? (c.conf ?? 0) >= minConf) && fin2(headOf(k))) : [];
+  // (seen: the head, or its shaft, which says where it goes: clubhead.js, clubeye.js layOn)
+  const shaft = (k) => !!(club[k].ray || disp?.[k]?.laid), clear = club ? club.map((c, k) => !!c && !c.flip && ((c.seen ?? (c.conf ?? 0) >= minConf) || shaft(k)) && fin2(headOf(k))) : [];
   // (the top the golfer marked by hand counts even on its own, and so does a clubhead found as such: clubhead.js)
-  const good = clear.map((g, k) => g && (clear[k - 1] || clear[k + 1] || !!club[k].pinned || club[k].seen === true));
+  const good = clear.map((g, k) => g && (clear[k - 1] || clear[k + 1] || !!club[k].pinned || club[k].seen === true || shaft(k)));
   const ball = ki >= 0 && !good[ki];
   if (ball) good[ki] = true;
   const out = new Array(n).fill(null);
