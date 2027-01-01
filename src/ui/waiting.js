@@ -133,7 +133,7 @@ export function waitingScreen({ state, views, who, read, from = null, leave, don
   /** the way of the clubhead over a picture of the golfer, in the pixels the tracker worked in */
   async function trace(R, v, found) {
     const tr = v.tr, n = tr.idx.length, heads = tr.club && v.view !== 'oh' ? seenPath(v) : null, ev = v.events?.P || {}, k0 = Math.max(0, ev.P1?.k ?? v.events?.phases?.address?.k ?? 0), kT = ev.P4?.k ?? v.events?.phases?.top?.k ?? n;
-    const seen = (tr.club || []).filter((c) => c && (c.conf ?? 1) >= 0.3).length; found(seen ? `${seen} of ${n} frames` : `${n} frames`);
+    const seen = (tr.club || []).filter((c) => c && !c.lost && (c.conf ?? 1) >= 0.3).length; found(seen ? `${seen} of ${n} frames` : `${n} frames`);
     const pts = []; heads?.forEach((q, k) => { const p = q?.head || (Array.isArray(q) ? q : null); if (p && k >= k0) pts.push({ p: toFrame(tr.cam?.[k0], p[0], p[1]), down: k > kT }); });
     const c = document.createElement('canvas'); c.width = tr.W; c.height = tr.H; await v.vs.src.drawFrame(tr.idx[Math.round(k0)], c.getContext('2d'), tr.W, tr.H); if (dead()) return;
     play('whoosh'); await live.trace(c, tr.W, tr.H, pts, { ms: 1200, body: tr.lm?.[Math.round(k0)] || null });

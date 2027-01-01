@@ -4,6 +4,7 @@ import sys,os,json,glob,subprocess,tempfile,numpy as np,cv2
 from multiprocessing import Pool
 from layers import load
 cv2.setNumThreads(1)
+BALL=bool(os.environ.get('BALL')) # for the second finder: most pictures from round the ball, and more of them blurred
 N=256; SIDE=1.6*256/224; S=330.; CW,CH=1000,980; GX,GY=500,770 # canvas, where the golfer's hips are across and feet are down
 PH=sorted(glob.glob('../bg/fl/flower_photos/*/*.jpg')); OI=sorted(glob.glob('../bg/oi/g/*.jpg'))
 def photo(r,W,H):
@@ -76,7 +77,7 @@ def wander(r,n,sd,slow): # a smooth random path
     k=max(2,int(n/slow)); p=r.standard_normal(k+4)*sd; x=np.linspace(1,k+1,n); i=np.floor(x).astype(int); u=x-i; a,b,c,d=p[i-1],p[i],p[i+1],p[np.minimum(i+2,k+3)]; return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)))
 def film(L,r,others):
     j,G,C,Sh=L; n=len(G); H,W=Sh.shape[1:]; P=j['P']; bg=scene(r).astype(np.float32); y0=GY-int(H-.27*S); x0=GX-W//2
-    gg,go,cg,co=r.uniform(.45,1.6),r.uniform(-6,25),r.uniform(.5,1.5),r.uniform(-10,20); ks=r.uniform(0,.75) if r.random()<.75 else 0.
+    gg,go,cg,co=r.uniform(.45,1.6),r.uniform(-6,25),r.uniform(.5,1.5),r.uniform(-10,20); ks=(r.uniform(.5,.88) if BALL and r.random()<.4 else r.uniform(0,.75)) if r.random()<(.8 if BALL else .75) else 0.
     if r.random()<.25: Sh=[cv2.GaussianBlur(s,(0,0),4) for s in Sh]
     # the phone: held or on a stand
     q=r.random(); sd=0 if q<.45 else r.uniform(.3,1.6) if q<.8 else r.uniform(2,11); sx,sy=wander(r,n,sd,8)+wander(r,n,sd*2.5 if q>.8 else 0,45),wander(r,n,sd,8)+wander(r,n,sd*1.6 if q>.8 else 0,45); sr=wander(r,n,0 if q<.45 else .15 if q<.8 else .5,30); ze=np.exp(wander(r,n,0 if q<.8 else .01,45))
@@ -135,7 +136,11 @@ def zc(j,f): # how much of the club points at the camera: 1 straight at it, -1 s
 def samples(L,r,others,per):
     j=L[0]; F,at,Sv=film(L,r,others); n=len(F); fr=j['frames']; a=max(0,int(j['P']['P1'])-8); w=r.integers(2)
     ks=np.linspace(a,n-1,21).round().astype(int); plate=np.median(F[np.linspace(a+.5*(n-a)/21,n-1-.5*(n-a)/21,21).round().astype(int)],0).astype(np.uint8)
-    mv=np.array([f['mv']/max(1e-6,j['shutter'])/j['fps'] for f in fr]); p=.25+np.minimum(1.6,mv/40.)+.8*np.array([f['hid']>.2 for f in fr]); p[:a]*=.2; p/=p.sum(); ks=r.choice(n,size=min(per,n),replace=False,p=p); X=[];Y=[]
+    if not BALL:
+        mv=np.array([f['mv']/max(1e-6,j['shutter'])/j['fps'] for f in fr]); p=.25+np.minimum(1.6,mv/40.)+.8*np.array([f['hid']>.2 for f in fr]); p[:a]*=.2; p/=p.sum(); ks=r.choice(n,size=min(per,n),replace=False,p=p)
+    else: # two in three from just before the ball to just past it
+        mv=np.array([f['mv']/max(1e-6,j['shutter'])/j['fps'] for f in fr]); p=.4+np.minimum(1.6,mv/40.)+.6*np.array([f['hid']>.2 for f in fr]); p[:a]*=.6; p[int(min(n-1,j['P']['P9'])):]*=1.5; p/=p.sum(); P=j['P']; f0,f1=P['P5']+.25*(P['P6']-P['P5']),P['P8']+.6*(P['P9']-P['P8']); fz=[k for k in range(n) if f0<=k<=f1+.5]; fz=fz if len(fz)<=per*2//3 else sorted(r.choice(fz,per*2//3,replace=False)); p[fz]=0; p/=p.sum(); ks=np.r_[np.array(fz,int),r.choice(n,size=min(per-len(fz),n-len(fz)),replace=False,p=p)]
+    X=[];Y=[]
     for k in ks:
         f=fr[k]; hw=np.array([(f['j']['lwr'][i]+f['j']['rwr'][i])/2 for i in (0,1)]); fast=min(1.,mv[k]/60.); e=r.standard_normal(2)*S*(.018+.035*fast)*(3.5 if r.random()<.06 else 1); c=at(k,hw+e); side=SIDE*Sv*np.exp(r.normal()*.09)
         d=2 if j['fps']>=50 and r.random()<.35 else 1; q=[k,max(0,k-d),min(n-1,k+d)]; T=[cut(F[i],c[0],c[1],side) for i in q]+[cut(plate,c[0],c[1],side)]; _,x0,y0,s=T[0]; g=lambda p:(at(k,p)-[x0,y0])*N/s; H,W=F.shape[1:]
@@ -150,7 +155,7 @@ def job(a):
     except Exception as e:
         import traceback; traceback.print_exc(); return None
 if __name__=='__main__':
-    d,out,wk,var=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]); fs=sorted(f[:-5] for f in glob.glob(d+'/*.json') if os.path.exists(f[:-5]+'.bin') and os.path.getmtime(f)>=os.path.getmtime(f[:-5]+'.bin')-1); lo,hi=(int(sys.argv[5]),int(sys.argv[6])) if len(sys.argv)>6 else (0,10**9)
+    d,out,wk,var=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]); fs=sorted(f[:-5] for d in d.split(',') for f in glob.glob(d+'/*.json') if os.path.exists(f[:-5]+'.bin') and os.path.getmtime(f)>=os.path.getmtime(f[:-5]+'.bin')-1); lo,hi=(int(sys.argv[5]),int(sys.argv[6])) if len(sys.argv)>6 else (0,10**9)
     sd=lambda f:int(''.join(c for c in os.path.basename(f) if c.isdigit())); fs=[f for f in fs if lo<=sd(f)<hi]; per=int(os.environ.get('PER','36')); jobs=[(f,sd(f)*1000+v+int(os.environ.get('SEED','0'))*10**6,per,fs[(i*7+v*13+3)%len(fs)]) for v in range(var) for i,f in enumerate(fs)]; np.random.default_rng(1).shuffle(jobs); jobs=[(a,int(b),int(c),d2) for a,b,c,d2 in jobs]
     ys=[];me=[];nn=0
     with Pool(wk,maxtasksperchild=20) as P, open(out+'.x.u8','wb') as fx:

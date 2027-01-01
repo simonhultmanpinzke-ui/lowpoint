@@ -210,7 +210,8 @@ function draw(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
       ctx.fillStyle = side === 'lead' ? col.lead : col.trail; ctx.beginPath(); ctx.arc(p[0], p[1], lw * 1.85, 0, Math.PI * 2); ctx.fill();
     }
   }
-  if (L.club && club && club[k] && sp?.[k]) {
+  // (not in a picture in which nobody can tell where it is: engine/clublost.js)
+  if (L.club && club && club[k] && !club[k].lost && sp?.[k]) {
     const c = { grip: cd?.[k]?.grip || gripAt(k), head: sp[k].head };
     // seen, the club is drawn plainly; where it was not, from the hands to the joined-up head, fainter
     ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : sp[k].way ? 0.75 : 0.55;

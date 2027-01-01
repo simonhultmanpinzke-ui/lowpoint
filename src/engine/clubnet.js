@@ -38,6 +38,8 @@ const fromApp = (name) => async () => { const r = await fetch(new URL(`models/${
 const load = (name, get = fromApp(name)) => (ready[name] ||= (async () => { try { return await makeNet(await get()); } catch (e) { console.warn(`${name} net`, e); ready[name] = null; return null; } })());
 /** Loads it once. get: () => its bytes (tests read them from disk). Null when it cannot be had: the club is then followed by its shaft alone. */
 export const loadClubNet = (get) => load('club', get);
+/** A second finder of the same make, taught on more swings and weighted towards the ball: asked only where the first is unsure (clubeye.js). Without it the first answers alone. */
+export const loadSecondNet = (get) => load('club2', get);
 /** The arm reader (armeye.js), the same way. Without it the arms are where the body model puts them. */
 export const loadArmNet = (get) => load('arms', get);
 
@@ -110,8 +112,8 @@ export function together(L) {
     for (const A of L) {
       const q = A[c].p, z = B.s / A.s, r = z * z; off += u * Math.log(A[c].off + 1e-9);
       if (A === B || (A.s === B.s && A.x0 === B.x0 && A.y0 === B.y0)) { for (let i = 0; i < p.length; i++) p[i] += u * Math.log(q[i] + 1e-7); continue; }
-      const dx = ((B.x0 - A.x0) * m) / A.s, dy = ((B.y0 - A.y0) * m) / A.s, g = (i, j) => (i < 0 || j < 0 || i >= m || j >= m ? 0 : q[j * m + i]);
-      for (let y = 0; y < m; y++) { const Y = (y + 0.5) * z + dy - 0.5, b = Math.floor(Y), v = Y - b; for (let x = 0; x < m; x++) { const X = (x + 0.5) * z + dx - 0.5, a = Math.floor(X), w = X - a; p[y * m + x] += u * Math.log(r * ((g(a, b) * (1 - w) + g(a + 1, b) * w) * (1 - v) + (g(a, b + 1) * (1 - w) + g(a + 1, b + 1) * w) * v) + 1e-7); } }
+      const dx = ((B.x0 - A.x0) * m) / A.s, dy = ((B.y0 - A.y0) * m) / A.s, g = (i, j) => (i < 0 || j < 0 || i >= m || j >= m ? 0 : q[j * m + i]), own = B[c].p, out = (v) => v < 0 || v > m - 1; // (what a closer look does not show is left to the first one)
+      for (let y = 0; y < m; y++) { const Y = (y + 0.5) * z + dy - 0.5, b = Math.floor(Y), v = Y - b; for (let x = 0; x < m; x++) { const X = (x + 0.5) * z + dx - 0.5, a = Math.floor(X), w = X - a; p[y * m + x] += u * Math.log(out(X) || out(Y) ? own[y * m + x] + 1e-7 : r * ((g(a, b) * (1 - w) + g(a + 1, b) * w) * (1 - v) + (g(a, b + 1) * (1 - w) + g(a + 1, b + 1) * w) * v) + 1e-7); } }
     }
     let sum = (off = Math.exp(off)); for (let i = 0; i < p.length; i++) sum += p[i] = Math.exp(p[i]); for (let i = 0; i < p.length; i++) p[i] /= sum;
     return { p, off: off / sum };

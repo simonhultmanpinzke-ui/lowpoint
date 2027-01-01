@@ -15,7 +15,8 @@ import { clubSpec, displayClub3D } from './club3d.js';
 import { clubIn3D, HELD, onGround } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { asShown, clubFromPath, finderSize, headPath, meetsBall, outOfPicture, overTheGrip, smoothHeads, takeHeads } from './clubhead.js';
-import { loadArmNet, loadClubNet } from './clubnet.js';
+import { loadArmNet, loadClubNet, loadSecondNet } from './clubnet.js';
+import { markLost, whatItSaid } from './clublost.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
 import { bodyOnPicture, offFilm, phoneOf, seenPhone } from './onpicture.js';
 import { handsOfPair, offPicture, pairPhones } from './pair.js';
@@ -272,7 +273,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   const profile = { hand, heightM: session.heightM || 1.78 };
   onStage('Loading the body model');
   await loadPose('heavy', () => {});
-  const Q = session.quick || null, clubNet = kind === 'swing' && (!Q || Q.club) ? await loadClubNet() : null, armNet = clubNet && !Q ? await loadArmNet() : null;
+  const Q = session.quick || null, clubNet = kind === 'swing' && (!Q || Q.club) ? await loadClubNet() : null, armNet = clubNet && !Q ? await loadArmNet() : null; if (clubNet) clubNet.second = await loadSecondNet();
   // without the network the club is followed from where it lies at address
   if (kind === 'swing' && !clubNet && !Q) for (const key of keys) { const vs = session.views[key]; if (!vs.seed) await suggestSeed(vs, kind, { hand, club: session.club, heightM: profile.heightM }); }
   const V = {};
@@ -350,6 +351,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
             const next = atOf(), off = Math.max(...['P4', 'P6', 'P7', 'P8', 'P9'].map((p) => Math.abs((next[p] ?? 0) - (at[p] ?? 0))));
             at = next; if (off <= Math.max(1, fs / 60)) break;
           }
+          if (tr.heads.eye) tr.heads.said = whatItSaid(tr.heads.E);
           delete tr.heads.E; // large, and not needed once solved
         } catch (e) { console.warn('clubhead', e); }
       }
@@ -358,6 +360,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       if (tr.club) tr.clubDisp = tr.headCentred ? smoothHeads(tr.club, fs, { anchors: [addrK], hit: kImp >= 0 ? kImp : null }) : smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
       // (and held against the pictures once more, which are not needed after that)
       if (tr.headCentred && tr.heads?.at) tr.clubDisp = tr.heads.at.layOn(tr.clubDisp, tr.club.map((c) => !!c?.seen), fs);
+      if (tr.heads?.said) { markLost(tr, tr.heads.said, tr.heads.S, fs); delete tr.heads.said; } // (and left out where nobody can tell)
       if (tr.heads) delete tr.heads.at;
       tr.handDisp = smoothHands2D(tr, hand, fs);
     }

@@ -18,6 +18,9 @@ The code is in `train/`; the golfer it films is not in this repository (project 
 
 The one in the app is `n1` after 4,500 steps: 20,160 pictures from 560 films. On films it had not seen: a slow head within 5 cm in 92 of 100, a fast one in 85.
 
+`models/club2.wasm` is a second one of the same make, asked only where the first is unsure (`clubeye.js`, `see`): `n1` taught on for 6,000 steps with more golfers, whose clubs are let go
+later, and two in three pictures taken from just before the ball to just past it (`BALL=1 python compose.py ...`). Alone it is no better than the first; where the two agree they are more often right.
+
 What counts is the real clips: `bench/track/LOOP.md`, rows 70 and on.
 
 ## The arm reader

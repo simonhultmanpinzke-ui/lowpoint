@@ -226,9 +226,10 @@ export class ClubEye {
   see(net, k, c, fs) {
     const { G, w, h, q } = this, d = Math.max(1, Math.round(fs / 45));
     this.ground(); this.cut ||= cutter(w, h, net.n);
-    const P = [G[k], this.beside(k, -d), this.beside(k, d), this.scene], one = (o) => lookFor(net, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c, k);
-    // not sure: a second look in the mirror, one from a little nearer and one from a little further off, and what they agree on
-    if (e.cand[0]?.p >= SURE) return e; return this.evidence(together([L, one({ flip: true }), one({ zoom: 0.87 }), one({ flip: true, zoom: 1.15 })]), c, k);
+    const P = [G[k], this.beside(k, -d), this.beside(k, d), this.scene], one = (o, N = net) => lookFor(N, this.cut, P, c[0] / q - this.x0, c[1] / q - this.y0, this.S / q, o), L = one(), e = this.evidence(L, c, k);
+    // not sure: two more looks from nearer by, where a head that hangs close to the hands or the body is twice as plain, and two of the second finder's; what they agree on
+    if (e.cand[0]?.p >= SURE) return e; const two = net.second, near = (N) => [one({ flip: true, zoom: 0.87 }, N), one({ zoom: 0.75 }, N)];
+    return this.evidence(together([L, ...near(net), ...(two ? near(two) : [])]), c, k);
   }
 
   /** the shaft in frame k as it is seen beside its head, on the way to the hands: { from, u, to, q, p: how sure it is one }, or null. f: the golfer there */
