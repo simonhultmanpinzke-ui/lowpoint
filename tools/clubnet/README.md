@@ -38,3 +38,13 @@ are what is drawn (row 98 of `bench/track/LOOP.md`).
 
 Both miss in a way that goes with the pose, face on and from behind: `src/engine/armlean.js` takes that out, fitted by `train/fit_lean.py` to the swings marked by hand
 (`bench/track/marks/arms.json`: clip, frame, `cmWide` the picture's width in centimetres of the golfer, each joint as a share of the picture's width and height).
+
+## The third opinion on the arms
+
+`models/joints.wasm` is MoveNet Thunder (Google, Apache License 2.0), for `src/engine/joints.js`. It is not trained here: `train/movenet.mjs` writes the TensorFlow.js files out in the way the
+app's own nets are, and `net.c` learnt the two things it needed for it (a step in the small filters, and the limit at 6).
+
+    DW=16 MIN=200000 node train/movenet.mjs movenet-thunder.json joints 8     # from the npm package @vladmandic/human-models
+    ./build.sh joints ../../models/joints.wasm
+
+It is shown the arms from nearer by, at every second picture, and has a say only in the arms that are drawn; `train/fit_lean3.py` fitted its own line in `armlean.js`.

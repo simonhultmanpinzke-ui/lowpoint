@@ -19,3 +19,10 @@ Used under the MIT License:
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Garmin, Square Golf and FlightScope don't publish how their launch monitors talk and have not approved Lowpoint. Their names say which device is meant and nothing more. What FlightScope sells as its Pro Package is not read.
+
+# Other people's work in the tracking
+
+| What | From | Licence |
+| --- | --- | --- |
+| The body model (`models/pose_landmarker_heavy.task`, `vendor/mediapipe`) | [MediaPipe](https://github.com/google-ai-edge/mediapipe), Google | Apache-2.0 |
+| The third opinion on the arms (`models/joints.wasm`) | [MoveNet Thunder](https://www.kaggle.com/models/google/movenet), Google, by way of [human-models](https://github.com/vladmandic/human-models); its weights are kept in 8 bits here | Apache-2.0 |

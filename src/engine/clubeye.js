@@ -4,6 +4,7 @@
 // swing and the scene without the golfer known from the clip itself, the network looks at the square round the hands in each frame and
 // says where the clubhead, the end of the shaft and the top of the grip are. What it says of one frame can be wrong, or nothing when the
 // club is out of sight: clubhead.js turns it into one swing of one club.
+import { LOOK, jointsIn } from './joints.js';
 import { cutter, lookAt, lookFor, peaks, together } from './clubnet.js';
 import { bodyPx, steadyHands } from './hands.js';
 import { beside as offBody, outline } from './clubhead.js';
@@ -322,6 +323,13 @@ export class ClubEye {
     const { G, w, h, q, x0, y0 } = this, d = Math.max(1, Math.round(fs / 45)); this.ground(); this.cutA ||= cutter(w, h, net.n);
     const L = lookAt(net, this.cutA, [G[k], this.beside(k, -d), this.beside(k, d), this.scene], c[0] / q - x0, c[1] / q - y0, S / q, { flip });
     return L.maps.map((M) => peaks(L, M, 3, 0.04).map((p) => ({ x: (p.x + x0) * q, y: (p.y + y0) * q, p: p.p })));
+  }
+
+  /** the arms in frame k by the third pair of eyes (joints.js), which looks at one picture at a time. f: the body's points there  @returns 17 x [x, y, how sure] */
+  seeJoints(net, k, f, S) {
+    const { G, w, h, q, x0, y0 } = this, n = net.n, m = (a, b, c) => (f[a][c] + f[b][c]) / 2, side = (LOOK * S) / q, s = Math.round(side), x = Math.round((m(11, 12, 0) + m(15, 16, 0)) / 2 / q - x0 - side / 2), y = Math.round((0.6 * m(11, 12, 1) + 0.4 * m(15, 16, 1)) / q - y0 - side / 2);
+    this.cutJ ||= cutter(w, h, n); const A = this.cutJ(G[k], x, y, s, (this.picJ ||= new Uint8Array(n * n))), I = net.input, C = net.channels; for (let i = 0; i < A.length; i++) I[i * C] = I[i * C + 1] = I[i * C + 2] = A[i] / 127.5 - 1;
+    return jointsIn(net).map(([u, v, p]) => [(x + u * s + x0) * q, (y + v * s + y0) * q, p]);
   }
 
   evidence(L, hands, k) {

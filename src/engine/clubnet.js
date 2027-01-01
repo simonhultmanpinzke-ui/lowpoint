@@ -14,19 +14,23 @@ export async function makeNet(file) {
   // a table of numbers: halves, or whole numbers of 8 bits with a scale for each channel out
   const read = ([o, sh, bits]) => { const n = sh.reduce((a, b) => a * b, 1), c = sh[sh.length - 1], w = new Float32Array(n); if (bits === 8) { const s = []; for (let i = 0; i < c; i++) s.push(wv.getFloat32(o + 4 * i, true)); for (let i = 0; i < n; i++) w[i] = wv.getInt8(o + 4 * c + i) * s[i % c]; } else for (let i = 0; i < n; i++) w[i] = half(wv.getUint16(o + 2 * i, true)); return w; };
   let top = (X.base() + 63) & ~63; const room = (floats) => { const p = top; top = (top + floats * 4 + 63) & ~63; return p; }, B = [], fill = [], run = [], f32 = (p, n) => new Float32Array(X.memory.buffer, p, n);
+  // (what a layer said is written over once the last one that reads it has: a large net would otherwise take four times the memory)
+  const last = {}; for (const q of spec.ops) for (const i of q.i || []) last[i] = q.o; for (const i of [spec.ops[0].o, ...spec.out]) last[i] = Infinity; const free = [];
+  const lend = (floats) => { let m = null; for (const f of free) if (f.n >= floats && (!m || f.n < m.n)) m = f; if (!m) return { p: room(floats), n: floats }; free.splice(free.indexOf(m), 1); return m; };
   for (const q of spec.ops) {
-    const s = q.s, flat = s.length === 1, h = flat ? 1 : s[0], w = flat ? 1 : s[1], c0 = s[s.length - 1], c = pad8(c0), b = (B[q.o] = { p: room(h * w * c), h, w, c, c0 }), I = (q.i || []).map((i) => B[i]);
+    const s = q.s, flat = s.length === 1, h = flat ? 1 : s[0], w = flat ? 1 : s[1], c0 = s[s.length - 1], c = pad8(c0), l = lend(h * w * c), b = (B[q.o] = { p: l.p, l, h, w, c, c0 }), I = (q.i || []).map((i) => B[i]);
     if (q.op === 'conv') { // weights in groups of 8 channels out
       const k = q.k, ci = I[0].c, cr = q.W[1][2], W = read(q.W), bb = read(q.b), wp = room(k * k * ci * c), bp = room(c);
       fill.push(() => { const F = f32(wp, k * k * ci * c); f32(bp, c).set(bb); for (let g = 0; g < c / 8; g++) for (let t = 0; t < k * k; t++) for (let i = 0; i < cr; i++) for (let o = 0; o < 8; o++) if (g * 8 + o < c0) F[((g * k * k + t) * ci + i) * 8 + o] = W[(t * cr + i) * c0 + g * 8 + o]; });
       run.push(() => X.conv(I[0].p, I[0].h, I[0].w, ci, b.p, c, k, q.st, wp, bp, q.relu));
-    } else if (q.op === 'dw') { const W = read(q.W), bb = read(q.b), wp = room(9 * c), bp = room(c); fill.push(() => { f32(wp, 9 * c).set(W); f32(bp, c).set(bb); }); run.push(() => X.depthwise(I[0].p, h, w, c, b.p, wp, bp, q.relu)); }
+    } else if (q.op === 'dw') { const W = read(q.W), bb = read(q.b), wp = room(9 * c), bp = room(c); fill.push(() => { f32(wp, 9 * c).set(W); f32(bp, c).set(bb); }); run.push(q.st ? () => X.dws(I[0].p, I[0].h, I[0].w, c, b.p, q.st, wp, bp, q.relu) : () => X.depthwise(I[0].p, h, w, c, b.p, wp, bp, q.relu)); }
     else if (q.op === 'add') run.push(() => X.add(I[0].p, I[1].p, b.p, h * w * c, q.relu));
     else if (q.op === 'up') run.push(() => X.up2(I[0].p, I[0].h, I[0].w, c, b.p));
     else if (q.op === 'cat') run.push(() => X.concat(I[0].p, I[0].c, I[1].p, I[1].c, b.p, h * w));
     else if (q.op === 'gap') run.push(() => X.mean(I[0].p, I[0].h * I[0].w, c, b.p));
     else if (q.op === 'fc') { const W = read(q.W), bb = read(q.b), ci = q.W[1][0]; run.push(() => { const x = f32(I[0].p, ci), o = f32(b.p, c0); for (let j = 0; j < c0; j++) { let a = bb[j]; for (let i = 0; i < ci; i++) a += x[i] * W[i * c0 + j]; o[j] = q.relu && a < 0 ? 0 : a; } }); }
     else if (q.op !== 'in') throw new Error(`club net: ${q.op}`);
+    for (const i of new Set(q.i || [])) if (last[i] === q.o) free.push(B[i].l);
   }
   const more = Math.ceil((top - X.memory.buffer.byteLength) / 65536); if (more > 0) X.memory.grow(more); for (const f of fill) f();
   const inp = B[spec.ops[0].o];
@@ -42,6 +46,8 @@ export const loadClubNet = (get) => load('club', get);
 export const loadSecondNet = (get) => load('club2', get);
 /** The arm reader (armeye.js), the same way. Without it the arms are where the body model puts them. */
 export const loadArmNet = (get) => load('arms', get);
+/** The third opinion on the arms (joints.js). Without it the other two decide. */
+export const loadJointNet = (get) => load('joints', get);
 
 /** how each of n places along a line is made of the s pixels it covers (more pixels than places), or lies between (fewer) */
 function shares(s, n) {

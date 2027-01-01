@@ -122,7 +122,7 @@ function drawnJoints(v, F, heightM, shoulders = null, hand = 'right') {
   const { p, put } = fitCamera(F, lm, { view, W: tr.W, H: tr.H, cal: v.cal, seen: seenPhone(v, heightM) }), s = p[0], g0 = (PULL[view] || PULL.fo).slice(), far = NEAR.slice(), e2 = NEAR.map(() => 2), fs = v.fs || 60; if (shoulders) [g0[0], far[0], e2[0]] = shoulders;
   const even = (a, fc) => (n > 8 ? whittaker(Float64Array.from(a), new Float64Array(n).fill(1), lambdaFor(fs, fc)) : a);
   // on the video an arm that was seen up close is drawn where it was seen, as far as that is sure (told: 0 to 1)
-  const arms = shoulders && tr.arms ? armsTogether(lm, tr.arms.E, { fs, S: tr.arms.S, view, hand }) : null, told = (j) => arms && even(arms.map((f) => Math.max(0, Math.min(1, ((f[j]?.[2] || 0) - UPCLOSE[0]) / UPCLOSE[1]))), 6);
+  const arms = shoulders && tr.arms ? armsTogether(lm, tr.arms.E, { fs, S: tr.arms.S, view, hand, third: tr.arms.third }) : null, told = (j) => arms && even(arms.map((f) => Math.max(0, Math.min(1, ((f[j]?.[2] || 0) - UPCLOSE[0]) / UPCLOSE[1]))), 6);
   // a leg that is seen and makes a leg is drawn where it is, however far the solved body, which keeps the feet on the ground, is from there: a trail leg swung out after the hit, a step (r124)
   const legs = [0, 1].map((e) => even(lm.map((f, k) => (f ? asLeg(f, e, s * heightM, F[k] && [LM.lank, LM.rank].map((j) => put(p, F[k][j]))) : 0)), 6));
   const out = Array.from({ length: n }, () => new Array(DRAWN.length)), near = (k, l) => Math.hypot(k[0] - l[0], k[1] - l[1]);

@@ -71,7 +71,7 @@ function openCredits() {
   c.body.append(h('dl', { class: 'me-cred' }, [
     ['The demo swing', 'The golfer on the opening screen, in the intro and in the sample swing moves with real motion capture, re-posed to a tour address and tempo, with a modelled 7-iron. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'],
     ['The figures', 'The golfer in 3D and the one filmed in the sample swing are MakeHuman bodies (CC0).'],
-    ['Pose tracking', 'MediaPipe Pose Landmarker, by Google (Apache License 2.0).'],
+    ['Pose tracking', 'MediaPipe Pose Landmarker and MoveNet, by Google (Apache License 2.0).'],
     ['3D', 'three.js (MIT License).'],
     ['Launch monitors', 'How they talk was read in 10over, allsquare and ironsight, copyright 2026 Eric Thill (MIT License), and in Open Launch’s guide to the Nova (Apache License 2.0). Garmin, Square Golf, FlightScope and Open Launch have not made or approved Lowpoint. Their names belong to them.'],
     ['Animation', 'GSAP, by GreenSock (Standard No Charge License).'],

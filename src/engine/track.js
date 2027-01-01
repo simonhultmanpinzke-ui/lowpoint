@@ -11,6 +11,7 @@ import { sides } from './geometry.js';
 import { medianFilter, lowpass, fillGaps, isNum, median } from '../util/math.js';
 import { bodyPx, steadyHands, wristsTogether } from './hands.js';
 import { handsSeen, lookAtArms } from './armeye.js';
+import { lookAtJoints } from './joints.js';
 import { ClubEye, clubAtAddress, lastAtRest } from './clubeye.js';
 import { toSteady } from './steady.js';
 
@@ -494,10 +495,10 @@ export function fillBetween(lm, world, t) {
  * Dense pass over the window: body pose every frame, club or putter tracking when seeded.
  * @param seed { kind:'club'|'putter', ...points in SOURCE pixels, at frame seed.frame }
  * @param net the clubhead finder (clubnet.js), for a full swing: the club is then looked for in every frame and needs no marks. scan: from scanView; address: the frame before the swing starts
- * @param armNet the arm reader (armeye.js) and which way the golfer plays: the arms are then looked at up close as well
+ * @param armNet the arm reader (armeye.js) and which way the golfer plays: the arms are then looked at up close as well; jointNet: and by a third (joints.js)
  * @param look (frame) => is the body model asked about it? The rest are filled in between the ones it was (a quick check: quick.js). Every frame when not given
  */
-export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0, onFrame = null, onClub = null, net = null, scan = null, address = null, look = null, armNet = null, hand = 'right' }) {
+export async function trackView(src, { view, window, seed, maxSide = 1280, onProgress = () => {}, signal, every = 1, headFs = 0, onFrame = null, onClub = null, net = null, scan = null, address = null, look = null, armNet = null, jointNet = null, hand = 'right' }) {
   const { w, h, s } = analysisSize(src.width, src.height, maxSide);
   const { c, ctx } = makeCanvas(w, h);
   const i0 = Math.max(0, window.start), i1 = Math.min(src.frameCount - 1, window.end);
@@ -590,7 +591,9 @@ export async function trackView(src, { view, window, seed, maxSide = 1280, onPro
     onClub?.(); // the body is read, now the club
     // a phone held in the hand moves too: that is taken out first, and everything from here on lies in the address picture (cam says where it is in the others)
     const k0 = Math.max(0, address == null ? 0 : idx.findIndex((i) => i >= address)), low = scan?.drop?.low, cam = await eye.steady(lm, headFs, k0, { until: isNum(low) ? idx.findIndex((i) => i >= low) + Math.round(0.03 * headFs) : Infinity, pause: yieldUI }), lay = (k, p) => (cam?.[k] ? toSteady(cam[k], p[0], p[1]) : p); if (cam) lm.forEach((f, k) => { if (f) lm[k] = f.map((p) => [...lay(k, p), p[2], p[3]]); });
-    const arms = armNet ? { hand, S: bodyPx(lm) || eye.S } : null; if (arms) arms.E = await lookAtArms(eye, armNet, lm, { ...arms, fs: headFs, signal, pause: yieldUI, onProgress: (f) => onProgress(0.8 + 0.08 * f) });
+    const arms = armNet ? { hand, S: bodyPx(lm) || eye.S } : null; if (arms) arms.E = await lookAtArms(eye, armNet, lm, { ...arms, fs: headFs, signal, pause: yieldUI, onProgress: (f) => onProgress(0.8 + (jointNet ? 0.04 : 0.08) * f) });
+    // (for the arms as they are drawn: onpicture.js. The hands the club is looked for from stay with the first two)
+    if (arms?.E && jointNet) arms.third = await lookAtJoints(eye, jointNet, lm, arms.E, { ...arms, fs: headFs, signal, pause: yieldUI, onProgress: (f) => onProgress(0.84 + 0.04 * f) });
     const held = arms?.E && handsSeen(lm, arms.E, { fs: headFs, S: arms.S, view, hand }); if (arms) arms.hands = held;
     const E = await eye.look(net, lm, headFs, { arms: held, signal, pause: yieldUI, onProgress: (f) => onProgress(arms ? 0.88 + 0.12 * f : 0.8 + 0.2 * f) }), H = eye.hands, px = (p, k = k0) => lay(k, p.map((v) => v * s)), kA = own ? k0 : lastAtRest(E, k0, headFs, eye.S, view);
     const at = own ? { grip: px(own.grip), head: px(own.head), hosel: null, conf: 1, L: Math.hypot(...px(own.head).map((v, c) => v - (H[k0] || px(own.grip))[c])) } : clubAtAddress(E, H, kA, headFs, eye.S);

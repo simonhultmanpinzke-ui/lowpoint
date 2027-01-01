@@ -34,27 +34,36 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), JOINTS = ['leadSh',
 /**
  * How the two are put together, in golfer's heights. lean: how far each puts a joint from where one sees it, by view and pose (armlean.js). mix: how much of the close look where the two mean the same place; same: how far apart that is; dot, dim: what the dot costs beside a sure
  * sighting, and one the body model is not sure of; free: how fast a joint goes at most (a second); fc: how quickly it may change its way, quick: how far beside
- * that way the sightings have to lie before it may three times as quickly (from, over)
+ * that way the sightings have to lie before it may three times as quickly (from, over). three: what the close look, the dot and the third look (joints.js) each count for where there are three
  */
 export const ARMS = {
   lean: LEAN,
-  mix: [0.3, 0.3, 0.4, 0.4, 0.5, 0.5], same: 0.05, dot: 0.7, dim: 1.5, free: [2.2, 2.2, 4.5, 4.5, 7, 7], shake: 0.012, fc: [7, 7, 11, 11, 14, 14], quick: [0.012, 0.012],
+  mix: [0.3, 0.3, 0.4, 0.4, 0.5, 0.5], same: 0.05, dot: 0.7, dim: 1.5, free: [2.2, 2.2, 4.5, 4.5, 7, 7], shake: 0.012, fc: [7, 7, 11, 11, 14, 14], quick: [0.012, 0.012], three: [0.5, 0.35, 0.5],
 };
 
 /**
  * One way through the swing for each shoulder, elbow and wrist, from what was seen up close and the body model's dots.
  * In each frame a joint is at one of the places the close look found likely, or where the dot is; the cheapest way through is the one it goes, and it is evened out by how sure
  * each place was.
- * @param lm per frame the body's points (all there); A from lookAtArms, S: the golfer's height in pixels
+ * @param lm per frame the body's points (all there); A from lookAtArms, S: the golfer's height in pixels, third: from lookAtJoints, where there is one
  * @returns per frame { [landmark]: [x, y, how sure (0 to 1)] }, or null when the arms were not looked at
  */
-export function armsTogether(lm, A, { fs, S, view = 'fo', hand = 'right', T = ARMS } = {}) {
+export function armsTogether(lm, A, { fs, S, view = 'fo', hand = 'right', third = null, T = ARMS } = {}) {
   const n = lm.length, sd = sides(hand), dt = 1 / fs, sx = hand === 'left' ? -S : S; if (!(S > 0) || !A?.some(Boolean)) return null;
   const out = Array.from({ length: n }, () => ({})), L = T.lean?.[view], pose = L && lm.map((f) => poseOf(f, sd, S, hand === 'left' ? -1 : 1, L)), at = (B, i, k, p) => { if (!L) return [p[0], p[1]]; const d = leanOf(L[B][i], pose[k]); return [p[0] + d[0] * sx, p[1] + d[1] * S]; };
   JOINTS.forEach((name, i) => {
     const j = sd[name], place = PLACES.indexOf(name), mix = T.mix[i], Q = [], K = [];
     for (let k = 0; k < n; k++) {
       const P = A[k]?.[place]; if (!P) continue; const d = at('dots', i, k, lm[k][j]), v = Math.max(0, Math.min(1, lm[k][j][3] ?? 0)), c = [];
+      if (third?.[k]) {
+        // three who may outvote one another: a place counts for what each says of it, and lies between those who mean it
+        const t3 = third[k][i], say = [...P.map((s) => ({ p: at('seen', i, k, [s.x, s.y]), w: T.three[0] * s.p, by: 0 })), { p: d, w: T.three[1] * v, by: 1 }, { p: at('third', i, k, t3), w: T.three[2] * t3[2], by: 2 }];
+        for (const a of say) {
+          let x = 0, y = 0, sum = 0; for (let by = 0; by < 3; by++) { let w = 0, p = null; for (const b of say) { if (b.by !== by || (by === a.by && b !== a)) continue; const g = b === a ? b.w : b.w / (1 + (dist(a.p, b.p) / S / T.same) ** 4); if (g > w) { w = g; p = b.p; } } if (p) { x += w * p[0]; y += w * p[1]; sum += w; } }
+          if (sum) c.push({ p: [x / sum, y / sum], q: Math.min(1, sum), cost: -Math.log(Math.min(1, sum) + 0.02) });
+        }
+        if (c.length) { Q.push(c); K.push(k); } continue;
+      }
       for (const s of P) {
         // (a place both name is likelier than what either says of it, and lies between the two)
         const p = at('seen', i, k, [s.x, s.y]), near = 1 / (1 + (dist(p, d) / S / T.same) ** 4), w = (1 - mix) * near;

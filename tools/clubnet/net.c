@@ -5,7 +5,7 @@
 #define L(p) wasm_v128_load(p)
 #define MA(a, v, w) a = wasm_f32x4_add(a, wasm_f32x4_mul(v, w))
 
-static float zero[1024];
+static float zero[2048];
 
 // 1 to 4 pixels at once, 8 channels out: nt places in the picture, cin channels each
 #define KERNEL(NAME, P)                                                                                        \
@@ -17,8 +17,12 @@ static float zero[1024];
         _Pragma("clang loop unroll(full)") for (int p = 0; p < P; p++) { const v128_t v = wasm_v128_load32_splat(q[p] + c); MA(a[p][0], v, w0); MA(a[p][1], v, w1); } \
       }                                                                                                        \
     }                                                                                                          \
-    const v128_t z = wasm_f32x4_const_splat(0.f);                                                              \
-    for (int p = 0; p < P; p++) { if (relu) { a[p][0] = wasm_f32x4_pmax(z, a[p][0]); a[p][1] = wasm_f32x4_pmax(z, a[p][1]); } wasm_v128_store(o + p * os, a[p][0]); wasm_v128_store(o + p * os + 4, a[p][1]); } \
+    const v128_t z = wasm_f32x4_const_splat(0.f), six = wasm_f32x4_const_splat(6.f);                           \
+    for (int p = 0; p < P; p++) {                                                                              \
+      if (relu) { a[p][0] = wasm_f32x4_pmax(z, a[p][0]); a[p][1] = wasm_f32x4_pmax(z, a[p][1]); }              \
+      if (relu == 6) { a[p][0] = wasm_f32x4_pmin(six, a[p][0]); a[p][1] = wasm_f32x4_pmin(six, a[p][1]); }     \
+      wasm_v128_store(o + p * os, a[p][0]); wasm_v128_store(o + p * os + 4, a[p][1]);                          \
+    }                                                                                                          \
   }
 KERNEL(k4, 4) KERNEL(k3, 3) KERNEL(k2, 2) KERNEL(k1, 1)
 
@@ -41,6 +45,16 @@ void EXPORT(depthwise)(const float *in, int h, int wd, int c, float *out, const 
     const float *q[9]; for (int t = 0; t < 9; t++) { const int iy = y + t / 3 - 1, ix = x + t % 3 - 1; q[t] = iy < 0 || ix < 0 || iy >= h || ix >= wd ? zero : in + (iy * wd + ix) * c; }
     float *o = out + (y * wd + x) * c;
     for (int i = 0; i < c; i += 4) { v128_t a = L(b + i); for (int t = 0; t < 9; t++) MA(a, L(q[t] + i), L(w + t * c + i)); wasm_v128_store(o + i, relu ? wasm_f32x4_pmax(z, a) : a); }
+  }
+}
+
+// the same with step s, edges as TensorFlow's SAME, and relu 6 for one that stops at 6
+void EXPORT(dws)(const float *in, int h, int wd, int c, float *out, int s, const float *w, const float *b, int relu) {
+  const v128_t z = wasm_f32x4_const_splat(0.f), six = wasm_f32x4_const_splat(6.f); const int oh = (h + s - 1) / s, ow = (wd + s - 1) / s, pt = ((oh - 1) * s + 3 - h) / 2, pl = ((ow - 1) * s + 3 - wd) / 2;
+  for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) {
+    const float *q[9]; for (int t = 0; t < 9; t++) { const int iy = y * s + t / 3 - pt, ix = x * s + t % 3 - pl; q[t] = iy < 0 || ix < 0 || iy >= h || ix >= wd ? zero : in + (iy * wd + ix) * c; }
+    float *o = out + (y * ow + x) * c;
+    for (int i = 0; i < c; i += 4) { v128_t a = L(b + i); for (int t = 0; t < 9; t++) MA(a, L(q[t] + i), L(w + t * c + i)); if (relu) a = wasm_f32x4_pmax(z, a); if (relu == 6) a = wasm_f32x4_pmin(six, a); wasm_v128_store(o + i, a); }
   }
 }
 

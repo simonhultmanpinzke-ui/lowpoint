@@ -23,6 +23,7 @@ copyFileSync('models/pose_landmarker_heavy.task', `${out}/models/pose_heavy.wasm
 copyFileSync('models/club.wasm', `${out}/models/club.wasm`); // the clubhead finder (tools/clubnet)
 copyFileSync('models/club2.wasm', `${out}/models/club2.wasm`); // the second one, asked where the first is unsure
 copyFileSync('models/arms.wasm', `${out}/models/arms.wasm`); // the arm reader, the same way
+copyFileSync('models/joints.wasm', `${out}/models/joints.wasm`); // the third opinion on the arms (src/engine/joints.js)
 // type (all SIL Open Font License): Bricolage Grotesque for titles and numbers, Fraunces italic for the voice, Instrument Sans for text, Martian Mono for labels
 const fv = (pkg, f, to) => copyFileSync(`node_modules/@fontsource-variable/${pkg}/files/${f}`, `${out}/fonts/${to}`);
 fv('bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', 'bricolage.woff2');
