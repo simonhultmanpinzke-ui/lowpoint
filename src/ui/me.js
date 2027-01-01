@@ -15,7 +15,7 @@ import { clearAnalyses } from '../store/library.js';
 import { clearNumbers } from '../store/measures.js';
 import { isTestMode } from '../store/purchases.js';
 import { look, setLook } from './theme.js';
-import { lidarAvailable, recordLidar, lidarVideoFile, shareLidar } from '../native/lidar.js';
+import { lidarAvailable, recordLidar, lidarSwing, shareLidar } from '../native/lidar.js';
 
 /** two or three to choose from, on the row itself */
 const seg = (label, options, get, set) => {
@@ -87,7 +87,7 @@ async function openLidar(measure) {
   let take; try { take = await recordLidar(); } catch (e) { notice(e.message || 'The LiDAR recorder could not open.'); return; }
   if (!take || take.cancelled || !take.video) return;
   const c = openSheet({ title: 'LiDAR take saved', label: 'LiDAR take saved' }), secs = Number(take.seconds || 0).toFixed(1);
-  const analyse = (v) => async () => { c.close(); try { measure(await lidarVideoFile(take), v); } catch (e) { notice(e.message || 'Could not open the LiDAR video.'); } };
+  const analyse = (v) => async () => { c.close(); try { measure(await lidarSwing(take), v); } catch (e) { notice(e.message || 'Could not open the LiDAR video.'); } };
   const share = h('button', { class: 'btn primary', onclick: async () => { share.disabled = true; try { await shareLidar(take); } catch (e) { notice(e.message || 'Could not share the files.'); } share.disabled = false; } }, 'Share test files');
   c.body.append(h('p', {}, `${secs} s at ${take.fps || 60} fps, with depth on ${take.depthFrames} of ${take.frames} frames. Send the test files, or analyse this swing as usual.`), h('div', { class: 'sheet-actions' }, share), h('div', { class: 'sheet-actions' }, h('button', { class: 'btn', onclick: analyse('fo') }, 'Analyse face on'), h('button', { class: 'btn', onclick: analyse('dtl') }, 'Analyse down the line')));
 }

@@ -12,6 +12,7 @@
 import { BODY_NET } from './bodynet.js';
 import { LM } from './landmarks.js';
 import { lambdaFor, whittaker } from './smooth.js';
+import { lidarMoves, SAYS } from './lidar.js';
 
 const JIN = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]; // the landmarks it reads
 const NJ = JIN.length, IX = Object.fromEntries(JIN.map((j, i) => [j, i]));
@@ -132,7 +133,7 @@ const ALONG = { fo: 1, dtl: 0 }; // the axis each camera looks along
  * @param o { mids: [k][3] where the middle of the hands is, when it is known better than from the readings, t: the master clock's frames, maps: { fo, dtl } master time -> that camera's time, hand, heightM, kA, base: [k][33] frames for the points not solved (face, fingers, heels) }
  * @returns [k][33][x, y, z, visibility] in metres, or null when no camera could be read
  */
-export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA = 0, base = null, mids = null, film = null } = {}) {
+export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA = 0, base = null, mids = null, film = null, deep = null } = {}) {
   const L = {}; for (const key of ['fo', 'dtl']) if (V[key]?.tr?.lm) { const r = liftView(V[key], hand); if (r) L[key] = r; }
   const keys = Object.keys(L); if (!keys.length) return null;
   const n = t.length, H = heightM;
@@ -152,6 +153,11 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
     const h = both('lhip', 'rhip'), s = both('lsh', 'rsh'); if (h) f[O.pelvis] = add(f[O.pelvis], h); if (s) for (const j of [O.neck, O.head, O.ears]) f[j] = add(f[j], s);
   });
   if (mids) J.forEach((f, k) => { const g = mids[k]; if (!g) return; const v = [0, 1, 2].map((c) => g[c] - (c === 2 ? 0.0415 * H : 0) - (f[O.lwr][c] + f[O.rwr][c]) / 2); for (const w of [O.lwr, O.rwr]) f[w] = add(f[w], v); });
+  if (deep) { // where the LiDAR measured the golfer (lidar.js)
+    const up = 0.0415 * H, M = lidarMoves(deep, (k, j) => { const q = J[k][O[SAYS[j]]]; return [q[0], q[1], q[2] + up]; }, n, (y, w) => whittaker(y, w.map((x) => x + 0.03), lambdaFor(fs, 5)));
+    // (the feet stay: they stand on the ground where they stood at address, and that is surer than what the LiDAR sees of a shoe)
+    J.forEach((f, k) => { SAYS.forEach((name, j) => { if (!/lank|rank|toe/.test(name)) f[O[name]] = add(f[O[name]], M[k][j]); }); f[O.pelvis] = add(f[O.pelvis], mid(M[k][6], M[k][7])); });
+  }
   // the elbows and knees: an arm pointing at the lens says little about its bend, so the camera that sees it from the side counts most;
   // a leg stands across both, and there the camera counts that looks along the hinge of the knee
   let bend = null;
@@ -161,7 +167,7 @@ export function solveBody(V, { t, maps = {}, hand = 'right', heightM = 1.78, kA 
     if (n > 8) for (let i = 0; i < 4; i++) { const s = whittaker(Float64Array.from(bend, (b) => b[i]), w1, lambdaFor(fs, i < 2 ? 10 : 7)); for (let k = 0; k < n; k++) bend[k][i] = s[k]; }
   }
   // how freely the hands may be moved to bring the elbows to their bend: along what no camera sees they give most
-  J = oneBody(J, kA, bend, [0, 1, 2].map((c) => (mids ? 3 : keys.some((key) => ALONG[key] !== c) ? 0.35 : 0.04)), keys.length > 1, share);
+  J = oneBody(J, kA, bend, [0, 1, 2].map((c) => (mids ? 3 : keys.some((key) => ALONG[key] !== c) ? 0.35 : deep ? 0.15 : 0.04)), keys.length > 1, share);
   for (const f of J) for (const q of f) q[2] += 0.0415 * H; // from the ankles to the ground they stand on
   return toLandmarks(J, base, hand, V, keys, kA);
 }

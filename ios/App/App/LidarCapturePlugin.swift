@@ -5,9 +5,9 @@ import AVFoundation
 import Accelerate
 import Capacitor
 
-/// LiDAR test recorder, for iPhone 12 Pro and newer Pro models.
-/// Films the swing through ARKit and saves the LiDAR depth map and its confidence for every camera frame,
-/// next to the video, so the depth can be checked against Lowpoint's 3D model offline.
+/// LiDAR recorder, for iPhone 12 Pro and newer Pro models.
+/// Films the swing through ARKit and saves the LiDAR depth map and its confidence for every second camera frame,
+/// next to the video. The analysis puts the 3D golfer right with it (src/engine/lidar.js).
 /// JavaScript: window.Capacitor.Plugins.LidarCapture (see src/native/lidar.js).
 /// Reader on the analysis side: tools/lidar/read.mjs.
 ///
@@ -41,6 +41,7 @@ public class LidarCapturePlugin: CAPPlugin, CAPBridgedPlugin {
             guard let presenter = self?.bridge?.viewController else { return call.reject("Nothing to show the recorder on.") }
             let vc = LidarRecorderViewController()
             vc.modalPresentationStyle = .fullScreen
+            vc.single = call.getBool("single") ?? false
             vc.onFinish = { take in call.resolve(take ?? ["cancelled": true]) }
             presenter.present(vc, animated: true)
         }
@@ -73,10 +74,14 @@ public class LidarCapturePlugin: CAPPlugin, CAPBridgedPlugin {
 final class LidarRecorderViewController: UIViewController {
     /// Called once when the recorder closes, with the last saved take (nil if none was saved).
     var onFinish: (([String: Any]?) -> Void)?
+    /// One swing for the analysis: the screen closes by itself once it is saved.
+    var single = false
 
     private static let orange = UIColor(red: 1, green: 0x5A / 255.0, blue: 0x1F / 255.0, alpha: 1)
     private static let paper = UIColor(red: 0xF2 / 255.0, green: 0xED / 255.0, blue: 0xE3 / 255.0, alpha: 1)
     private static let ink = UIColor(red: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x14 / 255.0, alpha: 1)
+
+    private static let howTo = "Phone still, 2 to 4 m from you, whole body in the picture. Stand still at setup for a second, and hold your finish."
 
     private let writer = LidarTakeWriter()
     private let sceneView = ARSCNView()
@@ -112,8 +117,8 @@ final class LidarRecorderViewController: UIViewController {
         }
         statusLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
         hintLabel.font = .systemFont(ofSize: 13)
-        statusLabel.text = "LiDAR test"
-        hintLabel.text = "Phone still, golfer 2 to 4 m away, whole body in the picture."
+        statusLabel.text = "LiDAR"
+        hintLabel.text = Self.howTo
 
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
@@ -178,7 +183,7 @@ final class LidarRecorderViewController: UIViewController {
 
         writer.onHint = { [weak self] text in
             guard let self, !self.recording else { return }
-            self.hintLabel.text = text
+            self.hintLabel.text = Self.howTo + "\n" + text
         }
         writer.onProgress = { [weak self] secs, depth, all in
             self?.statusLabel.text = String(format: "● %.1f s · depth %d/%d", secs, depth, all)
@@ -198,7 +203,7 @@ final class LidarRecorderViewController: UIViewController {
         super.viewWillAppear(animated)
         UIApplication.shared.isIdleTimerDisabled = true
         let config = writer.configuration()
-        statusLabel.text = "LiDAR test · \(config.videoFormat.framesPerSecond) fps"
+        statusLabel.text = "LiDAR · \(config.videoFormat.framesPerSecond) fps"
         sceneView.session.delegateQueue = writer.queue
         sceneView.session.delegate = writer
         sceneView.session.run(config, options: [.resetTracking, .removeExistingAnchors])
@@ -222,7 +227,7 @@ final class LidarRecorderViewController: UIViewController {
         recording = true
         shareButton.isHidden = true
         closeButton.isEnabled = false
-        hintLabel.text = "Recording. Tap again after the swing (stops by itself after 15 s)."
+        hintLabel.text = "Recording. Stand still at setup for a second, swing, hold your finish. Then tap again (stops by itself after \(Int(LidarTakeWriter.maxSeconds)) s)."
         setRecordLook(true)
         writer.start(dir: dir, orientation: view.window?.windowScene?.interfaceOrientation ?? .portrait)
     }
@@ -243,6 +248,7 @@ final class LidarRecorderViewController: UIViewController {
                 return
             }
             self.lastTake = take
+            if self.single { self.closeTapped(); return }
             self.shareButton.isHidden = false
             let secs = take["seconds"] as? Double ?? 0, n = take["depthFrames"] as? Int ?? 0, all = take["frames"] as? Int ?? 0
             self.statusLabel.text = String(format: "Saved %.1f s · depth %d/%d", secs, n, all)
@@ -294,7 +300,7 @@ final class LidarRecorderViewController: UIViewController {
 /// which it calls on the main thread.
 final class LidarTakeWriter: NSObject, ARSessionDelegate {
     static var supported: Bool { ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) }
-    static let maxSeconds = 15.0
+    static let maxSeconds = 45.0 // time to walk to the ball and back
     static let keepTakes = 5
 
     let queue = DispatchQueue(label: "lowpoint.lidar.frames")
@@ -391,7 +397,8 @@ final class LidarTakeWriter: NSObject, ARSessionDelegate {
         frames += 1
 
         // Copy the depth out now so ARKit gets its frame back; pack and write it on the io queue.
-        let depth = frame.sceneDepth.flatMap(Self.copyDepth)
+        // Every second frame is enough: the analysis asks it where the golfer stands still.
+        let depth = frames % 2 == 1 ? frame.sceneDepth.flatMap(Self.copyDepth) : nil
         if depth != nil { flags |= 2; depthFrames += 1 }
         var head = Data(capacity: 120)
         head.put(Double(t)); head.put(flags); head.put(UInt8(0))
@@ -495,6 +502,7 @@ final class LidarTakeWriter: NSObject, ARSessionDelegate {
             "name": dir.lastPathComponent,
             "folder": dir.path,
             "video": dir.appendingPathComponent("video.mp4").path,
+            "depth": dir.appendingPathComponent("depth.lpd").path,
             "seconds": lastT,
             "frames": frames,
             "depthFrames": depthFrames,

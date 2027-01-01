@@ -20,6 +20,7 @@ import { LIVE, liveSeries } from './live.js';
 import { markLost, whatItSaid } from './clublost.js';
 import { checkBody, checkClub, whatWasOdd } from './odd.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
+import { lidarBody } from './lidar.js';
 import { bodyOnPicture, DRAWN, offFilm, phoneOf, seenPhone } from './onpicture.js';
 import { handsOfPair, offPicture, pairPhones } from './pair.js';
 import { toFrame } from './steady.js';
@@ -87,7 +88,7 @@ export async function openView(file, view, { kind, onProgress = () => {}, onOpen
   const pre = Math.round(0.45 / ts.scale * src.fileFps);
   const window = { start: Math.max(scan.from || 0, scan.address - pre), end: scan.end };
   // a slow-motion clock read off the swing itself (not the file, not the golfer's pick) is a guess
-  const vs = { view, file, src, scan, window, addressFrame: scan.address, timeScale: ts.scale, timeReason: ts.reason, timeGuessed: captureFps === 'auto' && ts.scale < 1, seed: null };
+  const vs = { view, file, src, scan, window, addressFrame: scan.address, timeScale: ts.scale, timeReason: ts.reason, timeGuessed: captureFps === 'auto' && ts.scale < 1, seed: null, lidar: file.lidar && ts.scale === 1 ? file.lidar : null }; // (lidar: what an iPhone Pro measured while it filmed, src/native/lidar.js)
   return vs;
 }
 
@@ -463,9 +464,9 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     if (kind === 'swing') {
       const maps = {}; for (const key of ['fo', 'dtl']) if (V[key] && key !== fused.base) maps[key] = V[key].tmap;
       const body = (o) => { const base = fused.read || fused.frames, J = solveBody(V, { t: fused.t, maps, hand, heightM: profile.heightM, kA: V[fused.base].addrK, base, ...o }); if (J) { fused.read = base; fused.frames = J; fused.solved = true; } return J; };
-      body();
+      const first = body(); let deep = null;
       // one phone: the body model reads where a joint is in the picture better than the network does, so the golfer is put back on the film and made one body again
-      if (fused.solved && !(V.fo && V.dtl)) try { body({ film: offFilm(V[fused.base], fused.frames, { heightM: profile.heightM, hand }) }); } catch (e) { console.warn('onto the film', e); }
+      if (fused.solved && !(V.fo && V.dtl)) try { const film = offFilm(V[fused.base], fused.frames, { heightM: profile.heightM, hand }), v = V[fused.base]; if (v.vs.lidar) { deep = await lidarBody(v.vs.lidar, v, first, { heightM: profile.heightM, hand }); if (deep) { v.lidar = deep.length; notes.push('Your phone’s LiDAR measured how far away you were, and the 3D golfer stands by it where you were still.'); } } body({ film, deep }); } catch (e) { console.warn('onto the film', e); }
       // two phones on the same swing: where they stood to each other, and their clocks to the millisecond (pair.js)
       const other = fused.base === 'fo' ? 'dtl' : 'fo', B = V[other], at = V[fused.base].events.P;
       if (fused.solved && B?.sync?.method === 'offset') {
@@ -570,7 +571,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     else if (blind.length) notes.push(`The clubhead was not seen ${blind.join(' or ')} at impact, so its 3D position there is an estimate.`);
   }
   const checked = whatWasOdd(odd); if (checked) notes.push(checked);
-  if (fused && fused.mode !== 'two-view') notes.push(`Only ${fused.mode.replace(' only', '')} was available: depth comes from the body model's estimate, so rotation numbers are approximate.`);
+  if (fused && fused.mode !== 'two-view') notes.push(`Only ${fused.mode.replace(' only', '')} was available: depth comes from ${V[fused.base]?.lidar ? 'your phone’s LiDAR where you were still, and from the body model’s estimate in between' : "the body model's estimate"}, so rotation numbers are approximate.`);
 
   return {
     kind, hand, club: session.club, heightM: profile.heightM, sameMoment: !!session.sameMoment, master, views: V, fused, club3d: heads3 ? drawn(onGround(heads3, Pk.P1.k)) : club3d, apart, ...result, notes, odd,

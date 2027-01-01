@@ -27,6 +27,7 @@ import { pairUp } from '../monitors/shot.js';
 import { monitorRow, openMonitor, resumeMonitor, nowWords, shotLine } from './monitor.js';
 import { phoneSim } from '../util/device.js';
 import { hasNativeCamera, nativeRates, openNativeCamera } from '../native/swingcam.js';
+import { lidarAvailable, lidarSwing, recordLidar } from '../native/lidar.js';
 
 const KEY = 'lowpoint:recorder';
 // 240 fps unless the golfer picks another rate (Simon 2026-12-18); the phone gives the nearest it has
@@ -63,12 +64,12 @@ function pickMime() {
  * wants(): is a swing to be kept now, heard(): a swing was found, clip(c): it is saved ({ blob, start, hit, exact, shot }), camera(state, more): 'live' or 'none' }
  */
 export function recordScreen({ go, onAnalyse, onImport, left = () => false, coach = null }) {
-  const P = loadPrefs(), own = { mode: P.mode, view: P.view, replay: P.replay }, savePrefs = (p) => keepPrefs(coach ? { ...p, ...own } : p); if (coach) Object.assign(P, { mode: 'auto', view: coach.view, replay: false });
+  const P = loadPrefs(), own = { mode: P.mode, view: P.view, replay: P.replay }, savePrefs = (p) => keepPrefs(coach ? { ...p, ...own } : p.mode === 'lidar' ? { ...p, mode: 'auto' } : p); if (coach) Object.assign(P, { mode: 'auto', view: coach.view, replay: false });
   let stream = null, gone = false, armed = P.mode === 'auto', single = false, paused = 0;
   let det = new SwingDetector({ sensitivity: P.sens });
   const recs = [];          // { mr, t0, chunks, keep, swing, cutAt, cutMax, manual }
   const clips = [];         // this visit's clips, newest last
-  let filmInput = null, mime = pickMime(), track = null, fpsNow = 0, wake = null, loopId = 0, manualRec = null;
+  let filmInput = null, mime = pickMime(), track = null, fpsNow = 0, wake = null, loopId = 0, manualRec = null, scanning = false;
   let pose = null, poseBusy = false, poseAt = 0, poseCost = 0, poseLooks = 0, poseSlowRun = 0, poseSlow = false, seenAt = -Infinity, sayUntil = 0;
   // the iPhone app's own camera: its handle, its frame rates, the swings waiting to be cut, its clock
   let ncam = null, nRates = null, pend = [], clockAt = null, camSeq = 0, camPortrait = true;
@@ -112,7 +113,9 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false, coac
     draw();
     return draw;
   };
-  seg(modeSeg, [['auto', 'Auto'], ['manual', 'Manual']], () => P.mode, (v) => { P.mode = v; savePrefs(P); setMode(); });
+  // (a phone with LiDAR can measure the golfer too: one swing at a time, filmed by its own camera, src/native/lidar.js. Not kept as the way to begin: most swings are filmed in slow motion)
+  const modes = [['auto', 'Auto'], ['manual', 'Manual']], drawModes = seg(modeSeg, modes, () => P.mode, (v) => { P.mode = v; savePrefs(P); setMode(); });
+  if (!coach) lidarAvailable().then((ok) => { if (ok && !gone) { modes.push(['lidar', 'LiDAR']); drawModes(); } });
   seg(viewSeg, [['fo', 'Face on'], ['dtl', 'Down the line']], () => P.view, (v) => { P.view = v; savePrefs(P); drawGuide(); showGhost(true); });
   function showGhost(on) {
     const cam = (ghosts[P.view] ||= camView(P.view, { left, ink: '#FFFFFF' })); if (ghost !== cam) { ghost?.stop(); ghost = cam; ghostBox.replaceChildren(cam.el); }
@@ -537,6 +540,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false, coac
 
   function statusLine(t) {
     if (root.classList.contains('no-cam')) return; if (coach) return say(coach.line());
+    if (P.mode === 'lidar') return say('Stand 2 to 4 m away');
     if (P.mode === 'manual') {
       say(manualRec ? `Recording ${mmss(t - manualRec.t0)}` : 'Tap the button to record');
       return;
@@ -549,7 +553,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false, coac
   // ------------------------------------------------------------------ modes and the button
   function setMode() {
     root.dataset.mode = P.mode;
-    if (P.mode === 'manual') { stopRecorders(false); armed = false; }
+    if (P.mode !== 'auto') { if (P.mode === 'lidar' && manualRec) stopManual(); stopRecorders(false); armed = false; }
     else { if (manualRec) stopManual(); armed = true; det = new SwingDetector({ sensitivity: P.sens }); }
     showGhost(P.mode === 'auto' && !clips.length && !(coach && poseLooks > 1));
     syncBtn();
@@ -558,12 +562,20 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false, coac
     const on = P.mode === 'auto' ? armed : !!manualRec;
     recBtn.classList.toggle('on', on);
     recBtn.dataset.mode = P.mode;
-    recBtn.setAttribute('aria-label', P.mode === 'auto' ? (armed ? 'Stop watching for swings' : 'Watch for swings') : (manualRec ? 'Stop recording' : 'Record'));
+    recBtn.setAttribute('aria-label', P.mode === 'auto' ? (armed ? 'Stop watching for swings' : 'Watch for swings') : P.mode === 'lidar' ? 'Film one swing with LiDAR' : (manualRec ? 'Stop recording' : 'Record'));
     recBtn.setAttribute('aria-pressed', String(on));
     root.classList.toggle('watching', P.mode === 'auto' && armed);
     root.classList.toggle('filming', !!manualRec);
   }
+  /** One swing with the LiDAR: its own screen over this one, and then straight to the analysis, which has the distances with the video. */
+  async function filmLidar() {
+    if (scanning) return; scanning = true; paused++; const view = P.view; let take = null, file = null;
+    try { stopRecorders(true); await closeNative(); take = await recordLidar({ single: true }); if (take?.video) file = await lidarSwing(take); } catch (e) { say(e?.message || 'The LiDAR could not be opened', 4); }
+    scanning = false; paused = Math.max(0, paused - 1); if (gone) return;
+    if (file) onAnalyse(file, view); else startCamera();
+  }
   function onRecBtn() {
+    if (P.mode === 'lidar') { haptic('light'); play('tap'); filmLidar(); return; }
     // no live camera: the phone's own camera, one clip at a time (or a video from the library)
     if (!stream && !ncam) { if (root.classList.contains('no-cam')) { if (filmInput) filmInput.click(); else onImport(); } return; }
     haptic('light');
@@ -697,7 +709,7 @@ export function recordScreen({ go, onAnalyse, onImport, left = () => false, coac
   // away from the app the camera stops: keep what was found, and open it again on the way back
   const onVis = () => {
     if (document.hidden) { stopRecorders(true); if (manualRec) { manualRec = null; syncBtn(); } closeNative(); }
-    else if (!gone && !ncam && (!track || track.readyState === 'ended')) startCamera();
+    else if (!gone && !scanning && !ncam && (!track || track.readyState === 'ended')) startCamera();
   };
   document.addEventListener('visibilitychange', onVis);
 

@@ -1,9 +1,13 @@
-# LiDAR test takes
+# LiDAR takes
 
-A test to see whether the iPhone LiDAR improves Lowpoint's 3D body model. It is not a feature yet.
+The iPhone app films a swing with the LiDAR on (camera, LiDAR, only on an iPhone 12 Pro or newer Pro model), and the analysis
+puts the 3D golfer right with the distances where the golfer is still: at setup, at the top and in the finish
+(`src/engine/lidar.js`, the file is read by `src/native/lidartake.js`). The downswing is left as it was solved.
 
-1. **Film.** In the iPhone app on an iPhone 12 Pro or newer Pro model: You → LiDAR test recorder. The row only shows
-   on a phone with LiDAR. Phone still, golfer 2 to 4 m away, whole body in the picture. After a take, Share test files
+It was taught and measured on rendered golfers seen through a made-up LiDAR, never on a real take. So the first real takes
+have to be checked, and this is how.
+
+1. **Film.** In the iPhone app: You → LiDAR test recorder. The row only shows on a phone with LiDAR. Phone still, golfer 2 to 4 m away, whole body in the picture. After a take, Share test files
    sends a zip with `video.mp4`, `depth.lpd` and `meta.json` (layout in `ios/App/App/LidarCapturePlugin.swift`).
 2. **Unzip** into `scratchpad/lidar/<take>/` (git-ignored: these are someone's swing and body depth, never commit
    or publish them).
