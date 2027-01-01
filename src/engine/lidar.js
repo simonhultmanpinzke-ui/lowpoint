@@ -41,7 +41,7 @@ export function spotsOf(D, cam, f, H) {
   const m = cam.f[0] / z0, r = Math.max(1, 0.012 * H * m * sx), near = (x, y) => { const z = read(x, y, r, 0.35); return Math.abs(z - z0) < 0.75 ? in3(x, y, z) : null; };
   const p = []; for (const j of ON) p.push(f[j] ? near(f[j][0], f[j][1]) : null); for (const [a, b] of MID) p.push(f[a] && f[b] ? near(...half(a, b)) : null);
   const T = []; for (const u of UP) for (const a of ACROSS) { const c = on(u), q = near(c[0] + a * H * m, c[1]); T.push(q); p.push(q); }
-  const ok = T.filter(Boolean); if (ok.length < 8) return null; return { p, mid: [0, 1, 2].map((c) => med(ok.map((q) => q[c]))) };
+  const ok = T.filter(Boolean); if (ok.length < 8) return null; return { p, seen: p.slice(0, ON.length + MID.length).filter(Boolean).length / (ON.length + MID.length), mid: [0, 1, 2].map((c) => med(ok.map((q) => q[c]))) };
 }
 
 /** The golf frame's two level axes as the phone at `round` (radians, fitCamera in onpicture.js) sees them: golf -> [right, away, up] */
@@ -94,7 +94,7 @@ const STILL = 0.55;
  * @param v a view as in analysis.js, F: the golfer solved from that view alone [k][33], in the golf frame
  * @returns [{ t, k, w, J: [SAYS][3] }] in the golf frame, or null where there is nothing to go by
  */
-export async function lidarBody(take, v, F, { heightM = 1.78, hand = 'right' } = {}) {
+export async function lidarBody(take, v, F, { heightM = 1.78, hand = 'right', fit = fits } = {}) {
   if (!take?.frames?.length || !nets(v.view) || !v.lift || !F) return null;
   const tr = v.tr, t0 = tr.fileTimes?.[0] ?? 0, n = v.t.length, lm = tr.raw?.lm || tr.lm, q = tr.W / take.W, c = take.c.map((x) => x * q);
   // a left-handed golfer is read as a right-handed one in a mirror: the picture, the distances and which side is which
@@ -106,10 +106,16 @@ export async function lidarBody(take, v, F, { heightM = 1.78, hand = 'right' } =
     const t = f.t - t0 + v.t[0]; if (t < v.t[0] - 0.5 / fs || t > v.t[n - 1] + 0.5 / fs) continue; while (i < n - 1 && Math.abs(v.t[i + 1] - t) <= Math.abs(v.t[i] - t)) i++; if (i === last || !lm[i]) continue; last = i;
     const w = 1 / (1 + (speed(i) / STILL) ** 2); if (w < 0.04) continue; const D = await f.map(); if (!D) continue;
     const S = spotsOf(mirrored(D), cam, lmAt(i), heightM); if (!S) continue; const J = says(v.view, readingOf(S, body(i), heightM, turned));
-    got.push({ t, k: i, w, J: J.map((p) => [p[0] * heightM + S.mid[0], p[1] * heightM + S.mid[1], p[2] * heightM + S.mid[2]]) });
+    got.push({ t, k: i, w, seen: S.seen, J: J.map((p) => [p[0] * heightM + S.mid[0], p[1] * heightM + S.mid[1], p[2] * heightM + S.mid[2]]) });
   }
-  return got.length ? ontoGolf(got, v, body, round) : null;
+  if (!got.length) return null; const G = ontoGolf(got, v, body, round); return fit(G.off, G.seen) ? G : null;
 }
+
+/**
+ * Is it this golfer the distances are of? A map that lies turned or moved on the picture, or a golfer at the end of its reach, would put the joints wrong: then it is left out.
+ * (Measured on 18 rendered swings as they are: off 2 to 4.3 cm, 70 to 100 % seen; with the map put on its head or left for right: 4.7 to 7.5 cm, 43 to 87 % seen)
+ */
+export const fits = (off, seen) => off < 0.12 && seen >= 0.5 && (off < 0.045 || seen >= 0.9);
 
 /** From the phone's level axes to the golf frame: turned and moved so that the golfer at address stands where the one solved without the LiDAR does, which knows where the golfer aims as well as the LiDAR. */
 function ontoGolf(got, v, body, r) {
@@ -119,7 +125,9 @@ function ontoGolf(got, v, body, r) {
   for (const g of use) B.forEach((j, i) => { const p = turned(body(g.k)[j]), q = g.J[i], [x, y, X, Y] = [q[0] - a[0], q[1] - a[1], p[0] - b[0], p[1] - b[1]]; cs += g.w * (x * X + y * Y); sn += g.w * (x * Y - y * X); });
   const l = Math.hypot(cs, sn) || 1, c = cs / l, s = sn / l, cr = Math.cos(r), sr = Math.sin(r);
   const back = v.view === 'fo' ? (p) => [p[0] * cr + p[1] * sr, p[0] * sr - p[1] * cr, p[2]] : (p) => [-p[0] * sr + p[1] * cr, p[0] * cr + p[1] * sr, p[2]];
-  const golf = (p) => { const x = p[0] - a[0], y = p[1] - a[1]; return back([x * c - y * s + b[0], x * s + y * c + b[1], p[2] - a[2] + b[2]]); }, out = got.map((g) => ({ ...g, J: g.J.map(golf) })); out.phone = golf([0, 0, 0]); return out; // (the phone is where its axes start)
+  const golf = (p) => { const x = p[0] - a[0], y = p[1] - a[1]; return back([x * c - y * s + b[0], x * s + y * c + b[1], p[2] - a[2] + b[2]]); }, out = got.map((g) => ({ ...g, J: g.J.map(golf) })); out.phone = golf([0, 0, 0]); // (the phone is where its axes start)
+  // how far its joints are from the golfer solved without it, half of them nearer: some 3 cm where the map lies on the picture as it should
+  out.off = med(out.map((g) => med(B.map((j, i) => Math.hypot(...g.J[i].map((x, c) => x - body(g.k)[j][c])))))); out.seen = med(out.map((g) => g.seen)); return out;
 }
 
 /**
