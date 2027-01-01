@@ -145,7 +145,7 @@ export function renderWorkspace(root, state, { go, back, fixClub = null }) {
     studio = createStudio({
       R, ws, S, posList, ideal,
       fixes: seen.map((f) => ({ title: f.title, P: f.evidence?.[0]?.P, a: fixed3D(f.id) })),
-      clubName: kind === 'swing' ? clubLabel(R.club) : '', counts: (P) => (full ? countsAt(D, P) : [0, 0, 0]),
+      clubName: kind === 'swing' ? clubLabel(R.club) : '',
       onDraw: (view, t) => { const f = R.views[view]?.vs?.src?.file; if (f) go('draw', { from: 'workspace', clip: state.sample ? { id: null, sample: true, name: 'Sample swing', view, blob: f, at: t } : { id: state.lessonId ? `${state.lessonId}:${view}` : null, lessonId: state.lessonId, kept: true, name: 'Your swing', view, blob: f, at: t } }); },
       pickOther: () => pickBeside(R, state.sample ? { sample: true } : { id: lesson?.id, at: lesson?.at }),
       locked: !full, onUnlock: unlock, onFixClub: fixClub, onPos: (id) => { ws.sel = id; }, onClean: (v) => { if (v) root.dataset.bare = '1'; else delete root.dataset.bare; },

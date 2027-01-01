@@ -4,12 +4,12 @@ import { h } from '../dom.js';
 import { spring, notch } from '../feel.js';
 
 /**
- * @param o { stops: [{ id, short, name, n: [in range, just outside, outside] }], x, onMove(x, byHand), onRest(i), label, say(i) }
+ * @param o { stops: [{ id, short, name, n: [in range, just outside, outside], or dot: only a dot under those with something to work on }], x, onMove(x, byHand), onRest(i), label, say(i) }
  * @returns { el, get x, to(x, quick), mark(i) }
  */
 export function createRail({ stops, x = 0, onMove = () => {}, onRest = () => {}, label = 'Position', say = null }) {
   const n = stops.length, pos = h('i', { class: 'pr-at', 'aria-hidden': 'true' });
-  const cols = stops.map((q) => { const all = q.n[0] + q.n[1] + q.n[2]; return h('span', { class: 'pr-c' }, h('b', {}, q.short), h('span', { class: 'pr-bar' + (all ? '' : ' none') }, ['bad', 'warn', 'good'].map((c, i) => { const v = q.n[2 - i]; return v ? h('i', { class: c, style: { flexGrow: v } }) : null; }))); });
+  const cols = stops.map((q) => { if (!q.n) return h('span', { class: 'pr-c' + (q.dot ? ' dot' : '') }, h('b', {}, q.short)); const all = q.n[0] + q.n[1] + q.n[2]; return h('span', { class: 'pr-c' }, h('b', {}, q.short), h('span', { class: 'pr-bar' + (all ? '' : ' none') }, ['bad', 'warn', 'good'].map((c, i) => { const v = q.n[2 - i]; return v ? h('i', { class: c, style: { flexGrow: v } }) : null; }))); });
   const el = h('div', { class: 'pr', role: 'slider', tabindex: '0', 'aria-label': label, 'aria-valuemin': 1, 'aria-valuemax': n, style: { '--n': n } }, pos, cols);
   let near = -1;
   const show = (v, byHand) => {

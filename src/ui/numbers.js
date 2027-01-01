@@ -25,8 +25,6 @@ export function say(id, v) {
 const GROUPS = [['body', 'Body'], ['more', 'More of the body'], ['club', 'Club and hands']];
 /** The arrow beside a number outside the tour range, so its colour is not the only sign. */
 const arrow = (level, more) => (+level > 0 ? h('i', { class: 'lvl-ar' + (more ? '' : ' dn'), 'aria-hidden': 'true' }) : null);
-/** where a value stands on a line that has the range in its middle, from 0.3 to 0.7 */
-const spotIn = (v, { lo, hi }) => Math.max(0.05, Math.min(0.95, 0.5 + (0.4 * (v - (lo + hi) / 2)) / (hi - lo || 1))).toFixed(3);
 const LEVEL = ['In the tour range', 'Just outside', 'Well outside'];
 
 /**
@@ -42,8 +40,8 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
 
   const draw = () => {
     clear(el); tiles = show.map((id) => {
-      const v = h('b', {}), g = h('i', { class: 'st-gauge', 'aria-hidden': 'true' }, h('i')), w = h('span', { class: 'w' }), x = other ? h('span', { class: 'x' }) : null, b = h('button', { type: 'button', class: 'st-num', onclick: () => { play('tap'); haptic('select'); openOne(id); } }, h('span', { class: 'n' }, LIVE[id].short || LIVE[id].label), v, w, x, g);
-      el.append(b); return { id, b, v, g, w, x, last: '' };
+      const v = h('b', {}), w = h('span', { class: 'w' }), x = other ? h('span', { class: 'x' }) : null, b = h('button', { type: 'button', class: 'st-num', onclick: () => { play('tap'); haptic('select'); openOne(id); } }, h('span', { class: 'n' }, LIVE[id].short || LIVE[id].label), v, w, x);
+      el.append(b); return { id, b, v, w, x, last: '' };
     });
     if (free) {
       const left = all.length - show.length;
@@ -55,7 +53,7 @@ export function createNumbers({ R, clubName = '', heightCm = 0, go, free = null,
     if (k === k0) return; k0 = k;
     for (const q of tiles) {
       const a = liveAt(L, R, q.id, k), lv = ranges && a.level != null ? String(a.level) : '', str = say(q.id, a.v), word = q.id === 'clubSpeed' || q.id === 'handSpeed' ? 'mph' : q.id === 'tempo' ? 'back to down' : a.word, o = other && liveAt(other.L, other.R, q.id, other.frame(k)), was = o ? say(q.id, o.v) + (o.word && o.word !== a.word && /°|″|cm/.test(say(q.id, o.v)) ? ` ${o.word}` : '') : '', key = `${str}|${word}|${lv}|${a.more}|${was}`;
-      if (q.last === key) continue; q.last = key; q.v.textContent = str; if (lv > 0) q.v.append(arrow(lv, a.more)); q.w.textContent = word || ' '; q.b.dataset.level = lv; if (lv) q.g.style.setProperty('--x', spotIn(a.v, a.ref));
+      if (q.last === key) continue; q.last = key; q.v.textContent = str; if (lv > 0) q.v.append(arrow(lv, a.more)); q.w.textContent = word || ' '; q.b.dataset.level = lv;
       if (q.x) q.x.textContent = was;
       q.b.setAttribute('aria-label', `${LIVE[q.id].label}: ${str} ${word}${lv ? `, ${LEVEL[lv].toLowerCase()}${lv > 0 ? (a.more ? ', too much' : ', too little') : ''}` : ''}${was ? `. ${other.name}: ${was}` : ''}`);
     }

@@ -2,15 +2,15 @@ import { h } from './dom.js';
 import { still } from './feel.js';
 import { LOOK } from './look.js';
 
-// While a clip is read, the golfer sees it being read: the very frame the tracker is on, with the body it found and the way the hands have
-// gone so far. Nothing here is acted out; no frame, no picture.
+// While a clip is read, the golfer sees it being read: the very frame the tracker is on, with the body it found.
+// Nothing here is acted out; no frame, no picture.
 
 const BONES = [[11, 12], [23, 24], [11, 23], [12, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
 const EVERY = 90; // ms between pictures: the tracking is what the phone is for
 
 export function liveTrack() {
   const cv = h('canvas', { 'aria-hidden': 'true' }), el = h('div', { class: 'live-track' }, cv);
-  let fit = null, hands = [], last = 0, shown = null, raf = 0;
+  let fit = null, last = 0, shown = null, raf = 0;
   /** where the clip lies in the box: large enough to fill it, unless that would cut the golfer or the club */
   const place = (w, hgt, lm, W, H) => {
     const cover = Math.max(W / w, H / hgt), contain = Math.min(W / w, H / hgt);
@@ -39,18 +39,16 @@ export function liveTrack() {
   const line = (g, pts, colour, width) => { g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.strokeStyle = colour; g.lineWidth = width; g.stroke(); };
   const api = {
     el,
-    /** another clip, or the same one once more in other pixels: the way of the hands starts again */
-    clear() { fit = null; hands = []; },
+    /** another clip, or the same one once more in other pixels */
+    clear() { fit = null; },
     /** picture: the tracker's own canvas (w x hgt); lm: 33 body points in its pixels, or null; force: show it even if one was just shown */
     frame(picture, w, hgt, lm, { now = performance.now(), force = false } = {}) {
-      if (lm) hands.push([(lm[15][0] + lm[16][0]) / 2, (lm[15][1] + lm[16][1]) / 2]);
       if (now - last < EVERY && !force) return; last = now;
       const b = ready(); if (!b) return; const { g } = b;
       // set once, on the first body seen, so the picture stands still
       if (!fit || fit.w !== w || fit.h !== hgt || (!fit.body && lm)) fit = { ...place(w, hgt, lm, b.W, b.H), body: !!lm };
       lay(b, picture, w, hgt); el.classList.add('on');
       const { s, x, y } = fit, P = (p) => [x + p[0] * s, y + p[1] * s];
-      if (hands.length > 1) line(g, hands.map(P), '#EE6A3C', 3.5);
       if (!lm) return;
       g.beginPath(); for (const [a, c] of BONES) { g.moveTo(...P(lm[a])); g.lineTo(...P(lm[c])); }
       g.strokeStyle = 'rgba(26, 25, 23, 0.45)'; g.lineWidth = 5; g.stroke(); g.strokeStyle = '#FFFFFF'; g.lineWidth = 2.4; g.stroke();

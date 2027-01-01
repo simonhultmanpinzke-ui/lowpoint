@@ -1,14 +1,14 @@
-// The swing of a lesson: the golfer's video, the 3D golfer and the sequence chart side by side, one to three of them at a time and all on one
-// clock. Under them the row of positions, a film strip and a wheel that goes frame by frame, as in self analysis (src/ui/self/), then the numbers
-// at the frame shown and the tools. With the phone on its side, or on a wide screen, the numbers and the tools stand down the right. It is a section
-// of its own that takes the whole screen; a tap on the picture leaves only the way through the swing.
+// The swing of a lesson: one picture as large as the screen allows, the golfer's video or the 3D golfer, with a switch over it. Under it the row of
+// positions, a film strip between play and the speed, four numbers at the frame shown and three tools. A finger on the video goes frame by frame.
+// What fewer golfers need waits under More: two pictures side by side, the sequence chart, another swing, drawing. All parts run on one clock. With the
+// phone on its side, or on a wide screen, two pictures stand beside each other and the numbers and the tools down the right. It is a section of its
+// own that takes the whole screen; a tap on the picture leaves only the way through the swing.
 import { h, s, clear } from './dom.js';
 import { Viewer3D } from './viewer3d.js';
 import { drawOverlay, startIndex, swingBox } from './overlay.js';
 import { createNumbers } from './numbers.js';
 import { seqChart } from './seqchart.js';
 import { createStrip } from './self/strip.js';
-import { createWheel } from './self/wheel.js';
 import { createPanels, tile, choice } from './self/panel.js';
 import { fig, P_, man, dots } from './self/man.js';
 import { createRail } from './lesson/rail.js';
@@ -24,9 +24,10 @@ import { bodyAt, clubAt } from '../engine/between.js';
 import { sides } from '../engine/geometry.js';
 import { nearestIndex, clamp, isNum } from '../util/math.js';
 
-const KEY = 'lowpoint:studio';
-const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* private mode */ } };
+// (calm: what was chosen before the view was made simpler, 1 January 2027, is let go once: two pictures and every line were how it came then)
+const KEY = 'lowpoint:studio', OLD = ['n', 'layers', 'all'];
+const saved = () => { try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; if (!o.calm) for (const k of OLD) delete o[k]; return o; } catch { return {}; } };
+const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o, calm: 1 })); } catch { /* private mode */ } };
 
 const SPEEDS = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.125, '⅛×']];
 const I = {
@@ -35,8 +36,6 @@ const I = {
   more: ['M5.5 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM18.5 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z'],
   updown: ['M8 9.6L12 5.6l4 4M8 14.4l4 4 4-4'],
   back: ['M9.2 5.2L5 9.4l4.2 4.2M5.4 9.4h8.4a5 5 0 0 1 0 10H9.4'],
-  pen: ['M4.500 19.500l1-4L16.800 4.200a1.700 1.700 0 0 1 2.400 0l.6.6a1.700 1.700 0 0 1 0 2.400L8.500 18.500z', 'M14.800 6.200l3 3'], beside: ['M4.500 6h6.500v12H4.500z', 'M13 6h6.500v12H13z'],
-  one: ['M4 5h16v14H4z'], two: ['M4 5h16v14H4zM12 5v14'], three: ['M4 5h16v14H4zM12 5v14M4 12h8'],
 };
 const FILLED = /^(spark|more)$/;
 const ic = (n) => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: FILLED.test(n) ? 'solid' : null }, I[n].map((d) => s('path', { d })));
@@ -53,18 +52,18 @@ function along(xs, ys, x) {
  * @param o { R: the analysis, ws: what the lesson remembers ({ T, layers, compare, speed, studio }), S: lead and trail landmarks,
  *   posList: [{ id, short, name, t }], ideal: the fixed swing or null, fixes: [{ title, P, a }], title, sub, clubName,
  *   locked: the chart and most numbers need Pro, onUnlock(), onFixClub(): the club is off, put it right by hand (or null), onPos(id),
- *   counts(id): [in the tour range, just outside, outside] at a position, onDraw(view, t in its file): on to self analysis with this picture,
+ *   onDraw(view, t in its file): on to self analysis with this picture,
  *   pickOther(): lets the golfer choose another of their swings ({ R, name, mine: what this one is called beside it, close } or null) }
  * @returns { el, setT, selectPos, showFix, share, clean, stop, place, compare(other), dispose }
  */
 export function createStudio(o) {
-  const { R, ws, posList, ideal, fixes = [], clubName = '', locked = false, onUnlock, onFixClub = null, onPos, onClean, onDraw = null, counts = () => [0, 0, 0], pickOther = null } = o, kind = R.kind;
+  const { R, ws, posList, ideal, fixes = [], clubName = '', locked = false, onUnlock, onFixClub = null, onPos, onClean, onDraw = null, pickOther = null } = o, kind = R.kind;
   const M = R.views[R.master], t0 = M.t[0], t1 = M.t[M.t.length - 1], cams = ['fo', 'dtl', 'oh'].filter((k) => R.views[k]);
   const solid = !!R.fused && (!!R.fused.solved || R.fused.mode === 'two-view'), seq = !!R.sequence?.t?.length, kinds = [...cams, ...(solid ? ['3d'] : []), ...(seq ? ['ks'] : [])];
   const NAME = { '3d': '3D golfer', ks: 'Kinematic sequence' }, SHORT = { '3d': '3D', ks: 'KS' }; cams.forEach((k) => { NAME[k] = VIEW_NAMES[k]; SHORT[k] = VIEW_NAMES[k]; });
-  const was = saved(), L = (ws.layers = { skeleton: true, lines: true, club: true, hands: false, clubPath: true, plane: false, sway: false, ...(was.layers || {}), ...(ws.layers || {}) });
+  const was = saved(), L = (ws.layers = { skeleton: true, lines: false, club: true, hands: false, clubPath: true, plane: false, sway: false, ...(was.layers || {}), ...(ws.layers || {}) });
   const order = [cams[0], ...(solid ? ['3d'] : []), ...(seq ? ['ks'] : []), ...kinds].filter((k, i, a) => k && a.indexOf(k) === i); // the third part is the sequence chart
-  const st = ws.studio || (ws.studio = { n: clamp(was.n || 2, 1, Math.min(3, kinds.length)), ids: order.slice(), style: was.style || 'body', cam: null });
+  const st = ws.studio || (ws.studio = { n: clamp(was.n || 1, 1, Math.min(3, kinds.length)), own: !!was.n, ids: order.slice(), style: was.style || 'body', cam: null }); // n: how many pictures at a time, own: the golfer chose that
   if (!isNum(ws.T)) ws.T = t0; if (!SPEEDS.some(([v]) => v === ws.speed)) ws.speed = was.speed || 0.25; if (ws.loop === undefined) ws.loop = was.loop !== false; if (ws.part && !(ws.part[0] >= t0 - 0.01 && ws.part[1] <= t1 + 0.01)) ws.part = null;
   const most = () => Math.min(kinds.length, window.innerWidth < 480 && window.innerHeight < 640 ? 2 : 3), on = (id) => st.ids.slice(0, st.n).includes(id), marks = posList.filter((p) => isNum(p.t));
   const SIDES = [['fo', 'Face on'], ['dtl', 'Down the line'], ['tgt', 'From the target'], ['back', 'From behind you'], ['top', 'From above']], STYLES = [['body', 'Figure'], ['skeleton', 'Skeleton'], ['xray', 'See-through']];
@@ -112,17 +111,17 @@ export function createStudio(o) {
       (async () => { while (d.want !== d.shown && !d.live && on(key)) { const kk = d.want; try { await src.drawFrame(idx[kk], sctx, still.width, still.height); } catch { /* keep the last one */ } if (d.live) break; d.shown = kk; compose(); } busy = false; })();
     };
 
-    // one finger scrubs, two move and enlarge the picture, two quick taps go between the golfer and the whole picture
+    // one finger goes frame by frame, two move and enlarge the picture, two quick taps go between the golfer and the whole picture
     const fing = new Map(), at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let g = null, moved = false, tap = null;
     const zoom = (z, m, q) => { const c = Math.min(w / W, Math.max(40, ht - a - b) / H), k = clamp(z, c, 8 * c); own2 = settle({ s: k, x: m[0] - ((g?.m?.[0] ?? m[0]) - q.x) * (k / q.s), y: m[1] - ((g?.m?.[1] ?? m[1]) - q.y) * (k / q.s) }); if (!d.live) compose(); };
     el.addEventListener('pointerdown', (e) => {
       if (e.button) return; el.setPointerCapture?.(e.pointerId); fing.set(e.pointerId, at(e));
-      if (fing.size === 1) { g = { x: e.clientX, T: ws.T }; moved = false; } else if (fing.size === 2) { const [p, q] = [...fing.values()]; g = { d: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], q: { ...(own2 || base) } }; moved = true; }
+      if (fing.size === 1) { g = { x: e.clientX, i: frameNow() }; moved = false; } else if (fing.size === 2) { const [p, q] = [...fing.values()]; g = { d: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], q: { ...(own2 || base) } }; moved = true; }
     });
     el.addEventListener('pointermove', (e) => {
       if (!fing.has(e.pointerId)) return; fing.set(e.pointerId, at(e));
       if (g?.d && fing.size >= 2) { const [p, q] = [...fing.values()]; zoom((g.q.s * Math.hypot(p[0] - q[0], p[1] - q[1])) / g.d, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], g.q); }
-      else if (g && !g.d) { const dx = e.clientX - g.x; if (!moved && Math.abs(dx) > 5) { moved = true; stop(); g.x = e.clientX; g.T = ws.T; return; } if (moved) setT(M.t[nearestIndex(M.t, clamp(g.T + (dx / (w || 300)) * (t1 - t0) * 0.5, t0, t1))]); }
+      else if (g && !g.d) { const dx = e.clientX - g.x; if (!moved && Math.abs(dx) > 5) { moved = true; stop(); g.x = e.clientX; g.i = frameNow(); return; } if (moved) toFrame(clamp(g.i + Math.round(dx / 5), 0, M.t.length - 1)); } // (5 px a frame: the strip is for the long way)
     });
     const up = (e) => {
       if (!fing.delete(e.pointerId)) return; if (fing.size) return;
@@ -166,7 +165,7 @@ export function createStudio(o) {
     if (surf[id]) return surf[id];
     const f = (surf[id] = id === '3d' ? golfer3D() : id === 'ks' ? chart() : id === 'was' ? camera(id, other.R.views[other.cam], sides(other.R.hand), other.step.at) : camera(id)), sel = h('div', { class: 'st-sel' });
     pane[id] = h('div', { class: 'st-pane', 'data-kind': f.d ? 'cam' : id, 'data-id': id }, f.el, sel); panes.append(pane[id]);
-    sel.append(btn('st-pick-b', null, `Showing ${NAME[id]}. Change it`, (e) => pickKind(id, e.currentTarget), (names[id] = h('b', {}, nameOf(id))), ic('updown')));
+    sel.append(btn('st-pick-b st-kind', null, `Showing ${NAME[id]}. Change it`, (e) => pickKind(id, e.currentTarget), (names[id] = h('b', {}, nameOf(id))), ic('updown')));
     if (id === '3d' && !viewer.failed) {
       const name = h('b', {}), side = btn('st-pick-b', null, 'Where to look from', (e) => popMenu(e.currentTarget, SIDES.map(([k, label]) => ({ label, on: viewer.preset === k, act: () => { st.cam = k; viewer.setPreset(k); draw(); } })), { label: 'Where to look from' }), name, ic('updown'));
       // turned or zoomed by hand: a button back to where it stood, and two quick taps do the same
@@ -177,20 +176,23 @@ export function createStudio(o) {
   };
   const pickKind = (id, b) => popMenu(b, [...kinds.map((k) => ({ label: NAME[k], on: k === id, act: () => swap(id, k) })), ...(id === 'was' ? ['-', { label: 'Another swing', act: () => choose() }, { label: 'Stop comparing', act: () => compare(null) }] : [])], { label: 'What this part shows' });
   function swap(a, b) { if (a === b) return; const i = st.ids.indexOf(a), j = st.ids.indexOf(b); if (j >= 0) st.ids[j] = a; else st.ids.push(a); st.ids[i] = b; stop(); place(); }
-  /** bring a part of the stage in, or take it away */
-  function show(id, want = true) {
-    if (!kinds.includes(id) || on(id) === want) return; stop();
-    st.ids = st.ids.filter((k) => k !== id);
-    if (want) { if (st.n < most()) st.n++; st.ids.splice(st.n - 1, 0, id); } else { st.ids.push(id); if (st.n > 1) st.n--; }
-    save({ n: st.n }); place();
+  /** see a part: the one picture turns to it, or it takes the last place where more of them stand */
+  function show(id) {
+    if (!kinds.includes(id) || on(id)) return; stop(); st.ids = st.ids.filter((k) => k !== id); st.ids.splice(st.n - 1, 0, id); place();
   }
+  /** one more part beside those on the stage, or one less */
+  function part(id, want) {
+    if (!kinds.includes(id) || on(id) === want) return; stop(); st.ids = st.ids.filter((k) => k !== id); st.own = true;
+    if (want) { if (st.n < most()) st.n++; st.ids.splice(st.n - 1, 0, id); } else { st.ids.push(id); if (st.n > 1) st.n--; } place();
+  }
+  const twoUp = () => { stop(); const v = st.n < 2; st.n = v ? 2 : 1; st.own = true; if (v && st.ids[1] === 'ks' && st.ids[2]) [st.ids[1], st.ids[2]] = [st.ids[2], 'ks']; save({ n: st.n }); place(); };
 
   // ---------- another swing beside this one ----------
   // Its video stands next to this one's, from the same side, and runs in step with it: the same position at the same moment, whatever the tempo of each. In 3D it stands over this one.
   /** x: what pickOther gives, or null to stop */
   function compare(x) {
     stop(); const step = x && inStep(R, x.R), cam = step && [...st.ids, ...cams].find((k) => cams.includes(k) && x.R.views[k]); if (x && !cam) { x.close?.(); say('These two were not filmed from the same side'); return; }
-    const back = other ? other.back : { n: st.n, ids: st.ids.slice() }; alone(); if (!x) Object.assign(st, back);
+    const back = other ? other.back : { n: st.n, own: st.own, ids: st.ids.slice() }; alone(); if (!x) Object.assign(st, back);
     other = x ? { ...x, step, cam, back } : null; el.classList.toggle('pair', !!other);
     nums.setOther(other && other.R.fused ? { R: other.R, name: other.name, frame: (k) => nearestIndex(other.R.fused.t, step.at(R.fused.t[k])) } : null);
     if (other) {
@@ -224,13 +226,14 @@ export function createStudio(o) {
   const lying = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
   function place() {
     const low = lying.matches && el.clientWidth > 420, wide = !lying.matches && el.clientWidth >= 900, now = `${low}${wide}`; if (now !== flat) { flat = now; el.classList.toggle('flat', low || wide); el.classList.toggle('wide', wide); }
+    if (!st.own && !other) st.n = low || wide ? Math.min(2, kinds.length) : 1; // (there is room for two beside each other when the phone lies on its side)
     const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
     st.n = Math.min(st.n, most()); const ids = st.ids.slice(0, st.n), side = other && ids.find((k) => cams.includes(k) && other.R.views[k]); if (side && side !== other.cam) { other.cam = side; drop('was'); } // (the other swing from the side this one is shown from)
     for (const id of ids) surface(id);
     const cs = cells(ids, W, H);
     for (const id of Object.keys(pane)) pane[id].hidden = !ids.includes(id);
-    ids.forEach((id, i) => { const c = cs[i], p = pane[id]; Object.assign(p.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.w}px`, height: `${c.h}px` }); p.classList.toggle('left', c.x > 0); p.classList.toggle('under', c.y > 0); p.classList.toggle('tight', c.w < 230); surf[id].size(c.w, c.h, 0, 0, kinds.length > 1 && c.x + c.w > W - 2 && c.y + c.h > H - 2); });
-    drawLayout(); setT(ws.T); if (!filmed) { filmed = true; setTimeout(() => { if (el.isConnected && M.vs.src?.file) strip.load(M.vs.src.file, (u) => M.tr.idx[nearestIndex(M.t, t0 + u * (t1 - t0))]); }, 700); }
+    ids.forEach((id, i) => { const c = cs[i], p = pane[id]; Object.assign(p.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.w}px`, height: `${c.h}px` }); p.classList.toggle('left', c.x > 0); p.classList.toggle('under', c.y > 0); p.classList.toggle('tight', c.w < 230); surf[id].size(c.w, c.h, ids.length > 1 || H < 300 ? 0 : 50, 0, false); });
+    drawSee(); setT(ws.T); if (!filmed) { filmed = true; setTimeout(() => { if (el.isConnected && M.vs.src?.file) strip.load(M.vs.src.file, (u) => M.tr.idx[nearestIndex(M.t, t0 + u * (t1 - t0))]); }, 700); }
   }
 
   // ---------- the bar over the stage ----------
@@ -243,46 +246,53 @@ export function createStudio(o) {
       T(`${club} path`, fig(man(), P_('M31 38C46 24 38 3 18 4', { class: 'hot b' })), 'clubPath'), T('Hand path', fig(man(), P_('M26.500 24C38 22 39 10 31 5', { class: 'hot' })), 'hands'),
       T('Slide', fig(man(), P_('M17.500 4v36M27.500 4v36', { class: 'hot v', 'stroke-dasharray': '3 4' })), 'sway', fo ? null : 'Face on only'), T('Plane', fig(man(), P_('M8 41L40 6', { class: 'hot b' })), 'plane', side ? null : 'Down the line only')),
     solid ? h('p', { class: 'st-lab' }, 'The 3D golfer') : null,
-    solid ? choice(STYLES, st.style, (k) => { st.style = k; save({ style: k }); if (!on('3d')) show('3d'); surface('3d'); if (!viewer.failed) viewer.setStyle(k); }, 'How the 3D golfer looks') : null].filter(Boolean);
+    solid ? choice(STYLES, st.style, (k) => { st.style = k; save({ style: k }); show('3d'); surface('3d'); if (!viewer.failed) viewer.setStyle(k); }, 'How the 3D golfer looks') : null].filter(Boolean);
   };
   const coach = (e) => popMenu(e.currentTarget, [...fixes.map((f) => ({ label: f.title, sub: f.a ? `${posOf(f.P)} · ${f.a.label}` : posOf(f.P), act: () => (f.a ? showFix(f.a) : selectPos(f.P)) })), fixes.length ? null : { label: 'Nothing major to fix', off: true },
     ...(solid && ideal?.applied?.length ? ['-', ...[['you', 'Your swing'], ['both', 'The fix over your swing'], ['fixed', 'Only the fixed swing']].map(([m, label]) => ({ label, on: (ws.compare || 'you') === m, act: () => setCompare(m) }))] : [])], { label: 'Your fixes on the swing' });
   const posOf = (P) => { const p = posList.find((q) => q.id === P); return p ? (kind === 'swing' ? `${p.id} ${p.name}` : p.name) : ''; };
   const SAY = { you: 'Your swing as filmed', both: 'Orange is your own swing with the fix', fixed: 'Your own swing with the fix' };
-  const setCompare = (m) => { ws.compare = m; if (!on('3d')) show('3d'); surface('3d'); if (shade && shade[0] !== ideal) ghost(ideal, m); else viewer.setCompare(m); drawFix(); say(SAY[m]); };
+  const setCompare = (m) => { ws.compare = m; show('3d'); surface('3d'); if (shade && shade[0] !== ideal) ghost(ideal, m); else viewer.setCompare(m); drawFix(); say(SAY[m]); };
+  // everything that is not needed each time
   const more = (e) => popMenu(e.currentTarget, [
-    { label: 'Play again and again', on: ws.loop, act: () => { ws.loop = !ws.loop; save({ loop: ws.loop }); } }, { label: 'The whole picture', on: !!surf[cams.find((k) => on(k)) || cams[0]]?.whole, act: () => reframe() },
-    onFixClub ? '-' : null, onFixClub ? { label: 'Put the club right', sub: 'If the line is not on your club', act: () => { stop(); onFixClub(); } } : null], { label: 'More' });
-  const beside = (e) => (other ? popMenu(e.currentTarget, [{ label: 'Another swing', act: () => choose() }, { label: 'Stop comparing', act: () => compare(null) }], { label: 'The swing beside this one' }) : (beep('tap'), haptic('select'), choose()));
+    ...(pickOther ? (other ? [{ label: 'Another swing beside it', act: () => choose() }, { label: 'Stop comparing', act: () => compare(null) }] : [{ label: 'Compare with another swing', act: () => choose() }]) : []),
+    onDraw ? { label: 'Draw on the picture', act: draw } : null, onFixClub ? { label: 'Put the club right', sub: 'If the line is not on your club', act: () => { stop(); onFixClub(); } } : null, '-',
+    !other && kinds.length > 1 ? { label: 'Two pictures', on: st.n > 1, act: twoUp } : null, seq ? { label: 'Sequence chart', on: on('ks'), act: () => part('ks', !on('ks')) } : null,
+    { label: 'Whole picture', on: !!surf[cams.find((k) => on(k)) || cams[0]]?.whole, act: () => reframe() },
+    { label: 'Play only a part', on: trim, act: () => cut(!trim) }, { label: 'Repeat', on: ws.loop, act: () => { ws.loop = !ws.loop; save({ loop: ws.loop }); } }], { label: 'More' });
   // on to self analysis with the picture that is on the stage, at this moment
   const draw = () => { const k = st.ids.slice(0, st.n).find((id) => cams.includes(id)) || R.master, d = surf[k]?.d; stop(); beep('open'); haptic('light'); onDraw(k, d ? d.toFile(ws.T) : null); };
   // the tools: a drawing over its name, along the bottom edge
   const tool = (cls, name, word, label, act) => btn(`st-t ${cls}`, name, label === word ? word : `${word}: ${label.toLowerCase()}`, act, h('span', {}, word));
   const fixB = tool('st-spark', 'spark', 'Fixes', 'Your fixes on the swing', coach), drawFix = () => fixB.classList.toggle('lit', !!ws.compare && ws.compare !== 'you');
   const panes = h('div', { class: 'st-panes' }), stage = h('div', { class: 'st-stage' }, panes);
-  const linesB = tool('', 'person', 'Lines', 'What is drawn on the swing', () => panels.toggle('lines', linesB, lines)), vsB = pickOther ? tool('', 'beside', 'Compare', 'With another swing', beside) : null;
-  const tools = h('div', { class: 'st-tools', role: 'toolbar', 'aria-label': 'Tools' }, linesB, fixB, onDraw ? tool('', 'pen', 'Draw', 'In self analysis', draw) : null, vsB, tool('', 'more', 'More', 'More', more)); drawFix();
+  const linesB = tool('', 'person', 'Lines', 'What is drawn on the swing', () => panels.toggle('lines', linesB, lines));
+  const tools = h('div', { class: 'st-tools', role: 'toolbar', 'aria-label': 'Tools' }, fixB, linesB, tool('', 'more', 'More', 'More', more)); drawFix();
   const chip = h('p', { class: 'st-say', role: 'status' }); let sayT = 0;
   const say = (text, cls) => { chip.textContent = text; chip.classList.toggle('turn', cls === 'turn'); chip.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => chip.classList.remove('on'), 2600); };
 
   // the golfer as large as there is room for, or the whole picture; the 3D golfer goes back to where the camera stood
   const reframe = () => { const vids = cams.filter((k) => on(k) && surf[k]), v = vids.length ? !surf[vids[0]].whole : false; for (const k of vids) surf[k].frame(v); if (on('3d') && !viewer.failed) viewer.setPreset(viewer.preset || st.cam || 'fo'); haptic('select'); if (vids.length) say(v ? 'The whole picture' : 'The golfer, as large as it fits'); };
 
-  // ---------- the way through the swing: the positions, the film and the wheel ----------
-  const at = () => nearestIndex(M.t, ws.T), ts = marks.map((p) => p.t), xs = marks.map((_, i) => i), BUTTER = '#F3EBB2'; let byRail = false, filmed = false;
-  const rail = marks.length ? createRail({ stops: marks.map((p) => ({ ...p, n: counts(p.id) })), label: kind === 'swing' ? 'Swing positions' : 'Stroke phases', say: (i) => marks[i].name, onMove: (x, byHand) => { if (!byHand) return; stop(); byRail = true; setT(along(xs, ts, x)); byRail = false; } }) : null;
+  // ---------- the way through the swing: the positions and the film ----------
+  const frameNow = () => nearestIndex(M.t, ws.T), ts = marks.map((p) => p.t), xs = marks.map((_, i) => i), todo = new Set(fixes.map((f) => f.P)); let byRail = false, filmed = false;
+  const rail = marks.length ? createRail({ stops: marks.map((p) => ({ ...p, dot: todo.has(p.id) })), label: kind === 'swing' ? 'Swing positions' : 'Stroke phases', say: (i) => `${marks[i].name}${todo.has(marks[i].id) ? ', something to work on' : ''}`, onMove: (x, byHand) => { if (!byHand) return; stop(); byRail = true; setT(along(xs, ts, x)); byRail = false; } }) : null;
   const strip = createStrip({ quiet: true, duration: () => t1 - t0, time: () => ws.T - t0, seek: (t) => { if (t == null) return; stop(); const T = t0 + t; setT(marks.find((p) => Math.abs(p.t - T) < 1e-3)?.t ?? M.t[nearestIndex(M.t, T)]); }, onPart: (a, b) => { ws.part = a <= 1e-6 && b >= t1 - t0 - 1e-6 ? null : [t0 + a, t0 + b]; } });
-  strip.flags(marks.map((p) => ({ id: p.id, name: p.short, t: p.t - t0, color: BUTTER }))); if (ws.part) strip.setPart(...ws.part.map((T) => (T - t0) / (t1 - t0)));
+  strip.flags(marks.map((p) => ({ id: p.id, name: p.short, t: p.t - t0 }))); if (ws.part) strip.setPart(...ws.part.map((T) => (T - t0) / (t1 - t0)));
   const ribs = new Map(marks.map((p) => [nearestIndex(M.t, p.t), p])), toFrame = (i) => setT(ribs.get(i)?.t ?? M.t[i]);
-  const wheel = createWheel({ count: () => M.t.length, at, to: toFrame, start: () => stop(), mark: (i) => (ribs.has(i) ? BUTTER : null), label: 'Turn to go through the swing, frame by frame' });
+  // the ends of the strip can be pulled in to play only what is between them, once that is asked for
+  let trim = !!ws.part; const cut = (v) => { trim = v; strip.el.classList.toggle('ends', v); if (v) say('Pull the ends of the film in'); else { strip.setPart(0, 1); ws.part = null; } }; strip.el.classList.toggle('ends', trim);
   const speedB = h('button', { type: 'button', class: 'sf-speed num', onclick: () => { const i = SPEEDS.findIndex(([v]) => v === ws.speed); ws.speed = SPEEDS[(i + 1) % SPEEDS.length][0]; save({ speed: ws.speed }); drawSpeed(true); beep('tick'); haptic('select'); if (playing) { stop(); start(); } } });
   const drawSpeed = (roll) => { const i = SPEEDS.findIndex(([v]) => v === ws.speed); speedB.style.setProperty('--turn', i); speedB.setAttribute('aria-label', `Speed: ${['normal', 'half', 'a quarter', 'an eighth'][i]}`); speedB.replaceChildren(h('span', { class: roll ? 'in' : '' }, SPEEDS[i][1])); };
   const playB = h('button', { type: 'button', class: 'sf-play', 'aria-label': 'Play', onclick: () => { haptic('light'); if (playing) stop(); else start(); } }, h('span', { class: 'sf-pp', 'aria-hidden': 'true' }, h('i'), h('i')));
-  const step = (n) => { stop(); toFrame(clamp(at() + n, 0, M.t.length - 1)); };
-  const layB = h('button', { type: 'button', class: 'st-lay', onclick: (e) => popMenu(e.currentTarget, [[1, 'one', 'One'], [2, 'two', 'Two'], [3, 'three', 'Three']].filter(([n]) => n <= most()).map(([n, i, label]) => ({ label, icon: ic(i), on: st.n === n, act: () => { stop(); st.n = n; save({ n }); place(); } })), { label: 'Layout' }), 'aria-label': 'Layout', title: 'Layout' }, ic('two')), drawLayout = () => { layB.hidden = kinds.length < 2; if (layB.dataset.n === `${st.n}`) return; layB.dataset.n = st.n; layB.lastElementChild.replaceWith(ic(['one', 'two', 'three'][st.n - 1])); };
-  const ctl = h('div', { class: 'st-ctl' }, rail?.el, strip.el, h('div', { class: 'st-drive' }, playB, wheel.el, speedB));
+  const step = (n) => { stop(); toFrame(clamp(frameNow() + n, 0, M.t.length - 1)); };
+  // the switch between the pictures, where there is one at a time
+  const sees = new Map([...cams, ...(solid ? ['3d'] : [])].map((k) => [k, h('button', { type: 'button', onclick: () => { if (on(k)) return; beep('tap'); haptic('select'); show(k); } }, k === '3d' ? '3D' : cams.length > 1 ? SHORT[k] : 'Video')]));
+  const see = h('div', { class: 'st-see', role: 'group', 'aria-label': 'What to look at' }, [...sees.values()]), name = h('p', { class: 'st-at-name', 'aria-hidden': 'true' });
+  const drawSee = () => { const one = st.n < 2; el.classList.toggle('one', one); see.hidden = !one || sees.size < 2; for (const [k, b] of sees) b.setAttribute('aria-pressed', String(on(k))); };
+  const ctl = h('div', { class: 'st-ctl' }, rail?.el, h('div', { class: 'st-drive' }, playB, strip.el, speedB));
 
-  stage.append(layB, chip);
+  stage.append(see, chip, name);
   const nums = createNumbers({ R, clubName, heightCm: Math.round((R.heightM || 0) * 100), go: (k) => { stop(); setT(R.fused.t[k]); }, free: locked ? (kind === 'putt' ? ['headSway', 'shTilt'] : ['pelvisTurn', 'pelvisSway']) : null, onLocked: () => onUnlock?.() });
   // four numbers and the next ones a swipe away; the grip over them opens all of them
   const grip = h('button', { type: 'button', class: 'st-grip', 'aria-label': 'All the numbers' }, h('i', { 'aria-hidden': 'true' })), box = h('div', { class: 'st-box' }, grip, nums.el);
@@ -296,8 +306,8 @@ export function createStudio(o) {
   function setT(T) {
     ws.T = clamp(T, t0, t1); for (const id of Object.keys(surf)) if (on(id)) surf[id].setT(ws.T);
     if (R.fused) { kF = nearestIndex(R.fused.t, ws.T); nums.setFrame(kF); }
-    strip.paint(); if (!wheel.busy) wheel.paint(); if (rail && !byRail && !rail.held) rail.to(along(ts, xs, ws.T), { quick: true });
-    const hit = marks.find((p) => Math.abs(p.t - ws.T) < 0.004)?.id || ''; if (hit !== atPos) { atPos = hit; if (hit) onPos?.(hit); }
+    strip.paint(); if (rail && !byRail && !rail.held) rail.to(along(ts, xs, ws.T), { quick: true });
+    const hit = marks.find((p) => Math.abs(p.t - ws.T) < 0.004)?.id || ''; if (hit !== atPos) { atPos = hit; const p = hit && marks.find((q) => q.id === hit); if (p) name.textContent = p.name; name.classList.toggle('on', !!p); if (hit) onPos?.(hit); }
   }
   function selectPos(id) { const p = marks.find((q) => q.id === id); if (!p) return; stop(); setT(p.t); }
 
@@ -328,7 +338,7 @@ export function createStudio(o) {
     raf = requestAnimationFrame(tick);
   }
   function start() {
-    if (playing) return; wheel.stop(); rail?.stop(); if (ws.T >= till() - 0.02 || ws.T < from() - 0.02) setT(from()); playing = true; const my = ++turn; playB.classList.add('on'); playB.setAttribute('aria-label', 'Pause');
+    if (playing) return; rail?.stop(); if (ws.T >= till() - 0.02 || ws.T < from() - 0.02) setT(from()); playing = true; const my = ++turn; playB.classList.add('on'); playB.setAttribute('aria-label', 'Pause');
     for (const id of st.ids.slice(0, st.n)) if (surf[id]?.d) follow(surf[id].d, my);
     last = performance.now(); raf = requestAnimationFrame(tick);
   }
@@ -337,7 +347,7 @@ export function createStudio(o) {
   }
 
   /** a fix from the lesson: the fixed swing over the golfer's own, from the side that shows it, at its position */
-  function showFix(a) { if (!on('3d')) show('3d'); setCompare('both'); st.cam = a.cam; viewer.setPreset(a.cam); selectPos(a.at); say(a.label); }
+  function showFix(a) { setCompare('both'); st.cam = a.cam; viewer.setPreset(a.cam); selectPos(a.at); say(a.label); }
 
   // ---------- only the swing ----------
   // a tap on a picture takes away everything but the timeline and the transport, another brings it back; two quick taps are the
@@ -382,10 +392,10 @@ export function createStudio(o) {
   let q = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(place); }); ro.observe(stage);
   lying.addEventListener('change', place);
   drawSpeed();
-  // it is widest with the phone on its side, which is worth saying the first few times
-  if (window.innerHeight > window.innerWidth * 1.3 && window.innerWidth < 600) { const n = was.turned || 0; if (n < 2) { save({ turned: n + 1 }); setTimeout(() => { if (el.offsetParent) say('Turn the phone for the wide view', 'turn'); }, 1200); } }
+  // two things worth saying, once each: a finger on the video goes frame by frame, and it is widest with the phone on its side
+  if (window.innerWidth < 600) { const n = was.told || 0, hint = [['Slide on the video to go frame by frame'], ['Turn the phone for the wide view', 'turn']][n]; if (hint && (n || on(cams[0])) && window.innerHeight > window.innerWidth * 1.3) { save({ told: n + 1 }); setTimeout(() => { if (el.offsetParent) say(...hint); }, 1200); } }
   return {
     el, setT, selectPos, showFix, share, clean, stop, place, compare,
-    dispose() { stop(); if (other) { const { back } = other; alone(); Object.assign(st, back); } closeMenu(); clearTimeout(sayT); clearTimeout(tapT); document.removeEventListener('keydown', onKey); lying.removeEventListener('change', place); ro.disconnect(); panels.close(); rail?.stop(); wheel.dispose(); strip.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(el); },
+    dispose() { stop(); if (other) { const { back } = other; alone(); Object.assign(st, back); } closeMenu(); clearTimeout(sayT); clearTimeout(tapT); document.removeEventListener('keydown', onKey); lying.removeEventListener('change', place); ro.disconnect(); panels.close(); rail?.stop(); strip.dispose(); surf.ks?.dispose?.(); viewer?.dispose(); clear(el); },
   };
 }

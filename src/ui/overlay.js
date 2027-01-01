@@ -191,11 +191,13 @@ function draw(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
     const ready = bones.filter(([a, b]) => ok(a) && ok(b)), mid = (a, b) => [(f[a][0] + f[b][0]) / 2, (f[a][1] + f[b][1]) / 2], sm = mid(LM.lsh, LM.rsh), hm = mid(LM.lhip, LM.rhip);
     for (const [a, b] of ready) line(P(a), P(b), edge, lw * 2.7);
     if (!L.lines) for (const [a, b] of [[LM.lsh, LM.rsh], [LM.lhip, LM.rhip]]) { line(P(a), P(b), edge, lw * 2.7); line(P(a), P(b), LOOK.goldBar, lw * 1.6); }
-    line(hm, sm, 'rgba(0,0,0,0.3)', lw * 1.9, [lw * 2.4, lw * 2.6]); line(hm, sm, col.gold, lw * 0.95, [lw * 2.4, lw * 2.6]);
+    if (L.lines) { line(hm, sm, 'rgba(0,0,0,0.3)', lw * 1.9, [lw * 2.4, lw * 2.6]); line(hm, sm, col.gold, lw * 0.95, [lw * 2.4, lw * 2.6]); }
     for (const [a, b, c] of ready) line(P(a), P(b), c, lw * 1.6);
-    // the ring round the ears keeps its size as the head turns, so what it shows is the head moving
-    const head = mid(LM.lear, LM.rear), r = v.cal?.s ? 0.075 * v.cal.s : Math.hypot(f[LM.lear][0] - f[LM.rear][0], f[LM.lear][1] - f[LM.rear][1]) * 0.75 + 4;
-    for (const [c, w] of [[edge, 2.4], [LOOK.goldBar, 1.3]]) { ctx.lineWidth = lw * w; ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(head[0], head[1], r, 0, Math.PI * 2); ctx.stroke(); }
+    // the spine and the ring round the ears come with the tilts. The ring keeps its size as the head turns, so what it shows is the head moving
+    if (L.lines) {
+      const head = mid(LM.lear, LM.rear), r = v.cal?.s ? 0.075 * v.cal.s : Math.hypot(f[LM.lear][0] - f[LM.rear][0], f[LM.lear][1] - f[LM.rear][1]) * 0.75 + 4;
+      for (const [c, w] of [[edge, 2.4], [LOOK.goldBar, 1.3]]) { ctx.lineWidth = lw * w; ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(head[0], head[1], r, 0, Math.PI * 2); ctx.stroke(); }
+    }
   }
   // the lines through the shoulders and the hips, past the joints on both sides
   if (L.lines && f) for (const [a, b] of [[S.leadSh, S.trailSh], [S.leadHip, S.trailHip]]) if (f[a] && f[b]) {
