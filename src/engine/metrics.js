@@ -3,7 +3,7 @@ import { sides } from './geometry.js';
 import { LM } from './landmarks.js';
 import { clubSpec, headBetween, headCentre, HEAD_CENTRE, readStrike, slerp } from './club3d.js';
 import {
-  DEG, isNum, jointAngle, angleBetween, mean, wrap180, golfTurn, unwrapDeg, deriv, lowpass, fillGaps, interpAt, M_TO_IN, sub, norm, cross, dot, unit,
+  DEG, isNum, jointAngle, angleBetween, mean, wrap180, golfTurns, unwrapDeg, deriv, lowpass, fillGaps, interpAt, M_TO_IN, sub, norm, cross, dot, unit,
 } from '../util/math.js';
 
 export const POSITIONS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
@@ -275,7 +275,7 @@ export function computeSwingMetrics(ctx) {
   // is not quite square to the target then does not read as a turn
   const stance = ctx.solved ? stanceLine(F, kA, S) : 0;
   const zeroA = (u) => (ctx.solved ? u.map((x) => x - stance) : two ? u : u.map((x) => x - u[kA]));
-  const pel = zeroA(fixA(pelvisU, kA)).map(golfTurn), tho = zeroA(fixA(thoraxU, kA)).map(golfTurn);
+  const pel = golfTurns(zeroA(fixA(pelvisU, kA))), tho = golfTurns(zeroA(fixA(thoraxU, kA)));
   const hA = hipMid(kA), cA = chest(kA), headA = head(kA);
 
   const trunkFrame = (k) => {

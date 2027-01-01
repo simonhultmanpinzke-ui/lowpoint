@@ -9,10 +9,10 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // SURE: how sure the finder is of a head to be believed on its own, LED: and of one at the end of a shaft it saw as well. Between two believed looks (GAP seconds apart at most) one is believed when it lies
 // where the head goes by (BESIDE, in the golfer's height) and is named at all (LEAST), or when the head hardly moved (STILL). One that rests where the believed looks around it have it (REST seconds away at
 // most), as at address, is believed too
-const SURE = 0.7, LED = 0.5, SHAFT = 0.5, GAP = 0.15, BESIDE = 0.04, STILL = 0.04, LEAST = 0.2, REST = 1;
+const SURE = 0.7, LED = 0.5, SHAFT = 0.5, GAP = 0.15, BESIDE = 0.04, STILL = 0.04, LEAST = 0.2, REST = 1, TOLD = 0.05;
 
 /** What the finder said in each picture, in short, kept until the club is drawn: null, or { skip } where it did not look, or { cand: [[x, y, p]], rays: [[ux, uy, p]] } */
-export const whatItSaid = (E) => E.map((e) => (!e ? null : e.eye ? { cand: e.cand.filter((c) => c.p >= LEAST).map((c) => [c.x, c.y, c.p]), rays: (e.rays || []).filter((r) => r.p >= SHAFT).map((r) => [...r.u, r.p]) } : { skip: true }));
+export const whatItSaid = (E) => E.map((e) => (!e ? null : e.eye ? { cand: e.cand.filter((c) => c.p >= TOLD).map((c) => [c.x, c.y, c.p]), rays: (e.rays || []).filter((r) => r.p >= SHAFT).map((r) => [...r.u, r.p]) } : { skip: true }));
 
 /**
  * Marks the pictures in which the club cannot be told where it is drawn (club[k].lost): they are left out of the drawing. One that is out of the picture stays: its shaft shows which way it is.

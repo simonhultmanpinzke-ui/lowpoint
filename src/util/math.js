@@ -53,6 +53,8 @@ export function unwrapDeg(arr) {
  * turns further, so a line that stands on end for a frame at the top, and points anywhere, cannot set the count a full circle out.
  */
 export const golfTurn = (a) => (isNum(a) ? a - 360 * Math.floor((a + 200) / 360) : a);
+/** The same over a whole swing (angles already unwrapped): a chest that turns on past 200 degrees open in the finish stays open, and does not read 160 closed from one picture to the next. */
+export const golfTurns = (arr) => { let off = null; return Array.from(arr, (a) => { if (!isNum(a)) return a; if (off == null || a + off < -270 || a + off > 200) off = golfTurn(a) - a; return a + off; }); };
 
 // ---- statistics ----
 export function mean(a) { let s = 0, n = 0; for (const v of a) if (isNum(v)) { s += v; n++; } return n ? s / n : NaN; }

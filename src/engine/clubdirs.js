@@ -153,7 +153,7 @@ const SPEED = 35, ARC = 1.7; // about how fast the clubhead comes to the ball, m
 // at its word it had the club point 39 degrees wrong past the ball in a tenth of the frames face on (16 made-up golfers), without it 21.
 const inside = (v, p) => p[0] >= 0 && p[1] >= 0 && p[0] <= v.W && p[1] <= v.H, inPicture = (v, c) => !c.cut && inside(v, c.at || c.head);
 /** did camera v see the clubhead itself? c: the club in one of its frames */
-export const showsHead = (v, c) => !!c?.seen && inPicture(v, c);
+export const showsHead = (v, c) => !!c?.seen && !c.lost && inPicture(v, c);
 
 // from the middle of the two wrists to where the hands have the club, metres along the lead forearm and along the trail one (16 made-up
 // golfers: 2.6 cm left over in the middle case, against 5.5 for the wrists themselves)
@@ -191,12 +191,13 @@ export function clubIn3D({ views, t, F, S, P, kA, len, hit = null, go = null }) 
     // one hand hides the other, from behind above all, and at speed they smear: the golfer as solved, whole body and whole swing at once,
     // knows better where they are than the picture they were marked on. With two cameras the solved hands already come from both pictures.
     const own = film ? 0 : v.phone && views.length === 1 ? (v.view === 'fo' ? 0.5 : 0.75) : 0;
+    // (a head nobody could tell, lost: clublost.js, says as little as one that was not seen)
     const at = (k) => {
       const x = v.at(k), j = Math.max(0, Math.min(m - 2, Math.floor(x))), u = Math.max(0, Math.min(1, x - j)), a = C[j], b = C[j + 1], one = u < 0.02 ? a : u > 0.98 ? b : null;
       if (x < -0.5 || x > m - 0.5) return null;
       const far = cam.depth(H[k]), solved = own && cam.spot(H[k]), pack = (hand, head, seen, conf, on) => ({ hand: solved ? hand.map((e, c) => e + own * (solved[c] - e)) : hand, head, far, w: seen ? 1 : 0.05, sig: seen ? 0.03 * (2 - conf) : 0.1, along: on ? 1 : 0.05 });
       if (one) {
-        if (!one.hands || !Number.isFinite(one.head[0])) return null; const q = pack(one.hands, one.head, one.seen, one.conf, inPicture(v, one));
+        if (!one.hands || !Number.isFinite(one.head[0])) return null; const q = pack(one.hands, one.head, one.seen && !one.lost, one.conf, inPicture(v, one));
         // a picture that is the one before over again shows the club up to a frame late: it is off by as much as the club goes in one
         if (one.again) { const i = one === a ? j : j + 1, p = C[i - 1], r = C[i + 1], o = (c, z) => c.head[z] - c.hands[z]; q.sig = Math.hypot(q.sig, p?.hands && r?.hands ? Math.hypot(o(r, 0) - o(p, 0), o(r, 1) - o(p, 1)) / 2 / v.L : 0.3); }
         return q;
@@ -206,7 +207,7 @@ export function clubIn3D({ views, t, F, S, P, kA, len, hit = null, go = null }) 
       const A = [a.head[0] - a.hands[0], a.head[1] - a.hands[1]], B = [b.head[0] - b.hands[0], b.head[1] - b.hands[1]], ra = Math.hypot(...A), rb = Math.hypot(...B);
       let ta = Math.atan2(A[1], A[0]), tb = Math.atan2(B[1], B[0]); if (tb - ta > Math.PI) tb -= 2 * Math.PI; else if (ta - tb > Math.PI) tb += 2 * Math.PI;
       const h = a.hands.map((q, c) => q + (b.hands[c] - q) * u), r = ra + (rb - ra) * u, th = ta + (tb - ta) * u;
-      return { ...pack(h, [h[0] + r * Math.cos(th), h[1] + r * Math.sin(th)], a.seen && b.seen && Math.abs(tb - ta) < 1, Math.min(a.conf, b.conf), inPicture(v, a) && inPicture(v, b)) };
+      return { ...pack(h, [h[0] + r * Math.cos(th), h[1] + r * Math.sin(th)], a.seen && b.seen && !a.lost && !b.lost && Math.abs(tb - ta) < 1, Math.min(a.conf, b.conf), inPicture(v, a) && inPicture(v, b)) };
     };
     return { cam, at, v };
   });

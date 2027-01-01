@@ -16,9 +16,11 @@ import { clubIn3D, HELD, onGround } from './clubdirs.js';
 import { smoothClub2D, robustSmooth, lambdaFor } from './smooth.js';
 import { asShown, clubFromPath, finderSize, headPath, meetsBall, outOfPicture, overTheGrip, smoothHeads, takeHeads } from './clubhead.js';
 import { loadArmNet, loadClubNet, loadJointNet, loadSecondNet } from './clubnet.js';
+import { LIVE, liveSeries } from './live.js';
 import { markLost, whatItSaid } from './clublost.js';
+import { checkBody, checkClub, whatWasOdd } from './odd.js';
 import { liftView, liftAt, solveBody } from './body3d.js';
-import { bodyOnPicture, offFilm, phoneOf, seenPhone } from './onpicture.js';
+import { bodyOnPicture, DRAWN, offFilm, phoneOf, seenPhone } from './onpicture.js';
 import { handsOfPair, offPicture, pairPhones } from './pair.js';
 import { toFrame } from './steady.js';
 import { comesDown, stillBefore } from './quick.js';
@@ -258,6 +260,8 @@ function clubViews(V, fused) {
   });
 }
 
+const DRAWN_IN_3D = Array.from({ length: 33 }, (_, i) => (DRAWN.includes(i) ? i : -1)), twice = (tr) => tr.club?.map((c) => !!c?.again) || null; // (which pictures are the one before over again)
+
 /**
  * @param session { kind, hand, heightM, club, sameMoment, views:{fo,dtl,oh}, cams }
  *   quick: { every, look, down, club } only some of the frames are looked at, and the club only when asked for (quick.js)
@@ -276,7 +280,7 @@ export async function processSession(session, { onStage = () => {}, onProgress =
   const Q = session.quick || null, clubNet = kind === 'swing' && (!Q || Q.club) ? await loadClubNet() : null, armNet = clubNet && !Q ? await loadArmNet() : null, jointNet = armNet ? await loadJointNet() : null; if (clubNet) clubNet.second = await loadSecondNet();
   // without the network the club is followed from where it lies at address
   if (kind === 'swing' && !clubNet && !Q) for (const key of keys) { const vs = session.views[key]; if (!vs.seed) await suggestSeed(vs, kind, { hand, club: session.club, heightM: profile.heightM }); }
-  const V = {};
+  const V = {}, odd = []; // odd: what the checker found, and what it did about it
   let done = 0;
   for (const key of keys) {
     const vs = session.views[key];
@@ -360,7 +364,10 @@ export async function processSession(session, { onStage = () => {}, onProgress =
       if (tr.club) tr.clubDisp = tr.headCentred ? smoothHeads(tr.club, fs, { anchors: [addrK], hit: kImp >= 0 ? kImp : null }) : smoothClub2D(tr.club, fs, { anchors: kImp >= 0 ? [addrK, kImp] : [addrK] });
       // (and held against the pictures once more, which are not needed after that)
       if (tr.headCentred && tr.heads?.at) tr.clubDisp = tr.heads.at.layOn(tr.clubDisp, tr.club.map((c) => !!c?.seen), fs);
-      if (tr.heads?.said) { markLost(tr, tr.heads.said, tr.heads.S, fs); delete tr.heads.said; } // (and left out where nobody can tell)
+      if (tr.heads?.said) {
+        markLost(tr, tr.heads.said, tr.heads.S, fs); // (left out where nobody can tell)
+        odd.push(...checkClub(tr, tr.heads.said, tr.heads.S, fs, 100 / cal.s).map((f) => ({ ...f, view: key, what: 'club' }))); delete tr.heads.said; // (and put right where it jumps: odd.js)
+      }
       if (tr.heads) delete tr.heads.at;
       tr.handDisp = smoothHands2D(tr, hand, fs);
     }
@@ -382,7 +389,10 @@ export async function processSession(session, { onStage = () => {}, onProgress =
         if (v.tr.shouldersRelabelled) v.canon = canonSeries(v.tr, v.cal);
       }
       // the skeleton as it is drawn on this video: the golfer solved from this camera, put back on the picture
-      try { v.tr.bodyDisp = asShown(bodyOnPicture(v, { hand, heightM: profile.heightM }), v.tr.club); } catch (e) { console.warn('skeleton', e); }
+      try {
+        v.tr.bodyDisp = asShown(bodyOnPicture(v, { hand, heightM: profile.heightM }), v.tr.club);
+        if (v.tr.bodyDisp) odd.push(...checkBody(v.tr.bodyDisp, DRAWN, 100 / v.cal.s, v.fs, { same: twice(v.tr) }).map((f) => ({ ...f, view: key, what: 'body' })));
+      } catch (e) { console.warn('skeleton', e); }
     } else {
       const s = viewSeries(v, hand);
       if (key === 'oh') {
@@ -476,6 +486,13 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     }
   }
 
+  // a joint that jumps and comes back in the solved golfer: put right before anything is measured from it
+  // (held against where the picture has it)
+  if (fused?.solved) {
+    const { tr, cal, fs } = V[fused.base], seen = (k, j) => { const q = tr.bodyDisp?.[k]?.[DRAWN.indexOf(j)]; return q && Number.isFinite(q[0]) ? toCanon(cal, q[0], q[1]).map((x) => 100 * x) : null; };
+    odd.push(...checkBody(fused.frames, DRAWN_IN_3D, 100, fs, { dims: 3, same: twice(tr), seen, plane: fused.base === 'fo' ? [0, 2] : [1, 2] }).map((f) => ({ ...f, view: '3d', what: 'body' })));
+  }
+
   // the club in 3D: the middle of its head as the cameras found it, or the shaft's direction where they did not
   const evs = fused ? V[fused.base].events : null, Pk = evs?.P;
   let heads3 = null;
@@ -504,6 +521,12 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     };
     const m = computeSwingMetrics(ctx);
     result = { metrics: m.metrics, sequence: m.sequence, series: m.series, strike: m.strike, P: MV.events.P, takeaway: MV.events.takeaway, clubTop: MV.events.clubTop };
+    // a number that jumps just where it is read for the table: what it goes by there (odd.js)
+    const live = liveSeries({ ...result, kind, hand, club: session.club, fused, club3d, views: V });
+    for (const f of live?.odd || []) {
+      odd.push({ ...f, what: 'number', label: LIVE[f.id].label });
+      for (const [p, at] of Object.entries(MV.events.P)) { const row = result.metrics[LIVE[f.id].ref]?.values?.[p]; if (row && isNum(row.v) && isNum(at.k) && at.k > f.a - 1 && at.k < f.b + 1) { const k = Math.round(at.k); if (isNum(live.m[f.id][k])) row.v = live.m[f.id][k]; } }
+    }
   } else {
     const pv = {};
     for (const key of keys) {
@@ -546,10 +569,11 @@ export async function processSession(session, { onStage = () => {}, onProgress =
     if (off.length) notes.push(`At impact the 3D clubhead and the ${off.join(' and ')} video do not agree, so the club path is an estimate. Look at the impact frame in the video before trusting it.`);
     else if (blind.length) notes.push(`The clubhead was not seen ${blind.join(' or ')} at impact, so its 3D position there is an estimate.`);
   }
+  const checked = whatWasOdd(odd); if (checked) notes.push(checked);
   if (fused && fused.mode !== 'two-view') notes.push(`Only ${fused.mode.replace(' only', '')} was available: depth comes from the body model's estimate, so rotation numbers are approximate.`);
 
   return {
-    kind, hand, club: session.club, heightM: profile.heightM, sameMoment: !!session.sameMoment, master, views: V, fused, club3d: heads3 ? drawn(onGround(heads3, Pk.P1.k)) : club3d, apart, ...result, notes,
+    kind, hand, club: session.club, heightM: profile.heightM, sameMoment: !!session.sameMoment, master, views: V, fused, club3d: heads3 ? drawn(onGround(heads3, Pk.P1.k)) : club3d, apart, ...result, notes, odd,
     createdAt: Date.now(),
   };
 }

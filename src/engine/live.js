@@ -7,7 +7,8 @@ import { POSITIONS, notInClip, stanceLine } from './metrics.js';
 import { refFor } from '../data/reference.js';
 import { personalRef } from './build.js';
 import { judge } from './score.js';
-import { DEG, M_TO_IN, isNum, jointAngle, angleBetween, golfTurn, unwrapDeg, wrap180, sub, dot, unit } from '../util/math.js';
+import { checkSeries } from './odd.js';
+import { DEG, M_TO_IN, isNum, jointAngle, angleBetween, golfTurns, unwrapDeg, wrap180, sub, dot, unit } from '../util/math.js';
 
 // label, the line under it, unit, the words for a positive and a negative value, and the row of the positions table it equals.
 // needs: the camera without which a single view can only guess it. notAt: the position where the body points do not tell it, so it is not judged there
@@ -39,7 +40,7 @@ export const BODY_TEN = ['torsoTurn', 'pelvisTurn', 'xFactor', 'pelvisSway', 'pe
 
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 
-/** All series of a swing: { t, kA, m: { id: number[] } }. Lengths are inches and turns degrees, whatever the screen shows. */
+/** All series of a swing: { t, kA, m: { id: number[] }, odd: what the checker put right in them }. Lengths are inches and turns degrees, whatever the screen shows. */
 export function liveSeries(R) {
   if (!R?.fused?.frames) return null;
   const putt = R.kind === 'putt', F = R.fused.frames, t = R.fused.t, S = sides(R.hand), kA = putt ? (R.phases?.address?.k ?? 0) : R.P.P1.k, n = F.length, m = {};
@@ -47,7 +48,7 @@ export function liveSeries(R) {
   const chest = (k) => { const h = hips(k), s = sh(k); return h.map((x, i) => x + 0.72 * (s[i] - x)); };
   const head = (k) => [0, 1, 2].map((i) => (F[k][LM.lear][i] + F[k][LM.rear][i] + F[k][LM.nose][i]) / 3);
   const stance = R.fused.solved ? stanceLine(F, kA, S) : 0;
-  const turn = (a, b) => { const u = unwrapDeg(F.map((f) => Math.atan2(f[a][1] - f[b][1], f[a][0] - f[b][0]) * DEG)), d = wrap180(u[kA]) - u[kA]; return u.map((x) => (putt ? x + d - stance : golfTurn(x + d - stance))); };
+  const turn = (a, b) => { const u = unwrapDeg(F.map((f) => Math.atan2(f[a][1] - f[b][1], f[a][0] - f[b][0]) * DEG)), d = wrap180(u[kA]) - u[kA]; const v = u.map((x) => x + d - stance); return putt ? v : golfTurns(v); };
   m.pelvisTurn = R.series?.pelvis?.length === n ? R.series.pelvis : turn(S.leadHip, S.trailHip);
   m.torsoTurn = R.series?.thorax?.length === n ? R.series.thorax : turn(S.leadSh, S.trailSh);
   m.xFactor = m.torsoTurn.map((x, k) => x - m.pelvisTurn[k]);
@@ -75,8 +76,10 @@ export function liveSeries(R) {
     m.clubSpeed = fast ? pointSpeed(R.club3d.map((c) => headCentre(c, spec)), t) : new Array(n).fill(NaN);
     m.lag = F.map((f, k) => (R.club3d[k] ? angleBetween(sub(pt(k, S.leadSh), pt(k, S.leadWr)), R.club3d[k].axis.map((x) => -x)) : NaN));
   }
+  // what shoots up or down for a moment, as no body does, goes its way (odd.js); the X-factor follows the two it is made of
+  const P10 = R.P.P10?.k, odd = checkSeries(m, (n - 1) / (t[n - 1] - t[0] || 1), kA, isNum(P10) && P10 > kA ? Math.min(n - 1, Math.round(P10)) : n - 1); if (odd.some((x) => /Turn$/.test(x.id))) m.xFactor = m.torsoTurn.map((x, k) => x - m.pelvisTurn[k]);
   const tp = R.metrics?.tempoRatio?.values?.P7?.v; m.tempo = isNum(tp) ? new Array(n).fill(tp) : new Array(n).fill(NaN);
-  return { t, kA, m };
+  return { t, kA, m, odd };
 }
 
 /** The tour range of a number at a position, moved for the golfer's build as the score has it. */
