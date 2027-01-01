@@ -14,7 +14,7 @@ name: iPhone app
 
 on:
   push:
-    branches: [main, claude/yardage-book-build]
+    branches: [main, claude/yardage-book-build, ui-redo]
     paths: ['ios/**', 'src/**', 'index.html', 'scripts/build.mjs', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/ios.yml']
   workflow_dispatch:
     inputs:
