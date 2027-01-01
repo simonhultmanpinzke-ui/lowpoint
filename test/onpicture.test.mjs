@@ -1,6 +1,6 @@
 // The skeleton drawn on the video (src/engine/onpicture.js): the solved body put back on the picture, and pulled to the body model's
 // dots only where those are right.
-import { DRAWN, bodyOnPicture, fitCamera } from '../src/engine/onpicture.js';
+import { DRAWN, bodyOnPicture, fitCamera, holding } from '../src/engine/onpicture.js';
 import { bodyAt, drawnJoint } from '../src/ui/overlay.js';
 
 let bad = 0;
@@ -53,6 +53,13 @@ for (const view of ['fo', 'dtl']) { // the trail leg swings out after the hit an
   const go = (dx, dy) => { const lm = C.true.map((f, k) => f.map((p, j) => { const g = j === 26 ? 0.45 : j === 28 || j === 30 || j === 32 ? 1 : 0; return [p[0] + g * w(k) * dx * C.px, p[1] + g * w(k) * dy * C.px, 0, 0.95]; })), v = { view, fs, addrK: 0, t: lm.map((_, k) => k / fs), cal, tr: { W, H, lm } }; return { lm, out: bodyOnPicture(v, { F: golfer, heightM: 1.8 }) }; };
   const kick = go(-0.45, -0.12), e = cm(kick.out[190][i[1]], kick.lm[190][28], C.px); check(e < 12, `${view}: a leg that swings out 47 cm is followed (${e.toFixed(1)} cm from where it is seen)`);
   const lost = go(-0.5, -0.75), z = cm(lost.out[190][i[1]], C.true[190][28], C.px); check(z < 25, `${view}: a foot named at the height of the hip beside the golfer is not (${z.toFixed(1)} cm from the real one, the name 90)`);
+}
+
+{ // both hands hold the club: a wrist read at the clubhead and one at the belt are drawn on the grip, the elbows an arm's length from there (1 January, r024)
+  const H = 400, row = DRAWN.map(() => [0, 0]); [[100, 100], [140, 100], [90, 160], [150, 160], [260, 60], [128, 206]].forEach((p, i) => { row[i] = p; }); const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), at = [130, 210], club = [{ hands: at }], o = holding([row], club, H)[0];
+  check(d(o[4], at) < 0.0561 * H && o[5] === row[5] && o[3] === row[3], 'a wrist read at the clubhead is put on the grip, one that is there stays');
+  check(d(o[2], o[0]) < 0.196 * H && d(o[2], o[4]) < 0.17 * H, `its elbow lies an arm's length from the shoulder and the wrist (${d(o[2], o[0]).toFixed(0)} and ${d(o[2], o[4]).toFixed(0)} of ${H} pixels)`);
+  check(holding([row], [null], H)[0] === row && holding([row], null, H)[0] === row, 'where no club is drawn nothing is moved');
 }
 
 { // what the overlay draws from: the solved joints, seen or not, and without them the dots as before

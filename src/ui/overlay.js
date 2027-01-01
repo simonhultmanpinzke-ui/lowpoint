@@ -215,8 +215,13 @@ function draw(d, k, { layers: L, S, kind, shownW = 0, mark = null }) {
     // seen, the club is drawn plainly; where it was not, from the hands to the joined-up head, fainter
     ctx.globalAlpha = sp[k].seen ? Math.max(0.75, seen(club[k])) : sp[k].way ? 0.75 : 0.55;
     // along the shaft itself where it was seen, then across the head to its middle
-    const neck = sp[k].seen && cd?.[k]?.neck, legs = neck ? [[c.grip, neck], [neck, c.head]] : [[c.grip, c.head]];
-    for (const [w, ink] of [[2.4, 'rgba(0,0,0,0.45)'], [1.2, col.white]]) for (const [a, b] of legs) line(a, b, ink, lw * w);
+    // (bent, as a shaft is on its way down and a phone's picture bends it more: through its middle where it was seen to lie)
+    const neck = sp[k].seen && cd?.[k]?.neck, mid = neck && cd[k].mid, [g, n, h] = [c.grip, neck, c.head];
+    for (const [w, ink] of [[2.4, 'rgba(0,0,0,0.45)'], [1.2, col.white]]) {
+      ctx.strokeStyle = ink; ctx.lineWidth = lw * w; ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(g[0], g[1]);
+      if (mid) ctx.quadraticCurveTo(2 * mid[0] - (g[0] + n[0]) / 2, 2 * mid[1] - (g[1] + n[1]) / 2, n[0], n[1]); else if (neck) ctx.lineTo(n[0], n[1]);
+      ctx.lineTo(h[0], h[1]); ctx.stroke();
+    }
     // the middle of the head: a dot at the front of its path
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 3.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.head[0], c.head[1], lw * 2.6, 0, Math.PI * 2); ctx.fill();

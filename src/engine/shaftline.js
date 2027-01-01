@@ -4,16 +4,16 @@
 // trousers behind it are taken for the top of the grip. The line drawn between them then lies beside the shaft one sees. Here the straight line near those two ends is
 // looked for that has something thin on it, all the way down, which the scene without the golfer does not have.
 
-/** half how thick what is looked for is, in golfer's heights (a shaft, and one drawn out by its speed); how far to the side the line may lie by the hands and by the head; how unlikely that is; and how much of the line has to be there */
-export const SHAFT = { half: [0.009, 0.018], side: [0.085, 0.035], sd: [0.045, 0.016], least: 0.35, grain: 9 };
+/** half how thick what is looked for is, in golfer's heights (a shaft, and one drawn out by its speed); how far to the side the line may lie by the hands and by the head; how unlikely that is; how much of the line has to be there, and how much of one that is short (the club comes at the camera); and how far out of the straight its middle may be */
+export const SHAFT = { half: [0.009, 0.018], side: [0.085, 0.035], sd: [0.045, 0.016], least: 0.35, short: 0.55, grain: 9, bow: 0.035 };
 
 /**
  * @param g the picture, b the scene without the golfer (greys, 0: not shown), w, h: their size
  * @param from, to: the end by the hands and the one at the head, S: the golfer's height, all in these pictures' pixels
- * @returns { from, to: the ends moved onto the line, q: how much of it is there (0 to 1) } or null when no line is clear
+ * @returns { from, to: the ends moved onto the line, q: how much of it is there (0 to 1), bow: how far its middle is to the side of the straight line (to the left of from -> to on the screen's axes: along [-uy, ux]), when it is bent } or null when no line is clear
  */
 export function shaftLine(g, b, w, h, from, to, S, T = SHAFT) {
-  const dx = to[0] - from[0], dy = to[1] - from[1], L = Math.hypot(dx, dy); if (!(L > 0.24 * S)) return null;
+  const dx = to[0] - from[0], dy = to[1] - from[1], L = Math.hypot(dx, dy), least = L > 0.24 * S ? T.least : T.short; if (!(L > 0.15 * S)) return null;
   const ux = dx / L, uy = dy / L, step = 0.5, R = Math.ceil(T.side[0] * S / step) + 1, r1 = Math.floor((T.side[1] * S) / step), a0 = 0.07 * S, a1 = L - 0.02 * S, n = Math.max(12, Math.min(64, Math.round((a1 - a0) / 1.5))), m = 2 * R + 1;
   const at = (P, x, y) => { const i = Math.floor(x), j = Math.floor(y); if (i < 0 || j < 0 || i >= w - 1 || j >= h - 1) return NaN; const u = x - i, v = y - j, o = j * w + i, p = P[o], q = P[o + 1], r = P[o + w], s = P[o + w + 1]; return p && q && r && s ? (p * (1 - u) + q * u) * (1 - v) + (r * (1 - u) + s * u) * v : NaN; };
   // how much of something thin there is at each place along (i) and to the side (j)
@@ -33,11 +33,20 @@ export function shaftLine(g, b, w, h, from, to, S, T = SHAFT) {
   const sum = (ja, jb) => { let s = 0; for (const i of K) { const u = (a0 + ((a1 - a0) * i) / (n - 1)) / L, y = ja + (jb - ja) * u, o = Math.floor(y), f = y - o, z = i * m + o; if (o < 0 || o >= m - 1) continue; s += thin[z] * (1 - f) + thin[z + 1] * f; } return s / K.length; };
   const cost = (j, sd) => 0.12 * ((j * step) / (sd * S)) ** 2, V = []; let best = null;
   for (let ja = -R + 1; ja < R; ja += 1) for (let jb = -r1; jb <= r1; jb += 1) { const q = sum(R + ja, R + jb), v = q - cost(ja, T.sd[0]) - cost(jb, T.sd[1]); V.push([v, ja, jb]); if (!best || v > best.v) best = { v, q, ja, jb }; }
-  if (!best || best.q < T.least) return null;
+  if (!best || best.q < least) return null;
+  const put = (p, j) => [p[0] - uy * j * step, p[1] + ux * j * step], far = (0.03 * S) / step, most = Math.round((T.bow * S) / step) || 0;
+  const bent = (ja, jb, jc) => { let s = 0; for (const i of K) { const u = (a0 + ((a1 - a0) * i) / (n - 1)) / L, y = R + ja + (jb - ja) * u + 4 * jc * u * (1 - u), o = Math.floor(y), f = y - o, z = i * m + o; if (o < 0 || o >= m - 1) continue; s += thin[z] * (1 - f) + thin[z + 1] * f; } return s / K.length; };
   // another line, clearly somewhere else, nearly as good: it cannot be told
-  const far = (0.03 * S) / step; let other = 0; for (const [v, ja, jb] of V) if (v > other && Math.max(Math.abs(ja - best.ja), Math.abs(jb - best.jb)) > far) other = v;
-  const put = (p, j) => [p[0] - uy * j * step, p[1] + ux * j * step], lead = best.v - other; if (lead < 0.15) return null;
-  return { from: put(from, best.ja), to: put(to, best.jb), q: best.q, lead };
+  let other = 0; for (const [v, ja, jb] of V) if (v > other && Math.max(Math.abs(ja - best.ja), Math.abs(jb - best.jb)) > far) other = v;
+  const lead = best.v - other; if (lead < 0.15) return null; let c = best;
+  // on its way down the shaft bends, and a phone that reads its picture line by line bends it more: the same line with a bow in it, where that lies on clearly more of what is there
+  const near = Math.round(0.7 * most), tryAt = (ja, jb, jc) => { const q = bent(ja, jb, jc), v = q - (best.q - best.v) - cost(ja - best.ja, T.sd[0]) - cost(jb - best.jb, 2 * T.sd[1]) - 0.06 * (jc / most) ** 2; if (v > c.v) c = { v, q, ja, jb, jc }; };
+  if (most > 1) {
+    for (let jc = -most; jc <= most; jc += 2) for (let ja = best.ja - near; ja <= best.ja + near; ja += 2) for (let jb = best.jb - near; jb <= best.jb + near; jb += 2) if (jc) tryAt(ja, jb, jc);
+    if (c.jc) { const { ja, jb, jc } = c; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) tryAt(ja + x, jb + y, jc + z); }
+    if (c.v < best.v + 0.03) c = best;
+  }
+  return { from: put(from, c.ja), to: put(to, c.jb), q: c.q, lead, ...(c.jc ? { bow: c.jc * step } : null) };
 }
 
 /** every line from the hands (shaftRays): from how far off to how far out it is followed and in what steps, how far beside the hands it may start (in golfer's heights), every how many degrees, and how much of it (times `full`) makes a clear one */

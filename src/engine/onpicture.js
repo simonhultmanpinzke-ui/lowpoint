@@ -85,7 +85,26 @@ export const seenPhone = (v, heightM = v.heightM) => { const s = heightM && v.li
  * @returns [k][DRAWN.length][x, y] in the picture's pixels, or null when the body could not be solved
  */
 export function bodyOnPicture(v, { hand = 'right', heightM = 1.78, F = null } = {}) {
-  F = F || solveBody({ [v.view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); return F && drawnJoints(v, F, heightM, ON_VIDEO[v.view], hand).out;
+  F = F || solveBody({ [v.view]: v }, { t: v.t, hand, heightM, kA: v.addrK || 0 }); if (!F) return F; const { out, p } = drawnJoints(v, F, heightM, ON_VIDEO[v.view], hand);
+  return v.tr.headCentred ? holding(out, v.tr.clubDisp, p[0] * heightM) : out;
+}
+
+/** how far a wrist can lie from the middle of the hands on the grip, and how long the upper arm and the forearm are at most, in golfer's heights */
+const HOLD = { wrist: 0.056, upper: 0.195, fore: 0.165 };
+
+/**
+ * Both hands hold the club. In the finish, behind the head or in front of a crowd, the arms are read anywhere, one wrist at the clubhead and the other at the belt, while the club lies there in plain sight: a
+ * wrist is drawn no further from the hands on it than a wrist can be, and its elbow no further from the wrist and the shoulder than the arm is long (1 January, 177 real films: 9 wrists in 10 lie within 9 cm
+ * of them through the whole swing, and 1 in 10 of those face on in the finish was 17 cm off and more).
+ * @param out [k][joint][x, y] in DRAWN's order, club: the club as drawn, H: the golfer's height in pixels  @returns out, put right
+ */
+export function holding(out, club, H) {
+  const r = HOLD.wrist * H, within = (a, b, m) => { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); return d > m ? [b[0] + ((a[0] - b[0]) * m) / d, b[1] + ((a[1] - b[1]) * m) / d] : a; };
+  return out.map((row, k) => {
+    const h = club?.[k]?.hands; if (!h || !Number.isFinite(h[0]) || !row[4] || !row[5]) return row; const o = row.slice();
+    for (const e of [0, 1]) { const w = within(row[4 + e], h, r); if (w === row[4 + e]) continue; o[4 + e] = w; let b = row[2 + e]; for (let i = 0; b && i < 6; i++) b = within(within(b, row[e], HOLD.upper * H), w, HOLD.fore * H); if (b) o[2 + e] = b; }
+    return o;
+  });
 }
 
 /** whether the dots of a leg make one, 0 to 1: seen, the foot well below the hip and the knee between, no bone longer than a golfer's, and not the other leg over again. H: the golfer's height in pixels, solved: the two ankles of the solved body */

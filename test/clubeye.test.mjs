@@ -139,6 +139,14 @@ function draw(hands, th, { club = true } = {}) {
   const K = film(often(0.8)); check(e.stillThere(K, fs, () => false) === 0, 'and what is part of the scene, or of the golfer, is not taken for it however often it is named');
 }
 
+{ // the club held still in the finish while the arms are read somewhere else (1 January, r145, in front of a crowd): its shaft, added up over the pictures, says where the hands are
+  const n = 44, fs = 30, rest = 32, h = [215, 150], ang = (k) => (k < rest ? -170 + 7.5 * k : 70) * D2R, F = Array.from({ length: n }, (_, k) => draw(h, ang(k))), e = new ClubEye({ W, H, S }); F.forEach((f) => e.keep(f.g)); const wrong = [h[0] - 42, h[1] + 16], off = (p) => Math.hypot(p[0] - h[0], p[1] - h[1]) / S;
+  const go = (bad, shaft = []) => { const E = F.map((f, k) => ({ eye: true, hands: bad(k) ? wrong : h, cand: [{ x: f.head[0], y: f.head[1], p: 0.95 }], shaft })), g = { H: E.map((x) => x.hands.slice()), M: new Array(n).fill(null) }; return { E, g, m: e.atRest(E, g, fs) }; };
+  const A = go((k) => k > rest + 2); check(A.g.H.slice(rest).every((p) => off(p) < 0.03) && A.E[n - 1].shaft.length === 1 && A.E[n - 1].hands === A.g.H[n - 1], `hands read ${(100 * off(wrong)).toFixed(0)} % of the height away are put back on the club (${(100 * Math.max(...A.g.H.slice(rest).map(off))).toFixed(1)} % off)`);
+  const B = go(() => false); check(B.m === 0 && B.g.H.every((p) => off(p) === 0), 'hands on it stay as they are'); check(go((k) => k > rest + 2, [{ q: 1 }]).m === 0, 'and where the shaft was found in each picture there is nothing to add up');
+  const C = new ClubEye({ W, H, S }), none = F.map((_, k) => draw(h, ang(k), { club: false })); none.forEach((f) => C.keep(f.g)); const E = F.map((f) => ({ eye: true, hands: wrong, cand: [{ x: f.head[0], y: f.head[1], p: 0.95 }], shaft: [] })), g = { H: E.map(() => wrong.slice()), M: new Array(n).fill(null) }; check(C.atRest(E, g, fs) === 0, 'where no shaft is to be seen nothing is moved');
+}
+
 { // the hands misread now here, now there while the club is held still: it is no part of the scene, and stays
   const H0 = Array.from({ length: 12 }, (_, k) => [[200, 150], [280, 210], [150, 260]][k % 3]), film = () => H0.map((h) => ({ eye: true, hands: h, cand: [{ x: 330, y: 120, p: 0.7 }] })), A = film(), B = film(); dropScenery(A, H0, S, () => true); dropScenery(B, H0, S, () => false);
   check(A.every((e) => e.cand.length === 1) && B.every((e) => !e.cand.length), 'what is there and not in the scene without the golfer is not taken out of it');

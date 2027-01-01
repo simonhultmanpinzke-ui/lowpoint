@@ -126,5 +126,26 @@ check(Math.abs(handsHigh(lm) - (561 - 300) / (561 - 369)) < 1e-6, 'how high the 
   check(offShaft({ cand, shaft: [{ ...shaft, q: 0.5 }], rays: [{ from: grip, u, to: 150, q: 1, p: 0.8 }] }, S) === null && offShaft({ cand, shaft: [{ ...shaft, out: true }] }, S) === null && offShaft({ cand }, S) === null, 'where no shaft is clear to see nothing is said');
 }
 
+// The clubhead is outside the picture and its shaft is not: the club is drawn on that line, not where the head was guessed to be (31 December, r107: 18 cm beside a shaft in plain sight).
+{
+  const S = 400, L0 = 200, hands = [300, 300], D = Math.PI / 180, to = (a, l) => [300 + l * Math.cos(a * D), 300 + l * Math.sin(a * D)], n = 9, all = (v) => Array.from({ length: n }, () => v), ray = (a, p) => ({ from: hands, u: [Math.cos(a * D), Math.sin(a * D)], to: 90, q: 1, p }), [x, y] = to(-136, 210);
+  const with_ = (e, p = {}) => clubFromPath({}, { path: all({ x, y, seen: true, cut: true, conf: 1, d: [0, 1, 0], ...p }), hands: all(hands) }, all({ eye: true, butt: [], hosel: [], ...e }), S, L0).club[4], way = (c) => Math.atan2(c.head[1] - 300, c.head[0] - 300) / D;
+  const a = with_({ rays: [ray(-121, 0.97)] }), b = with_({ shaft: [{ out: true, head: [0, 0], grip: to(-121, 20), neck: to(-121, 95), q: 0.6 }] });
+  check([a, b].every((c) => Math.abs(way(c) + 121) < 0.01 && Math.abs(Math.hypot(c.head[0] - 300, c.head[1] - 300) - 210) < 0.01 && c.line), 'a head off the picture lies on the shaft that is seen, as far out as before');
+  check(Math.abs(way(with_({ rays: [ray(-90, 0.97)] })) + 136) < 0.01 && Math.abs(way(with_({ rays: [ray(-121, 0.8)] })) + 136) < 0.01, 'a line that goes another way, or is only perhaps a shaft, changes nothing');
+  check(Math.abs(way(with_({ rays: [ray(-130, 0.97)], shaft: [{ head: [0, 0], grip: to(-134, 20), neck: to(-134, 95), q: 0.5 }] })) + 130) < 0.01, 'of two lines the clearer one counts');
+  check(Math.abs(way(with_({ rays: [ray(-121, 0.97)] }, { cut: false })) + 136) < 0.01, 'a head in the picture stays where it was found');
+}
+
+// A head found in plain sight is drawn there, also where the pictures before it are one picture shown again with the club coming straight at the camera (1 January, r133: drawn 8 cm short of its end).
+{
+  const hands = [300, 300], far = (k) => { const a = (-113 + 2 * (k - 12)) * Math.PI / 180; return [300 + 220 * Math.cos(a), 300 + 220 * Math.sin(a)]; }, n = 24, line = (k) => ({ grip: hands, neck: far(k), q: 1 });
+  const film = (plain) => Array.from({ length: n }, (_, k) => ({ hands, grip: [300, 310], d: [0, 1, 0], seen: true, ...(k < 12 ? { head: [303, 311], conf: 0.5, line: null, ...(k > 9 ? { again: true } : null) } : { head: far(k), conf: plain ? 1 : 0.5, line: plain ? line(k) : null }) }));
+  const most = (c) => { const d = smoothHeads(c, 30, { anchors: [0] }); let m = 0; for (let k = 12; k < n; k++) m = Math.max(m, Math.hypot(d[k].head[0] - c[k].head[0], d[k].head[1] - c[k].head[1])); return m; };
+  const going = (deg, bow) => smoothHeads(Array.from({ length: n }, (_, k) => { const a = deg * k * Math.PI / 180, head = [300 + 220 * Math.cos(a), 300 + 220 * Math.sin(a)]; return { hands, grip: hands, head, d: [0, 1, 0], seen: true, conf: 1, line: { grip: hands, neck: head, q: 1, bow } }; }), 30, { anchors: [0] })[12], out = ({ grip: g, neck: n, mid: c }) => (-(n[1] - g[1]) * (c[0] - (g[0] + n[0]) / 2) + (n[0] - g[0]) * (c[1] - (g[1] + n[1]) / 2)) / Math.hypot(n[0] - g[0], n[1] - g[1]);
+  check(Math.abs(out(going(14, 6)) - 6) < 0.5 && Math.abs(out(going(14, -6)) + 6) < 0.5 && !going(14, 0).mid && !going(1, 6).mid, 'a shaft seen to bend as it goes is drawn through its middle, a straight one and one held still straight');
+  check(most(film(true)) < 5, `a head in plain sight is drawn where it was found (${most(film(true)).toFixed(1)} px, ${most(film(false)).toFixed(1)} where it is not plain)`);
+}
+
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('all passed');

@@ -110,6 +110,7 @@ export class ClubEye {
     // (and whether anything lies there that did not while the club was up in the air: the ball does, and a mark in the grass)
     const up = this.lawn(lm, g.H, fs); if (up) for (let k = up.to; k < n; k++) if (E[k]?.eye) for (const c of E[k].cand) if (c.p < 0.97) c.news = this.differs(k, c, up.plate);
     for (let k = 0; k < n; k++) if (E[k]?.eye) { E[k].shaft = this.shaft(k, E[k], lm[k]); if (k % 16 === 15 && pause) await pause(); }
+    this.atRest(E, g, fs);
     // hands that lie beside the shaft one sees are put on it, and what was looked for from there is looked for again
     const on = handsOnShaft(g.H, E, S, fs); for (let k = 0; k < n; k++) if (on[k]) { g.H[k] = on[k]; g.M[k] = [[...on[k], 0.99]]; if (E[k]) { E[k].hands = on[k]; if (E[k].eye) E[k].shaft = this.shaft(k, E[k], lm[k]); } }
     // (led: how surely a shaft leaves the place towards the hands, as it does a clubhead and not a ball or a piece of turf)
@@ -240,8 +241,9 @@ export class ClubEye {
   shaft(k, e, f = null) {
     const { G, w, h, q, x0, y0 } = this, to = (p) => [p[0] / q - x0 - 0.5, p[1] / q - y0 - 0.5], up = (p) => [(p[0] + 0.5 + x0) * q, (p[1] + 0.5 + y0) * q], S = this.S, b = e.butt[0], o = e.hosel[0], out = [];
     for (const c of e.cand.slice(0, 2)) {
-      if (!(c.p > 0.15)) continue; const head = [c.x, c.y], l = dist(head, e.hands) || 1, end = b?.p > 0.25 && dist([b.x, b.y], e.hands) < 0.2 * S ? [b.x, b.y] : [0, 1].map((i) => e.hands[i] - ((head[i] - e.hands[i]) / l) * 0.04 * S), neck = o?.p > 0.3 && dist([o.x, o.y], head) < 0.14 * S ? [o.x, o.y] : head;
-      const s = shaftLine(G[k], this.ground(), w, h, to(end), to(neck), S / q); if (s) { out.push({ head, grip: up(s.from), neck: up(s.to), q: s.q }); continue; }
+      if (!(c.p > 0.15)) continue; const head = [c.x, c.y], l = dist(head, e.hands) || 1, palm = [0, 1].map((i) => e.hands[i] - ((head[i] - e.hands[i]) / l) * 0.04 * S), off = b?.p > 0.25 ? dist([b.x, b.y], e.hands) : S, neck = o?.p > 0.3 && dist([o.x, o.y], head) < 0.14 * S ? [o.x, o.y] : head;
+      // (from the end of the grip and, where that was seen well away from the hands, from the hands too: the line that more of the shaft lies on. The top of a cap was taken for the grip, r024)
+      const fit = (end) => { const s = shaftLine(G[k], this.ground(), w, h, to(end), to(neck), S / q); return s && { ...s, much: s.q * dist(s.from, s.to) }; }, two = off < 0.2 * S ? [fit([b.x, b.y]), off > 0.08 * S ? fit(palm) : null] : [fit(palm)], s = two[1]?.much > (two[0]?.much || 0) ? two[1] : two[0]; if (s) { out.push({ head, grip: up(s.from), neck: up(s.to), q: s.q, ...(s.bow ? { bow: s.bow * q } : null) }); continue; }
       // the hands are hidden, or are not where they were thought to be: the shaft beside its head, if that is the head (a line of writing on the picture is as straight)
       const r = c.p >= SURE && l > 0.15 * S ? this.fromHead(k, head, e.hands, f) : null;
       if (r?.p >= SURE) { const t = (e.hands[0] - r.from[0]) * r.u[0] + (e.hands[1] - r.from[1]) * r.u[1]; out.push({ head, grip: [r.from[0] + r.u[0] * t, r.from[1] + r.u[1] * t], neck: r.from, q: Math.min(1, r.q), beside: true }); }
@@ -254,6 +256,34 @@ export class ClubEye {
       }
     }
     return out;
+  }
+
+  /**
+   * The club held still, as in the finish: its shaft lies where it lay a moment ago, and too faint a line in any one picture is a clear one in twenty. Where the head stands still in plain sight and no shaft
+   * was found in most of those pictures, the lines that leave the head towards the hands are added up over all of them. Hands read well beside that line hold the club there, as far from the head as in the
+   * pictures where they were on it (1 January, r145: a finish in front of a crowd, the arms were read in the golfer's back for a second, and the club with them).
+   * @param g { H: the hands per frame, M: what the club says of them }, both put right here, as are the looks' lines (shaft)
+   */
+  atRest(E, g, fs) {
+    const { G, w, h, q, x0, y0, S } = this, H = g.H, looks = E.map((e, k) => (e?.eye && H[k] ? k : -1)).filter((k) => k >= 0), at = (k) => { const c = E[k].cand[0]; return c?.p >= SURE && !c.other ? [c.x, c.y] : null; }; let moved = 0;
+    for (let i = 0, j; i < looks.length; i = j + 1) {
+      j = i; const a = at(looks[i]); if (!a) continue; while (j + 1 < looks.length && at(looks[j + 1]) && dist(at(looks[j + 1]), at(looks[j])) < 0.015 * S && dist(at(looks[j + 1]), a) < 0.1 * S) j++;
+      const T = looks.slice(i, j + 1); if (T[T.length - 1] - T[0] < 0.25 * fs || T.length < 6 || T.filter((k) => E[k].shaft?.length).length > 0.5 * T.length) continue;
+      const some = T.filter((_, m) => m % Math.ceil(T.length / 16) === 0), mean = (v) => v.reduce((x, y) => x + y, 0) / v.length, to = [0, 1].map((c) => mean(T.map((k) => H[k][c] - at(k)[c]))), l = Math.hypot(...to); if (!(l > 0.1 * S)) continue;
+      const R = some.map((k) => shaftRays(G[k], this.ground(), w, h, [at(k)[0] / q - x0 - 0.5, at(k)[1] / q - y0 - 0.5], S / q, { ...FROM_HEAD, within: 60 }, to.map((v) => v / l)).map((r) => ({ u: r.u, q: Math.min(1, r.q), from: [(r.from[0] + 0.5 + x0) * q - at(k)[0], (r.from[1] + 0.5 + y0) * q - at(k)[1]] })));
+      // (the way most of them go, one line a picture, within six degrees of it)
+      const along = (u, deg) => R.map((v) => v.filter((r) => r.u[0] * u[0] + r.u[1] * u[1] > Math.cos((deg * Math.PI) / 180)).sort((x, y) => y.q - x.q)[0]).filter(Boolean), sum = (v) => v.reduce((m, r) => m + r.q, 0) / R.length, all = R.flat().map((r) => { const v = along(r.u, 6); return { u: r.u, v, s: sum(v) }; }).sort((x, y) => y.s - x.s), b = all[0];
+      if (!b || b.s < 0.25 || b.v.length < 0.6 * R.length || all.some((o) => o.u[0] * b.u[0] + o.u[1] * b.u[1] < Math.cos(Math.PI / 12) && o.s > 0.6 * b.s)) continue;
+      const f = [0, 1].map((c) => mean(b.v.map((r) => r.from[c]))), d = [0, 1].map((c) => b.v.reduce((m, r) => m + r.q * r.u[c], 0)), m = Math.hypot(...d), u = d.map((v) => v / m), on = (k) => { const p = [0, 1].map((c) => H[k][c] - at(k)[c] - f[c]); return [p[0] * u[0] + p[1] * u[1], -p[0] * u[1] + p[1] * u[0]]; };
+      const far = T.map(on).filter(([t, s]) => t > 0 && Math.abs(s) < 0.05 * S).map(([t]) => t).sort((x, y) => x - y), out = far[Math.floor(0.8 * (far.length - 1))] || 0;
+      for (const k of T) {
+        const head = at(k), [t, s] = on(k), put = (z) => [0, 1].map((c) => head[c] + f[c] + u[c] * z);
+        if (Math.abs(s) > 0.05 * S) { const p = put(Math.max(t, out, 0.15 * S)); H[k] = p; g.M[k] = [[...p, 0.99]]; E[k].hands = p; moved++; E[k].shaft = []; }
+        if (!E[k].shaft?.length) E[k].shaft = [{ head, grip: put(on(k)[0]), neck: put(0), q: Math.min(1, 0.4 + b.s), beside: true }];
+      }
+    }
+    if (moved) { const ks = looks; for (let i = 1; i < ks.length; i++) for (let k = ks[i - 1] + 1; k < ks[i]; k++) if (E[k] && H[k]) { const v = (k - ks[i - 1]) / (ks[i] - ks[i - 1]), p = [0, 1].map((c) => H[ks[i - 1]][c] * (1 - v) + H[ks[i]][c] * v); if (dist(p, H[k]) > 0.05 * S) { H[k] = p; E[k].hands = p; } } }
+    return moved;
   }
 
   /** the thin lines from the hands in frame k that may be the shaft, where the network is not sure of the head: { from, u, to, p: how likely }, in the body's picture. f: the golfer there */

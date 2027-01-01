@@ -13,6 +13,13 @@ for (const [v, what] of [[30, 'a dark'], [230, 'a light']]) {
   ok(L && off(L.from, A, B) < 1 && off(L.to, A, B) < 1, `${what} shaft is found from an end that lay ${off([A[0] + 9, A[1] - 7], A, B).toFixed(1)} cm beside it: ${L ? off(L.from, A, B).toFixed(1) : '-'} cm`);
 }
 { const L = shaftLine(bare, bare, W, H, A, B, S); ok(L === null, 'where there is no shaft no line is named'); }
+{ // a shaft that bends on its way down, 4 cm out of the straight halfway (1 January, r243, r130: the drawn one ran straight past it), and one that comes half at the camera
+  const l = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l], arc = (b) => { const g = scene(); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = ((x - A[0]) * u[0] + (y - A[1]) * u[1]) / l; if (t < 0 || t > 1) continue; const d = Math.abs(-(x - A[0]) * u[1] + (y - A[1]) * u[0] - 4 * b * t * (1 - t)), c = Math.max(0, Math.min(1, 1.4 - d)); g[y * W + x] += c * (30 - g[y * W + x]); } return g; };
+  const mid = (L, b) => { const n = [-(L.to[1] - L.from[1]), L.to[0] - L.from[0]], m = Math.hypot(...n), p = [0, 1].map((i) => (L.from[i] + L.to[i]) / 2 + (n[i] / m) * (L.bow || 0)); return Math.abs(-(p[0] - A[0]) * u[1] + (p[1] - A[1]) * u[0] - b) / S * 178; };
+  for (const b of [5.5, -5.5]) { const L = shaftLine(arc(b), bare, W, H, A, B, S); ok(L && L.bow * b > 0 && mid(L, b) < 1, `a bent shaft is followed along its bend, ${b > 0 ? 'to one side' : 'to the other'} (halfway ${L ? mid(L, b).toFixed(1) : '-'} cm off it)`); }
+  { const L = shaftLine(arc(0), bare, W, H, A, B, S); ok(L && !L.bow, 'a straight one stays straight'); }
+  const C = [A[0] + 0.2 * S * u[0], A[1] + 0.2 * S * u[1]], L = shaftLine(scene([[A, C, 30]]), bare, W, H, [A[0] + 4, A[1] - 3], C, S); ok(L && off(L.from, A, C) < 1.2, 'one that comes half at the camera is short, and found where it is very clear');
+}
 { const pole = [[A[0] + 10, A[1] - 8], [B[0] + 10, B[1] - 8], 20], L = shaftLine(scene([pole, [A, B, 230]]), scene([pole]), W, H, [A[0] + 9, A[1] - 7], B, S); ok(L && off(L.from, A, B) < 1, `a pole that stands in the scene beside it is not taken for it (${L ? off(L.from, A, B).toFixed(1) : '-'} cm)`); }
 { const two = [[A, B, 30], [[A[0] + 12, A[1] - 9], [B[0] + 8, B[1] - 6], 30]], L = shaftLine(scene(two), bare, W, H, [A[0] + 6, A[1] - 4.5], [B[0] + 4, B[1] - 3], S); ok(L === null, 'two lines as good as each other: it does not choose'); }
 { const L = shaftLine(scene([[A, [A[0] + 20, A[1] + 26], 30]]), bare, W, H, A, [A[0] + 20, A[1] + 26], S); ok(L === null, 'a club that points at the phone has no line to go by'); }

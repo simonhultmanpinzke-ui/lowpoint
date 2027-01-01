@@ -885,6 +885,19 @@ export function overTheGrip(lm, P, S, hand) {
 }
 
 /**
+ * A head off the picture: only its shaft says where it is. Of the thin lines found that go about the way the path has the club the clearest, the nearer its way the better (a twentieth of a right angle off
+ * counts as a tenth less clear), and the head on it, as far out as the path has it. What starts at the hands and is only perhaps a shaft has to go nearly that way.
+ * @param e the look, h: the hands, p: the head as the path has it  @returns null or { head, on: a place -> the nearest on that line, q: how clear it is }
+ */
+function offPicture(e, h, p) {
+  const far = Math.hypot(p[0] - h[0], p[1] - h[1]) || 1, v = [(p[0] - h[0]) / far, (p[1] - h[1]) / far]; let best = null, m = 0;
+  const way = (f, t) => { const l = Math.hypot(t[0] - f[0], t[1] - f[1]) || 1; return [(t[0] - f[0]) / l, (t[1] - f[1]) / l]; }, all = [...(e.shaft || []).map((s) => ({ f: s.grip, u: way(s.grip, s.neck), q: s.q, off: 25 })), ...(e.rays || []).filter((r) => r.p > 0.6).map((r) => ({ f: r.from, u: r.u, q: r.p, off: r.p > 0.9 ? 25 : 10 }))];
+  for (const l of all) { const a = Math.acos(Math.max(-1, Math.min(1, l.u[0] * v[0] + l.u[1] * v[1]))) / D2R, w = a > l.off ? 0 : l.q + 0.6 - 0.02 * a; if (w > m) { m = w; best = l; } }
+  if (!best) return null; const on = (z) => { const t = (z[0] - best.f[0]) * best.u[0] + (z[1] - best.f[1]) * best.u[1]; return [best.f[0] + best.u[0] * t, best.f[1] + best.u[1] * t]; }, o = on(h);
+  return { head: [o[0] + best.u[0] * far, o[1] + best.u[1] * far], on, q: Math.min(1, 0.5 + best.q) };
+}
+
+/**
  * The club in each frame, when the network looked for it (clubeye.js): its far end from the path, its near end where the top of the grip was seen,
  * else as far above the hands as it usually is, and the line of the shaft where both its ends were seen.
  * @param tr track, R from headPath, E: what was seen, S: the golfer's height on screen, L0: the club on screen at address, hands to head
@@ -895,7 +908,7 @@ export function clubFromPath(tr, R, E, S, L0, over = []) {
   const s = []; for (let k = 0; k < n; k++) if (ends[k]) { const [x, y, l] = unit(ends[k], [R.path[k].x, R.path[k].y]); if (l > 0.7 * L0) s.push((H[k][0] - ends[k][0]) * x + (H[k][1] - ends[k][1]) * y); }
   s.sort((a, b) => a - b); const sH = Math.max(0.03 * L0, Math.min(0.2 * L0, s.length > 4 ? s[s.length >> 1] : 0.1 * L0)); let th0 = null;
   tr.club = R.path.map((p, k) => {
-    if (!p || !H[k]) return null; const e = E[k]?.eye ? E[k] : null, head = [p.x, p.y], o1 = over[k], q = o1 && unit(H[k], head), aside = o1 ? Math.max(-0.035 * S, Math.min(0.035 * S, o1.w * ((o1.p[1] - H[k][1]) * q[0] - (o1.p[0] - H[k][0]) * q[1]))) : 0;
+    if (!p || !H[k]) return null; const e = E[k]?.eye ? E[k] : null, out = p.cut && p.seen && e ? offPicture(e, H[k], [p.x, p.y]) : null, head = out ? out.head : [p.x, p.y], o1 = over[k], q = o1 && unit(H[k], head), aside = o1 ? Math.max(-0.035 * S, Math.min(0.035 * S, o1.w * ((o1.p[1] - H[k][1]) * q[0] - (o1.p[0] - H[k][0]) * q[1]))) : 0;
     const by = (a) => (a && aside ? [a[0] - aside * q[1], a[1] + aside * q[0]] : a), b = by(ends[k]), h = by(H[k]), [, , m] = unit(b || h, head), g = sH * Math.min(1, m / (0.6 * L0)), [vx, vy, l] = unit(h, head); // (across the club only)
     let th = (Math.atan2(vy, vx) * 180) / Math.PI; if (th0 !== null) th += 360 * Math.round((th0 - th) / 360); th0 = th;
     const c = { grip: [h[0] - vx * g, h[1] - vy * g], head, hands: h, theta: th, len: l / L0, flip: false, seen: p.seen, conf: p.seen ? Math.max(0.5, p.conf) : Math.min(0.2, p.conf), d: p.d, line: null, ...(p.cut ? { cut: true } : null), ...(p.sure && !p.cut ? { sure: true } : null), ...(p.way && !p.seen ? { way: true } : null), ...(p.ray && !p.seen ? { ray: true } : null), ...(E[k]?.again ? { again: true } : null) }, o = e?.hosel[0];
@@ -903,7 +916,8 @@ export function clubFromPath(tr, R, E, S, L0, over = []) {
     if (b && o?.p > 0.3 && p.seen) { const [ax, ay, al] = unit(b, [o.x, o.y]), t = (head[0] - b[0]) * ax + (head[1] - b[1]) * ay; if (al > 0.25 * L0 && Math.abs((head[0] - b[0]) * ay - (head[1] - b[1]) * ax) < 0.06 * S) c.line = { grip: b, neck: [b[0] + ax * t, b[1] + ay * t], q: Math.min(e.butt[0].p, o.p) }; } // (a neck that is by the head)
     // better: the thin line it makes in the picture (shaftline.js), as long as the head is where the path has it
     const sh = p.seen ? e?.shaft?.find((s) => (s.out ? p.cut && (([x, y]) => x * vx + y * vy > 0.98)(unit(s.grip, s.neck)) : !p.cut && Math.hypot(s.head[0] - head[0], s.head[1] - head[1]) < 0.05 * S)) : null;
-    if (sh) { const [ax, ay] = unit(sh.grip, sh.neck), on = (z) => { const t = (z[0] - sh.grip[0]) * ax + (z[1] - sh.grip[1]) * ay; return [sh.grip[0] + ax * t, sh.grip[1] + ay * t]; }; c.line = { grip: on(b || c.grip), neck: on(head), q: Math.min(1, 0.5 + sh.q) }; }
+    if (sh) { const [ax, ay] = unit(sh.grip, sh.neck), on = (z) => { const t = (z[0] - sh.grip[0]) * ax + (z[1] - sh.grip[1]) * ay; return [sh.grip[0] + ax * t, sh.grip[1] + ay * t]; }; c.line = { grip: on(b || c.grip), neck: on(head), q: Math.min(1, 0.5 + sh.q), ...(sh.bow ? { bow: sh.bow } : null) }; }
+    if (out) c.line = { grip: out.on(b || c.grip), neck: head, q: out.q };
     if (c.ray) { const { from: f, u } = p.ray, on = (z) => { const t = (z[0] - f[0]) * u[0] + (z[1] - f[1]) * u[1]; return [f[0] + u[0] * t, f[1] + u[1] * t]; }; if (Math.hypot(on(head)[0] - head[0], on(head)[1] - head[1]) < 0.03 * L0) c.line = { grip: on(c.grip), neck: on(head), q: p.ray.p }; }
     return c;
   });
@@ -969,17 +983,18 @@ function smoothClub(club, fs, { anchors = [], hit = null } = {}) {
   for (const k of [0, 1, 2, 3, n - 4, n - 3, n - 2, n - 1]) if (k >= 0 && k < n && O[k] && off[k] && club[k].seen && Math.hypot(O[k][0] - off[k][0], O[k][1] - off[k][1]) > 0.1 * L) O[k] = off[k].slice();
   const fast = slow ? () => 0 : (k) => { let step = 0; for (const i of [-2, -1, 0, 1]) { const a = raw[k + i], g = raw[k + i + 1] ? 1 : 2, b = raw[k + i + g]; if (a && b) step = Math.max(step, Math.hypot(b[0] - a[0], b[1] - a[1]) / g); } return Math.max(0, Math.min(1, ((step / L) * fs - 2.5) / 3)); };
   const blend = (p, q, u) => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])];
-  // how far to the side of the straight line from the hands to the head the shaft runs, at its top and level with the head (from the hands as they are drawn: in a fast picture where they were found, not where the curve has them)
-  const side = club.map((c, k) => { if (!off[k] || !c.line || !H[k]) return null; const h = c.seen || c.ray ? blend(H[k], hands[k], fast(k)) : c.hands, d = [c.head[0] - h[0], c.head[1] - h[1]], m = Math.hypot(...d) || 1, v = [-d[1] / m, d[0] / m], f = (p) => (p[0] - h[0]) * v[0] + (p[1] - h[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck)]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
+  // how far to the side of the straight line from the hands to the head the shaft runs, at its top and level with the head, and how far its middle is out of the straight (a club held still is straight) (from the hands as they are drawn: in a fast picture where they were found, not where the curve has them)
+  const swift = v.map((x) => ramp(x, 2, 5)), side = club.map((c, k) => { if (!off[k] || !c.line || !H[k]) return null; const h = c.seen || c.ray ? blend(H[k], hands[k], fast(k)) : c.hands, d = [c.head[0] - h[0], c.head[1] - h[1]], m = Math.hypot(...d) || 1, v = [-d[1] / m, d[0] / m], f = (p) => (p[0] - h[0]) * v[0] + (p[1] - h[1]) * v[1]; const e = [f(c.line.grip), f(c.line.neck), (c.line.bow || 0) * swift[k]]; return Math.max(Math.abs(e[0]), Math.abs(e[1])) < 0.16 * L ? e : null; });
   const lines = side.some(Boolean), clear = side.map((e, k) => (e ? club[k].line.q : 0)), gap = new Array(n).fill(1e9), E = lines ? robustSmooth(side, clear, slow ? lam : lambdaFor(fs, 7), { floor: 1 }) : null;
   for (let k = 0, a = -1e9; k < n; k++) { if (side[k]) a = k; gap[k] = k - a; } for (let k = n - 1, a = 1e9; k >= 0; k--) { if (side[k]) a = k; gap[k] = Math.min(gap[k], a - k); }
   return club.map((c, k) => {
     if (!ok(c) || !H[k] || !O[k]) return null;
-    const u = fast(k), hd = blend(H[k], hands[k], u), head = blend([H[k][0] + O[k][0], H[k][1] + O[k][1]], c.head, u), o = [head[0] - hd[0], head[1] - hd[1]], m = Math.hypot(o[0], o[1]) || 1;
+    // (in an ordinary film a head found in plain sight is drawn there too where the curve, pulled along by the pictures round it, ends well beside it)
+    const u = fast(k), hd = blend(H[k], hands[k], u), at = [H[k][0] + O[k][0], H[k][1] + O[k][1]], plain = !slow && !c.cut && (c.sure || (c.seen && c.line?.q >= 0.6)), head = blend(at, c.head, Math.max(u, plain ? ramp(Math.hypot(c.head[0] - at[0], c.head[1] - at[1]) / L, 0.02, 0.05) : 0)), o = [head[0] - hd[0], head[1] - hd[1]], m = Math.hypot(o[0], o[1]) || 1;
     const g = Math.hypot(c.hands[0] - c.grip[0], c.hands[1] - c.grip[1]) * Math.sign((c.hands[0] - c.grip[0]) * raw[k][0] + (c.hands[1] - c.grip[1]) * raw[k][1] || 1);
     const out = { grip: [hd[0] - (o[0] / m) * g, hd[1] - (o[1] / m) * g], head, hands: hd };
     const near = E?.[k] ? Math.max(0, Math.min(1, 2 - gap[k] / (0.06 * fs))) : 0; // where the shaft was not seen for a while, straight from the hands to the head
-    if (near > 0) { const own = side[k] ? u * ramp(clear[k], 0.3, 0.6) : 0, e = [0, 1].map((i) => near * (E[k][i] + (own ? own * (side[k][i] - E[k][i]) : 0))), v = [-o[1] / m, o[0] / m]; out.grip = [out.grip[0] + v[0] * e[0], out.grip[1] + v[1] * e[0]]; out.neck = [out.head[0] + v[0] * e[1], out.head[1] + v[1] * e[1]]; }
+    if (near > 0) { const own = side[k] ? u * ramp(clear[k], 0.3, 0.6) : 0, e = [0, 1, 2].map((i) => near * (E[k][i] + (own ? own * (side[k][i] - E[k][i]) : 0))), v = [-o[1] / m, o[0] / m]; out.grip = [out.grip[0] + v[0] * e[0], out.grip[1] + v[1] * e[0]]; out.neck = [out.head[0] + v[0] * e[1], out.head[1] + v[1] * e[1]]; if (Math.abs(e[2]) > 0.005 * L) out.mid = [0, 1].map((i) => (out.grip[i] + out.neck[i]) / 2 + v[i] * e[2]); }
     return out;
   });
 }
